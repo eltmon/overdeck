@@ -4,7 +4,7 @@ This page is made by `tests/integration/managed-bots/__tests__/delivery-matrix.t
 
 The tests ran on 2027-01-01 on Linux 7.0.0, Node 22.22.0, at commit `035f47cae11e`. The reference is the public documentation of Orca Bots, v1.4.328, read on 2027-01-01.
 
-**No required behavior is missing.** Of 73 capabilities, 0 are verified live, 71 are tested with stand-ins only, 0 are blocked, 0 are not proved and 2 are not supported.
+**No required behavior is missing.** Of 73 capabilities, 0 are verified live, 0 failed when they were tried live, 71 are tested with stand-ins only, 0 are blocked, 0 are not proved and 2 are not supported.
 
 ## Capabilities
 
@@ -113,28 +113,28 @@ The tests ran on 2027-01-01 on Linux 7.0.0, Node 22.22.0, at commit `035f47cae11
 | Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
 | --- | --- | --- | --- | --- | --- | --- |
 | `job.bug-investigation` | Starter job "bug-investigation" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.ci-failures` | Starter job "ci-failures" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.ci-failures` | Starter job "ci-failures" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `mcp-vendor` |
 | `job.daily-standup` | Starter job "daily-standup" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.pull-request-review` | Starter job "pull-request-review" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.pull-request-review` | Starter job "pull-request-review" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `mcp-vendor` |
 | `job.release-notes` | Starter job "release-notes" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
 | `job.docs-upkeep` | Starter job "docs-upkeep" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.deploy-watch` | Starter job "deploy-watch" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.bug-intake` | Starter job "bug-intake" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.github-issue-triage` | Starter job "github-issue-triage" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.support-triage` | Starter job "support-triage" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.deploy-watch` | Starter job "deploy-watch" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `mcp-vendor` |
+| `job.bug-intake` | Starter job "bug-intake" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `mcp-vendor` |
+| `job.github-issue-triage` | Starter job "github-issue-triage" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `mcp-vendor` |
+| `job.support-triage` | Starter job "support-triage" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `google` |
 | `job.feedback-digest` | Starter job "feedback-digest" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.backlog-cleanup` | Starter job "backlog-cleanup" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.backlog-cleanup` | Starter job "backlog-cleanup" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `mcp-vendor` |
 | `job.dependency-updates` | Starter job "dependency-updates" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
 | `job.security-check` | Starter job "security-check" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
 | `job.release-readiness` | Starter job "release-readiness" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
 | `job.incident-notes` | Starter job "incident-notes" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
 | `job.on-call-handoff` | Starter job "on-call-handoff" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.replies-owed` | Starter job "replies-owed" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.email-digest` | Starter job "email-digest" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.meeting-prep` | Starter job "meeting-prep" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.replies-owed` | Starter job "replies-owed" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `google` |
+| `job.email-digest` | Starter job "email-digest" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `google` |
+| `job.meeting-prep` | Starter job "meeting-prep" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `google` |
 | `job.project-briefing` | Starter job "project-briefing" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
 | `job.spec-drafting` | Starter job "spec-drafting" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
-| `job.unreviewed-work` | Starter job "unreviewed-work" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.unreviewed-work` | Starter job "unreviewed-work" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code`, `mcp-vendor` |
 | `job.workspace-cleanup` | Starter job "workspace-cleanup" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
 | `specialist.flywheel` | Specialist "Flywheel" | Tested with stand-ins, not verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | `claude-code`, `forge` |
 | `specialist.ci-doctor` | Specialist "CI Doctor" | Tested with stand-ins, not verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | `claude-code`, `forge` |
@@ -166,9 +166,13 @@ The tests ran on 2027-01-01 on Linux 7.0.0, Node 22.22.0, at commit `035f47cae11
 | --- | --- | --- | --- | --- | --- | --- |
 | `fleet.playbook` | A starter job with several steps has a playbook that the runner takes | Tested with stand-ins, not verified live | `work.isolated` | none | Linux, macOS | `claude-code` |
 
+## What was tried live
+
+Nobody has tried anything live yet.
+
 ## Live checks that are open
 
-Until somebody does a check and records it, every capability in its row stays unverified.
+Until somebody does a check for a capability and records that it passed, the capability stays unverified.
 
 | Check | What has to be tried | Capabilities |
 | --- | --- | --- |
@@ -184,9 +188,9 @@ Until somebody does a check and records it, every capability in its row stays un
 | `feishu` | A real company in Feishu | 1 |
 | `lark` | A real company in Lark | 1 |
 | `messages` | A Mac that is signed in to iMessage, after its owner agreed | 1 |
-| `google` | A real Google account, connected through a client of the operator | 1 |
+| `google` | A real Google account, connected through a client of the operator | 5 |
 | `composio` | A real Composio project | 1 |
-| `mcp-vendor` | A real MCP server of a vendor | 3 |
+| `mcp-vendor` | A real MCP server of a vendor | 10 |
 | `other-tool` | A bot folder that the other tool wrote itself | 4 |
 | `external-client` | A hosted client such as Grok Bot, signed in over the public address | 1 |
 | `iphone` | A real iPhone with the app, after its owner agreed | 1 |
