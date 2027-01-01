@@ -110,7 +110,7 @@ export async function runTriggersAdd(name: string, options: TriggersAddOptions):
       : options.botRule !== undefined
         ? { kind: 'bot-rule', ruleId: options.botRule }
         : { kind: 'project', projectKey: options.project, model: options.model, harness: options.harness, effort: options.effort };
-  const resolved = await setup.resolveTriggerTarget(requested);
+  const resolved = await setup.resolveTriggerTarget(requested, options.verify);
   if (!resolved.ok) return fail(resolved.error);
   const jira = resolved.target.kind === 'jira' ? resolved.target : null;
   if (options.inbox) {

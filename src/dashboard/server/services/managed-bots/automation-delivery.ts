@@ -94,7 +94,7 @@ export function deliverManagedBotRuns(deps: ManagedBotDeliveryDeps): ManagedBotD
   function refusalOf(run: ManagedBotRuleRunRecord): { readonly rule: ManagedBotRuleRecord; readonly botName: string } | { readonly code: string; readonly isPassing: boolean } {
     const rule = getManagedBotRule(run.ruleId);
     const isLive = rule !== null && rule.version === run.ruleVersion && rule.approvedVersion === run.ruleVersion && (rule.state === 'enabled' || rule.state === 'done');
-    if (!isLive) return { code: 'rule-changed', isPassing: false };
+    if (!isLive) return { code: 'rule-stopped', isPassing: false };
     const bot = getManagedBot(rule.botId);
     if (!bot || bot.status === 'archived') return { code: 'bot-gone', isPassing: false };
     if (!mayHave(bot, rule, deps.now())) return { code: 'no-access', isPassing: false };
@@ -105,7 +105,11 @@ export function deliverManagedBotRuns(deps: ManagedBotDeliveryDeps): ManagedBotD
     const room = run.room!;
     const from = run.delivery!;
     const isUnsure = from === 'sending' || from === 'unknown';
-    const move = (state: NonNullable<ManagedBotRuleRunRecord['delivery']>, to: ManagedBotRuleDeliveryMove): boolean => moveManagedBotRuleDelivery(run.id, [state], to, deps.now());
+    const move = (state: NonNullable<ManagedBotRuleRunRecord['delivery']>, to: ManagedBotRuleDeliveryMove): boolean => {
+      // Somebody stopped it while the thread was looked at. Only what was found there still counts.
+      if (state === 'unknown' && to.state !== 'delivered' && getManagedBotRuleRun(run.id)!.deliveryNextMs === null) return false;
+      return moveManagedBotRuleDelivery(run.id, [state], to, deps.now());
+    };
     const isOver = deps.now() - run.deliverySinceMs! > GIVE_UP_MS;
     /** An answer that may be there already stays unknown: nobody can say that nothing was sent. */
     const end = (state: NonNullable<ManagedBotRuleRunRecord['delivery']>, to: 'blocked' | 'failed', code: string): void => void move(state, { state: isUnsure ? 'unknown' : to, code });

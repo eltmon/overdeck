@@ -289,7 +289,7 @@ describe('history.ac2', () => {
     ['the switch for work from Slack', 'room-off', async () => { config.delegation = false; }],
     ['the project of the thread', 'room-other-project', async () => { await slackStore.update(SLACK.key, (record) => ({ ...record!, projectKey: 'secret' }), now); }],
     ['the bot', 'bot-gone', async () => { setManagedBotState(OPS, 1, 'archive', { id: op(), fingerprint: 'x' }, now); }],
-    ['the rule', 'rule-changed', async (id: string) => { await change(id, 'edit', { destination: GOOGLE }); }],
+    ['the rule', 'rule-stopped', async (id: string) => { await change(id, 'edit', { destination: GOOGLE }); }],
   ])('blocks the answer after a change of %s, and sends it nowhere else', async (_what, code, revoke) => {
     const id = await answered();
     await revoke(id);
@@ -334,6 +334,27 @@ describe('history.ac2', () => {
     expect(posted).toEqual([]);
     expect(await change(done, 'cancel', { run: runOf(done).id })).toMatchObject({ status: 409, body: { code: 'run-over' } });
     expect(await change(done, 'cancel', { run })).toMatchObject({ status: 404, body: { code: 'unknown-run' } });
+  });
+
+  it('ends the next try of an answer that may be there, also while the thread is looked at', async () => {
+    for (const isLooking of [false, true]) {
+      const id = await answered();
+      meets = [() => { throw new SlackApiError('unavailable', 'no answer'); }];
+      await delivery().pass();
+      expect(runOf(id)).toMatchObject({ delivery: 'unknown', deliveryNextMs: expect.any(Number) });
+      const stop = () => change(id, 'cancel', { run: runOf(id).id });
+      now += 31_000;
+      if (isLooking) {
+        const look = delivery().pass();
+        expect((await stop()).status).toBe(200);
+        await look;
+      } else expect((await stop()).status).toBe(200);
+      now += DAY / 2;
+      await delivery().pass();
+      expect(posted).toEqual([]);
+      expect((await shown(id)).runs).toMatchObject([{ state: 'finished', delivery: { state: 'unknown', nextAt: null } }]);
+      expect(await stop()).toMatchObject({ status: 409, body: { code: 'run-over' } });
+    }
   });
 
   it('runs one that is over once more as a new run, once for each request', async () => {

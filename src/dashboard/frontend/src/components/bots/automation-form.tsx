@@ -276,7 +276,7 @@ function WhenFields({ form, set }: PartProps) {
           label={when === 'webhook' ? 'Who can start it (optional)' : 'Who can start it'}
           hint={when === 'github' ? 'GitHub logins, with commas between them. What others do starts nothing.'
             : when === 'chat' ? 'Such as slack:U0123 or google-chat:users/123, with commas between them.'
-              : 'Empty is anybody who has its address. After you save it, `pan triggers add --bot-rule` gives the address.'}
+              : 'GitHub logins. They need a webhook that GitHub signs. Empty is anybody who has its address. After you save it, `pan triggers add --bot-rule` gives the address.'}
         >
           <input required={when !== 'webhook'} className={INPUT} value={form.actors} onChange={(event) => set({ actors: event.target.value })} />
         </Field>

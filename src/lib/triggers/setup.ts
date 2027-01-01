@@ -144,8 +144,11 @@ async function resolveJiraTarget(t: Record<string, unknown>): Promise<ResolvedTr
   return { ok: true, target, tokenOwnerAllowed: allowedActors.some((actor) => actor.id === tokenOwner.id) };
 }
 
-/** Check a target against this machine's conversations and projects; store conversations by name. */
-export async function resolveTriggerTarget(target: unknown): Promise<ResolvedTriggerTarget> {
+/**
+ * Check a target against this machine's conversations and projects; store conversations by name. `verify` is how the trigger
+ * checks its sender: only the signature of GitHub proves the people and branches a bot rule names.
+ */
+export async function resolveTriggerTarget(target: unknown, verify: unknown = 'none'): Promise<ResolvedTriggerTarget> {
   const t = (typeof target === 'object' && target !== null ? target : {}) as Record<string, unknown>;
   if (t.kind === 'conversation') {
     const ref = typeof t.conversation === 'string' ? t.conversation.trim() : '';
@@ -165,6 +168,9 @@ export async function resolveTriggerTarget(target: unknown): Promise<ResolvedTri
     const rule = getManagedBotRule(ruleId);
     if (!rule || rule.state === 'removed') return { ok: false, error: `No bot rule with the id "${ruleId}".` };
     if (rule.trigger.kind !== 'event' || rule.trigger.source !== 'webhook') return { ok: false, error: `The rule "${rule.name}" does not wait for a webhook.` };
+    if (verify !== 'github' && (rule.trigger.actors.length > 0 || rule.trigger.branches.length > 0)) {
+      return { ok: false, error: `The rule "${rule.name}" names people or branches, and only the signature of GitHub proves them. Verify the trigger as github, or take them out of the rule.` };
+    }
     return { ok: true, target: { kind: 'bot-rule', ruleId }, tokenOwnerAllowed: false };
   }
   return { ok: false, error: "Trigger target kind must be 'conversation', 'project', 'jira' or 'bot-rule'." };

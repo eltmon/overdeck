@@ -72,7 +72,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   if (action === 'remove') { rules = rules.filter((entry) => entry.id !== id); return json({ removed: true }); }
   const change = { edit: { ...filled, state: 'draft' }, enable: { state: 'enabled' }, pause: { state: 'paused', nextFireAt: null } }[action as string] as Partial<ManagedBotRule> | undefined;
   rules = rules.map((entry) => (entry.id === id ? { ...entry, ...change, version: entry.version + (action === 'edit' ? 1 : 0) } : entry));
-  if (action === 'cancel') runs = runs.map((entry) => (entry.id !== runId ? entry : entry.delivery?.state === 'pending' ? { ...entry, delivery: { ...entry.delivery, state: 'canceled', reason: null, nextAt: null } } : { ...entry, state: 'canceled' }));
+  if (action === 'cancel') runs = runs.map((entry) => (entry.id !== runId ? entry : entry.delivery?.state === 'pending' ? { ...entry, delivery: { ...entry.delivery, state: 'canceled', reason: null, nextAt: null } } : entry.delivery?.state === 'unknown' ? { ...entry, delivery: { ...entry.delivery, nextAt: null } } : { ...entry, state: 'canceled' }));
   if (action === 'run' || action === 'rerun') runs = [run(`mbrun_${runs.length + 1}`, { cause: 'manual', state: 'due', chat: null }), ...runs];
   return json(detailOf(rules.find((entry) => entry.id === id)!));
 }
@@ -139,6 +139,19 @@ describe('history.ac1', () => {
 });
 
 describe('history.ac2', () => {
+  it('can stop the next try of an answer that may be there, and says that a pause keeps the answers of a thread back', async () => {
+    rules = [rule('mbr_1', 'Checks', { destination: ROOM })];
+    runs = [run('mbrun_1', { delivery: { state: 'unknown', to: ROOM.label, reason: null, nextAt: AT } })];
+    show();
+    await open('Checks');
+    await click(/^Do not send it again: /);
+    await screen.findByText('It is not sent again. It may be there already.');
+    expect(posts.at(-1)!.body).toMatchObject({ action: 'cancel', run: 'mbrun_1' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Do not send it/ })).toBeNull());
+    await click('Pause: Checks');
+    await screen.findByText('“Checks” is paused. A run that has begun goes on, but its answer stays in its chat here.');
+  });
+
   it('says that an answer for a place that is refused now went nowhere, and shows a canceled run apart from its answer', async () => {
     rules = [rule('mbr_1', 'Checks', { destination: ROOM })];
     const delivery = { to: ROOM.label, nextAt: null, reason: null };

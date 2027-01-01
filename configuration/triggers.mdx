@@ -312,6 +312,10 @@ For a webhook rule, save the rule first. Then make its address:
 pan triggers add deploys --bot-rule <rule id> --verify github
 ```
 
+Each event needs a body of its own, such as one with an id or a time. Overdeck takes the same body as a repeat: it answers
+`{ "duplicate": true }` and starts nothing, however much later it comes. People and branches in a webhook rule work only with
+`--verify github`, because only GitHub's signature proves them; `pan triggers add` refuses another check for such a rule.
+
 Signing secrets, the limits of a body and the address work as for every trigger. `pan triggers rotate-url` gives a new address when the
 old one leaked. What a sender writes reaches the bot as quoted text, without credentials Overdeck recognizes, and cut at 8,000
 characters. It cannot change the task, the destination or what the bot may do.
@@ -345,14 +349,15 @@ its answer could not be sent.
 | **Skipped**, with a reason | No agent started. The line says why, such as that the pull request has another commit by now. Remove the cause, and click **Run again** if you still want it. |
 | Times that were missed | This computer was off. Of the times it missed, the last is made up for when it is less than a day ago. The others are one skipped line. |
 | `waits to be sent` | The chat did not take the answer. Overdeck tries 8 times within a day, with growing pauses. Click **Do not send it** to stop that. |
-| `nobody knows whether it arrived` | The chat gave no answer. Overdeck looks for it in the thread first and does not send it twice. |
+| `nobody knows whether it arrived` | The chat gave no answer. Overdeck looks for it in the thread first and does not send it twice. Click **Do not send it again** to stop that. |
 | `not sent, here or anywhere else` | The rule may not write in that thread any more. The answer stays in the chat of the run: click **Open the chat**. Then edit the rule and choose another place. |
 | **Failed** | The chat of the run shows why. |
 
 At most 20 events in an hour start a run of one rule. The others are kept as skipped.
 
-**To stop a rule,** click **Pause**, or run `pan bot rule pause <rule>`. It starts nothing until you confirm it again. A run that has begun goes on: click
-**Cancel the run** for that one. **Remove** takes the rule away, and its chats stay. Pausing the bot stops all of its rules; a run that
+**To stop a rule,** click **Pause**, or run `pan bot rule pause <rule>`. It starts nothing until you confirm it again. A run that has begun goes on, but
+its answer is not sent to Slack or Google Chat any more. Click
+**Cancel the run** to stop that one too. **Remove** takes the rule away, and its chats stay. Pausing the bot stops all of its rules; a run that
 becomes due then waits for a day at most. Archiving the bot ends them.
 
 ## Hold events with the directory inbox

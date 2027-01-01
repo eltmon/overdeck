@@ -80,6 +80,7 @@ function RunRow({ run, rule, onRun }: { run: ManagedBotRuleRun; rule: ManagedBot
         {chat !== null && button('Open the chat', () => goToBots({ bot: rule.botId, chat }))}
         {isOpen && button('Cancel the run', () => stop('The run is stopped.'))}
         {!isOpen && delivery?.state === 'pending' && button('Do not send it', () => stop('The answer is not sent. The run stays as it was.'))}
+        {!isOpen && delivery?.state === 'unknown' && delivery.nextAt !== null && button('Do not send it again', () => stop('It is not sent again. It may be there already.'))}
         {!isOpen && rule.state === 'enabled' && button('Run again', () => void onRun(() => changeManagedBotRule(rule.id, { action: 'rerun', version, run: id }), 'It runs once more.'))}
       </div>
     </li>
@@ -109,7 +110,7 @@ function RuleDetail({ detail, isStale, onRun }: { detail: ManagedBotRuleDetail; 
         {/* What is on the screen may be old, and a yes is for what somebody read. */}
         {!isOn && mayConfirm && preview.digest !== null && !isStale && button('Confirm and switch on', () => void onRun(() => changeManagedBotRule(id, { action: 'enable', version, digest: preview.digest! }), `“${name}” is on.`), PRIMARY)}
         {isOn && button('Run now', () => void onRun(() => changeManagedBotRule(id, { action: 'run', version }), 'It runs now.'))}
-        {isOn && button('Pause', () => void onRun(() => changeManagedBotRule(id, { action: 'pause', version }), `“${name}” is paused. A run that has begun goes on.`))}
+        {isOn && button('Pause', () => void onRun(() => changeManagedBotRule(id, { action: 'pause', version }), `“${name}” is paused. A run that has begun goes on${rule.destination.kind === 'room' ? ', but its answer stays in its chat here' : ''}.`))}
         {button('Edit', () => goToBots({ view: 'rules', rule: id }))}
         {button('Remove', () => void remove())}
       </div>

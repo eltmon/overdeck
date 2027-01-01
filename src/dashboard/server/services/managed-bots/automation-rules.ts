@@ -142,6 +142,7 @@ const SHARED_CHAT = answer(403, 'shared-chat', 'Other people read this chat, so 
 /** Why a run waits, was skipped or failed, for whoever reads the rule. */
 const RUN_REASONS: Readonly<Record<string, string>> = {
   'rule-changed': 'The rule was changed, paused or removed before this run began.',
+  'rule-stopped': 'The rule was changed, paused or removed before its answer was sent.',
   'bot-gone': 'The bot is archived.',
   'bot-unavailable': 'The bot is paused.',
   'no-access': 'The person this rule is for may not use this bot on this project now.',
@@ -509,7 +510,9 @@ export function rulesManagedBotAutomation(
       // `automation-runs.ts` writes this too, from the message.
       if (stopped === 'stopped') return moveManagedBotRuleRun(id, ['admitted'], { state: 'canceled' }, deps.now()) ? null : RUN_OVER;
     }
-    return moveManagedBotRuleDelivery(id, ['pending'], { state: 'canceled', code: 'canceled' }, deps.now()) ? null : RUN_OVER;
+    if (moveManagedBotRuleDelivery(id, ['pending'], { state: 'canceled', code: 'canceled' }, deps.now())) return null;
+    // It may have arrived, so it stays unknown. What ends is the next try.
+    return run.deliveryNextMs !== null && moveManagedBotRuleDelivery(id, ['unknown'], { state: 'unknown', code: 'room-cannot-tell' }, deps.now()) ? null : RUN_OVER;
   }
 
   const actorOf = (caller: ManagedBotCaller): ManagedBotRuleActor => managedBotItemActor(caller) as ManagedBotRuleActor;

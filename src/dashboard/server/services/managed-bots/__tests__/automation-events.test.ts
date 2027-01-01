@@ -170,7 +170,9 @@ describe('events.ac1', () => {
 
   it('takes a webhook at the address of its rule once, and nothing without the right secret or signature', async () => {
     const id = await live({ source: 'webhook', actors: ['ada'] }, { destination: { kind: 'home' } });
-    const target = await resolveTriggerTarget({ kind: 'bot-rule', ruleId: id });
+    // Nobody but GitHub proves who did it, so another check would leave the rule without any event.
+    for (const verify of [undefined, 'none', 'stripe']) expect(await resolveTriggerTarget({ kind: 'bot-rule', ruleId: id }, verify)).toMatchObject({ ok: false, error: expect.stringContaining('only the signature of GitHub') });
+    const target = await resolveTriggerTarget({ kind: 'bot-rule', ruleId: id }, 'github');
     expect(target).toMatchObject({ ok: true, target: { kind: 'bot-rule', ruleId: id } });
     const { trigger, urlSecret } = await createTrigger({ name: 'reviews', target: { kind: 'bot-rule', ruleId: id }, verify: 'github', signingSecret: SECRET });
     const send = async (payload: unknown, { secret = urlSecret, key = SECRET, signed = true, event = 'pull_request_review' } = {}) => {

@@ -67,8 +67,6 @@ export const MANAGED_BOT_RUN_TICK_MS = 10_000;
 /** How long a run may come late, and how long one is held. */
 export const MANAGED_BOT_RUN_LATE_MS = 86_400_000;
 const PRECHECK_MS = 5_000;
-/** Later than this, a time was missed and not only looked at a little late. */
-const MISSED_AFTER_MS = 5 * 60_000;
 const COUNTED_MAX = 1_000;
 
 const newId = (prefix: string): string => `${prefix}${randomBytes(16).toString('hex')}`;
