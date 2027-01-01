@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8199",
   "created": "2027-01-01T13:49:50.171Z",
-  "updated": "2027-01-01T14:42:28.978Z",
+  "updated": "2027-01-01T14:42:29.600Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -64,6 +64,11 @@
     "gallery.ac2": {
       "status": "completed",
       "doneAt": "2027-01-01T14:42:28.977Z"
+    },
+    "guide": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8199",
+      "claimedAt": "2027-01-01T14:42:29.600Z"
     }
   }
 }
