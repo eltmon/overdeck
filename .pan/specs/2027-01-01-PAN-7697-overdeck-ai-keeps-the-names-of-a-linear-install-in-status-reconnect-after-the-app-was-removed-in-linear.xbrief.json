@@ -1,0 +1,441 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:27:18Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7697: overdeck.ai keeps the names of a Linear install in status reconnect after the app was removed in Linear",
+    "updated": "2027-01-01T21:27:21.166Z"
+  },
+  "plan": {
+    "id": "pan-7697",
+    "title": "overdeck.ai keeps the names of a Linear install in status reconnect after the app was removed in Linear",
+    "status": "proposed",
+    "uid": "3d3eeb0a-a346-416a-8085-3497677ab19a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-01T21:27:18Z",
+    "updated": "2027-01-01T21:27:21.166Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7697",
+        "label": "PAN-7697",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "connect",
+      "integrations",
+      "privacy",
+      "durable-objects"
+    ],
+    "narratives": {
+      "Problem": "A Linear, Slack or Jira connection whose token was refused keeps its names on overdeck.ai without an end, also after the app was removed in Linear.",
+      "Proposal": "The install object's alarm deletes a connection in status reconnect 30 days after the refusal, Settings shows the day, and the privacy text says so.",
+      "NonGoals": "- No deletion by Linear's OAuthApp revoked webhook alone for an install in status reconnect.\n- No change for a connection in status active, also when Linear does not answer the check after a removal: that case stays as it is and the privacy text says so.\n- No change for Google Chat, which has no token and never gets the status reconnect.\n- No setting, flag, environment variable, new column, new table or Durable Object migration; the 30 days are a constant.\n- No extra time and no message for connections that were refused more than 30 days before the deploy.\n- No notice outside Settings and pan integrations list: no push, no mail, no line on Home.\n- No change of services/connect/src/integrations/account-store.ts.\n- No change of a machine's own Jira site choices (jira-sites.json) when its sign-in is deleted.\n- No deploy of a Worker, no change in eltmon/overdeck-landing and no new date in block P1: the Flywheel or the merging conversation does this after the operator's yes."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A fixed limit of 30 days for Linear, Slack and Jira, counted from the refusal.",
+        "rationale": "PRD D-1 and D-2; the issue names this way and this number."
+      },
+      {
+        "summary": "The account is told before the record is deleted, with an hourly retry.",
+        "rationale": "PRD D-4 and D-5"
+      },
+      {
+        "summary": "Connections refused more than 30 days before the deploy go at their next list, without a notice.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "The notice is a line with the day in Settings (Integrations and the Jira box) and in pan integrations list.",
+        "rationale": "PRD WI-2; the issue asks for a notice in Settings, and the CLI prints the same rows."
+      },
+      {
+        "summary": "The privacy text changes in this pull request and goes online later.",
+        "rationale": "PRD Rollout; docs/legal/EVIDENCE.md asks for the operator's yes before the text goes online."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 480 changed lines of one rule: 30 days, then delete. 13 of the 30 files are tests or test helpers and 8 are docs, and most get a few lines. Split into sibling issues, the privacy text or the user docs would be untrue between the merges, or a connection would be deleted without the notice that the issue asks for.",
+      "expectedBehaviors": [
+        {
+          "id": "unrenewed-linear-deleted",
+          "expected": "A Linear connection in status reconnect, with all its names, is gone some time after the app was removed in Linear, also when the refusal came first and the webhook second.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An install in status `reconnect` is deleted some time after the app was removed in Linear."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "deletion",
+            "criterion": "deletion.ac1"
+          }
+        },
+        {
+          "id": "new-sign-in-continues",
+          "expected": "Until then the names and the allowlist stay, and a new sign-in goes on with them.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "stay, so that a new sign-in can continue. That is intended."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "deletion",
+            "criterion": "deletion.ac3"
+          }
+        },
+        {
+          "id": "same-limit-slack-jira",
+          "expected": "Slack and Jira connections in status reconnect are deleted after the same time.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same time limit for Slack and Jira installs in `reconnect`, if a time limit is chosen."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "deletion",
+            "criterion": "deletion.ac2"
+          }
+        },
+        {
+          "id": "settings-notice",
+          "expected": "Settings says when a connection that needs a new sign-in will be deleted.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "with a notice in Settings"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "notice",
+            "criterion": "notice.ac1"
+          }
+        },
+        {
+          "id": "privacy-page-true",
+          "expected": "The privacy text and its proof table say when such a connection is deleted.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`docs/legal/privacy.md` and its proof table change too"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "words",
+            "criterion": "words.ac1"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "IntegrationInstallView.deletesAt",
+          "owner": "notice",
+          "check": "The view that the real Linear host answers on /status for a reconnect install has deletesAt = refusal + 30 days in milliseconds, and the panel renders that value as the day 'Reconnect by <day>'; the view of an active install has no deletesAt and the panel shows no such line"
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-7697-overdeck-ai-keeps-the-names-of-a-linear-install-in-status-reconnect-after-the-app-was-removed-in-linear.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "deletion",
+        "title": "The connect Worker deletes a connection 30 days after its token was refused, unless somebody signs in again",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:27:18Z",
+        "metadata": {
+          "issueLabel": "pan-7697",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "complex",
+          "kind": "backend",
+          "parallelSafeReason": "The first item; the other two start only after it.",
+          "requiresInspection": true,
+          "foundationFor": [
+            "notice",
+            "words"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "NFR-1"
+          ],
+          "files_scope": [
+            "services/connect/src/integrations/install-expiry.ts",
+            "services/connect/src/integrations/install-alarm.ts",
+            "services/connect/src/integrations/install-base.ts",
+            "services/connect/src/integrations/install.ts",
+            "services/connect/src/integrations/slack-install.ts",
+            "services/connect/src/integrations/jira-install.ts",
+            "services/connect/src/index.ts",
+            "packages/contracts/src/connect.ts",
+            "tests/unit/services/connect/install-unrenewed.test.ts",
+            "tests/unit/services/connect/install-expiry.test.ts",
+            "tests/unit/services/connect/integration-removal.test.ts",
+            "tests/unit/services/connect/integration-slack-install.test.ts",
+            "tests/unit/services/connect/integration-jira-install.test.ts",
+            "tests/unit/services/connect/google-chat-harness.ts",
+            "docs/CONNECT-SERVICE.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/install-unrenewed.test.ts tests/unit/services/connect/install-expiry.test.ts tests/unit/services/connect/integration-removal.test.ts tests/unit/services/connect/integration-install.test.ts tests/unit/services/connect/integration-slack-install.test.ts tests/unit/services/connect/integration-jira-install.test.ts tests/unit/services/connect/google-chat-shared-file.test.ts",
+            "npm run typecheck:connect",
+            "npm run typecheck:contracts"
+          ],
+          "expected_outputs": [
+            "The seven test files report no failed test",
+            "typecheck:connect and typecheck:contracts exit 0"
+          ],
+          "owns": [
+            "delete a connection that nobody signs in to again"
+          ],
+          "interfaces": [
+            {
+              "name": "IntegrationInstallView.deletesAt",
+              "expects": "Optional unix milliseconds: when overdeck.ai deletes an install in status reconnect; absent for an active install and from an older directory"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7697.md: let the install object's alarm delete a connection in status reconnect at updated_at + 30 days, first in the account and then in the object, and answer deletesAt in the view."
+        },
+        "items": [
+          {
+            "id": "deletion.ac1",
+            "title": "Given a Linear install whose refresh was refused, when the OAuthApp revoked webhook comes afterwards, then it answers 'reconnect' and changes no row; 1 ms before refusal + 30 days the alarm keeps install and allowlist, and at the limit it deletes both with one /integration-removed call to the owning account",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deletion.ac2",
+            "title": "Given a Slack or a Jira install in status reconnect, when its alarm runs 30 days after the refusal, then its record, allowlist, threads and site are deleted, and the revision in jira_meta survives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deletion.ac3",
+            "title": "Given a new sign-in on day 29, or one that is being stored when the alarm comes, then the alarm deletes nothing, the allowlist stays and the status is active",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deletion.ac4",
+            "title": "Given an account object that answers 500 or throws, when the alarm runs at the limit, then record and index row both stay, the next alarm is set one hour later, and that run deletes both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deletion.ac5",
+            "title": "Given an install in status reconnect without an alarm, when /status runs, or /revoked for Linear, then the alarm is set to updated_at + 30 days; /status answers that time as deletesAt, and answers no deletesAt for an active install",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "notice",
+        "title": "Settings and pan integrations list show the day on which a connection is deleted",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:27:18Z",
+        "metadata": {
+          "issueLabel": "pan-7697",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/integrationsApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/JiraConnection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/JiraConnection.test.tsx",
+            "src/dashboard/frontend/tests/pan-6528-integrations-panel.spec.ts",
+            "src/cli/commands/integrations.ts",
+            "tests/unit/cli/integrations.test.ts",
+            "configuration/linear-agent.mdx",
+            "configuration/slack.mdx",
+            "configuration/issue-trackers.mdx",
+            "changelog.d/pan-7697.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/integrations.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx src/components/Settings/sections/JiraConnection.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "integrations.test.ts, IntegrationsPanel.test.tsx and JiraConnection.test.tsx report no failed test",
+            "lint:docs exits 0"
+          ],
+          "owns": [
+            "show the day of the deletion"
+          ],
+          "excludes": [
+            "delete a connection that nobody signs in to again"
+          ],
+          "interfaces": [
+            {
+              "name": "IntegrationInstallView.deletesAt",
+              "expects": "Optional unix milliseconds: when overdeck.ai deletes an install in status reconnect; absent for an active install and from an older directory"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7697.md: show deletesAt as a day in the Integrations panel, the Jira box and the CLI, and say it in the user docs."
+        },
+        "items": [
+          {
+            "id": "notice.ac1",
+            "title": "Given a Linear or Slack install with status reconnect and a deletesAt, when Settings → Anywhere → Integrations renders, then its row shows 'Reconnect by <day>. After that, overdeck.ai deletes this installation and its allowlist.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notice.ac2",
+            "title": "Given a Jira sign-in with status reconnect and a deletesAt, when the Integrations panel and the Jira box under Tracker Keys render, then both show the day after which overdeck.ai deletes the sign-in, and a sign-in that no site uses shows 'deleted on <day>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notice.ac3",
+            "title": "Given an active install, or a reconnect install without deletesAt from an older Worker, when the panel, the Jira box or pan integrations list shows it, then it renders no day and no deletion text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notice.ac4",
+            "title": "Given a reconnect install with a deletesAt, when pan integrations list runs, then it prints the sentence with the day under that install, and --json returns deletesAt unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notice.ac5",
+            "title": "Given the Playwright spec pan-6528 in its own isolated browser at phone and desktop width, when the panel has a reconnect row with a deletesAt, then the sentence with the day is visible and the row does not overflow",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The privacy text and its proof table say that an unused connection is deleted after 30 days",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:27:18Z",
+        "metadata": {
+          "issueLabel": "pan-7697",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "traces": [
+            "FR-5"
+          ],
+          "files_scope": [
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md",
+            "docs/CONNECT-SERVICE.md",
+            "tests/unit/docs/legal-pages.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts reports no failed test",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7697.md: put in the new words of P43, P47, P56 and P65 with their proof rows, and tie the 30 days to RECONNECT_TTL_MS in the test."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "docs/legal/privacy.md shows exactly the words of WI-3 in P43, P47, P56 and P65, and every other block, also the date in P1, stays as it is on main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "legal-pages.test.ts rejects a privacy text whose number of days for Linear, Slack or Jira differs from RECONNECT_TTL_MS",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac3",
+            "title": "docs/legal/EVIDENCE.md shows RECONNECT_TTL_MS and endUnrenewed in the rows P43, P47, P56 and P65, contains a row PAN-7697 that says 'yes, not approved, not online', and its Findings name only the check that Linear did not answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac4",
+            "title": "Step 2 of the release list after 0.104.1 in docs/CONNECT-SERVICE.md names PAN-7697 with its four blocks, and the pull request shows their old and new words under \"Words for the operator\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "deletion",
+        "to": "notice",
+        "type": "blocks"
+      },
+      {
+        "from": "deletion",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
