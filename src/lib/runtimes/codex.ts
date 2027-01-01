@@ -21,7 +21,7 @@
 import { existsSync, readFileSync, statSync, writeFileSync, readdirSync, mkdirSync, chmodSync, copyFileSync, lstatSync, readlinkSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
 import { runtimeLaunchIsolation, wrapCommandWithIsolation } from '../agent-isolation/runtime-launch.js'
 import { getManagedTmuxSocketName } from '../tmux.js';
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, win32 } from 'node:path'
 import { homedir } from 'node:os'
 import { promisify } from 'node:util'
 import { exec } from 'node:child_process'
@@ -330,9 +330,12 @@ export function initCodexHome(codexHomeDir: string, opts: InitCodexHomeOpts): vo
       const roots = opts.sandboxWorkspaceWrite.writableRoots.map(root => `"${escapeTomlBasicString(root)}"`)
       lines.push('', '[sandbox_workspace_write]', `network_access = ${opts.sandboxWorkspaceWrite.networkAccess}`, `writable_roots = [${roots.join(', ')}]`)
     }
-    if (windows && opts.sandboxMode !== 'danger-full-access') {
+    const inProfile = opts.trustedDir !== undefined && win32.relative(homedir(), opts.trustedDir) === ''
+    if (windows && opts.sandboxMode !== 'danger-full-access' && !inProfile) {
       // Without this Codex has no sandbox on Windows, turns workspace-write into read-only and asks
       // before every command. This mode needs no set-up and no administrator (PAN-8322 D-5).
+      // In a conversation whose folder is the whole profile, this mode refuses every write there without a
+      // question (codex 0.180.0, `apply_legacy_session_acl_rules`), so there Codex asks instead.
       lines.push('', '[windows]', 'sandbox = "unelevated"')
     }
     // PAN-2521: suppress Codex's blocking "Approaching rate limits — switch to

@@ -4,9 +4,9 @@
  * `codex-conversation.mjs` runs it in its own process. What it answers depends only on the end of the thread:
  *   "ask me …"          a call of Codex's own question tool, which returns at once
  *   "run a command"     a command that writes a file and prints it, valid in PowerShell
- *   "run a command in <folder>"   the same, with the file in that folder
  *   the operator's answer to that question   `mock-reply:answered <answer>`
  *   the result of the command                `mock-reply:done <its last line>`
+ *   a question of Codex's own reviewer, whether a command may run   yes
  *   everything else     `mock-reply:<text>`
  * The facts about the protocol were read from codex-cli 0.180.0.
  */
@@ -14,7 +14,7 @@ import { createServer } from 'node:http';
 import { zstdDecompressSync } from 'node:zlib';
 
 export const QUESTION = 'Which color do you want?';
-const commandFor = (file) => `Set-Content ${file} mock-output; Get-Content ${file}`;
+const COMMAND = 'Set-Content mock-output.txt mock-output; Get-Content mock-output.txt';
 
 const textsOf = (content) => (typeof content === 'string' ? [content] : (content ?? []).map(({ text }) => text ?? ''));
 
@@ -27,11 +27,17 @@ function lastWords(input) {
   return said.findLast((text) => text.trim() !== '' && !isNote(text))?.trim() ?? '';
 }
 
+/** Codex can ask a model, in place of the user, whether a command may run. It names the form of that answer. */
+const isReview = ({ text }) => text?.format?.schema?.properties?.outcome !== undefined;
+
 /** The one item that answers a request body. */
-export function answerTo({ input = [] }) {
+export function answerTo(body) {
+  const { input = [] } = body;
   const items = typeof input === 'string' ? [{ role: 'user', content: input }] : input;
   const id = `${items.length}`;
   const words = (text) => ({ type: 'message', role: 'assistant', id: `msg_${id}`, content: [{ type: 'output_text', text }] });
+
+  if (isReview(body)) return words(JSON.stringify({ outcome: 'allow' }));
 
   const result = items.at(-1);
   if (result?.type === 'function_call_output') return words('I asked. I go on when you answer.');
@@ -49,11 +55,9 @@ export function answerTo({ input = [] }) {
     };
   }
   if (said.startsWith('run a command')) {
-    const folder = /^run a command in (\w+)$/.exec(said)?.[1];
-    const command = commandFor(folder ? `${folder}/mock-output.txt` : 'mock-output.txt');
     return {
       type: 'custom_tool_call', id: `ctc_${id}`, call_id: `call_run_${id}`, namespace: 'functions', name: 'exec',
-      input: `const r = await tools.exec_command(${JSON.stringify({ cmd: command, ...(said === 'run a command with more rights' && { sandbox_permissions: 'require_escalated', justification: 'May I write this file?' }) })}); text(r.output);`,
+      input: `const r = await tools.exec_command({ cmd: ${JSON.stringify(COMMAND)} }); text(r.output);`,
     };
   }
   return words(`mock-reply:${said}`);
@@ -70,7 +74,7 @@ async function handle(request, response, requests) {
   const body = JSON.parse(request.headers['content-encoding'] === 'zstd' ? zstdDecompressSync(raw) : raw);
   const item = answerTo(body);
   const last = Array.isArray(body.input) ? body.input.at(-1) : undefined;
-  requests.push({ model: body.model, item, result: last?.output });
+  requests.push({ model: body.model, item, result: last?.output, review: isReview(body) });
 
   const base = { id: `resp_${requests.length}`, object: 'response', created_at: Math.floor(Date.now() / 1000), model: body.model };
   const usage = { input_tokens: 1, input_tokens_details: null, output_tokens: 1, output_tokens_details: null, total_tokens: 2 };

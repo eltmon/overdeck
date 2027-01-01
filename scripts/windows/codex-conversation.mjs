@@ -25,7 +25,6 @@ import {
 } from './trial-kit.mjs';
 
 const { QUESTION, startStandInOpenAi } = await import('./stand-in-openai.mjs');
-const { probeSandbox } = await import('./codex-sandbox-probe.mjs');
 
 /** The workflow writes this port into the system's settings of Codex. */
 const PORT = 18322;
@@ -51,22 +50,23 @@ const waiting = async () => {
   return pendingInputKinds?.length > 0 || pendingAskUserQuestion ? JSON.stringify({ pendingInputKinds, pendingAskUserQuestion }) : null;
 };
 
-/** Let Codex run a command that writes this file. Nobody may be asked, and no reviewer either. */
-async function commandWrites(words, file) {
+/** Let Codex write a file with a command, without a question to the user and with this many questions to its reviewer. */
+async function commandWrites(folder, reviews) {
+  const file = join(folder, 'mock-output.txt');
   if (existsSync(file)) throw new Error(`${file} is already there`);
-  const results = () => api.requests.filter(({ item }) => item.content?.[0].text.startsWith('mock-reply:done'));
-  const before = results().length;
-  await say(words);
+  const before = api.requests.length;
+  const since = () => api.requests.slice(before);
+  const done = () => since().find(({ item }) => item.content?.[0].text.startsWith('mock-reply:done'));
+  await say('run a command please');
   await until('the result of the command', 90_000, async () => {
     const asked = await waiting();
     if (asked) throw new Error(`the conversation waits: ${asked}`);
-    return results().length > before;
+    return done();
   });
-  if (!existsSync(file)) throw new Error(`the command gave ${JSON.stringify(results().at(-1).result)}`);
+  if (!existsSync(file)) throw new Error(`the command gave ${JSON.stringify(done().result)}`);
   if (readFileSync(file, 'utf8').trim() !== 'mock-output') throw new Error(`${file} holds ${JSON.stringify(readFileSync(file, 'utf8'))}`);
-  // The reviewer that Codex can ask instead of the user is a model of its own.
-  const models = [...new Set(api.requests.map(({ model }) => model))];
-  if (models.join() !== MODEL) throw new Error(`the stand-in was asked for ${models.join(', ')}`);
+  const asked = since().filter(({ review }) => review).length;
+  if (asked !== reviews) throw new Error(`the reviewer was asked ${asked} times, not ${reviews}`);
   return file;
 }
 
@@ -153,12 +153,6 @@ await trial(async () => {
     return address;
   });
 
-  await step('MEASURED, not checked: where a command of Codex may write', async () => {
-    const [codex] = globSync('node_modules/@openai/**/bin/codex.exe', { cwd: join(homedir(), '.local') });
-    await probeSandbox(join(homedir(), '.local', codex), madeUpSignIn(), startStandInOpenAi);
-    await until('the end of the probes', 20_000, () => pidsOf('codex.exe').length === 0);
-  });
-
   await step('after the sign-in the kept message is sent and answered once', async () => {
     mkdirSync(join(homedir(), '.codex'), { recursive: true });
     writeFileSync(nativeAuth, JSON.stringify(madeUpSignIn(), null, 2));
@@ -174,22 +168,19 @@ await trial(async () => {
     answeredOnce('second message');
   });
 
-  for (const [words, file] of [['run a command in notes', join(homedir(), 'notes', 'mock-output.txt')], ['run a command', join(homedir(), 'mock-output.txt')]]) {
-    await step(`MEASURED, not checked: "${words}" in the profile`, async () => {
-      mkdirSync(join(homedir(), 'notes'), { recursive: true });
-      return await commandWrites(words, file).catch((error) => `refused: ${error.message}`);
-    });
-  }
-  await step('in a conversation with a folder of its own, a command writes into that folder, and nobody is asked', async () => {
+  // The folder of this conversation is the whole profile, where the sandbox of Codex refuses every write. So
+  // Overdeck leaves the sandbox out, and Codex asks first: its own reviewer, as a new user has it.
+  await step('in the whole profile a command writes a file after a review, and the user is not asked', () => commandWrites(homedir(), 1));
+  await step('in the folder "Projects" a command writes a file, and nobody is asked', async () => {
     const first = name;
-    const folder = join(homedir(), 'trial folder');
-    mkdirSync(folder);
-    followConversation(JSON.parse(await request('POST', '/api/conversations', { message: 'message in a folder', harness: 'codex', model: MODEL, cwd: folder })));
+    const folder = join(homedir(), 'Projects');
+    mkdirSync(folder, { recursive: true }); // A conversation without a project starts there when it exists.
+    followConversation(JSON.parse(await request('POST', '/api/conversations', { message: 'message in a folder', harness: 'codex', model: MODEL })));
     try {
       await reply('message in a folder', 150_000);
-      const written = await commandWrites('run a command', join(folder, 'mock-output.txt'));
+      const file = await commandWrites(folder, 0);
       await request('POST', conversation('stop'));
-      return written;
+      return file;
     } finally {
       followConversation({ name: first });
     }
@@ -237,7 +228,7 @@ await trial(async () => {
     const found = transcripts();
     if (found.length !== 1) throw new Error(`the conversation has ${found.length} session files: ${found.join(', ')}`);
     const all = [await messages(), readFileSync(found[0], 'utf8')];
-    for (const words of ['first message', 'second message', 'done', 'answered Blue', 'third message']) {
+    for (const words of ['first message', 'second message', 'done mock-output', 'answered Blue', 'third message']) {
       if (!all.every((where) => where.includes(`mock-reply:${words}`))) throw new Error(`the answer "${words}" is gone`);
     }
     return thread;

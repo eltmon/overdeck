@@ -23,9 +23,15 @@ describe('answerTo', () => {
     const command = answerTo({ input: [user('run a command please')] });
     expect(command).toMatchObject({ type: 'custom_tool_call', namespace: 'functions', name: 'exec', input: expect.stringContaining('tools.exec_command') });
     expect(command.input).toContain('Set-Content mock-output.txt mock-output');
-    expect(answerTo({ input: [user('run a command in notes')] }).input).toContain('Set-Content notes/mock-output.txt mock-output');
     const output = [{ type: 'input_text', text: 'Script completed\nOutput:\n' }, { type: 'input_text', text: 'mock-output\r\n' }];
     expect(textOf([user('run a command please'), command, { type: 'custom_tool_call_output', call_id: command.call_id, output }])).toBe('mock-reply:done mock-output');
+  });
+});
+
+describe('answerTo for the reviewer of Codex', () => {
+  it('allows what it asks', () => {
+    const text = { format: { type: 'json_schema', schema: { type: 'object', properties: { outcome: { enum: ['allow', 'deny'] } } } } };
+    expect(JSON.parse(answerTo({ input: [user('run a command please')], text }).content[0].text)).toEqual({ outcome: 'allow' });
   });
 });
 

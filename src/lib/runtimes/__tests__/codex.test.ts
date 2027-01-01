@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse as parseToml } from '@iarna/toml'
 
@@ -464,6 +464,15 @@ describe('initCodexHome', () => {
       expect(config()).not.toHaveProperty('windows')
       initCodexHome(agentHome(), { effort: 'high', sandboxMode: 'workspace-write', platform: 'linux' })
       expect(config()).not.toHaveProperty('windows')
+    })
+
+    it('leaves the sandbox out when the folder is the whole profile', () => {
+      const windowsIn = (trustedDir: string) => {
+        initCodexHome(agentHome(), { effort: 'high', sandboxMode: 'workspace-write', trustedDir, platform: 'win32' })
+        return config().windows
+      }
+      expect(windowsIn(homedir())).toBeUndefined()
+      expect(windowsIn(join(homedir(), 'Projects'))).toEqual({ sandbox: 'unelevated' })
     })
 
     it('copies the sign-in and uses junctions on Windows', () => {
