@@ -155,6 +155,22 @@ describe('LeftColumn (PAN-5293 F-D18)', () => {
     expect(screen.getByTestId('left-column-lists').style.width).toBe('310px');
   });
 
+  it('the arrow keys on the handle save a step from the rendered width (PAN-8431)', () => {
+    localStorage.setItem(LEFT_COLUMN_WIDTH_KEY, '480');
+    renderShell();
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const width = this.getAttribute('data-testid') === 'left-column-lists' ? 300 : 0;
+      return { top: 0, bottom: 0, left: 0, right: 0, width, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    const handle = screen.getByRole('separator', { name: 'Resize lists' });
+    expect(handle.tabIndex).toBe(0);
+    fireEvent.keyDown(handle, { key: 'ArrowRight' });
+    expect(screen.getByTestId('left-column-lists').style.width).toBe('316px');
+    expect(localStorage.getItem(LEFT_COLUMN_WIDTH_KEY)).toBe('316');
+    fireEvent.keyDown(handle, { key: 'Home' });
+    expect(localStorage.getItem(LEFT_COLUMN_WIDTH_KEY)).toBe('200');
+  });
+
   it('[ folds the list column away and persists; the menu stays, with the project mark and New (PAN-7480 D-3)', () => {
     renderShell();
     const menu = screen.getByTestId('left-menu');

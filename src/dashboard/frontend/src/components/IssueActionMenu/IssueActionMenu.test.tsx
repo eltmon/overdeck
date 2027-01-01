@@ -443,6 +443,20 @@ describe('IssueActionMenu', () => {
     expect(within(overflow).queryByTestId('issue-action-viewPr')).not.toBeInTheDocument();
   });
 
+  it('shows the items of its place at the end, and a press closes the menu and returns the focus (PAN-8431)', () => {
+    const onSelect = vi.fn();
+    renderMenu(<IssueActionMenu issueId="PAN-1" mode="primary-strip" extraItems={[{ key: 'down', label: 'Move down', onSelect }]} />);
+    const trigger = screen.getByTestId('issue-action-overflow-button');
+    fireEvent.click(trigger);
+    const items = within(screen.getByTestId('issue-action-overflow-menu')).getAllByRole('menuitem');
+    expect(items.length).toBeGreaterThan(1);
+    expect(items.at(-1)).toHaveTextContent('Move down');
+    fireEvent.click(items.at(-1)!);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('issue-action-overflow-menu')).toBeNull();
+    expect(trigger).toHaveFocus();
+  });
+
   it('renders only registry-backed action rows in grouped overflow', () => {
     renderMenu(
       <IssueActionMenu

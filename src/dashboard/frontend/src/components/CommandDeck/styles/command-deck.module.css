@@ -1632,6 +1632,20 @@
   flex-shrink: 0;
 }
 
+/* The two rows that are buttons: full width, without the look of a button. */
+.deaconButton {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+}
+
+.deaconButton:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
 .deaconHeader {
   display: flex;
   align-items: center;

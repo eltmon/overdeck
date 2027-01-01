@@ -992,6 +992,54 @@ describe('chat ModelPicker dropdown portal (PAN-4266)', () => {
     });
   });
 
+  it('Escape closes only the list, from the search field and from its button, and returns the focus (PAN-8431)', async () => {
+    const user = userEvent.setup();
+    const aroundKey = vi.fn();
+    render(<div onKeyDown={aroundKey}><ModelPicker value="claude-sonnet-4-6" onChange={vi.fn()} /></div>);
+    const trigger = await screen.findByRole('button', { name: /Claude Sonnet 4\.6/i });
+    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+    for (const from of ['search', 'trigger']) {
+      await user.click(trigger);
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByPlaceholderText('Search models…')).toHaveFocus();
+      if (from === 'trigger') trigger.focus();
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog', { name: 'Choose a model' })).toBeNull();
+      expect(trigger).toHaveFocus();
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    }
+    expect(aroundKey).not.toHaveBeenCalled();
+  });
+
+  it('returns the focus after a choice, and Tab goes round inside the list (PAN-8431)', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<ModelPicker value="claude-sonnet-4-6" onChange={onChange} />);
+    const trigger = await screen.findByRole('button', { name: /Claude Sonnet 4\.6/i });
+    await user.click(trigger);
+    const buttons = within(screen.getByRole('dialog', { name: 'Choose a model' })).getAllByRole('button');
+    buttons.at(-1)!.focus();
+    await user.tab();
+    expect(buttons[0]).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(buttons.at(-1)).toHaveFocus();
+    await user.click(buttons.at(-1)!);
+    expect(onChange).toHaveBeenCalled();
+    expect(screen.queryByTestId('model-picker-dropdown')).toBeNull();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('puts the focus on the list of a locked picker, and Escape returns it (PAN-8431)', async () => {
+    const user = userEvent.setup();
+    render(<ModelPicker value="claude-sonnet-4-6" onChange={vi.fn()} lockedReason="Locked while it runs" />);
+    const trigger = await screen.findByRole('button', { name: /Claude Sonnet 4\.6/i });
+    await user.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'Choose a model' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('model-picker-dropdown')).toBeNull();
+    expect(trigger).toHaveFocus();
+  });
+
   it('closes on an outside mousedown but stays open for a mousedown inside the dropdown', async () => {
     const user = userEvent.setup();
     render(<ModelPicker value="claude-sonnet-4-6" onChange={vi.fn()} />);

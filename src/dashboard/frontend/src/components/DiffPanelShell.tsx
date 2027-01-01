@@ -5,6 +5,7 @@
 
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { cn } from '../lib/utils'
+import { RESIZE_HANDLE_FOCUS, resizeHandleProps } from './shared/resizeHandle'
 
 export type DiffPanelMode = 'inline' | 'sheet' | 'sidebar'
 
@@ -27,7 +28,8 @@ function getDiffPanelHeaderRowClassName(mode: DiffPanelMode) {
   )
 }
 
-function ResizeHandle({ widthRef, onWidthChange }: {
+function ResizeHandle({ width, widthRef, onWidthChange }: {
+  width: number
   widthRef: React.RefObject<number>
   onWidthChange: (width: number) => void
 }) {
@@ -58,7 +60,14 @@ function ResizeHandle({ widthRef, onWidthChange }: {
 
   return (
     <div
-      className="group absolute inset-y-0 left-0 z-30 flex w-2 -translate-x-1/2 cursor-col-resize items-center justify-center"
+      {...resizeHandleProps({
+        label: 'Resize diff', orientation: 'vertical', grow: 'ArrowLeft', step: 16,
+        value: width, min: MIN_WIDTH, max: window.innerWidth * MAX_WIDTH_RATIO, onResize: onWidthChange,
+      })}
+      className={cn(
+        'group absolute inset-y-0 left-0 z-30 flex w-2 -translate-x-1/2 cursor-col-resize items-center justify-center',
+        RESIZE_HANDLE_FOCUS,
+      )}
       onPointerDown={handlePointerDown}
     >
       <div className="h-8 w-1 rounded-full bg-border/50 transition-colors group-hover:bg-primary/60 group-active:bg-primary" />
@@ -92,7 +101,7 @@ export function DiffPanelShell(props: {
       )}
       style={isInline ? { width: `${width}px`, minWidth: `${MIN_WIDTH}px` } : undefined}
     >
-      {isInline && <ResizeHandle widthRef={widthRef} onWidthChange={handleWidthChange} />}
+      {isInline && <ResizeHandle width={width} widthRef={widthRef} onWidthChange={handleWidthChange} />}
       <div className="border-b border-border">
         <div className={getDiffPanelHeaderRowClassName(props.mode)}>{props.header}</div>
       </div>
