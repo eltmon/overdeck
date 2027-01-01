@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8447",
   "created": "2027-01-01T21:16:37.652Z",
-  "updated": "2027-01-01T22:04:39.728Z",
+  "updated": "2027-01-01T22:04:45.326Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -94,9 +94,10 @@
       "doneAt": "2027-01-01T22:04:39.728Z"
     },
     "agy-trial": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8447",
-      "claimedAt": "2027-01-01T22:04:33.799Z"
+      "claimedAt": "2027-01-01T22:04:33.799Z",
+      "doneAt": "2027-01-01T22:04:45.325Z"
     },
     "real-programs.ac1": {
       "status": "completed",
@@ -113,6 +114,14 @@
     "real-programs.ac4": {
       "status": "completed",
       "doneAt": "2027-01-01T22:04:39.728Z"
+    },
+    "agy-trial.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:04:45.325Z"
+    },
+    "agy-trial.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:04:45.325Z"
     }
   }
 }
