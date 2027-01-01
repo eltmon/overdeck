@@ -2,8 +2,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ConversationStartWait, StartAccount, WaitingStart } from '@overdeck/contracts';
+import type { ConversationStartWait, SignInState, StartAccount, WaitingStart } from '@overdeck/contracts';
 
+import { noteAccountChoice } from '../../../../lib/signIn';
 import { WAITING_START_QUERY_KEY } from '../../../../lib/waitingStart';
 import { WaitingMessage } from '../WaitingMessage';
 
@@ -28,6 +29,9 @@ let posts: { url: string; body: unknown }[];
 let failing: string | null;
 let choice: () => Response;
 let resumed: () => Response | Promise<Response>;
+let signInState: SignInState;
+const SIGN_IN = '/api/conversations/conv-1/sign-in';
+const OPEN_RUN = { state: 'open', offline: false, page: null } as const;
 const everything = vi.fn();
 
 beforeEach(() => {
@@ -37,6 +41,8 @@ beforeEach(() => {
   failing = null;
   choice = () => Response.json({ model: 'claude-opus-5-5', waiting: null });
   resumed = () => Response.json({ name: 'conv-1' });
+  signInState = { way: 'browser', run: null };
+  noteAccountChoice(null);
   everything.mockClear();
   popoutTerminal.mockClear();
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -45,6 +51,12 @@ beforeEach(() => {
       posts.push({ url, body: init.body ? JSON.parse(String(init.body)) : undefined });
       if (failing && url.startsWith(failing)) return Response.json({ error: 'spawn codex ENOENT' }, { status: 500 });
       if (url === '/api/start-account') return choice();
+      if (url === SIGN_IN) {
+        const { do: action } = JSON.parse(String(init.body)) as { do: string };
+        if (action === 'window') return Response.json({ ...signInState, sessionName: 'reauth-1' });
+        signInState = { ...signInState, run: OPEN_RUN };
+        return Response.json(signInState);
+      }
       if (url.startsWith('/api/prereqs/terminals/')) return Response.json({ sessionName: 'setup' });
       if (url.startsWith('/api/prereqs/installs/')) return Response.json({ block: null, job: { state: 'idle' } });
       return resumed();
@@ -52,6 +64,7 @@ beforeEach(() => {
     if (url === '/api/prereqs/installs') {
       return Response.json({ targets: Object.fromEntries(NAMES.map((name) => [name, { block: blocked.includes(name) ? 'unsupported-platform' : null, job: jobs[name] ?? { state: 'idle' } }])) });
     }
+    if (url === SIGN_IN) return Response.json(signInState);
     if (url === '/api/disk-alert') return Response.json({ level: 'ok' });
     return Response.json({ checks: [], startAccount: { account: null, signedIn: false, asks: true, offered: ['claude', 'chatgpt', 'google'] } });
   }));
@@ -94,7 +107,7 @@ describe('WaitingMessage', () => {
   ])('%s', async (_state, wait, more, texts, labels) => {
     const { container } = show(wait, more);
     await settle();
-    expect(words(container)).toEqual([...SAVED, ...texts]);
+    await waitFor(() => expect(words(container)).toEqual([...SAVED, ...texts]));
     expect(buttons()).toEqual(labels);
     expect(container.textContent).not.toMatch(PROGRAMS);
     expect(posts).toEqual([]);
@@ -129,18 +142,89 @@ describe('WaitingMessage', () => {
     expect(everything).toHaveBeenCalledTimes(1);
   });
 
-  it.each<[StartAccount, string, string]>([['claude', 'claude', 'Claude'], ['chatgpt', 'codex', 'ChatGPT'], ['google', 'agy', 'Google']])('opens the sign-in of %s on a click', async (account, terminal, name) => {
-    show({ action: signIn(terminal) }, { account });
-    press(`Sign in to ${name}`);
-    await waitFor(() => expect(popoutTerminal).toHaveBeenCalledWith('setup', `Sign in to ${name}`));
-    expect(posts.map(({ url }) => url)).toEqual([`/api/prereqs/terminals/${terminal}`]);
+  it.each<[StartAccount, string, string]>([['claude', 'claude', 'Claude'], ['chatgpt', 'codex', 'ChatGPT'], ['google', 'agy', 'Google']])('opens the page of %s on a click, and no window', async (account, terminal, name) => {
+    const { container } = show({ action: signIn(terminal) }, { account });
+    fireEvent.click(await screen.findByRole('button', { name: `Sign in to ${name}` }));
+    expect(await screen.findByRole('heading', { name: 'Finish signing in in your browser' })).toHaveFocus();
+    expect(words(container).slice(0, 2)).toEqual(SAVED);
+    expect(container.textContent).toContain(`You sign in on ${name}'s own page. Overdeck never sees your password. Your idea is saved.`);
+    press('Open the page again');
+    expect(await screen.findByText('The page is open again.')).toBeVisible();
+    expect(posts).toEqual([{ url: SIGN_IN, body: { do: 'open' } }, { url: SIGN_IN, body: { do: 'again' } }]);
+    expect(popoutTerminal).not.toHaveBeenCalled();
+  });
+
+  it('opens the page by itself once after a choice in this tab, and not in another one or after a reload', async () => {
+    show({ action: { kind: 'account' } });
+    fireEvent.click(await screen.findByText('Continue with ChatGPT'));
+    await waitFor(() => expect(posts.map(({ url }) => url)).toEqual(['/api/start-account']));
+    await settle();
+    cleanup();
+
+    posts = [];
+    show({ action: signIn('codex') });
+    expect(await screen.findByRole('heading', { name: 'Finish signing in in your browser' })).toBeVisible();
+    expect(posts).toEqual([{ url: SIGN_IN, body: { do: 'open' } }]);
+    cleanup();
+
+    // Another tab, or this one after a reload, has no choice in its memory.
+    posts = [];
+    signInState = { way: 'browser', run: null };
+    show({ action: signIn('codex') });
+    expect(await screen.findByRole('button', { name: 'Sign in to ChatGPT' })).toBeEnabled();
+    expect(posts).toEqual([]);
+  });
+
+  it.each<[string, () => void]>([
+    ['for another program', () => noteAccountChoice('claude', 'conv-1')],
+    ['for another message', () => noteAccountChoice('chatgpt', 'conv-2')],
+    ['for the way window', () => { noteAccountChoice('chatgpt', 'conv-1'); signInState = { way: 'window', run: null }; }],
+    ['of more than ten minutes ago', () => {
+      const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() - 11 * 60_000);
+      noteAccountChoice('chatgpt', 'conv-1');
+      now.mockRestore();
+    }],
+  ])('opens nothing by itself after a choice %s', async (_case, choose) => {
+    choose();
+    show({ action: signIn('codex') });
+    expect(await screen.findByRole('button', { name: 'Sign in to ChatGPT' })).toBeEnabled();
+    expect(posts).toEqual([]);
+    expect(popoutTerminal).not.toHaveBeenCalled();
+  });
+
+  it('opens the window where there is no page to open', async () => {
+    signInState = { way: 'window', run: null };
+    show({ action: signIn('agy') }, { account: 'google' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in to Google' }));
+    await waitFor(() => expect(popoutTerminal).toHaveBeenCalledWith('reauth-1', 'Sign in to Google'));
+    expect(posts).toEqual([{ url: SIGN_IN, body: { do: 'window' } }]);
+  });
+
+  it('follows the sign-in by itself, and shows the window of a question on a click', async () => {
+    signInState = { way: 'browser', run: OPEN_RUN };
+    show({ action: signIn('claude') }, { account: 'claude' });
+    await screen.findByRole('heading', { name: 'Finish signing in in your browser' });
+    signInState = { way: 'browser', run: { ...OPEN_RUN, state: 'asks' } };
+    await screen.findByRole('heading', { name: 'Claude needs an answer from you' }, { timeout: 4000 });
+    press('Open the window');
+    await waitFor(() => expect(popoutTerminal).toHaveBeenCalledWith('reauth-1', 'Sign in to Claude'));
+    signInState = { way: 'browser', run: { ...OPEN_RUN, state: 'ended' } };
+    expect(await screen.findByText('One moment. Overdeck is getting ready.', {}, { timeout: 4000 })).toBeVisible();
+    expect(posts).toEqual([{ url: SIGN_IN, body: { do: 'window' } }]);
+  });
+
+  it('opens the window of a program without one of the three accounts', async () => {
+    show({ action: signIn('grok') }, { account: null });
+    press('Sign in');
+    await waitFor(() => expect(popoutTerminal).toHaveBeenCalledWith('setup', 'Sign in'));
+    expect(posts.map(({ url }) => url)).toEqual(['/api/prereqs/terminals/grok']);
   });
 
   it('goes back to the question with "Use another account"', async () => {
     const waiting = { name: 'conv-1', text: 'A small game', wait: { state: 'needs-you', line: '', action: { kind: 'account' } }, account: 'chatgpt', canChangeAccount: true };
     choice = () => Response.json({ model: 'gpt-6.1-terra', waiting });
     const { client } = show({ action: signIn('codex') });
-    press(OTHER);
+    fireEvent.click(await screen.findByRole('button', { name: OTHER }));
     await waitFor(() => expect(client.getQueryData(WAITING_START_QUERY_KEY)).toEqual({ waiting }));
     expect(posts).toEqual([{ url: '/api/start-account', body: { account: null, conversation: 'conv-1' } }]);
   });
@@ -159,14 +243,13 @@ describe('WaitingMessage', () => {
 
   it.each<[string, Partial<ConversationStartWait>, string, string]>([
     ['the install', { action: { kind: 'tool', id: 'codex' } }, '/api/prereqs/installs/', 'Get them now'],
-    ['the sign-in', { action: signIn('codex') }, '/api/prereqs/terminals/', 'Sign in to ChatGPT'],
+    ['the sign-in', { action: signIn('codex') }, SIGN_IN, 'Sign in to ChatGPT'],
     ['the retry', { state: 'failed', action: { kind: 'retry' } }, '/api/conversations/', 'Try again'],
     ['the change', { state: 'working' }, '/api/start-account', OTHER],
   ])('says in plain words that %s did not work', async (_case, wait, url, button) => {
     failing = url;
     const { container } = show(wait);
-    await settle();
-    press(button);
+    fireEvent.click(await screen.findByRole('button', { name: button }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/^That did not work\. Try again\.$/);
     expect(container.textContent).not.toMatch(PROGRAMS);
   });

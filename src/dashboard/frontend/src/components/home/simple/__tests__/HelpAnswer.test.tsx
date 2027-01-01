@@ -2,8 +2,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { StartAccountReport } from '@overdeck/contracts';
+import type { SignInState, StartAccountReport } from '@overdeck/contracts';
 import { useConnectionState } from '../../../../lib/connectionState';
+import { noteAccountChoice } from '../../../../lib/signIn';
 import { useDashboardStore } from '../../../../lib/store';
 import { HelpAnswer } from '../HelpAnswer';
 
@@ -23,6 +24,8 @@ let program: Record<string, unknown>;
 let targets: Record<string, unknown>;
 let answers: Record<string, () => Response>;
 let defaultHarness: string | null;
+let signIn: SignInState;
+const OPEN_RUN = { state: 'open', offline: false, page: null } as const;
 let startAccount: Partial<StartAccountReport> | undefined;
 const onBack = vi.fn();
 
@@ -46,6 +49,8 @@ beforeEach(() => {
   answers = {};
   defaultHarness = null;
   startAccount = undefined;
+  signIn = { way: 'browser', run: null };
+  noteAccountChoice(null);
   const prerequisites = () => Response.json({
     platform: 'linux', allRequiredFound: true, checks: [], backend: { available: true }, startAccount,
     codingAgents: { state: 'needs-sign-in', defaultModel: null, defaultHarness, signInHarness: null, agents: [program] },
@@ -54,6 +59,12 @@ beforeEach(() => {
     const url = String(input);
     const own = answers[`${init?.method ?? 'GET'} ${url}`];
     if (own) return own();
+    if (url.startsWith('/api/sign-in/')) {
+      const action = init?.body && (JSON.parse(String(init.body)) as { do: string }).do;
+      if (action === 'window') return Response.json({ ...signIn, sessionName: 'reauth-1' });
+      if (action) signIn = { ...signIn, run: action === 'stop' ? null : OPEN_RUN };
+      return Response.json(signIn);
+    }
     if (url.startsWith('/api/prerequisites')) return prerequisites();
     if (url === '/api/prereqs/installs') return Response.json({ starting: false, targets });
     if (url === '/api/disk-alert') return Response.json({ level: 'ok' });
@@ -74,25 +85,52 @@ describe('HelpAnswer', () => {
     await button('Sign in to Claude');
   });
 
-  it('opens the sign-in window of the program that the first message goes to', async () => {
-    answers['POST /api/prereqs/terminals/claude'] = () => Response.json({ sessionName: 'auth-1' });
+  it('signs in in the browser, and shows the steps again after it', async () => {
     show();
     fireEvent.click(await button('Sign in to Claude'));
-    await waitFor(() => expect(popout).toHaveBeenCalledWith('auth-1', 'Sign in to Claude'));
+    expect(await screen.findByRole('heading', { name: 'Finish signing in in your browser' })).toHaveFocus();
+    expect(screen.getByText("You sign in on Claude's own page. Overdeck never sees your password. After that, you say what you want to make.")).toBeVisible();
+    expect(screen.getByText('Can you help me set you up?')).toBeVisible();
+    expect(document.body.textContent).not.toMatch(/saved/);
+
+    signIn = { way: 'browser', run: { ...OPEN_RUN, state: 'ended' } };
+    program = { ...program, signIn: 'ok', signInCommands: [] };
+    await waitFor(() => expect(step('Sign in to your account').getByText('Done')).toBeVisible(), { timeout: 4000 });
+    await button('Say what you want to make');
+    expect(popout).not.toHaveBeenCalled();
+    expect(sent('POST')).toEqual(['/api/sign-in/claude']);
   });
 
-  it('says plainly that the window did not open', async () => {
-    answers['POST /api/prereqs/terminals/claude'] = () => Response.json({ error: RAW }, { status: 500 });
+  it('ends the sign-in with "Use another account", and asks the question', async () => {
+    signIn = { way: 'browser', run: OPEN_RUN };
+    show();
+    fireEvent.click(await button('Use another account'));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Which account do you have?');
+    await waitFor(() => expect(signIn.run).toBeNull());
+    fireEvent.click(await button('Go back'));
+    await button('Sign in to Claude');
+  });
+
+  it('opens the window where there is no page to open, and sees the sign-in in it', async () => {
+    signIn = { way: 'window', run: null };
+    show();
+    fireEvent.click(await button('Sign in to Claude'));
+    await waitFor(() => expect(popout).toHaveBeenCalledWith('reauth-1', 'Sign in to Claude'));
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toContain('/api/prerequisites?refresh=1'));
+    expect(screen.getByRole('heading', { name: 'Yes. I am already doing it.' })).toBeVisible();
+  });
+
+  it('says plainly that the sign-in did not start', async () => {
+    answers['POST /api/sign-in/claude'] = () => Response.json({ error: RAW }, { status: 500 });
     show();
     fireEvent.click(await button('Sign in to Claude'));
     expect(await screen.findByText('That did not work. Try again.')).toBeVisible();
     expect(popout).not.toHaveBeenCalled();
   });
 
-  it('gets a missing program first and opens nothing by itself; then the button opens the window', async () => {
+  it('gets a missing program first and opens nothing by itself; then the button opens the page', async () => {
     program = { ...program, installed: false, signIn: 'unchecked', signInCommands: [] };
     answers['POST /api/prereqs/installs/claude'] = () => { targets = { ...targets, claude: running }; return Response.json(running); };
-    answers['POST /api/prereqs/terminals/claude'] = () => Response.json({ sessionName: 'auth-1' });
     const client = show();
     fireEvent.click(await button('Sign in to Claude'));
     expect(await screen.findByText('Overdeck gets what your account needs. This takes a minute.')).toBeVisible();
@@ -103,9 +141,10 @@ describe('HelpAnswer', () => {
     await act(() => client.invalidateQueries({ queryKey: ['setup-installs'] }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Sign in to Claude' })).toBeEnabled());
     await waitFor(() => expect(client.getQueryData<{ codingAgents: { agents: { installed: boolean }[] } }>(['prerequisites'])!.codingAgents.agents[0]!.installed).toBe(true));
-    expect(popout).not.toHaveBeenCalled();
+    expect(sent('POST')).toEqual(['/api/prereqs/installs/claude']);
     fireEvent.click(screen.getByRole('button', { name: 'Sign in to Claude' }));
-    await waitFor(() => expect(popout).toHaveBeenCalledTimes(1));
+    await screen.findByRole('heading', { name: 'Finish signing in in your browser' });
+    expect(popout).not.toHaveBeenCalled();
   });
 
   it('says plainly that the install failed, and tries again on a click', async () => {
@@ -163,7 +202,7 @@ describe('HelpAnswer', () => {
     };
     answers['POST /api/prereqs/installs/agy'] = () => Response.json(running);
     targets = { ...targets, agy: idle };
-    show();
+    const client = show();
     fireEvent.click(await button('Choose your account'));
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Which account do you have?');
     expect(document.body.textContent).not.toMatch(/Your message is saved|Can you help me/);
@@ -181,6 +220,12 @@ describe('HelpAnswer', () => {
     fireEvent.click(await button('Sign in to Google'));
     await waitFor(() => expect(sent('POST')).toEqual(['/api/start-account', '/api/prereqs/installs/agy']));
     expect(await screen.findByText('Overdeck gets what your account needs. This takes a minute.')).toBeVisible();
+
+    // The click on "Continue with Google" still counts once the program is there.
+    program = { ...program, installed: true, signIn: 'missing', signInCommands: ['agy'] };
+    await act(() => client.invalidateQueries({ queryKey: ['prerequisites'] }));
+    await screen.findByRole('heading', { name: 'Finish signing in in your browser' });
+    expect(sent('POST')).toEqual(['/api/start-account', '/api/prereqs/installs/agy', '/api/sign-in/agy']);
     expect(popout).not.toHaveBeenCalled();
   });
 
