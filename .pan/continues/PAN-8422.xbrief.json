@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8422",
   "created": "2027-01-01T20:25:08.332Z",
-  "updated": "2027-01-01T20:58:17.442Z",
+  "updated": "2027-01-01T20:58:18.117Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
         "kind": "result",
         "text": "Answer od-3b7c8502 on 2027-01-01: Yes, these words (Recommended). Old and new words with proof: https://github.com/eltmon/overdeck/issues/8422#issuecomment-8290650788"
       }
+    },
+    "privacy-words": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8422",
+      "claimedAt": "2027-01-01T20:58:18.117Z"
     }
   }
 }
