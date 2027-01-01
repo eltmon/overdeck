@@ -4,17 +4,17 @@
     "created": "2027-01-01T17:38:21.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7885: Shared sessions and teams: prompts, starts and answers of guests and members wait in \"To approve\"",
-    "updated": "2027-01-01T17:42:43.636Z"
+    "updated": "2027-01-01T17:43:17.593Z"
   },
   "plan": {
     "id": "pan-7885",
     "title": "Shared sessions and teams: prompts, starts and answers of guests and members wait in \"To approve\"",
-    "status": "proposed",
+    "status": "running",
     "uid": "8db3640f-455e-4fd0-97de-41ec022426b2",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T17:38:21.000Z",
-    "updated": "2027-01-01T17:42:43.636Z",
+    "updated": "2027-01-01T17:43:17.593Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7885",
@@ -884,5 +884,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
