@@ -110,6 +110,8 @@ export function makeLastLook({ people, files }: LastLookDeps) {
   }
 
   return {
+    /** The name of the first kept file that is not what the conversation named; null: all are. */
+    changedFile,
     /** Who is in the place now, for the moment when the owner switches it on. Throws like `PlacePeople.members`, and after 30 seconds. */
     members: (ref: ChatPlaceRef): Promise<readonly string[] | null> => inTime(people.members(ref)),
     /** Why the message may not go out now, as a whole sentence for the owner; null: it may. Never rejects. */

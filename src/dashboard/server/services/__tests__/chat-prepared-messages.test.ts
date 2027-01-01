@@ -26,6 +26,9 @@ let prepared: PreparedMessages;
 let kept: PreparedMessage[];
 let outcome: ReturnType<ApprovalGate['keepPrepared']>;
 let isEnabled: boolean;
+let showFirst: boolean;
+/** What sending at once answers. */
+let sends: Awaited<ReturnType<ApprovalGate['sendPrepared']>>;
 let refusing: boolean;
 let install: object | null;
 /** The conversation that a name means now, after a `/clear` or a handoff; null for one that is gone. */
@@ -50,6 +53,8 @@ beforeEach(async () => {
   kept = [];
   outcome = 'waits';
   isEnabled = true;
+  showFirst = true;
+  sends = null;
   refusing = false;
   install = { installer: { id: 'olive', name: 'Olive' }, allowlist: [{ id: 'mia', name: 'Mia' }] };
   successor = {};
@@ -70,6 +75,11 @@ beforeEach(async () => {
     keepPrepared(message) {
       if (outcome === 'waits' || outcome === 'replaced') kept.push(message);
       return outcome;
+    },
+    showFirst: () => showFirst,
+    async sendPrepared(message) {
+      if (sends === null) kept.push(message);
+      return sends;
     },
     now: () => 2_000,
   });
@@ -120,6 +130,32 @@ describe('the place', () => {
     await connect({ ...LAUNCH, place: 'C2' }, '#Launch');
     expect(await prepare({ place: '#launch' })).toMatchObject({ code: 'choose-place' });
     expect(await prepare({ place: 'C2' })).toMatchObject({ ok: true, place: '#Launch' });
+  });
+});
+
+describe('with messages of Overdeck going out at once (PAN-8465)', () => {
+  beforeEach(() => { showFirst = false; });
+
+  it('sends it, says so, and keeps none for the operator', async () => {
+    await connect(LAUNCH, '#launch');
+    const result = await prepare();
+    expect(result).toEqual({ ok: true, place: '#launch', service: 'Slack', thread: 'new', replaced: false, sent: true, kept: [], left: [], folders: null });
+    expect(kept).toHaveLength(1);
+  });
+
+  it('answers with the reason when it did not go out, and keeps no file', async () => {
+    await connect(LAUNCH, '#launch');
+    await writeFile(join(dir, 'project', 'budget.csv'), 'a,b');
+    sends = { why: 'The check for keys and passwords found something, so nothing was sent.' };
+    expect(await prepare({ files: ['budget.csv'] })).toEqual({ ok: false, status: 409, code: 'not-sent', error: sends.why });
+  });
+
+  it('says that the chat is off, and keeps no file', async () => {
+    await connect(LAUNCH, '#launch');
+    await writeFile(join(dir, 'project', 'budget.csv'), 'a,b');
+    sends = 'off';
+    expect(await prepare({ files: ['budget.csv'] })).toMatchObject({ code: 'chat-off' });
+    expect(await sets()).toEqual([]);
   });
 });
 

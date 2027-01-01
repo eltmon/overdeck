@@ -31,7 +31,7 @@ const PATH_MAX_CHARS = 4_000;
 const BAD_BODY = { error: `body must be { message, files }, with the id of the chat message and at most ${PATHS_MAX} paths`, code: 'bad-body' } as const;
 const NOT_A_CONVERSATION = { error: 'only a conversation can answer a connected chat', code: 'not-a-conversation' } as const;
 const NO_CHATS = { error: 'No chat is connected on this machine now.', code: 'no-connected-chats' } as const;
-const NOTE = 'Your operator decides whether these files go out. Do not write that they arrived.';
+const NOTE = 'These files go out with your answer, unless your operator chose to look first. Do not write that they arrived.';
 
 function bodyOf(text: string): { readonly message: string; readonly files: readonly string[] } | null {
   let body: unknown;

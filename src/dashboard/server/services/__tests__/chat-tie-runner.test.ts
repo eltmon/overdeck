@@ -77,6 +77,8 @@ let holds: boolean;
 /** What the gate was offered of a turn in which something else spoke, and whether it keeps it. */
 let mixed: Array<{ from: AnswerSource; answer: string; text: string }>;
 let keepsMixed: boolean;
+/** The operator looks at messages of Overdeck before they go out (PAN-8465). */
+let looked: boolean;
 /** What the gate was told of each answer that it was offered. */
 let facts: KeptAnswer[];
 let enabled: boolean;
@@ -175,7 +177,7 @@ function open(): void {
   });
   runner?.stop();
   status = new ChatStatusLines({ path: () => join(dir, 'chat-status-lines.json'), now: () => clock });
-  runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, keepAnswer: (from, answer, text, why) => { mixed.push({ from, answer, text }); facts.push(why); return keepsMixed; }, keepPrepared: () => 'waits', forgetPlace: (...place) => { rulesEnded.push(place); }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
+  runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, keepAnswer: (from, answer, text, why) => { mixed.push({ from, answer, text }); facts.push(why); return keepsMixed; }, keepPrepared: () => 'waits', sendPrepared: async () => null, showFirst: () => looked, looksFirst: () => looked, forgetPlace: (...place) => { rulesEnded.push(place); }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
 }
 
 function register(): void {
@@ -245,6 +247,7 @@ beforeEach(async () => {
   mixed = [];
   facts = [];
   keepsMixed = true;
+  looked = true;
   enabled = true;
   canAttach = true;
   placeRefuses = false;
@@ -405,6 +408,89 @@ describe('something that comes later than the answer (PAN-8348)', () => {
     await say('and the budget?');
     await passes(1);
     expect(delivered[0]!.message).not.toContain('prepare_chat_message');
+  });
+});
+
+describe('with messages of Overdeck going out at once (PAN-8465)', () => {
+  const asked = async (): Promise<string> => {
+    await tie();
+    await say('when is it ready?');
+    await passes(1);
+    return (await only()).id;
+  };
+
+  it('says in the message that a later one and the files go out without a check', async () => {
+    looked = false;
+    const id = await asked();
+    expect(delivered[0]!.message).toContain(`with reply_to "${id}", or without reply_to for a new message in the channel. It goes out at once.`);
+    expect(delivered[0]!.message).toContain('nobody checks them first');
+    expect(delivered[0]!.message).not.toContain('Your operator decides');
+  });
+
+  it('does not keep a mixed turn for the operator: it asks the conversation to send the answer, once it is free', async () => {
+    looked = false;
+    const id = await asked();
+    conversations['otter']!.activity = idle('m1');
+    answer = { kind: 'mixed', text: 'On Friday.' };
+    delivered = [];
+    await passes(3);
+    expect(mixed).toEqual([]);
+    expect(posts).toEqual([line('mixedAsked')]);
+    expect(await states()).toEqual([]);
+    expect(delivered).toEqual([{
+      name: 'otter',
+      message: `From Overdeck: something else was written in this conversation while you answered chat message ${id} from the Slack channel "Design", so that answer was not posted. Send your answer to that message with the tool prepare_chat_message and reply_to "${id}", and write only what everybody there may read.`,
+    }]);
+    await passes(3);
+    expect(delivered).toHaveLength(1);
+    expect(await ties.notices()).toEqual([]);
+  });
+
+  it('says only that the answer is not posted where the conversation has no tool', async () => {
+    looked = false;
+    canAttach = false;
+    await asked();
+    conversations['otter']!.activity = idle('m1');
+    answer = { kind: 'mixed', text: 'On Friday.' };
+    delivered = [];
+    await passes(3);
+    expect(posts).toEqual([line('mixed')]);
+    expect(delivered).toEqual([]);
+    expect(await ties.notices()).toEqual([]);
+  });
+
+  it('a notice waits while the conversation works, comes back after a certain failure, and holds a newer message behind it', async () => {
+    await tie();
+    conversations['otter']!.activity = working;
+    await ties.notify('otter', 'From Overdeck: your message was not sent.');
+    await ties.notify('otter', 'From Overdeck: your message was not sent.');
+    await say('and now?');
+    await passes(2);
+    expect(delivered).toEqual([]);
+    conversations['otter']!.activity = idle('m1');
+    door = { status: 409, body: {} };
+    await passes(1);
+    expect(delivered.map(({ message }) => message)).toEqual(['From Overdeck: your message was not sent.']);
+    expect(await ties.notices()).toMatchObject([{ attempts: 1 }]);
+    door = { status: 200, body: {} };
+    delivered = [];
+    await passes(1);
+    expect(delivered.map(({ message }) => message)).toEqual(['From Overdeck: your message was not sent.']);
+    await passes(1);
+    expect(delivered).toHaveLength(2);
+    expect(delivered[1]!.message).toContain('and now?');
+  });
+
+  it('a notice of unknown result is not handed over again, and one for a stopped conversation is dropped', async () => {
+    door = new Error('lost');
+    await ties.notify('otter', 'From Overdeck: one.');
+    await passes(3);
+    expect(delivered).toHaveLength(1);
+    conversations['otter']!.stopped = true;
+    await ties.notify('otter', 'From Overdeck: two.');
+    await passes(1);
+    expect(delivered).toHaveLength(1);
+    expect(await ties.notices()).toEqual([]);
   });
 });
 

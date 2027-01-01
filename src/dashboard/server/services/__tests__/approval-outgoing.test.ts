@@ -64,6 +64,7 @@ const run = vi.fn<GateDoor<Payload>['run']>();
 function startGate(): ApprovalGate {
   files = new ChatFiles({ root: () => join(dir, 'chat-files') });
   const made = makeApprovalGate({
+    showFirst: () => true, saveShowFirst: async () => undefined,
     now: Date.now, newId: () => `m-${(ids += 1)}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files, people: { members, isOutside }, log: (line) => { lines.push(line); },
   });
   made.register<Payload>({

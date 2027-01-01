@@ -44,6 +44,9 @@
  * counts down, it was approved or went on by itself. A repeated message is the same question there, so its line stays
  * as it is. Every other text is a post of its own.
  *
+ * Messages of Overdeck do not wait (PAN-8465, `approval-at-once.ts`). They go out at once, unless the owner chose to see
+ * them first, or asked to see one answer. Messages of other people wait as before.
+ *
  * A message of a person the owner chose goes on by itself after a countdown (PAN-8246, `approval-countdown.ts`).
  * `deliver` sends it as after a press, and only `tick` of this module can ask for that. Nobody may have read it, so
  * the writer, the agent and the history never hear that the owner approved it. A message of Overdeck for a chosen
@@ -56,15 +59,10 @@ import { randomBytes } from 'node:crypto';
 
 import {
   type ChatFileRef,
-  chatFileWhyText,
   type MessageService,
   type MessageTarget,
   TO_APPROVE_REASON_MAX,
   TO_APPROVE_TEXT_MAX,
-  type ToApproveAttachments,
-  type ToApproveDecided,
-  type ToApproveEntry,
-  type ToApproveFeed,
   type ToApproveTarget,
 } from '@overdeck/contracts';
 
@@ -77,8 +75,6 @@ import {
   endForeignMessage,
   type ForeignCommentRef,
   type ForeignMessageContext,
-  type ForeignMessagePerson,
-  type ForeignMessageRecipient,
   type ForeignMessageRecord,
   getForeignMessage,
   getForeignMessageByEvent,
@@ -88,7 +84,6 @@ import {
   keepForeignComments,
   listEndedForeignMessages,
   listForeignMessagePeople,
-  listForeignMessageRecipients,
   purgeForeignMessage,
   listForeignMessagesWaitingSince,
   listLiveForeignMessages,
@@ -108,26 +103,28 @@ import { noteOperatorAnswer } from '../../../lib/push/operator-answers.js';
 import { credentialKey, isPersonCredential } from '../person-credential.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
 import { type AnswerFile, makeAnswerFileSender, type PostFilesHow } from './approval-answer-files.js';
-import { COUNTDOWN_TEXT, isAutomaticPaused, makeApprovalCountdown, setAutomaticPaused } from './approval-countdown.js';
+import { makeAtOnce } from './approval-at-once.js';
+import { COUNTDOWN_TEXT, makeApprovalCountdown, setAutomaticPaused } from './approval-countdown.js';
+import { DECIDED_SHOWN, makeApprovalFeed, NOTICE_SEEN } from './approval-feed.js';
 import { describeTarget, othersCanWrite } from './approval-gate-facts.js';
 import { makeKeptAnswers } from './approval-kept-answers.js';
 import { makeLastLook, type PlacePeople } from './approval-last-look.js';
-import { automaticOf, forgetRecipients, isOutgoing, makeOutgoing, recipientsNow } from './approval-outgoing.js';
+import { forgetRecipients, isOutgoing, makeOutgoing } from './approval-outgoing.js';
 import { placePeople } from './approval-place-people.js';
-import { BAD_PEOPLE, BAD_SECONDS, DECIDED, FILES_LOADING, filesNotShown, GOES_ON_ALREADY, isSeconds, LINKS_NOT_SHOWN, NO_ANSWER_TO_HOLD, NO_FILE, NO_PERSON, NOT_OWNER, NOTHING_TO_SEND, OLD_REVISION, refuse, serviceOff, UNKNOWN, type GateResult } from './approval-refusals.js';
+import { BAD_PEOPLE, BAD_SECONDS, DECIDED, FILES_LOADING, filesNotShown, GOES_ON_ALREADY, GOES_OUT_AT_ONCE, isSeconds, LINKS_NOT_SHOWN, NO_ANSWER_TO_HOLD, NO_FILE, NO_PERSON, NOT_OWNER, NOTHING_TO_SEND, OLD_REVISION, refuse, serviceOff, UNKNOWN, type GateResult } from './approval-refusals.js';
+import { saveShowOutgoingFirst, showsOutgoingFirst } from '../../../lib/integrations/outgoing-settings.js';
 import { allLeft, type ChatFileLoader, chatFiles, type ChatFiles, type ChatFileSet } from './chat-files.js';
 
 export const WAITING_PER_WRITER = 5;
 export const WAITING_MAX = 200;
 export const EXPIRES_AFTER_MS = 7 * 24 * 3_600_000;
 export const KEPT_AFTER_END_MS = 30 * 24 * 3_600_000;
-export const DECIDED_SHOWN = 20;
+export { DECIDED_SHOWN };
 /** Longer than any delivery takes. */
 export const DELIVERY_OVERDUE_MS = 3 * 60_000;
 /** How long after a refused yes a second one sends the text without the files. */
 export const TEXT_ONLY_YES_MS = 10 * 60_000;
 
-const NOTICE_SEEN = 'notice_seen';
 const answerFirstKey = (door: string, placeKey: string): string => `answer_first:${door}:${placeKey}`;
 
 declare const passed: unique symbol;
@@ -189,6 +186,8 @@ export interface GateDoor<P> {
   postAnswer?(payload: P, text: string): Promise<void>;
   /** Posts the files of a held answer where `postAnswer` posts its text. Throws when one did not arrive. */
   postFiles?(payload: P, files: readonly AnswerFile[], how: PostFilesHow): Promise<void>;
+  /** Whether a second try of a failed post cannot post it twice (PAN-8465). Absent: never. */
+  mayRepeat?(error: unknown, what: 'text' | 'files'): boolean;
   /** The tracker comments that hold the words. Absent where the messages are in no tracker. */
   comments?(payload: P): readonly ForeignCommentRef[];
   /** The files of a message. Absent where the service brings only their number. */
@@ -258,6 +257,9 @@ export interface ApprovalGateDeps {
   readonly files: Pick<ChatFiles, 'load' | 'view' | 'read' | 'forget'>;
   /** Who is in a channel or space, for the last look before a message of Overdeck goes out by itself. */
   readonly people: PlacePeople;
+  /** The owner chose to see messages of Overdeck before they go out (PAN-8465). Asked freshly each time. */
+  showFirst(): boolean;
+  saveShowFirst(showFirst: boolean): Promise<void>;
   log(line: string): void;
 }
 
@@ -274,6 +276,7 @@ export const WRITER_TEXT = {
   answerWaits: (owner: string) => `The answer waits for ${owner}.`,
   answerFilesWait: (owner: string) => `The answer has files, so it waits for ${owner}.`,
   answerKept: (owner: string) => `${sentence(owner)} does not share an answer.`,
+  answerNotSent: 'This answer could not be posted. The conversation was told why.',
 } as const;
 
 const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -313,14 +316,41 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
   const accountOf = ({ door, payload }: Pick<ForeignMessageRecord, 'door' | 'payload'>): string | null => doorOf(door)?.account(payload) ?? null;
 
   const answerFileSender = makeAnswerFileSender({ files: deps.files, now: deps.now, log });
+  const lastLook = makeLastLook({ people: deps.people, files: deps.files });
+  /** Hands words of Overdeck to a conversation; set by whoever runs the connected chats. */
+  let notify: (conversation: string, text: string) => void = () => undefined;
+
+  const atOnce = makeAtOnce({
+    now: deps.now,
+    log,
+    door: doorOf,
+    sending,
+    async filesLoaded(record) {
+      loadFiles(record);
+      await loading.get(record.id);
+    },
+    forgetFiles: (record) => forgetFiles(record),
+    lastLook,
+    sender: answerFileSender,
+    notify: (conversation, text) => notify(conversation, text),
+    tellNotSent: ({ id, door, payload }) => tell(id, door, payload, WRITER_TEXT.answerNotSent),
+  });
+
+  /** A send that nobody waits for, but `idle` does. */
+  function inBackground(id: string, work: Promise<void>): void {
+    const run = work.catch(() => log(id, 'not_sent'));
+    posts.add(run);
+    void run.finally(() => posts.delete(run));
+  }
 
   const outgoing = makeOutgoing({
     now: deps.now,
     newId: deps.newId,
     log,
     door: doorOf,
+    showFirst: deps.showFirst,
     files: deps.files,
-    lastLook: makeLastLook({ people: deps.people, files: deps.files }),
+    lastLook,
     tellWaits: ({ id, door, payload, context }) => tell(id, door, payload, WRITER_TEXT.answerFilesWait(ownerNameOf(context.ownerName))),
   });
 
@@ -481,7 +511,8 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       target: written.target,
       text: written.text,
       context: kept,
-      answerFirst: registered.postAnswer !== undefined && getForeignMessageSetting(answerFirstKey(door, written.place.key)) === '1',
+      // The box is remembered for a place only while the owner looks at messages of Overdeck (PAN-8465).
+      answerFirst: registered.postAnswer !== undefined && deps.showFirst() && getForeignMessageSetting(answerFirstKey(door, written.place.key)) === '1',
       arrivedAtMs: deps.now(),
     }, holds);
     if (!isKept) return disconnected(id);
@@ -506,101 +537,25 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       const record = getForeignMessage(id);
       return record !== null && outgoing.willCount(record);
     },
+    showFirst: deps.showFirst,
+    sendAndReport: (id) => inBackground(id, atOnce.sendAndReport(id)),
+    send: (id) => atOnce.send(id),
     tellWaits: ({ id, door, payload }, ownerName, why) => tell(id, door, payload, (why === 'first' ? WRITER_TEXT.answerWaits : WRITER_TEXT.answerFilesWait)(ownerNameOf(ownerName))),
   });
 
   // ---- what the owner sees ----
 
-  function attachmentsOf(record: ForeignMessageRecord): ToApproveAttachments | null {
-    const files = filesOf(record);
-    if (files === null) return null;
-    const set = deps.files.view(files.key);
-    if (set === null) return { state: 'loading' };
-    // What an earlier Send already brought does not go again.
-    const arrived = record.kind === 'answer' ? record.passedOn?.kept ?? [] : [];
-    return { state: 'ready', kept: set.kept.filter(({ name }) => !arrived.includes(name)).map(({ n, name, type, size, link }) => ({ n, name, type, size, ...(link === undefined ? {} : { link }) })), left: set.left.map(({ name, why }) => ({ name, why: chatFileWhyText(why) })) };
-  }
-
-  /** An issue's agent posts no answer. */
-  const canHoldAnswer = (record: ForeignMessageRecord): boolean =>
-    record.kind === 'message' && record.target.issueId === null && doorOf(record.door)?.postAnswer !== undefined;
-
-  function entryOf(record: ForeignMessageRecord, people: readonly ForeignMessagePerson[], recipients: readonly ForeignMessageRecipient[]): ToApproveEntry {
-    const { context } = record;
-    const { prepared } = context;
-    const attachments = attachmentsOf(record);
-    return {
-      id: record.id,
-      kind: record.kind,
-      service: record.door as MessageService,
-      status: record.status,
-      revision: record.revision,
-      writerId: record.writerId,
-      writerName: record.writerName,
-      placeLabel: record.placeLabel,
-      text: record.text,
-      quoted: context.quoted,
-      ...(context.quotedWriter === undefined ? {} : { quotedWriter: context.quotedWriter }),
-      ...(context.quoteMissing === undefined ? {} : { quoteMissing: context.quoteMissing }),
-      ...(context.mixed === undefined ? {} : { mixed: context.mixed }),
-      ...(prepared === undefined ? {} : { prepared: { to: prepared.to, ...(prepared.replaced === undefined ? {} : { replaced: prepared.replaced }) } }),
-      thread: context.thread,
-      files: context.files,
-      ...(attachments === null ? {} : { attachments }),
-      repeats: record.repeats,
-      arrivedAt: new Date(record.arrivedAtMs).toISOString(),
-      target: deps.describeTarget(record.target),
-      answerFirst: canHoldAnswer(record) ? record.answerFirst : null,
-      answers: record.parentId === null ? null : getForeignMessage(record.parentId)?.text ?? null,
-      lastError: record.lastError,
-      ...(record.kind === 'message' ? { automatic: automaticOf(record, countdown.ruleOf(record, people)) } : outgoing.partOf(record, recipients)),
-    };
-  }
-
-  function decidedOf(record: ForeignMessageRecord): ToApproveDecided {
-    return {
-      id: record.id,
-      kind: record.kind,
-      service: record.door as MessageService,
-      status: record.status,
-      writerId: record.writerId,
-      writerName: record.writerName,
-      placeLabel: record.placeLabel,
-      text: record.text,
-      arrivedAt: new Date(record.arrivedAtMs).toISOString(),
-      endedAt: new Date(record.endedAtMs ?? record.arrivedAtMs).toISOString(),
-      editedText: record.editedText,
-      reason: record.reason,
-      // A try that failed, or that started nothing, passed nothing on.
-      ...(record.status !== 'sent' || record.reason !== null || record.passedOn === null ? {} : {
-        files: { passedOn: record.passedOn.kept, left: record.passedOn.left.map(({ name, why }) => ({ name, why: chatFileWhyText(why) })) },
-      }),
-      ...(record.status === 'sent' && record.autoSeconds !== null ? { automaticAfter: record.autoSeconds } : {}),
-      ...(record.context.prepared === undefined ? {} : { prepared: true }),
-    };
-  }
-
-  const peopleNow = (people = listForeignMessagePeople()): Required<Pick<ToApproveFeed, 'people' | 'recipients' | 'paused'>> => ({
-    people: people.map(({ id, door, writerId, writerName, seconds, sinceMs }) => ({
-      id, service: door as MessageService, writerId, writerName, seconds, since: new Date(sinceMs).toISOString(),
-    })),
-    recipients: recipientsNow(),
-    paused: isAutomaticPaused(),
+  const { attachmentsOf, canHoldAnswer, looksFirst, peopleNow, feed } = makeApprovalFeed({
+    files: deps.files,
+    filesOf,
+    takesAnswers: (door) => doorOf(door)?.postAnswer !== undefined,
+    showFirst: deps.showFirst,
+    describeTarget: (target) => deps.describeTarget(target),
+    othersCanWrite: () => deps.othersCanWrite(),
+    ruleOf: (record, people) => countdown.ruleOf(record, people),
+    partOf: (record, recipients) => outgoing.partOf(record, recipients),
+    reopenCutOff,
   });
-
-  /** Nothing in it changes by itself, so a reader can compare two answers to see whether anything changed. */
-  async function feed(): Promise<ToApproveFeed> {
-    reopenCutOff();
-    const people = listForeignMessagePeople();
-    const recipients = listForeignMessageRecipients();
-    return {
-      entries: listLiveForeignMessages().map((record) => entryOf(record, people, recipients)),
-      decided: listEndedForeignMessages(DECIDED_SHOWN).map(decidedOf),
-      othersCanWrite: await deps.othersCanWrite(),
-      noticeSeen: getForeignMessageSetting(NOTICE_SEEN) !== null,
-      ...peopleNow(people),
-    };
-  }
 
   async function list(credential: DashboardCredential | null): Promise<GateResult> {
     return isPersonCredential(credential) ? { status: 200, body: await feed() } : NOT_OWNER;
@@ -626,7 +581,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     if (typeof revision !== 'number' || !Number.isInteger(revision)) return refuse(400, 'bad-decision', 'revision must be the number of the text you read');
     const record = getForeignMessage(id);
     if (record === null) return UNKNOWN;
-    if (record.status !== 'waiting') return DECIDED;
+    if (record.status !== 'waiting' || record.context.atOnce !== undefined) return DECIDED;
     return record.revision === revision ? record : OLD_REVISION;
   }
 
@@ -736,7 +691,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       return OLD_REVISION;
     }
 
-    if (door.postAnswer !== undefined) setForeignMessageSetting(answerFirstKey(record.door, record.placeKey), as.holds ? '1' : '0');
+    if (door.postAnswer !== undefined && deps.showFirst()) setForeignMessageSetting(answerFirstKey(record.door, record.placeKey), as.holds ? '1' : '0');
     const files = filesOf(record);
     if (files !== null) {
       // Before the delivery, which can end before `sent` runs and writes what it knows better.
@@ -817,6 +772,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     if (record.status !== 'waiting') return DECIDED;
     if (isOutgoing(record)) {
       if (answerFirst !== undefined) return NO_ANSWER_TO_HOLD;
+      if (!deps.showFirst()) return GOES_OUT_AT_ONCE;
       return outgoing.switchOn(record, seconds).then((refused) => {
         if (refused !== null) return refused;
         changed();
@@ -865,10 +821,17 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     return { status: 200, body: { id, answerFirst } };
   }
 
-  /** Changes or removes one person of either direction, or pauses all of them. */
-  function changePeople(credential: DashboardCredential | null, body: Record<string, unknown>): GateResult {
+  /** Changes or removes one person of either direction, or pauses all of them, or turns "show them to me first" on or off. */
+  function changePeople(credential: DashboardCredential | null, body: Record<string, unknown>): GateResult | Promise<GateResult> {
     if (!isPersonCredential(credential)) return NOT_OWNER;
-    const { id, seconds, remove, paused } = body;
+    const { id, seconds, remove, paused, showFirst } = body;
+    if (showFirst !== undefined) {
+      if (typeof showFirst !== 'boolean' || id !== undefined || paused !== undefined) return BAD_PEOPLE;
+      return deps.saveShowFirst(showFirst).then(() => {
+        changed();
+        return { status: 200, body: peopleNow() };
+      }, (error: unknown) => refuse(422, 'setting-not-saved', messageOf(error)));
+    }
     if (typeof paused === 'boolean' && id === undefined) {
       setAutomaticPaused(paused);
     } else if (typeof id !== 'string' || paused !== undefined || (remove === undefined) === (seconds === undefined) || (remove !== undefined && remove !== true)) {
@@ -936,6 +899,8 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       const owner = ownerNameOf(record.context.ownerName);
       if (record.context.prepared === undefined) tell(record.id, record.door, record.payload, record.kind === 'answer' ? WRITER_TEXT.answerKept(owner) : WRITER_TEXT.expired(owner));
     }
+    // What a restart left of the messages that go out at once.
+    inBackground('recover', atOnce.recover());
     // After a restart nobody has loaded them, or they are on the disk and not yet known.
     for (const record of listLiveForeignMessages()) if (record.status === 'waiting') loadFiles(record);
     if (any) changed();
@@ -959,6 +924,12 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     },
     admit,
     ...keptAnswers,
+    looksFirst,
+    showFirst: deps.showFirst,
+    /** Whoever runs the connected chats says how words reach a conversation (PAN-8465). */
+    tellConversations(tellOne: (conversation: string, text: string) => void): void {
+      notify = tellOne;
+    },
     refusesFiles: answerFileSender.refuses,
     feed,
     list,
@@ -996,5 +967,7 @@ export const approvalGate: ApprovalGate = makeApprovalGate({
   othersCanWrite,
   files: chatFiles,
   people: placePeople,
+  showFirst: showsOutgoingFirst,
+  saveShowFirst: saveShowOutgoingFirst,
   log: (line) => console.info(line),
 });

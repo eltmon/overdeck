@@ -10,6 +10,8 @@ const OWNER: DashboardCredential = { kind: 'root-session' };
 
 export interface TestGate {
   readonly gate: ApprovalGate;
+  /** The owner looks at messages of Overdeck first (PAN-8465). On here, so a test sees the card; set false to send at once. */
+  readonly settings: { showFirst: boolean };
   entries(): Promise<ToApproveFeed['entries']>;
   decided(): Promise<ToApproveFeed['decided']>;
   /** The owner approves the first entry that waits, as it stands. */
@@ -28,7 +30,9 @@ const UNKNOWN_PEOPLE: PlacePeople = { members: async () => null, isOutside: asyn
 export function testGate(now: () => number, files: ApprovalGateDeps['files'] = new ChatFiles(), people: PlacePeople = UNKNOWN_PEOPLE): TestGate {
   let ids = 0;
   let passedMs = 0;
-  const gate = makeApprovalGate({ now: () => now() + passedMs, newId: () => `m-${(ids += 1)}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files, people, log: () => undefined });
+  const settings = { showFirst: true };
+  const gate = makeApprovalGate({ now: () => now() + passedMs, newId: () => `m-${(ids += 1)}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files, people, log: () => undefined,
+    showFirst: () => settings.showFirst, saveShowFirst: async (showFirst) => { settings.showFirst = showFirst; } });
   const entries = async (): Promise<ToApproveFeed['entries']> => (await gate.feed()).entries;
   const first = async (): Promise<ToApproveFeed['entries'][number]> => {
     const [entry] = await entries();
@@ -37,6 +41,7 @@ export function testGate(now: () => number, files: ApprovalGateDeps['files'] = n
   };
   return {
     gate,
+    settings,
     entries,
     decided: async () => (await gate.feed()).decided,
     async approve(body = {}) {

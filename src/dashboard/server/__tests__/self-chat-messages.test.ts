@@ -37,6 +37,10 @@ describe('POST /api/self/chat-messages', () => {
     });
   });
 
+  it('says that a message that went out at once is posted (PAN-8465)', async () => {
+    expect(await call(OTTER, { text: 'Hi' }, { ...WAITS, sent: true })).toMatchObject({ status: 200, body: { status: 'sent', note: 'The message is posted. Do not send it again.' } });
+  });
+
   it('takes the conversation from the token, a text or files alone, and passes a refusal on', async () => {
     const refused = { ok: false, status: 409, code: 'no-connected-place', error: 'Not connected.' } as const;
     expect(await call(OTTER, { text: 'Hi', conversation: 'badger' }, refused)).toEqual({

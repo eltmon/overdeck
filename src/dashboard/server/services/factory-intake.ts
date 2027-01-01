@@ -169,6 +169,7 @@ export function intakeDoor(provider: DelegationProvider, door: HandlerDoor, deps
     ...(status === undefined ? {} : { status }),
     ...(door.postAnswer === undefined ? {} : { postAnswer: async (command: DelegationCommand, text: string) => door.postAnswer?.(command, text, await contextOf(command)) }),
     ...(door.postFiles === undefined ? {} : { postFiles: async (command: DelegationCommand, files: readonly AnswerFile[], how: PostFilesHow) => door.postFiles?.(command, files, how, await contextOf(command)) }),
+    ...(door.mayRepeat === undefined ? {} : { mayRepeat: (error: unknown, what: 'text' | 'files') => door.mayRepeat!(error, what) }),
     ...(loadFile === undefined ? {} : { files: { key: ({ installationId, event }: DelegationCommand) => chatFileKey(provider, installationId, event.id), refs: chatFileRefs, load: loadFile } }),
   };
 }

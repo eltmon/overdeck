@@ -2,8 +2,9 @@
  * The messages that a conversation prepares for its connected place by itself (PAN-8348), for example to bring a file
  * that it promised in an answer. The tool `prepare_chat_message` calls `prepare`.
  *
- * - Nothing here posts. The message goes to the approval gate (`keepPrepared`), which waits for the owner's Send, and
- *   the place hears nothing before that.
+ * - Nothing here posts. The message goes to the approval gate, which sends it at once (`sendPrepared`, PAN-8465), and
+ *   the conversation reads in the result whether it went. When the owner wants to see messages first, it waits for their
+ *   Send instead (`keepPrepared`), and the place hears nothing before that.
  * - Its place is one that is tied to the calling conversation: the one of the earlier message in `replyTo`, else the one
  *   that `place` names, else the only one.
  * - The files go through the checks of an answer (`AnswerFiles.copy`) into a set of their own, and the text through the
@@ -38,6 +39,8 @@ export interface PreparedMessagesDeps {
   /** What ends a post so that people know how to answer; empty when no such line is needed. */
   hintFor(tie: ChatTie): Promise<string>;
   readonly keepPrepared: ApprovalGate['keepPrepared'];
+  readonly sendPrepared: ApprovalGate['sendPrepared'];
+  readonly showFirst: ApprovalGate['showFirst'];
   now(): number;
 }
 
@@ -60,6 +63,8 @@ export type PrepareResult =
       readonly thread: 'new' | 'reply';
       /** It took the place of one that waited. */
       readonly replaced: boolean;
+      /** It is in the place already. Absent: it waits for the owner. */
+      readonly sent?: true;
       readonly kept: readonly { readonly name: string; readonly size: number }[];
       readonly left: readonly LeftChatFile[];
       /** Where files may lie; null when none were named. */
@@ -145,7 +150,7 @@ export class PreparedMessages {
       const at = deps.now();
       const thread = earlier?.thread ?? null;
       const raw = withNotAttached(said ?? ONLY_FILES, left);
-      const outcome = deps.keepPrepared({
+      const prepared: PreparedMessage = {
         id,
         tieId: tie.id,
         door: tie.provider,
@@ -159,15 +164,20 @@ export class PreparedMessages {
         person: personOf(earlier),
         ...(hidesSecret(raw, left) ? { secret: true } : {}),
         ...(copied === null ? {} : { files: keptFiles(key, copied.set) }),
-      });
+      };
+      const waits = deps.showFirst();
+      const outcome = waits ? deps.keepPrepared(prepared) : await deps.sendPrepared(prepared);
       if (outcome === 'being-sent') return BEING_SENT;
       if (outcome === 'off') return OFF;
       if (outcome === 'empty') return NOTHING;
+      // The gate has the files now, and ends them.
       isKept = true;
+      if (outcome !== null && typeof outcome === 'object') return refuse('not-sent', outcome.why);
       // One that takes the place of another had its line counted already.
-      if (outcome === 'waits' && hint !== '') await deps.ties.hinted(tie.id).catch(() => undefined);
+      if (outcome !== 'replaced' && hint !== '') await deps.ties.hinted(tie.id).catch(() => undefined);
       return {
         ok: true, place: memberText(tie.placeLabel), service: port.name.label, thread: earlier === null ? 'new' : 'reply', replaced: outcome === 'replaced',
+        ...(waits ? {} : { sent: true as const }),
         kept: kept.map(({ name, size }) => ({ name, size })), left, folders: copied?.folders ?? null,
       };
     } finally {

@@ -60,6 +60,8 @@ export interface HandlerDoor {
    * that the place has, and throws `AnswerFilesRefused` when the service does not allow files.
    */
   postFiles?(command: DelegationCommand, files: readonly AnswerFile[], how: PostFilesHow, context: IntegrationHandlerContext): Promise<void>;
+  /** Whether a second try of such a failed post cannot post it twice (PAN-8465). Absent: never. */
+  mayRepeat?(error: unknown, what: 'text' | 'files'): boolean;
   /** Loads one file of the command (PAN-7891). Absent where the service brings only their number. */
   loadFile?(command: DelegationCommand, ref: ChatFileRef): ReturnType<ChatFileLoader>;
 }

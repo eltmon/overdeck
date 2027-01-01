@@ -21,6 +21,9 @@
  * is posted. `asked` keeps the first words of a question until then, and `quoted` those of the message it quotes,
  * which is whole until the delivery (PAN-8023). Nothing here logs.
  *
+ * `notices` are words of Overdeck for a conversation, such as why a message did not go out (PAN-8465). The runner
+ * delivers one when its conversation is free, so it never lands in the turn of a chat message.
+ *
  * A finished message leaves the store. Its tie remembers the id, the thread, the writer's name and id, and the time of the
  * last 50, and no words, so that its conversation can prepare a later message for one of these threads (PAN-8348).
  */
@@ -149,8 +152,20 @@ export interface TieSaid extends ChatFileFacts, ChatQuoteFacts {
   readonly passed: Passed;
 }
 
+/** Words of Overdeck that wait for their conversation (PAN-8465). */
+export interface ChatNotice {
+  readonly id: string;
+  readonly conversation: string;
+  readonly text: string;
+  readonly at: number;
+  /** Deliveries that certainly did not arrive. */
+  readonly attempts: number;
+}
+
 interface ChatTiesFile {
   readonly v: 1;
+  /** Absent: none. */
+  readonly notices?: readonly ChatNotice[];
   readonly ties: readonly ChatTie[];
   /** In the order of their arrival. */
   readonly messages: readonly TiedMessage[];
@@ -243,6 +258,12 @@ function messageOf(value: unknown): TiedMessage | null {
   return { id, tieId, eventId, thread, writer: { id: writerId, name, owner, ...(automatic === true ? { automatic } : {}) }, ...(entryId === undefined ? {} : { entryId }), text, ...(asked === undefined ? {} : { asked }), quote, ...(quoted === undefined ? {} : { quoted }), files, ...(fileRefs === undefined ? {} : { fileRefs }), ...(left === undefined ? {} : { left }), state, at, conversation, sentAt, told: told.filter(isTieLine), attempts, answer, closing, ...(value['attached'] === true ? { attached: true as const } : {}) };
 }
 
+function noticeOf(value: unknown): readonly ChatNotice[] {
+  if (!isObject(value)) return [];
+  const { id, conversation, text, at, attempts } = value;
+  return isText(id) && isText(conversation) && isText(text) && isNumber(at) && isNumber(attempts) ? [{ id, conversation, text, at, attempts }] : [];
+}
+
 /** The parsed file, or null when it is not a version-1 file. */
 function fileOf(value: unknown): ChatTiesFile | null {
   if (!isObject(value) || value['v'] !== 1 || !Array.isArray(value['ties']) || !Array.isArray(value['messages'])) return null;
@@ -252,7 +273,8 @@ function fileOf(value: unknown): ChatTiesFile | null {
     if (tie !== null && !ties.some((other) => isAt(other, tie))) ties.push(tie);
   }
   const messages = value['messages'].flatMap((raw) => messageOf(raw) ?? []);
-  return { v: 1, ties, messages: messages.filter(({ tieId }) => ties.some(({ id }) => id === tieId)) };
+  const notices = Array.isArray(value['notices']) ? value['notices'].flatMap(noticeOf) : [];
+  return { v: 1, ties, messages: messages.filter(({ tieId }) => ties.some(({ id }) => id === tieId)), ...(notices.length === 0 ? {} : { notices }) };
 }
 
 function isAt(tie: TiePlace, { provider, installationId, place }: TiePlace): boolean {
@@ -545,6 +567,31 @@ export class ChatTies {
       if (earlier === null) return { ...file, messages };
       return { ...file, messages, ties: file.ties.map((tie) => (tie.id === over.tieId ? { ...tie, recent: [...(tie.recent ?? []), earlier].slice(-EARLIER_MAX) } : tie)) };
     });
+  }
+
+  // ---- words for a conversation (PAN-8465) ----
+
+  /** Keeps words for the runner to hand to the conversation. The same words for it wait once. */
+  async notify(conversation: string, text: string): Promise<void> {
+    await this.deps.store.update((file) => {
+      const notices = file.notices ?? [];
+      if (notices.some((notice) => notice.conversation === conversation && notice.text === text)) return null;
+      return { ...file, notices: [...notices, { id: this.deps.newId(), conversation, text, at: this.deps.now(), attempts: 0 }] };
+    });
+    this.deps.queued();
+  }
+
+  async notices(): Promise<readonly ChatNotice[]> {
+    return (await this.deps.store.read()).notices ?? [];
+  }
+
+  async dropNotice(id: string): Promise<void> {
+    await this.deps.store.update((file) => ({ ...file, notices: (file.notices ?? []).filter((notice) => notice.id !== id) }));
+  }
+
+  /** One that certainly did not arrive waits again. */
+  async keepNotice(notice: ChatNotice): Promise<void> {
+    await this.deps.store.update((file) => ({ ...file, notices: [...(file.notices ?? []), notice] }));
   }
 
   // ---- what a prepared message needs (PAN-8348) ----
