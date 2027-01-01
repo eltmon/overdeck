@@ -185,10 +185,55 @@ If Overdeck first sees the result after merge, it posts the merged link instead.
 
 #### Limits and recovery
 
-- Overdeck ignores edits, pull request comments, bot echoes and mentions inside quotes or code. If an agent comments with your own `gh` login, GitHub identifies you as the sender, so the comment does not wait in To approve.
+- Overdeck ignores edits, pull request comments (except those for a [named bot](#ask-a-named-bot)), bot echoes and mentions inside quotes or code. If an agent comments with your own `gh` login, GitHub identifies you as the sender, so the comment does not wait in To approve.
 - When GitHub does not answer whether the sender has write access, Overdeck keeps the request and asks again for 5 minutes. Then the status comment says that it could not check the access, and nothing runs. A restart of the dashboard in that time ends the request with the same line.
 - GitHub does not resend failed deliveries automatically. If the dashboard was offline or access could not be checked, mention Overdeck again in a new comment. You can also use **Redeliver** in the App's webhook history within 24 hours. Overdeck ignores events it already handled.
 - An absent or empty `repositories` list turns GitHub delegation off. Removing a repository stops updates to its issues. Existing runs continue in Overdeck.
+
+### Ask a named bot
+
+A [managed bot](/configuration/bots#managed-bots) can answer on the issues, pull requests and review discussions of a GitHub repository. It gets only what names it. Everything else goes [to the agent of the issue](#delegate-from-github-issues) as before. For Linear, see [Linear agent](/configuration/linear-agent#ask-a-named-bot).
+
+**Before you start:**
+
+- You [connected GitHub](/configuration/github-app), and the App is installed on a repository that Overdeck works with.
+- The App has the optional rows `issues:write`, `issues` and `issue_comment`. For a comment on a line of a change it also needs `pull_request_review_comment`.
+- You have a managed bot on this computer that uses Claude Code.
+- The people who should ask it have **write or admin access** to the repository.
+
+**An example.** `Release Echo` should answer in `acme/web`:
+
+1. Open **Bots → Show accounts → Connect a bot**. Choose the bot and the GitHub account `acme`.
+2. Write `acme/web` under **Repositories**, and the GitHub login `ada` under **Who can ask it**.
+3. Press **Show what would happen**. It writes nothing on GitHub and saves nothing. Then press **Connect**.
+4. Ada comments on pull request 57, with the name of your own App after `@`:
+
+   ```text
+   @overdeck-agent bot:release-echo does this change need a migration?
+   ```
+
+5. You approve Ada's comment, as [every request of another person](/configuration/to-approve). `Release Echo` answers in a comment of your App. It can also put up to 10 notes on lines of the change.
+
+An answer in a review discussion stays in that discussion. To give a bot an issue without a comment, put the label `bot:release-echo` on it and assign it to the `assignee` of your [GitHub settings](#delegate-from-github-issues).
+
+- **One issue, one chat.** A comment and an assignment on the same issue do not start the bot twice. An issue that an agent works on keeps its agent.
+- **One commit.** The bot is told at which commit you asked. When there is a newer one, its notes do not go onto it, and results of checks for another commit are not used.
+- **Refusals.** "Nothing started: no bot with this name can be reached here." stands for a bot that does not exist and for a repository that it does not work in. Somebody without write access gets no answer. Quoted text and code name nobody.
+
+**Who may approve.** Only you, signed in to Overdeck. Write access, an assignment or a review on GitHub gives nobody that right, and no comment approves a step. Steps that wait are [on the Bots page](/configuration/to-approve#steps-of-a-managed-bot).
+
+**When an answer is missing,** press **Show answers** at the account on the **Bots** page. It says what became of each answer and why.
+
+| You see | What to do |
+| --- | --- |
+| Nothing in the list | GitHub did not deliver the comment, or the writer has no write access. Run `pan doctor`, then comment again, or use **Redeliver** in the App's webhook history within 24 hours. |
+| Waits to be sent | Nothing. Overdeck tries again for up to a day, and looks for the first try before each new one. |
+| The pull request had a newer commit by then | Ask again on the new commit. |
+| The service refused it | The App may not write there. Check its permissions. The text is in the chat. |
+
+**To stop it,** comment `@overdeck-agent bot:release-echo stop` for one issue, or press **Disconnect** on the **Bots** page for the account. Connecting again sends nothing old.
+
+This was tested with made-up GitHub events, not yet with a real repository.
 
 ### Issue Prefix
 

@@ -259,6 +259,30 @@ While the space is connected:
 
 **Disconnect** with one click: in the line above the conversation's message box, or in Settings, also when the space is no longer listed. Threads that still wait for an answer hear that none will come.
 
+## Ask a named bot
+
+A [managed bot](/configuration/bots#managed-bots) can take messages in Google Chat under its own name. Overdeck still answers every message that is not for a bot.
+
+**Before you start:** Google Chat is connected with [requests on](#turn-it-off), and you have a managed bot that uses Claude Code on the computer that receives the messages. The people who should ask it are [allowed to use Overdeck](#who-can-ask), and Overdeck was mentioned once in each space.
+
+**An example.** `Release Echo` should answer in the space `Releases`:
+
+1. Open **Bots → Show accounts → Connect a bot**. Choose the bot and your Google Chat connection.
+2. Check `Releases` under **Takes messages that name no bot in**, and check Ada under **Who can ask it**.
+3. Press **Show what would happen**. It sends nothing and saves nothing. Then press **Connect**.
+4. Ada writes `@Overdeck what changed since yesterday?` in `Releases`. In another space they write `@Overdeck @release-echo what changed since yesterday?`.
+5. You approve Ada's message, as [every message of another person](/configuration/to-approve). `Release Echo` answers in the thread.
+
+Choose Overdeck from the list that opens after @. The name of the bot is plain text after it. Mention Overdeck in each later message too, because Google Chat sends it nothing else. In a thread with one bot, the name of the bot is not needed again. A message that names two bots starts nothing and says so. So does one from a person who is not among the people of the bot: "Nothing started: you cannot ask this bot from here. The person who runs this Overdeck can allow it."
+
+**Who may approve.** Only you, signed in to Overdeck. Nothing that somebody writes in the space approves a step. What the bot wants to do beyond its answer waits [on the Bots page](/configuration/to-approve#steps-of-a-managed-bot), and the thread reads only that a step waits.
+
+**When an answer is missing,** press **Show answers** at the connection on the **Bots** page. It says what became of each answer and why. Overdeck tries again for up to a day when Google Chat is not reached. If the list is empty, the message did not reach the bot: see [Recovery](#recovery). A space that is [connected to a conversation](#connect-a-space-to-a-conversation) cannot belong to a bot as well; disconnect it there first.
+
+**To stop it,** write `@Overdeck @release-echo stop` in the thread for one request, or press **Disconnect** at the connection for all of them. What was not sent yet is not sent any more, and connecting again sends nothing old.
+
+This was tested with a stand-in for Google Chat, not yet in a real space. [Ask a named bot in Slack](/configuration/slack#ask-a-named-bot) has more on names, chats and the list of answers.
+
 ## Questions and approvals
 
 This part is about work that Overdeck started from Google Chat. A [connected conversation](#connect-a-space-to-a-conversation) asks its questions in Overdeck only.

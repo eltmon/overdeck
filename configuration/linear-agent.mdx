@@ -131,6 +131,32 @@ Write `@Overdeck` and a question in a comment on an issue that is not delegated 
 
 A reply in a session whose run has ended, or in a session that was refused, is handled as a mention.
 
+## Ask a named bot
+
+A [managed bot](/configuration/bots#managed-bots) can answer on the issues of a Linear team. It gets only what names it. Every other delegation and mention works as described above.
+
+**Before you start:** the Linear app is installed, [delegation is on](#turn-on-delegation), and you have a managed bot that uses Claude Code on the computer that receives the requests. The people who should ask it are [allowed to delegate](#who-can-delegate).
+
+**An example.** `Release Echo` should answer for the team `ENG`:
+
+1. Open **Bots → Show accounts → Connect a bot**. Choose the bot and your Linear workspace.
+2. Write `ENG` under **Teams**, and check Ada under **Who can ask it**.
+3. Press **Show what would happen**. It sends nothing and saves nothing. Then press **Connect**.
+4. Ada comments on `ENG-42`: `@Overdeck bot:release-echo why does this fail?`
+5. You approve Ada's comment, as [every request of another person](/configuration/to-approve). The session reads "Release Echo works on it. The answer comes here.", and then the answer.
+
+Or give the issue the label `bot:release-echo` and delegate it to Overdeck. The bot then gets the issue, and no agent starts for it. A reply in the same session goes to the same bot. An issue that an agent works on already keeps its agent, unless the comment names a bot.
+
+Two bot names or labels, a name that no bot of this team has, and a person who may not ask the bot start nothing. The session says why, for example "Nothing started: no bot with this name can be reached here."
+
+**Who may approve.** Only you, signed in to Overdeck. Being the assignee or the author of the issue gives nobody that right, and a reply in Linear approves nothing. Steps that wait are [on the Bots page](/configuration/to-approve#steps-of-a-managed-bot).
+
+**When an answer is missing,** press **Show answers** at the workspace on the **Bots** page. It says what became of each answer and why, and **Open the chat** shows the text. Overdeck tries again for up to a day when Linear is not reached, and looks for the first try before each new one. After you changed what the reason names, ask again.
+
+**To stop it,** press **Stop** in the session, or write `@Overdeck bot:release-echo stop`. To end it for the whole workspace, press **Disconnect** on the **Bots** page. Connecting again sends nothing old.
+
+This was tested with a stand-in for Linear, not yet in a real workspace.
+
 ## What Linear shows
 
 While your machine runs a delegated issue, the issue's Linear session shows what Overdeck is doing. Overdeck checks every 30 seconds, and within a few seconds of a change in the pipeline, and posts only what the session does not show yet.
