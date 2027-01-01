@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8432",
   "created": "2027-01-01T21:07:38.998Z",
-  "updated": "2027-01-01T21:10:09.767Z",
+  "updated": "2027-01-01T21:10:11.108Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "spoken-permission.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T21:10:09.766Z"
+    },
+    "spoken-answer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8432",
+      "claimedAt": "2027-01-01T21:10:11.108Z"
     }
   }
 }
