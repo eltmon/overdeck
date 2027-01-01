@@ -4,17 +4,17 @@
     "created": "2027-01-01T20:05:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8439: CodeRabbit follow-up for PAN-7885 (PR #8437): 5 unsettled finding(s)",
-    "updated": "2027-01-01T19:51:45.473Z"
+    "updated": "2027-01-01T19:52:07.643Z"
   },
   "plan": {
     "id": "pan-8439",
     "title": "CodeRabbit follow-up for PAN-7885 (PR #8437): 5 unsettled finding(s)",
-    "status": "proposed",
+    "status": "running",
     "uid": "079ff2dc-3c78-42df-be37-e825b17ac34a",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T20:05:00Z",
-    "updated": "2027-01-01T19:51:45.473Z",
+    "updated": "2027-01-01T19:52:07.643Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8439",
@@ -348,5 +348,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
