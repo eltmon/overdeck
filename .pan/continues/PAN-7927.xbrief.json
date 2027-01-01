@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7927",
   "created": "2027-01-01T17:39:05.545Z",
-  "updated": "2027-01-01T18:52:14.700Z",
+  "updated": "2027-01-01T18:52:15.257Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -87,6 +87,11 @@
     "audit-spec.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T18:52:14.700Z"
+    },
+    "report": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7927",
+      "claimedAt": "2027-01-01T18:52:15.257Z"
     }
   }
 }
