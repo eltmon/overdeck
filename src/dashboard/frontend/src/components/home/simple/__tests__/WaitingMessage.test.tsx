@@ -31,7 +31,7 @@ let choice: () => Response;
 let resumed: () => Response | Promise<Response>;
 let signInState: SignInState;
 const SIGN_IN = '/api/conversations/conv-1/sign-in';
-const OPEN_RUN = { state: 'open', offline: false, page: null } as const;
+const OPEN_RUN = { state: 'open', offline: false, page: null, codeSent: false } as const;
 const everything = vi.fn();
 
 beforeEach(() => {
