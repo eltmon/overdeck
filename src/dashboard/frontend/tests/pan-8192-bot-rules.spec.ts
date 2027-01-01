@@ -123,6 +123,8 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await shot('draft');
     await report.getByRole('button', { name: `Confirm and switch on: ${name} report` }).press('Enter');
     await expect(report).toHaveAttribute('data-state', 'enabled');
+    // The page takes one change at a time. The next button counts when it says that this one is done.
+    await expect(board.getByText(`“${name} report” is on.`)).toBeVisible();
     await expect(report.getByTestId('bot-rule-times')).toContainText('Next: ');
     await report.getByRole('button', { name: `Run now: ${name} report` }).press('Enter');
     await expect(report.getByTestId('bot-rule-run')).toHaveAttribute('data-state', 'due');

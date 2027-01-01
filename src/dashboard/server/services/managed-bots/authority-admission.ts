@@ -68,6 +68,7 @@ import { isPersonCredential } from '../../person-credential.js';
 import { credentialScopes, type DashboardCredential } from '../../routes/dashboard-auth.js';
 import { approvalGate } from '../approval-gate.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
+import type { ManagedBotRouteSender } from './routes-port.js';
 
 /** Where a request came in. A new door adds a member here and gets the same decision. */
 export type ManagedBotIngress =
@@ -77,7 +78,12 @@ export type ManagedBotIngress =
   /** A caller of a bot that is published over A2A, as its credential named it (PAN-8206). */
   | { readonly via: 'a2a'; readonly caller: Pick<ServedCallerRecord, 'id' | 'label'> }
   /** A request for a change at a vendor, for the bot that owns the account (PAN-8213). Who asked was read from their credential before. */
-  | { readonly via: 'write'; readonly request: Pick<WriteRequest, 'id' | 'requester'> };
+  | { readonly via: 'write'; readonly request: Pick<WriteRequest, 'id' | 'requester'> }
+  /** Somebody who wrote to a bot in a connected chat or tracker, as the verified event of the provider named them (PAN-8194). */
+  | { readonly via: 'route'; readonly sender: ManagedBotRouteSender };
+
+/** Who somebody in a chat or a tracker is to a bot. The same person id in another workspace is somebody else. */
+export const managedBotRoutePersonId = ({ provider, installationId, id }: Pick<ManagedBotRouteSender, 'provider' | 'installationId' | 'id'>): string => `${provider}/${installationId}/${id}`;
 
 export interface ManagedBotCaller {
   readonly principal: ManagedBotPrincipal;
@@ -203,6 +209,10 @@ export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = def
     if (ingress.via === 'credential') return ingress.credential === null ? null : callerOfCredential(ingress.credential);
     if (ingress.via === 'a2a') return { principal: servedPrincipal(ingress.caller), installation: ingress.caller.id, source: 'a2a', own: null, parentJobId: null };
     if (ingress.via === 'write') return { principal: writePrincipal(ingress.request), installation: await deps.selfId(), source: 'write', own: null, parentJobId: null };
+    if (ingress.via === 'route') {
+      const { sender } = ingress;
+      return { principal: { kind: 'chat', id: managedBotRoutePersonId(sender), label: (sender.label.trim() || sender.id).slice(0, LABEL_MAX) }, installation: sender.installationId, source: sender.provider, own: null, parentJobId: null };
+    }
     const origin = deps.messageOrigin(ingress.messageId);
     if (origin === null) return null;
     return {

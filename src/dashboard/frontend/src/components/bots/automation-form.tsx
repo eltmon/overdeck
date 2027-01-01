@@ -173,7 +173,7 @@ function missingIn({ when, events, only, issueStates, pullRequestStates }: Form)
 }
 
 /** The server writes what is missing in a field without a capital letter, for every kind of caller. */
-const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`;
+export const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`;
 
 function costText({ runsPerWeek, usdPerRun }: ManagedBotRulePreview['cost'], money: (usd: number) => string): string {
   const often = runsPerWeek === null ? 'As often as it happens' : runsPerWeek < 1 ? 'Less than one run a week' : `About ${Math.round(runsPerWeek)} ${Math.round(runsPerWeek) === 1 ? 'run' : 'runs'} a week`;
@@ -209,7 +209,7 @@ export function RulePreview({ preview, children }: { preview: ManagedBotRulePrev
 }
 
 /** The hint describes the field and is not part of its name. */
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactElement<{ 'aria-describedby'?: string }> }) {
+export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactElement<{ 'aria-describedby'?: string }> }) {
   const hintId = useId();
   return (
     <div className={formStyles.field}>

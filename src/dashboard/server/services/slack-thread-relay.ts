@@ -84,9 +84,9 @@ export function slackTiePort(api: Pick<SlackWebApi, 'post' | 'postLine' | 'updat
   };
 }
 
-/** How a rule of a managed bot answers in a thread (PAN-8192). Slack has no id for a post, so an unsure one is looked for in the thread. */
+/** How a managed bot answers in a thread, for a rule (PAN-8192) or for a person who asked it there (PAN-8194). Slack has no id for a post, so an unsure one is looked for in the thread. */
 export function slackChatRooms({ api, store, installs, now }: {
-  readonly api: Pick<SlackWebApi, 'post' | 'channelName' | 'hasPosted'>;
+  readonly api: Pick<SlackWebApi, 'post' | 'postFiles' | 'channelName' | 'hasPosted'>;
   readonly store: SlackThreadStore;
   readonly installs: Pick<IntegrationInstalls, 'get'>;
   readonly now?: () => number;
@@ -99,7 +99,8 @@ export function slackChatRooms({ api, store, installs, now }: {
     now,
     post: ({ installationId, channel, threadTs }, { what: _what, ...body }) => api.post(installationId, { channel, threadTs, ...body }),
     // A token that overdeck.ai did not hand out is another kind of error: then nothing was sent.
-    isUnsure: (error) => error instanceof SlackApiError && error.code === 'unavailable',
+    isUnsure: (error) => error instanceof SlackApiError && (error.code === 'unavailable' || error.code === 'unconfirmed'),
+    postFile: ({ installationId, channel, threadTs }, { name, bytes, words }, signal) => api.postFiles(installationId, { channel, threadTs }, [{ name, bytes }], signal, words),
     holds: ({ installationId, channel, threadTs }, words, sinceMs) => api.hasPosted(installationId, { channel, threadTs, words, sinceMs }),
     async labelOf({ installationId, channel }) {
       if (channel.startsWith('D')) return 'a direct message in Slack';

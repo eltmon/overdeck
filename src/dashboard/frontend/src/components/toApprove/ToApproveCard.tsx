@@ -75,7 +75,9 @@ function TargetIssue({ issueId, title, url }: { issueId: string; title: string |
 
 function Target({ entry }: { entry: ToApproveEntry }) {
   const { target } = entry;
-  const where = target.issueId !== null
+  const where = target.bot
+    ? <>For the bot <span className="text-foreground">{target.bot.name}</span>{target.projectKey !== null && <> in <span className="text-foreground">{target.projectName ?? target.projectKey}</span></>}. Approving passes the message on. What the bot wants to change still waits for you.</>
+    : target.issueId !== null
     ? <>
         For the issue{' '}
         <TargetIssue issueId={target.issueId} title={target.issueTitle} url={target.issueUrl} />

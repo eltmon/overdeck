@@ -33,6 +33,8 @@ export interface MessageTarget {
   readonly projectKey: string | null
   /** Not empty when the message names no project: the owner picks one of these. */
   readonly projects: readonly { readonly key: string; readonly name: string }[]
+  /** The named bot that gets it (PAN-8194), and the chat that goes on; null for a new one. Absent: none. */
+  readonly bot?: { readonly id: string; readonly name: string; readonly chat?: string | null }
 }
 
 /** The target as the card shows it, read again for every list. */
