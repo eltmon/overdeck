@@ -280,8 +280,8 @@ export function getManagedBotRoomRun(of: { readonly id: string } | { readonly ha
 }
 
 /** The request of a run, or why there is none. It is set once. */
-export function settleManagedBotRoomRun(id: string, { handoffId = null, code = null }: { readonly handoffId?: string; readonly code?: string }, nowMs: number): void {
-  database().prepare('UPDATE managed_bot_room_runs SET handoff_id = ?, code = ?, updated_at = ? WHERE id = ? AND handoff_id IS NULL AND code IS NULL').run(handoffId, code, nowMs, id);
+export function settleManagedBotRoomRun(id: string, { handoffId, code }: { readonly handoffId?: string; readonly code?: string }, nowMs: number): void {
+  database().prepare('UPDATE managed_bot_room_runs SET handoff_id = ?, code = ?, updated_at = ? WHERE id = ? AND handoff_id IS NULL AND code IS NULL').run(handoffId ?? null, code ?? null, nowMs, id);
 }
 
 /** Somebody stopped it. It holds also for a request that is made at this moment. */

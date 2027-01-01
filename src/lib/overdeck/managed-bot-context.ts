@@ -105,7 +105,7 @@ export async function managedBotContextOfJob(jobId: string, nowMs: number): Prom
   const { job } = access;
   const bot = getManagedBot(job.botId)!;
   const chat = managedBotChatOfJob(jobId);
-  const narrowed = { ...bot, skills: managedBotSkillsInChat(bot.skills, chat?.id ?? null) };
+  const narrowed = { ...bot, skills: [...managedBotSkillsInChat(bot.skills, chat?.id ?? null)] };
   const fromHome = chat && database().prepare('SELECT text FROM managed_bot_host_contexts WHERE chat_id = ?').get<{ text: string }>(chat.id);
   if (fromHome) return fromHome.text;
   const members = chat ? listManagedBotChatMembers(chat.id) : [];

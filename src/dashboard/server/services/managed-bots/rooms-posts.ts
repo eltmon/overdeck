@@ -505,8 +505,7 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
         id: newId('mbrp_'), roomId, parentId: answered?.id ?? null, author: me.principal!, text, files: files as string[], kind: kind as ManagedBotHandoffKind, isDirect: direct,
         to: [...new Set([...named, ...readers].map(({ id }) => id))], state: isPlanned ? 'scheduled' : 'posted', dueAtMs,
       }, bots.map(({ id }) => ({ id: newId('mbru_'), memberId: id })), operation, deps.now());
-      if (outcome.kind === 'operation-reused') return refusals.operationReused;
-      if (outcome.kind === 'unknown-file') return chatAnswer(409, 'unknown-file', 'A file is not there any more. Add it again.');
+      if (outcome.kind !== 'kept') return outcome.kind === 'operation-reused' ? refusals.operationReused : chatAnswer(409, 'unknown-file', 'A file is not there any more. Add it again.');
       wake();
       const view = await viewOf(access, null);
       return { status: outcome.replayed ? 200 : 201, body: { post: view.posts.find(({ id }) => id === outcome.post.id) ?? { id: outcome.post.id }, unknown, replayed: outcome.replayed } };

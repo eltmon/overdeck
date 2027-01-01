@@ -325,8 +325,9 @@ export function membershipManagedBotRooms(
       if (opened.status >= 300) return opened;
       const { chat } = opened.body as { chat: ManagedBotChatView };
       const covers = ({ projects }: ManagedBotMemberRecord): boolean => project === null || projects === null || projects.includes(project as string);
-      const readers: ManagedBotPrincipal[] = [
-        { kind: 'operator', id: await deps.selfId(), label: MANAGED_BOT_OPERATOR_LABEL },
+      const operator: ManagedBotPrincipal = { kind: 'operator', id: await deps.selfId(), label: MANAGED_BOT_OPERATOR_LABEL };
+      const readers = [
+        operator,
         ...listManagedBotMembers(botId, deps.now()).filter((member) => member.status === 'active' && covers(member)).map((member) => member.principal),
       ].filter((reader) => !isSamePrincipal(reader, access.caller.principal));
       // Before the message, because whoever comes later reads only what comes after that.

@@ -245,7 +245,7 @@ export function abilitiesManagedBotMemory(
     const caller = await admission.identify({ via: 'credential', credential });
     const access = caller?.parentJobId ? managedBotJobAccess(caller.parentJobId, deps.now()) : null;
     const bot = access?.ok && access.job.mode === 'brokered' ? getManagedBot(access.job.botId) : null;
-    return access?.ok && bot ? { job: access.job, bot: { ...bot, skills: managedBotSkillsInChat(bot.skills, managedBotChatOfJob(access.job.jobId)?.id ?? null) } } : null;
+    return access?.ok && bot ? { job: access.job, bot: { ...bot, skills: [...managedBotSkillsInChat(bot.skills, managedBotChatOfJob(access.job.jobId)?.id ?? null)] } } : null;
   }
 
   async function callerAt(credential: DashboardCredential | null, botId: string): Promise<{ caller: ManagedBotCaller; bot: ManagedBotProfile } | null> {
