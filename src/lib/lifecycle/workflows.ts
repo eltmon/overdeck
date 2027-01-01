@@ -154,7 +154,6 @@ export function close(
 /**
  * closeOut() — Full close-out ceremony.
  *
- * This is the human-gated verification and cleanup workflow.
  * Replaces the monolithic executeCloseOut() function.
  *
  * 1. Verify branch merged (hard fail if not — must pass before any cleanup)

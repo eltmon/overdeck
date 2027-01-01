@@ -1,8 +1,9 @@
 /**
  * PAN-3809: Reclaim unused BuildKit cache before it can exhaust the host disk.
- * The Deacon calls this on its resource-pressure timer. Pruning is intentionally
- * limited to Docker's unused build cache; images, volumes, and workspaces stay
- * behind their existing explicit lifecycle gates.
+ * The Deacon calls this on its resource-pressure timer. By default it prunes
+ * only Docker's unused build cache, which can be built again. Volumes and workspaces
+ * can hold data that is nowhere else, so they and the images stay behind their
+ * existing explicit lifecycle gates.
  */
 
 import { execFile } from 'node:child_process';

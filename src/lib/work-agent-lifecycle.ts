@@ -57,12 +57,7 @@ export interface WorkAgentLifecycleState {
   isCompleted: boolean;
   isCrashed: boolean;
   /** Agent ran `pan done` and a completion marker exists — its work is handed
-   * off. A handed-off agent is never offered a plain resume (PAN-3334): there
-   * is nothing to continue, the resume only relaunches a huge transcript that
-   * the harness compacts, and the session then strands (continuation nets
-   * correctly refuse to re-drive handed-off agents, PAN-2974). The review →
-   * feedback loop is unaffected — it resurrects through `resumeAgent()`
-   * directly, not through this read door. */
+   * off. It can still be resumed. */
   handedOff: boolean;
   runtimeState: string;
   agentStatus: string;

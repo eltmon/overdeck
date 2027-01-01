@@ -5,8 +5,8 @@
  * rules, because they answer different questions:
  *
  *   - `.skip`/`.only`/`xit`/`xdescribe`/`xtest` ADDED in a test file is always
- *     a violation, per line. Disabling a test is never balanced by writing
- *     another one, and it is never waivable.
+ *     a violation, per line. Writing another test does not balance it, because
+ *     the disabled one stays silent. A waiver for it is not built yet.
  *   - Removed `it(`/`test(` calls are balanced across the WHOLE diff, not per
  *     file (PAN-3906). A refactor that deletes one component's tests while
  *     adding more elsewhere is a net gain in coverage; failing it per-file
@@ -143,7 +143,7 @@ export function findTestSkipViolations(unifiedDiff: string): TestSkipViolation[]
   return violations;
 }
 
-/** Demote every `removed-test` violation to evidence; `skip`/`only` are never waivable. */
+/** Demote every `removed-test` violation to evidence; a waiver for `skip`/`only` is not built yet. */
 export function applyTestRemovalWaiver(violations: TestSkipViolation[]): TestSkipViolation[] {
   return violations.map(v => (v.kind === 'removed-test' ? { ...v, advisory: true } : v));
 }

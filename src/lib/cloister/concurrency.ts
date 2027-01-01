@@ -5,12 +5,13 @@
  * agents, re-dispatch orphaned review/test specialists, …). With no ceiling, an
  * unfreeze marches the box toward dozens of concurrent heavy `claude` processes.
  *
- * This module is the single budget every patrol spawn path consults. Two rules:
+ * Today the starts of swarm slots and the overflow to a remote machine use its
+ * limits; other starts do not. Two rules:
  *
- *  1. It is a **gate on starting new work** — it NEVER kills a running agent to
- *     get back under a limit. If the system is already over (a forced `pan start`,
- *     a backlog at unfreeze), the deacon simply resumes/dispatches nothing until
- *     natural attrition drains the count. Forcibly trimming an over-limit system
+ *  1. It is a **gate on starting new work**: by default it stops no running agent
+ *     to get back under a limit, because that would lose work. If the system is already over (a
+ *     forced `pan start`, a backlog at unfreeze), the deacon simply resumes/dispatches nothing
+ *     until natural attrition drains the count. Forcibly trimming an over-limit system
  *     is the operator's explicit emergency brake, never automatic.
  *  2. Advancing roles (review/test/ship) get reserved headroom above the work cap
  *     so the pipeline can always drain instead of deadlocking with work agents.
@@ -249,7 +250,7 @@ export function releaseSwarmSlot(): void {
 // ---------------------------------------------------------------------------
 // Emergency brake
 //
-// The governor never auto-kills to satisfy a limit, so an over-cap system
+// By default the governor stops no agent to satisfy a limit, so an over-cap system
 // (forced `pan start`s, an unfreeze backlog) stays over until attrition drains.
 // The emergency brake is the *explicit operator action* that forcibly trims the
 // excess. It is deliberately separate from the nuclear `emergencyStop` (which

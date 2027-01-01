@@ -151,7 +151,7 @@ export async function resolveIssueFeedbackTarget(
     if (conversation) return { agentId: conversation };
   }
 
-  // PAN-2209 + PAN-2461 — resurrection-first delivery (operator directive 2026-07-11):
+  // PAN-2209 + PAN-2461 — resurrection-first delivery:
   // feedback with no live target is NOT an operator problem until resurrection has been
   // tried. The verification gate pausing the only delivery target (PAN-2461), a
   // governor/scheduler yield, a crash, or a plain stopped work agent after a BLOCKED
@@ -200,8 +200,8 @@ export async function resolveIssueFeedbackTarget(
  *
  * - Pipeline pauses (`needs-you:*`, `[governor-slot]*`, scheduler yields) → unpause +
  *   resume. A gate the pipeline set must never deadlock the pipeline's own delivery
- *   (PAN-2461); the operator explicitly prefers briefly exceeding memory targets over
- *   undelivered work↔review feedback.
+ *   (PAN-2461). This can briefly exceed the memory target, because undelivered
+ *   work↔review feedback stops the issue.
  * - Troubled / failure-backoff → clear the gate loudly and attempt ONE resume. The
  *   failure-tracking machinery re-trips the gate if the agent crashes again, so this
  *   cannot loop unboundedly.

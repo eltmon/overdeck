@@ -2,10 +2,10 @@
  * openai-auth.ts
  *
  * Reads Codex/ChatGPT local auth state and keeps the CLIProxy subscription
- * credential store in sync. OpenAI models are supported only through
- * Codex/ChatGPT subscription auth routed via CLIProxyAPI; API-key fallback is
- * intentionally not used because api.openai.com does not expose an
- * Anthropic-compatible /v1/messages endpoint.
+ * credential store in sync. Today OpenAI models run on Codex/ChatGPT
+ * subscription auth, for Claude Code routed via CLIProxyAPI, because
+ * api.openai.com does not expose an Anthropic-compatible /v1/messages endpoint.
+ * An OpenAI API key works only with Prime Agent.
  */
 
 import { existsSync } from 'fs';

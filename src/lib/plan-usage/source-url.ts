@@ -1,12 +1,12 @@
 /**
  * plan-usage/source-url.ts — the hub and HTTP quota source URL rule (PAN-6055, D-7).
  *
- * A source URL must parse, use `https:`, or `http:` only for a loopback host
- * (`localhost`, `127.0.0.0/8`, `::1`) or a Tailscale name (`*.ts.net`, whose
- * link Tailscale encrypts), and carry no user name or password. A plain-HTTP
- * public host is refused because the source's token would cross the network
- * in clear text. The returned URL is normalized (no trailing `/` on a bare
- * origin) so a hub's API paths can be appended to it.
+ * A source URL must parse and carry no user name or password. By default it
+ * uses `https:`, because the source's token would cross the network in clear
+ * text. `http:` is accepted for a loopback host (`localhost`, `127.0.0.0/8`,
+ * `::1`) and a Tailscale name (`*.ts.net`, whose link Tailscale encrypts). A
+ * warning instead of a refusal for the home network is not built yet. The returned URL is
+ * normalized (no trailing `/` on a bare origin) so a hub's API paths can be appended to it.
  *
  * The other D-7 limits (at most 10 sources; a hub URL that is the local
  * CLIProxy) are applied where sources are added: the config reader keeps the

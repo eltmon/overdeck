@@ -861,7 +861,7 @@ export async function handleConversationSummaryFork(
       const missingFolder = await missingFolderRefusal(effectiveCwd);
       if (missingFolder) return jsonResponse({ error: missingFolder }, { status: 400 });
     }
-    // PAN-4565 FR-10: a fresh successor never inherits the source's issue.
+    // PAN-4565 FR-10: by default a fresh successor starts without the source's issue, as it starts without its context.
     const inheritedIssueId = fresh ? undefined : conv.issueId;
     const branchIssueId =
       explicitIssueId === undefined && inheritedIssueId == null

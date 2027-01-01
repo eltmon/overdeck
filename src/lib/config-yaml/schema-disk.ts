@@ -1,6 +1,6 @@
 /**
- * PAN-5093 disk alert keys, split out of schema.ts (a god file that must not
- * grow). `resources` in config.yaml and the resolved config extend these.
+ * PAN-5093 disk alert keys, split out of schema.ts. `resources` in config.yaml and the resolved
+ * config extend these.
  */
 
 /** config.yaml `resources.*` disk alert keys (snake_case). */

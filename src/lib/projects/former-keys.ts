@@ -1,7 +1,7 @@
 /**
  * PAN-6230 FR-2: `former_keys` is the list of registration keys a project had
- * before `pan project rename-key`. It is read structurally here and never
- * added to `ProjectConfig` (src/lib/projects.ts is at its size cap); writers
+ * before `pan project rename-key`. It is read structurally here, not
+ * through `ProjectConfig`; writers
  * that spread whole entries keep it because the registry is parsed raw.
  */
 

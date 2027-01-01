@@ -1,8 +1,7 @@
 /**
- * PAN-6440: lookup caches for `projects.ts`, kept in their own module for two reasons.
- * `projects.ts` sits at its file-size cap, and this module imports nothing from it (not even
- * types: madge counts type-only imports as cycle edges), so its functions are generic over the
- * project shape.
+ * PAN-6440: lookup caches for `projects.ts`, kept in their own module. It imports
+ * nothing from `projects.ts` (not even types: madge counts type-only imports as cycle edges), so
+ * its functions are generic over the project shape.
  *
  * The prefix index replaces the per-call linear scan in `resolveProjectFromIssueSync()`, which
  * runs inside per-issue loops on hot dashboard paths.

@@ -111,7 +111,10 @@ export const ACCESS_TOKEN_REFRESH_MS = 5_000;
 const LAST_USED_THROTTLE_MS = 60_000;
 const MAX_NAME_LENGTH = 200;
 
-/** The scopes a `machine` token carries (FR-7): never `admin`; `forward` only on operator-level links. */
+/**
+ * The scopes a `machine` token carries (FR-7). No `admin`, so a stolen linked machine gets no full
+ * rights; `forward` only on operator-level links.
+ */
 export function MACHINE_TOKEN_SCOPES(access: MachineAccess): AccessTokenScope[] {
   const scopes: AccessTokenScope[] = ['read:events', 'read:state', 'read:conversations', 'read:costs', 'read:settings', 'tell', 'operate'];
   // Operator-level links answer the other machine's prompts (`approve`, PAN-4649) and forward; fenced links do neither.
@@ -121,7 +124,10 @@ export function MACHINE_TOKEN_SCOPES(access: MachineAccess): AccessTokenScope[] 
 /** The scopes a `phone` token carries (PAN-4823 NFR-4): a linked machine's operator scopes without `forward`. */
 export const PHONE_TOKEN_SCOPES: readonly AccessTokenScope[] = ['read:events', 'read:state', 'read:conversations', 'read:costs', 'read:settings', 'tell', 'operate', 'approve'];
 
-/** The scopes an operator may give a connector (PAN-4927 D-4, D-17): never admin, forward, read:settings, read:costs or read:events. */
+/**
+ * The scopes an operator may give a connector (PAN-4927 D-4, D-17). By default only what a bot's
+ * job needs: full rights, settings, costs and events are not among them.
+ */
 export const CONNECTOR_SCOPE_CHOICES: readonly AccessTokenScope[] = ['read:state', 'read:conversations', 'tell', 'operate', 'approve'];
 /** The scopes "Connect a bot" starts with (PAN-4927 D-4). */
 export const BOT_DEFAULT_SCOPES: readonly AccessTokenScope[] = ['read:state', 'read:conversations', 'tell'];

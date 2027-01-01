@@ -6,8 +6,8 @@
  * are genuinely gone and nothing replaces them." `pan review waive-test-removal
  * <id> --reason "…"` (or the dashboard Test/Lint panel's waiver control) records
  * that judgment against ONE head anchor, so the waiver expires the moment the
- * branch moves — a new commit gets a fresh gate, not an open door. It never
- * waives an added `.skip`/`.only`.
+ * branch moves — a new commit gets a fresh gate, not an open door. A waiver
+ * for an added `.skip`/`.only` is not built yet.
  *
  * The waiver lives at `<workspace>/.overdeck/test-removal-waiver.json` —
  * untracked, so granting it never dirties the tree or moves HEAD. Both doors

@@ -616,8 +616,7 @@ export function isClaudeCodeChannelsMcpEnabled(): boolean {
 
 /**
  * The `ui.open_in_editor_command` template (e.g. `cursor {path}`), or null when
- * unset. Null is the gate: the workspace band hides "Open in editor" entirely
- * rather than guessing an editor (PAN-3331).
+ * unset. The workspace band shows "Open in editor" only when it is set (PAN-3331).
  *
  * Async on purpose — dashboard request handlers read this, and the sync loader
  * stats and parses config files on the event loop, which would stall HTTP and
