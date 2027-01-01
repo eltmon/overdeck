@@ -578,6 +578,22 @@ describe('the question about the account (PAN-8316)', () => {
     nothingHappened(deps);
   });
 
+  it('another account gets all its tries, whatever the first one used up', async () => {
+    world.launchError = 'the pane is gone';
+    const { deps } = await drive({ startAccount: async () => ({ kind: 'go', program: null }) });
+    ask();
+    await pass(6_000);
+    expect(deps.startRuntime).toHaveBeenCalledTimes(2);
+    kept.changeStartAccount(NAME, CHATGPT);
+    kept.wakeKeptStart(NAME, { retry: true, otherProgram: true });
+    await pass(6_000);
+    expect(deps.startRuntime).toHaveBeenCalledTimes(4);
+    expect(conv().awaitingStart).toBe('waiting');
+    await pass(30_000);
+    expect(deps.startRuntime).toHaveBeenCalledTimes(5);
+    expect(conv().awaitingStart).toBe('failed');
+  });
+
   it('only a person ends the question of a person, also when an account is signed in', async () => {
     world.ready.signedIn = false;
     const { deps } = await drive({ startAccount: async () => ({ kind: 'go', program: null }) });

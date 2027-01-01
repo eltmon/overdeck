@@ -446,6 +446,7 @@ export function createKeptStartDriver(deps: KeptStartDriverDeps): KeptStartDrive
   return {
     wake: (name, wake = {}) => {
       const entry = watch(name);
+      if (wake.otherProgram) entry.failures = 0;
       // A new message must not use up the next try before its pause is over.
       if (entry.failures > 0 && !wake.retry) return;
       entry.nextAt = 0;

@@ -14,7 +14,7 @@ vi.stubEnv('HOME', TEST_HOME);
 vi.stubEnv('OVERDECK_INTERNAL_TOKEN', 'start-account-internal');
 vi.stubEnv('OVERDECK_DASHBOARD_SESSION_TOKEN', 'start-account-session');
 
-const mocks = vi.hoisted(() => ({ blocked: [] as string[], installed: false, emitOnly: vi.fn(), write: { fails: false } }));
+const mocks = vi.hoisted(() => ({ blocked: [] as string[], installed: false, emitOnly: vi.fn(), write: { fails: false, meanwhile: () => {} } }));
 vi.mock('../../services/setup-installs.js', async () => {
   const { SETUP_INSTALL_TARGETS } = await import('../../../../lib/setup-installer.js');
   return { sharedSetupInstaller: () => ({ report: () => ({
@@ -30,6 +30,7 @@ vi.mock('../../../../lib/plan-usage/config-write.js', async (importOriginal) => 
   const original = await importOriginal<typeof import('../../../../lib/plan-usage/config-write.js')>();
   return { ...original, writeConfigTextAtomic: async (path: string, text: string) => {
     if (mocks.write.fails) throw new Error(`EACCES: permission denied, open '${path}'`);
+    mocks.write.meanwhile();
     return original.writeConfigTextAtomic(path, text);
   } };
 });
@@ -75,7 +76,7 @@ beforeEach(() => {
   clearConfigCache();
   mocks.blocked = [];
   mocks.installed = false;
-  mocks.write.fails = false;
+  mocks.write = { fails: false, meanwhile: () => {} };
   for (const mock of [wake, woken, mocks.emitOnly]) mock.mockClear();
   setPageStatusWake(wake);
 });
@@ -105,7 +106,7 @@ describe('POST /api/start-account', () => {
     for (const kept of ['# mine', '# a comment']) expect(configText()).toContain(kept);
     expect(getSetting('start.account')).toBe('google');
     expect(wake.mock.calls).toEqual([['waitingStart']]);
-    expect(woken.mock.calls).toEqual([[NAME, { retry: true }]]);
+    expect(woken.mock.calls).toEqual([[NAME, { retry: true, otherProgram: true }]]);
     expect(mocks.emitOnly).toHaveBeenCalledTimes(1);
   });
 
@@ -169,12 +170,22 @@ describe('POST /api/start-account', () => {
     mocks.write.fails = true;
     const answer = await call('POST', { account: 'google', conversation: NAME });
     expect(answer).toEqual({ status: 500, json: { error: 'The account could not be stored' } });
-    nothingWritten(before);
+    nothingWritten({ ...before, awaitingStart: 'change-account' });
     expect(logged).toHaveBeenCalledTimes(1);
     logged.mockRestore();
 
     mocks.write.fails = false;
     expect((await call('POST', { account: 'google', conversation: NAME })).status).toBe(200);
+  });
+
+  it('no start begins while the default is written', async () => {
+    seed();
+    kept.answerAccountQuestion(NAME, null);
+    const begun = vi.fn();
+    mocks.write.meanwhile = () => { begun(kept.beginStartAttempt(NAME)); };
+    expect((await call('POST', { account: 'google', conversation: NAME })).status).toBe(200);
+    expect(begun.mock.calls).toEqual([[null]]);
+    expect(row()).toMatchObject({ harness: 'antigravity', awaitingStart: 'waiting' });
   });
 
   it('refuses a browser without the CSRF token', async () => {

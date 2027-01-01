@@ -17,7 +17,7 @@ import {
 } from '@overdeck/contracts';
 
 import { buildSpawnEnvForModel, ChatGptSignInMissingError, getProviderEnvForModel, ProviderKeyMissingError } from '../agents/provider-env.js';
-import { readClaudeStatus, type SessionFolder } from '../claude-code/sign-in-status.js';
+import { isClaudeSignedIn, readClaudeStatus, type SessionFolder } from '../claude-code/sign-in-status.js';
 import { CODING_AGENT_SETUP, readCodingAgentSignIn } from '../coding-agent-readiness.js';
 import { classifyNativeCodexAuth } from '../codex-auth.js';
 import { installedHarnessProgram } from '../coding-agent-install.js';
@@ -96,18 +96,10 @@ async function claudeSignInGap(model: string | null, folder: SessionFolder): Pro
   const binary = await resolveHarnessBinary('claude-code');
   if (!binary) return null;
   const env = model ? await buildSpawnEnvForModel(model) : process.env;
-  if (isClaudeSignedOut(await readClaudeStatus(binary, folder, env))) return SIGN_IN;
+  // Only a certain no counts.
+  if (isClaudeSignedIn(await readClaudeStatus(binary, folder, env)) === false) return SIGN_IN;
   forgetClaudeLogin();
   return null;
-}
-
-/** Only a complete JSON answer with `loggedIn: false` counts. */
-export function isClaudeSignedOut(stdout: string): boolean {
-  try {
-    return (JSON.parse(stdout) as { loggedIn?: unknown } | null)?.loggedIn === false;
-  } catch {
-    return false;
-  }
 }
 
 async function codexSignInGap(): Promise<CredentialGap | null> {

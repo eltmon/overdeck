@@ -172,15 +172,17 @@ test('another account at the sign-in takes the message, and the first one never 
   expect(accounts.messages('claude')).toEqual([]);
 });
 
-test('who is signed in already is asked nothing', async ({ browser }) => {
-  await start();
-  accounts.signIn('codex');
-  const page = await open(browser);
-  await expect(page.getByText('You are signed in with ChatGPT.')).toBeVisible({ timeout: 60_000 });
-  await wish(page);
-  await expectOnlyIn(page, 'codex');
-  expect(asked.get(page)).toBeUndefined();
-});
+for (const [name, program, signedIn] of [['ChatGPT', 'codex', ['codex']], ['Claude', 'claude', ['claude', 'codex']]] as const) {
+  test(`who is signed in with ${signedIn.join(' and ')} already is asked nothing, and ${name} gets the message`, async ({ browser }) => {
+    await start();
+    for (const each of signedIn) accounts.signIn(each);
+    const page = await open(browser);
+    await expect(page.getByText(`You are signed in with ${name}.`)).toBeVisible({ timeout: 60_000 });
+    await wish(page);
+    await expectOnlyIn(page, program);
+    expect(asked.get(page)).toBeUndefined();
+  });
+}
 
 test('parts that do not come can be tried again, and then the message goes out without a click', async ({ browser }) => {
   await start('claude');

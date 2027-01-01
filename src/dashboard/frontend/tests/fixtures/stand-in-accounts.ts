@@ -33,7 +33,8 @@ export async function endConversations({ baseUrl, home }: IsolatedDashboard): Pr
 }
 
 const base64 = (value: object): string => Buffer.from(JSON.stringify(value)).toString('base64url');
-const CLAUDE_SIGN_IN = JSON.stringify({ claudeAiOauth: { accessToken: 'none', subscriptionType: 'pro' } });
+/** Its token has lapsed, as some hours after the last use. Claude Code renews it, so this is a sign-in. */
+const CLAUDE_SIGN_IN = JSON.stringify({ claudeAiOauth: { accessToken: 'none', refreshToken: 'none', expiresAt: 1, subscriptionType: 'pro' } });
 /** What `codex login` leaves behind: a token that nobody signed, for an account that does not exist. */
 const codexSignIn = (): string => JSON.stringify({
   last_refresh: new Date().toISOString(),

@@ -308,6 +308,8 @@ export function listWaitingStarts(): string[] {
 /** `retry`: a person pressed Try again, so failed installs start again too. */
 export interface KeptStartWake {
   retry?: boolean;
+  /** The message goes to another account now, so the failed tries of the old one no longer count (PAN-8316). */
+  otherProgram?: boolean;
 }
 type WakeListener = (name: string, wake: KeptStartWake) => void;
 const wakeListeners = new Set<WakeListener>();

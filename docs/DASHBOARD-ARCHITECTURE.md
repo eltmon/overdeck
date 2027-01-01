@@ -2996,9 +2996,13 @@ can write and paste nothing.
 
 **The account** (PAN-8316). A first message of the simple view is stored as `ask-account`. The driver asks `decideStartAccount` (`src/lib/overdeck/start-account.ts`) before it checks or installs
 anything; without an answer `startWait` has the action `account`. `POST /api/start-account` takes `account` (`claude`,
-`chatgpt`, `google`, or `null` for "Use another account") and optionally `conversation`. It refuses first, then writes
-`models.default_conversation_model` in `config.yaml` and the chosen account, then gives the row the program, the model and
-the effort, and then wakes the driver. So the next messages go to the same account without a question.
+`chatgpt`, `google`, or `null` for "Use another account") and optionally `conversation`. It refuses first and puts the
+row back to the question, so that no start begins meanwhile. Then it writes `models.default_conversation_model` in
+`config.yaml` and the chosen account, gives the row the program, the model and the effort, and wakes the driver. So the next messages go to the same account without a question.
+
+The question and the launch must agree on who is signed in. So `checkClaudeLogin` (`src/lib/first-run-checks.ts`) takes
+only the yes from Claude Code's credential file. Before a no it asks `claude auth status`, as the launch does, because
+Claude Code renews a lapsed token by itself. A ChatGPT sign-in file that nobody can read counts as unclear.
 
 The account can change while the row is live, its value is `ask-account`, `change-account`, `waiting` or `failed`, and no
 message is being sent or may have arrived. Otherwise the answer is 409 (`already-started`, `being-sent`). So a

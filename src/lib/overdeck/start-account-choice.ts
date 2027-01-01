@@ -1,8 +1,9 @@
 /**
  * A person says which account they have (PAN-8316), or that they want another one (`account` null).
  *
- * The order matters: first every refusal, then the default model, then the conversation, then the
- * start driver. After a write that failed the question is still there, and the same button works again.
+ * The order matters: first every refusal, then the conversation goes back to the question, so that no
+ * start begins meanwhile, then the default model, then the program of the conversation, then the start
+ * driver. After a write that failed the question is still there, and the same button works again.
  */
 import type { StartAccount } from '@overdeck/contracts';
 
@@ -43,14 +44,13 @@ function moveConversation(name: string, program: StartProgram | null): StartAcco
   if (change !== 'changed') return refusedChange(change);
   setStartWait(name, null);
   // Like Try again: an install that failed or waits starts again now.
-  wakeKeptStart(name, { retry: true });
+  wakeKeptStart(name, { retry: true, otherProgram: true });
   return null;
 }
 
 export async function chooseStartAccount({ account, conversation, targets }: StartAccountChoiceInput): Promise<StartAccountChoiceResult> {
   if (conversation !== undefined && !getConversationByName(conversation)) return refused('no-conversation');
-  const refusalNow = () => (conversation === undefined ? null : startAccountChangeRefusal(conversation));
-  let refusal = refusalNow();
+  const refusal = conversation === undefined ? null : startAccountChangeRefusal(conversation);
   if (refusal) return refusedChange(refusal);
 
   const { config } = loadConfigSync();
@@ -59,8 +59,10 @@ export async function chooseStartAccount({ account, conversation, targets }: Sta
       ?? { kind: 'done', model: config.defaultConversationModel ?? '' };
   }
   if (!await isOffered(account, targets)) return refused('not-offered');
-  refusal = refusalNow();
-  if (refusal) return refusedChange(refusal);
+  if (conversation !== undefined) {
+    const held = changeStartAccount(conversation, null);
+    if (held !== 'changed') return refusedChange(held);
+  }
 
   const conv = conversation === undefined ? null : getConversationByName(conversation);
   const program = startProgramFor(account, { effort: conv?.effort ?? null, issueId: conv?.issueId ?? null }, config);
