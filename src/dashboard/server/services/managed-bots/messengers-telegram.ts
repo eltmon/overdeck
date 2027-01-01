@@ -26,8 +26,8 @@ import { ChatFileTryLater, type ChatFiles, chatFiles } from '../chat-files.js';
 import { registerChatRooms } from '../chat-rooms.js';
 import { tellManagedBotRules } from '../chat-rule-events.js';
 import type { ManagedBotIncomingEvent } from './automation-event-port.js';
-import { type MessengerAdapter, messengerReceivers, type MessengerReceiving } from './messengers-adapter.js';
-import { isOnMessengerList, MESSENGER_STALE_MS, messengerDoor, type MessengerDoor, type MessengerDoorDeps, MessengerError, type MessengerMessage, MessengerThreadStore } from './messengers-door.js';
+import { type ManagedBotMessengers, MESSENGER_TEXT, messengerReceivers, type MessengerReceiving } from './messengers-adapter.js';
+import { isOnMessengerList, MESSENGER_STALE_MS, messengerDoor, type MessengerDoorDeps, MessengerError, type MessengerMessage, MessengerThreadStore } from './messengers-door.js';
 import { createTelegramApi, readTelegramUpdate, type TelegramApi, type TelegramInbound } from './messengers-telegram-api.js';
 import { safeTelegramText, splitTelegramText } from './messengers-telegram-text.js';
 import { currentManagedBotRoutes } from './routes-port.js';
@@ -36,14 +36,6 @@ import { currentManagedBotRoutes } from './routes-port.js';
 const OFFSET_KEPT_MS = 6 * 86_400_000;
 /** An update that fails this often for a reason of Overdeck's own is skipped, so that it does not hold up everybody else's. */
 const TRIES_MAX = 10;
-
-export const MESSENGER_TEXT = {
-  linkedOwner: 'This account is yours in Overdeck now. Write here to ask the bots that you connect to it.',
-  linkedPerson: 'You are on the list. The person who runs this Overdeck still has to say which bot you can ask.',
-  listFull: 'Nobody else can be added to this bot now.',
-  help: 'Write here what you want a bot to do, with its name first. Write "stop" to end what it does.',
-  forwarded: 'Nothing started: a forwarded message is not a request. Reply to it, and write what you want to know.',
-} as const;
 
 export interface TelegramMessengerDeps {
   readonly api: TelegramApi;
@@ -56,19 +48,12 @@ export interface TelegramMessengerDeps {
   log(line: string): void;
 }
 
-export interface TelegramManagedBotMessengers extends MessengerAdapter {
-  start(): void;
-  /** Resolves when nothing is received any more. */
-  stop(): Promise<void>;
-  readonly door: MessengerDoor;
-}
-
 const defaultDeps = (): TelegramMessengerDeps => ({
   api: createTelegramApi(), gate: approvalGate, store: new MessengerThreadStore('telegram'), files: chatFiles, routes: currentManagedBotRoutes,
   noteEvent: tellManagedBotRules, now: Date.now, log: (line) => console.info(line),
 });
 
-export function telegramManagedBotMessengers(given: Partial<TelegramMessengerDeps> = {}): TelegramManagedBotMessengers {
+export function telegramManagedBotMessengers(given: Partial<TelegramMessengerDeps> = {}): ManagedBotMessengers {
   const deps = { ...defaultDeps(), ...given };
   const { api, now } = deps;
 

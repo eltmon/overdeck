@@ -65,6 +65,8 @@ export interface ManagedBotMessengerView extends ManagedBotMessengerIdentity {
   readonly people: readonly ManagedBotMessengerPerson[]
   /** Where it has been seen, for the places of a bot. */
   readonly places: readonly ManagedBotMessengerPerson[]
+  /** The roles of its servers in Discord, which can stand for the people who have them. */
+  readonly roles: readonly ManagedBotMessengerPerson[]
   readonly lastReceivedAt: string | null
   /** Messages that came too late, because Overdeck was off for longer than half an hour. */
   readonly skipped: number
@@ -103,7 +105,7 @@ export interface ManagedBotMessengerCodeInput {
 /** Works once, and for a short time. Whoever sends it to the bot is that person; it gives access to no bot. */
 export interface ManagedBotMessengerCode {
   readonly code: string
-  /** What to open or to send. */
+  /** Telegram sends the code when somebody opens it. In Discord it opens the bot, and they send `link <code>` themselves. */
   readonly link: string | null
   readonly expiresAt: string
 }

@@ -26,6 +26,7 @@ import {
   getManagedBotMessenger,
   listManagedBotMessengerPeople,
   listManagedBotMessengerPlaces,
+  listManagedBotMessengerRoles,
   listManagedBotMessengers,
   makeManagedBotMessengerCode,
   managedBotMessengerConflict,
@@ -118,7 +119,7 @@ export function setupManagedBotMessengers(admission: Pick<ManagedBotAdmission, '
   function viewOf(messenger: ManagedBotMessengerRecord): ManagedBotMessengerView {
     const { hostId: _hostId, cursor: _cursor, cursorAtMs: _cursorAtMs, lastReceivedAtMs, createdAtMs, owner, ...shown } = messenger;
     return {
-      ...shown, owner, people: listManagedBotMessengerPeople(messenger).filter(({ id }) => id !== owner?.id), places: listManagedBotMessengerPlaces(messenger),
+      ...shown, owner, people: listManagedBotMessengerPeople(messenger).filter(({ id }) => id !== owner?.id), places: listManagedBotMessengerPlaces(messenger), roles: listManagedBotMessengerRoles(messenger),
       lastReceivedAt: lastReceivedAtMs === null ? null : new Date(lastReceivedAtMs).toISOString(), connectedAt: new Date(createdAtMs).toISOString(),
     };
   }

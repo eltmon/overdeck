@@ -212,8 +212,11 @@ function addHistory(db: SqliteDatabase, route: Pick<ManagedBotRoute, 'id' | 'hos
 /** The place is one of those that were chosen for the route. */
 export const isPlaceOfManagedBotRoute = ({ places }: Pick<ManagedBotRouteFields, 'places'>, place: string, isDirect: boolean): boolean => places.some(({ id }) => id === (isDirect ? MANAGED_BOT_ROUTE_DIRECT : place));
 
+/** The same for the server of Discord that the channel `<server>/<channel>` is in (PAN-8195). */
+export const isServerOfManagedBotRoute = ({ places }: Pick<ManagedBotRouteFields, 'places'>, place: string, isDirect: boolean): boolean => !isDirect && places.some(({ id }) => place.startsWith(`${id}/`));
+
 /** The bot works in this place at all. */
-export const isInManagedBotRoute = (route: Pick<ManagedBotRouteFields, 'places' | 'anywhere'>, place: string, isDirect: boolean): boolean => route.anywhere || isPlaceOfManagedBotRoute(route, place, isDirect);
+export const isInManagedBotRoute = (route: Pick<ManagedBotRouteFields, 'places' | 'anywhere'>, place: string, isDirect: boolean): boolean => route.anywhere || isPlaceOfManagedBotRoute(route, place, isDirect) || isServerOfManagedBotRoute(route, place, isDirect);
 
 /** Ends the threads that do not go on. What is not in the chat of the bot yet never gets there. */
 function endThreads(db: SqliteDatabase, routeId: string, nowMs: number, goesOn: (thread: ManagedBotRouteThreadRecord) => boolean = () => false): void {

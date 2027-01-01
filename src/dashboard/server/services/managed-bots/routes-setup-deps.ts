@@ -7,7 +7,7 @@ import { resolveAppBotLogin } from '../../../../lib/github-app.js';
 import { resolveRepoInstallationId } from '../../../../lib/github-app-installations.js';
 import { readGitHubUser } from '../../../../lib/github-issue-comments.js';
 import { parseGitHubRepos } from '../../../../lib/tracker-utils.js';
-import { listManagedBotMessengerPeople, listManagedBotMessengers } from '../../../../lib/overdeck/managed-bot-messenger-records.js';
+import { listManagedBotMessengerPeople, listManagedBotMessengerRoles, listManagedBotMessengers } from '../../../../lib/overdeck/managed-bot-messenger-records.js';
 import { withDeliberateLane } from '../../../../lib/network/network-call.js';
 import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.js';
 import { currentChatTies } from '../chat-tie-runner.js';
@@ -45,9 +45,9 @@ async function installedConnections(): Promise<ManagedBotRouteConnection[]> {
   return (await installs.list()).filter((install) => INSTALLED.includes(install.provider) && install.status === 'active' && install.environmentId === environmentId).map(connectionOfInstall);
 }
 
-/** The bots of Telegram and Discord that the operator connected here. Only people who linked their account are heard. */
+/** The bots of Telegram and Discord that the operator connected here. Only people who linked their account are heard, and in Discord those with a role that a bot was given to. */
 export const messengerConnections = (): ManagedBotRouteConnection[] => listManagedBotMessengers().map((messenger) => ({
-  provider: messenger.provider, installationId: messenger.installationId, label: `${NAME_OF[messenger.provider]}: ${messenger.name}`, postsAs: messenger.username, people: listManagedBotMessengerPeople(messenger),
+  provider: messenger.provider, installationId: messenger.installationId, label: `${NAME_OF[messenger.provider]}: ${messenger.name}`, postsAs: messenger.username, people: [...listManagedBotMessengerPeople(messenger), ...listManagedBotMessengerRoles(messenger)],
 }));
 
 export function defaultManagedBotRouteSetupDeps(stopMessage: ManagedBotRouteSetupDeps['stopMessage']): ManagedBotRouteSetupDeps {

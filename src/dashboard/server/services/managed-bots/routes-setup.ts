@@ -40,7 +40,7 @@ import {
 } from '@overdeck/contracts';
 
 import { SLACK_CHANNEL_ID_RE, GOOGLE_CHAT_SPACE_ID_RE } from '../../../../lib/config-yaml/integrations.js';
-import { insertManagedBotGrant, listLiveManagedBotGrants, liveManagedBotGrant, revokeManagedBotGrant } from '../../../../lib/overdeck/managed-bot-authority-records.js';
+import { insertManagedBotGrant, keepManagedBotGrant, listLiveManagedBotGrants, liveManagedBotGrant, revokeManagedBotGrant } from '../../../../lib/overdeck/managed-bot-authority-records.js';
 import { getManagedBot, managedBotMirrorOf } from '../../../../lib/overdeck/managed-bot-records.js';
 import {
   endManagedBotRoute,
@@ -52,9 +52,11 @@ import {
   listManagedBotRoutes,
   type ManagedBotRouteOutcome,
   type ManagedBotRouteRecord,
+  type ManagedBotRouteThreadRecord,
   type NewManagedBotRoute,
   updateManagedBotRoute,
 } from '../../../../lib/overdeck/managed-bot-route-records.js';
+import { listManagedBotMessengerPlaces } from '../../../../lib/overdeck/managed-bot-messenger-records.js';
 import { listManagedBotRouteDeliveries, type ManagedBotRouteDeliveryRecord } from '../../../../lib/overdeck/managed-bot-route-deliveries.js';
 import { isPersonCredential } from '../../person-credential.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
@@ -98,10 +100,10 @@ interface Wish {
 
 const OPERATION_ID = /^[A-Za-z0-9_-]{8,100}$/;
 const FIELDS = ['places', 'anywhere', 'projectKey', 'identity'] as const;
-/** A repository of GitHub, and the key of a Linear team. */
+/** A repository of GitHub, the key of a Linear team, and in Discord a server or `<server>/<channel>`. */
 const PLACE_OF: Record<ManagedBotRouteProvider, RegExp> = {
   slack: SLACK_CHANNEL_ID_RE, 'google-chat': GOOGLE_CHAT_SPACE_ID_RE, github: /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/, linear: /^[A-Z][A-Z0-9]{0,9}$/,
-  telegram: /^-?\d{1,20}$/, discord: /^\d{15,20}$/,
+  telegram: /^-?\d{1,20}$/, discord: /^\d{15,20}(?:\/\d{15,20})?$/,
 };
 const SLACK_USER = /^[UW][A-Z0-9]{2,31}$/;
 const RIGHTS = ['view', 'request', 'reply'] as const;
@@ -132,12 +134,20 @@ const REASONS: Readonly<Record<string, string>> = {
   'place-off': 'Work from this account is switched off in the settings.',
 };
 
+/** The name of a group or channel that the route does not list, where Overdeck has seen it. */
+function placeNameOf(thread: ManagedBotRouteThreadRecord | null): string {
+  if (!thread) return '';
+  const { provider, installationId, place } = thread;
+  if (provider !== 'telegram' && provider !== 'discord') return place;
+  return listManagedBotMessengerPlaces({ provider, installationId }).find(({ id }) => id === place)?.label ?? place;
+}
+
 function deliveryOf({ id, turnId, kind, state, code, nextAtMs, createdAtMs }: ManagedBotRouteDeliveryRecord, { places }: ManagedBotRouteRecord): ManagedBotRouteDeliveryView {
   const turn = getManagedBotRouteTurn(turnId);
   const thread = turn && getManagedBotRouteThread(turn.threadId);
   return {
     id, what: WHAT[kind], state: STATE[state], reason: code === null ? null : REASONS[code] ?? null, asker: thread?.person.label ?? '', chat: thread?.chatId ?? null,
-    place: turn?.subject ?? places.find((place) => place.id === thread?.place)?.label ?? (thread?.audience === 'direct' ? 'Direct message' : thread?.place ?? ''),
+    place: turn?.subject ?? places.find((place) => place.id === thread?.place)?.label ?? (thread?.audience === 'direct' ? 'Direct message' : placeNameOf(thread)),
     at: new Date(createdAtMs).toISOString(), nextAt: nextAtMs === null || STATE[state] === 'delivered' ? null : new Date(nextAtMs).toISOString(),
   };
 }
@@ -193,14 +203,16 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
   const prefixOf = ({ provider, installationId }: Pick<ManagedBotRouteRecord, 'provider' | 'installationId'>): string => managedBotRoutePersonId({ provider, installationId, id: '' });
   const principalOf = (route: Pick<ManagedBotRouteRecord, 'provider' | 'installationId'>, { id, label }: ManagedBotRouteRequester): ManagedBotPrincipal => ({ kind: 'chat', id: `${prefixOf(route)}${id}`, label: label.trim() });
 
-  /** Who may ask the bot from this connection now. */
+  /** Whom the operator named for this connection: people, and roles of Discord. Who has access only through a role is not there. */
   const grantsAt = (route: Pick<ManagedBotRouteRecord, 'provider' | 'installationId' | 'botId'>): ManagedBotGrant[] =>
-    listLiveManagedBotGrants(deps.now()).filter(({ botId, principal }) => botId === route.botId && principal.kind === 'chat' && principal.id.startsWith(prefixOf(route)));
+    listLiveManagedBotGrants(deps.now()).filter(({ botId, principal, parentId }) => parentId === undefined && botId === route.botId && principal.kind === 'chat' && principal.id.startsWith(prefixOf(route)));
 
   function makeGrants(route: Pick<ManagedBotRouteRecord, 'provider' | 'installationId' | 'botId' | 'projectKey'>, requesters: readonly ManagedBotRouteRequester[]): string[] {
     return requesters.flatMap((requester) => {
-      const id = newId('mbg_');
       const principal = principalOf(route, requester);
+      const kept = keepManagedBotGrant(route.botId, principal, deps.now());
+      if (kept !== null) return [kept];
+      const id = newId('mbg_');
       return insertManagedBotGrant({ id, botId: route.botId, principal, rights: RIGHTS, projects: route.projectKey === null ? [] : [route.projectKey] }, null, deps.now()) ? [id] : [];
     });
   }
@@ -213,7 +225,7 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
     const { botId, projectKey } = route;
     for (const requester of requesters) {
       const grant = liveManagedBotGrant(botId, principalOf(route, requester), deps.now());
-      if (!grant || own.includes(grant.id)) continue;
+      if (!grant || grant.parentId !== undefined || own.includes(grant.id)) continue;
       const isEnough = RIGHTS.every((right) => grant.rights.includes(right)) && (projectKey === null || grant.projects === null || grant.projects.includes(projectKey));
       if (!isEnough) return chatAnswer(409, 'grant-too-small', `${requester.label.trim()} may ask this bot already, but not in this project or not for an answer. Take that access away on the Bots page under Who may ask, then try again.`);
     }
@@ -453,7 +465,10 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
         const isOther = fields.projectKey !== before.projectKey;
         for (const { id, principal } of grantsAt(route)) if (!named.has(principal.id) || (isOther && before.grants.includes(id))) revokeManagedBotGrant(id, deps.now());
         const kept = before.grants.filter((id) => grantsAt(route).some((grant) => grant.id === id));
-        const missing = requesters.filter((requester) => liveManagedBotGrant(route.botId, principalOf(route, requester), deps.now()) === null);
+        const missing = requesters.filter((requester) => {
+          const grant = liveManagedBotGrant(route.botId, principalOf(route, requester), deps.now());
+          return grant === null || grant.parentId !== undefined;
+        });
         return [...kept, ...makeGrants({ ...route, projectKey: fields.projectKey }, missing)];
       });
       if (outcome.kind !== 'saved') return outcomeAnswer(outcome);

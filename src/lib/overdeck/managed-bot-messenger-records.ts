@@ -5,6 +5,7 @@
  * - `managed_bot_messengers`: one bot of a service, with its version, its owner, how its receiver does, and the cursor: how far its
  *   messages were taken. The cursor moves only after a message is stored, and only then the service forgets it.
  * - `managed_bot_messenger_people`: who linked their account with a code. It is a list, and no access to a named bot.
+ * - `managed_bot_messenger_places` and `managed_bot_messenger_roles`: where the bot is, and the roles of its servers in Discord. Only for the lists of the setup.
  * - `managed_bot_messenger_codes`: the SHA-256 of a code, which counts once and for a short time.
  * - `managed_bot_messenger_events`: the events that were taken, so that a repeated one does nothing.
  * - `managed_bot_messenger_roots`: to which thread a message of a group without topics belongs.
@@ -60,6 +61,7 @@ const CREATE_TABLES = [
   `CREATE TABLE IF NOT EXISTS \`managed_bot_messengers\` (${KEY}, \`username\` text NOT NULL, \`name\` text NOT NULL, \`link\` text NOT NULL, \`checks\` text NOT NULL, \`state\` text NOT NULL, \`version\` integer NOT NULL, \`health\` text NOT NULL, \`host_id\` text NOT NULL, \`host_label\` text NOT NULL, \`owner_id\` text, \`owner_label\` text, \`cursor\` text, \`cursor_at\` integer, \`received_at\` integer, \`skipped\` integer NOT NULL DEFAULT 0, \`receiver\` text, \`receiver_until\` integer, \`created_at\` integer NOT NULL, PRIMARY KEY (\`provider\`, \`installation\`))`,
   `CREATE TABLE IF NOT EXISTS \`managed_bot_messenger_people\` (${KEY}, \`person\` text NOT NULL, \`label\` text NOT NULL, \`linked_at\` integer NOT NULL, PRIMARY KEY (\`provider\`, \`installation\`, \`person\`))`,
   `CREATE TABLE IF NOT EXISTS \`managed_bot_messenger_places\` (${KEY}, \`place\` text NOT NULL, \`label\` text NOT NULL, \`seen_at\` integer NOT NULL, PRIMARY KEY (\`provider\`, \`installation\`, \`place\`))`,
+  `CREATE TABLE IF NOT EXISTS \`managed_bot_messenger_roles\` (${KEY}, \`role\` text NOT NULL, \`label\` text NOT NULL, PRIMARY KEY (\`provider\`, \`installation\`, \`role\`))`,
   `CREATE TABLE IF NOT EXISTS \`managed_bot_messenger_codes\` (\`hash\` text PRIMARY KEY NOT NULL, ${KEY}, \`purpose\` text NOT NULL, \`expires_at\` integer NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS \`managed_bot_messenger_events\` (${KEY}, \`event\` text NOT NULL, \`at\` integer NOT NULL, PRIMARY KEY (\`provider\`, \`installation\`, \`event\`))`,
   `CREATE TABLE IF NOT EXISTS \`managed_bot_messenger_roots\` (${KEY}, \`place\` text NOT NULL, \`message\` text NOT NULL, \`root\` text NOT NULL, \`at\` integer NOT NULL, PRIMARY KEY (\`provider\`, \`installation\`, \`place\`, \`message\`))`,
@@ -70,7 +72,7 @@ const CREATE_TABLES = [
 /** Telegram keeps an update for a day, and a post is over after a day. */
 const KEEP_MS = 7 * 86_400_000;
 const KEEP_ROOTS_MS = 90 * 86_400_000;
-const PLACES_MAX = 200;
+const PLACES_MAX = 500;
 export const MANAGED_BOT_MESSENGER_PEOPLE_MAX = 200;
 
 const tableReady = new WeakSet<SqliteDatabase>();
@@ -154,7 +156,7 @@ export function saveManagedBotMessenger(
 }
 
 function forget(db: SqliteDatabase, { provider, installationId }: ManagedBotMessengerRef): void {
-  for (const table of ['people', 'places', 'codes', 'events', 'roots', 'posts']) db.prepare(`DELETE FROM managed_bot_messenger_${table} WHERE provider = ? AND installation = ?`).run(provider, installationId);
+  for (const table of ['people', 'places', 'roles', 'codes', 'events', 'roots', 'posts']) db.prepare(`DELETE FROM managed_bot_messenger_${table} WHERE provider = ? AND installation = ?`).run(provider, installationId);
 }
 
 function change(ref: ManagedBotMessengerRef, version: number, action: string, operation: ManagedBotOperation, nowMs: number, run: (db: SqliteDatabase) => void): ManagedBotMessengerOutcome {
@@ -236,6 +238,34 @@ export function noteManagedBotMessengerPlace({ provider, installationId }: Manag
   db.prepare('DELETE FROM managed_bot_messenger_places WHERE provider = ? AND installation = ? AND place NOT IN (SELECT place FROM managed_bot_messenger_places WHERE provider = ? AND installation = ? ORDER BY seen_at DESC LIMIT ?)').run(provider, installationId, provider, installationId, PLACES_MAX);
 }
 
+export function listManagedBotMessengerRoles({ provider, installationId }: ManagedBotMessengerRef): ManagedBotMessengerPerson[] {
+  return database().prepare('SELECT role AS id, label FROM managed_bot_messenger_roles WHERE provider = ? AND installation = ? ORDER BY label, role').all<ManagedBotMessengerPerson>(provider, installationId);
+}
+
+/** Null takes it off the list. */
+export function noteManagedBotMessengerRole({ provider, installationId }: ManagedBotMessengerRef, role: string, label: string | null): void {
+  const db = database();
+  if (label === null) return void db.prepare('DELETE FROM managed_bot_messenger_roles WHERE provider = ? AND installation = ? AND role = ?').run(provider, installationId, role);
+  db.prepare('INSERT INTO managed_bot_messenger_roles (provider, installation, role, label) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET label = excluded.label').run(provider, installationId, role, label);
+}
+
+/** A server of Discord with its channels and roles, as they are now. Null: the bot is not in it any more. The id of a channel begins with the server, and so does the one of a role. */
+export function setManagedBotMessengerServer(
+  ref: ManagedBotMessengerRef, server: string, now: { readonly label: string; readonly channels: readonly ManagedBotMessengerPerson[]; readonly roles: readonly ManagedBotMessengerPerson[] } | null, nowMs: number,
+): void {
+  const { provider, installationId } = ref;
+  const db = database();
+  db.transaction(() => {
+    db.prepare("DELETE FROM managed_bot_messenger_places WHERE provider = ? AND installation = ? AND (place = ? OR place LIKE ? || '/%')").run(provider, installationId, server, server);
+    db.prepare("DELETE FROM managed_bot_messenger_roles WHERE provider = ? AND installation = ? AND role LIKE 'role:' || ? || ':%'").run(provider, installationId, server);
+    if (now === null) return;
+    // The server itself is the newest, so that many channels do not push it out.
+    for (const { id, label } of now.channels) noteManagedBotMessengerPlace(ref, id, label, nowMs - 1);
+    noteManagedBotMessengerPlace(ref, server, now.label, nowMs);
+    for (const { id, label } of now.roles) noteManagedBotMessengerRole(ref, id, label);
+  })();
+}
+
 // ---- receiving ----
 
 /** Makes `receiver` the one that receives until `untilMs`. False: another process does, or the bot is not connected any more. */
@@ -256,14 +286,14 @@ export function isManagedBotMessengerEventSeen({ provider, installationId }: Man
   return database().prepare('SELECT 1 FROM managed_bot_messenger_events WHERE provider = ? AND installation = ? AND event = ?').get(provider, installationId, event) !== undefined;
 }
 
-/** The event is done with: it counts as seen and the cursor moves, both or neither. Only `receiver` may say so. */
+/** The event is done with: it counts as seen and the cursor moves, both or neither. Only `receiver` may say so. Without an event only the cursor moves. */
 export function finishManagedBotMessengerEvent(
   { provider, installationId }: ManagedBotMessengerRef, receiver: string, { event, cursor, isStale }: { readonly event: string | null; readonly cursor: string; readonly isStale: boolean }, nowMs: number,
 ): boolean {
   const db = database();
   return db.transaction(() => {
-    const moved = db.prepare("UPDATE managed_bot_messengers SET cursor = ?, cursor_at = ?, received_at = ?, skipped = skipped + ? WHERE provider = ? AND installation = ? AND state = 'active' AND receiver = ?")
-      .run(cursor, nowMs, nowMs, isStale ? 1 : 0, provider, installationId, receiver).changes === 1;
+    const moved = db.prepare("UPDATE managed_bot_messengers SET cursor = ?, cursor_at = ?, received_at = COALESCE(?, received_at), skipped = skipped + ? WHERE provider = ? AND installation = ? AND state = 'active' AND receiver = ?")
+      .run(cursor, nowMs, event === null ? null : nowMs, isStale ? 1 : 0, provider, installationId, receiver).changes === 1;
     if (moved && event !== null) db.prepare('INSERT INTO managed_bot_messenger_events (provider, installation, event, at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING').run(provider, installationId, event, nowMs);
     return moved;
   })();

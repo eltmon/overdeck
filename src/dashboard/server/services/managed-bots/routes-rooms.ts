@@ -21,6 +21,7 @@ import { isTextName } from '../google-chat-file-text.js';
 import type { IntegrationTokens } from '../integration-tokens.js';
 import { createLinearAgentApi, LinearApiError, type LinearAgentApi } from '../linear-agent-api.js';
 import { safeAnswer } from '../slack-request.js';
+import { safeDiscordText } from './messengers-discord-text.js';
 import { safeTelegramText } from './messengers-telegram-text.js';
 
 /** Where an answer goes on GitHub: under the issue or pull request, or into one discussion of its review. */
@@ -104,7 +105,7 @@ function fileAsText({ name, bytes, title }: RouteFile): string | null {
 }
 
 const SAFE_OF: Readonly<Record<ManagedBotItemThreadDoor, (text: string) => string>> = {
-  slack: safeAnswer, 'google-chat': safeGoogleChatText, telegram: safeTelegramText, discord: safeTelegramText,
+  slack: safeAnswer, 'google-chat': safeGoogleChatText, telegram: safeTelegramText, discord: safeDiscordText,
 };
 
 function chatRoom(door: ManagedBotItemThreadDoor): RouteRoomPort | null {

@@ -14,7 +14,7 @@ import {
   sweepManagedBotMessengers,
 } from '../../../../lib/overdeck/managed-bot-messenger-records.js';
 import { messengerToken } from '../../../../lib/overdeck/managed-bot-messenger-secrets.js';
-import { MessengerError } from './messengers-door.js';
+import { type MessengerDoor, MessengerError } from './messengers-door.js';
 
 export interface MessengerWebhook {
   readonly host: string;
@@ -36,6 +36,21 @@ export interface MessengerAdapter {
   /** Ends the receiver at once. */
   end(ref: ManagedBotMessengerRef): void;
 }
+
+export interface ManagedBotMessengers extends MessengerAdapter {
+  start(): void;
+  /** Resolves when nothing is received any more. */
+  stop(): Promise<void>;
+  readonly door: MessengerDoor;
+}
+
+export const MESSENGER_TEXT = {
+  linkedOwner: 'This account is yours in Overdeck now. Write here to ask the bots that you connect to it.',
+  linkedPerson: 'You are on the list. The person who runs this Overdeck still has to say which bot you can ask.',
+  listFull: 'Nobody else can be added to this bot now.',
+  help: 'Write here what you want a bot to do, with its name first. Write "stop" to end what it does.',
+  forwarded: 'Nothing started: a forwarded message is not a request. Reply to it, and write what you want to know.',
+} as const;
 
 /** How long a receiver counts without a sign of it. Longer than one request and the work after it. */
 const LEASE_MS = 3 * 60_000;
