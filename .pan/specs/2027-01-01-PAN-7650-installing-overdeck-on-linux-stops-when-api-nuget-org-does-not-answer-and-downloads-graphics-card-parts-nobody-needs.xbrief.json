@@ -4,17 +4,17 @@
     "created": "2027-01-01T16:14:27Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7650: Installing Overdeck on Linux stops when api.nuget.org does not answer, and downloads graphics card parts nobody needs",
-    "updated": "2027-01-01T16:19:58.744Z"
+    "updated": "2027-01-01T16:20:26.375Z"
   },
   "plan": {
     "id": "pan-7650",
     "title": "Installing Overdeck on Linux stops when api.nuget.org does not answer, and downloads graphics card parts nobody needs",
-    "status": "proposed",
+    "status": "running",
     "uid": "189d5252-8d52-414a-8ad1-6b3b9b5e611b",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T16:14:27Z",
-    "updated": "2027-01-01T16:19:58.744Z",
+    "updated": "2027-01-01T16:20:26.375Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7650",
@@ -526,5 +526,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
