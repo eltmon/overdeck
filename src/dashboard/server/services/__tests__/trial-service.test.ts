@@ -10,6 +10,7 @@ vi.mock('../shutdown/preview.js', () => ({}));
 
 import { trialEnvironment } from '../../../../lib/trial/environment.js';
 import { makeTrialFolder, readTrialMark } from '../../../../lib/trial/folder.js';
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { trialProcesses } from '../../../../lib/trial/processes.js';
 import { createTrialService, pickTrialPort, TRIAL_DID_NOT_START, type TrialServiceDeps } from '../trial-service.js';
 
@@ -41,7 +42,7 @@ function service(server = SERVER, deps: Partial<TrialServiceDeps> = {}) {
 }
 
 async function until(check: () => boolean | Promise<boolean>): Promise<void> {
-  await vi.waitFor(async () => { if (!await check()) throw new Error('not yet'); }, { timeout: 10_000, interval: 50 });
+  await eventually(async () => { if (!await check()) throw new Error('not yet'); });
 }
 const isAlive = (pid: number): boolean => {
   try {

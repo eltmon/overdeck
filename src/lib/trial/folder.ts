@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 
 import type { TrialMade } from '@overdeck/contracts';
 
-import { openDatabase } from '../database/driver.js';
+import { readConversationTitlesOf } from '../overdeck/conversation-titles.js';
 import { trialLayout } from './identity.js';
 import { trialProcesses } from './processes.js';
 
@@ -71,25 +71,10 @@ function firstNames(names: string[]): { names: string[]; total: number } {
   return { names: names.slice(0, NAMES_SHOWN), total: names.length };
 }
 
-/** The titles of its conversations, read only. An empty list when its database does not open. */
-function conversationTitles(folder: string): string[] {
-  try {
-    const db = openDatabase(join(trialLayout(folder).overdeckHome, 'overdeck.db'), { readOnly: true });
-    try {
-      const rows = db.prepare('SELECT title, name FROM conversations WHERE cleared_to_conv_id IS NULL ORDER BY created_at').all();
-      return (rows as Array<{ title: string | null; name: string }>).map((row) => row.title || row.name);
-    } finally {
-      db.close();
-    }
-  } catch {
-    return [];
-  }
-}
-
 export async function whatWasMade(folder: string): Promise<TrialMade> {
   const atTop = await readdir(trialLayout(folder).home).catch(() => []);
   return {
-    conversations: firstNames(conversationTitles(folder)),
+    conversations: firstNames(readConversationTitlesOf(trialLayout(folder).overdeckHome)),
     files: firstNames(atTop.filter((name) => !name.startsWith('.') && !MADE_BY_THE_SYSTEM.has(name)).sort()),
   };
 }
