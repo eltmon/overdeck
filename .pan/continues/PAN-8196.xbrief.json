@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8196",
   "created": "2027-01-01T07:59:20.067Z",
-  "updated": "2027-01-01T08:19:57.168Z",
+  "updated": "2027-01-01T08:19:57.608Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,6 +36,11 @@
     "messages.ac2": {
       "status": "completed",
       "doneAt": "2027-01-01T08:19:57.168Z"
+    },
+    "health": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8196",
+      "claimedAt": "2027-01-01T08:19:57.608Z"
     }
   }
 }
