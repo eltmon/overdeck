@@ -82,6 +82,8 @@ let mayAutomate: boolean;
 let sent: { chat: string; what: string }[];
 /** The next answers of `osascript` to a send, before the ordinary one. */
 let sendAnswers: ((chat: string, what: string) => { code: number | null; stdout: string })[];
+/** A busy Mac: `osascript` sends nothing before this. */
+let beforeSend: Promise<void> | null;
 let counter: number;
 let now: number;
 
@@ -126,6 +128,7 @@ const osascript: RunProcess = async (command, args, stdin) => {
   if (source.includes('every account')) return { code: 0, stdout: `ok\n${accounts.join('\n')}\n` };
   const read = (literal: string): string => literal.replace(/\\(.)/gs, '$1');
   const [, isFile, what, chat] = /set what to (POSIX file )?"((?:[^"\\]|\\.)*)"\ntell application "Messages" to send what to chat id "((?:[^"\\]|\\.)*)"/s.exec(source)!;
+  await beforeSend;
   sent.push({ chat: read(chat!), what: read(what!) });
   const special = sendAnswers.shift();
   if (special) return special(read(chat!), read(what!));
@@ -211,7 +214,7 @@ const roomOf = (chat: string) => ({ installationId: ID, roomKey: `${ID}|${chat.i
 const room = () => routeRoomOf('imessage')!;
 
 beforeEach(() => {
-  [now, counter, logs, sent, sendAnswers, accounts, mayAutomate, platform, macs] = [T0, 0, [], [], [], [ACCOUNT], true, 'darwin', []];
+  [now, counter, logs, sent, sendAnswers, beforeSend, accounts, mayAutomate, platform, macs] = [T0, 0, [], [], [], null, [ACCOUNT], true, 'darwin', []];
   closeOverdeckDatabase();
   for (const file of ['overdeck.db', 'overdeck.db-wal', 'overdeck.db-shm']) rmSync(join(TEST_HOME, file), { force: true });
   for (const folder of ['integrations', 'secrets', 'chat-files', 'Library']) rmSync(join(TEST_HOME, folder), { recursive: true, force: true });
@@ -512,6 +515,23 @@ describe('which chats count', () => {
     store(SELF, `link ${code}`, { own: true });
     await settled();
     expect(messenger().owner?.id).toBe(ME);
+  });
+
+  it('is not idle while the greeting after a code is still on its way', async () => {
+    expect((await connect('separate')).status).toBe(201);
+    messages.start();
+    await until(() => expect(messenger().health).toBe('receiving'));
+    let send = (): void => undefined;
+    beforeSend = new Promise((resolve) => { send = resolve; });
+    store(WITH_ADA, `link ${await codeFor('owner')}`, { from: ADA });
+    await until(() => expect(messenger().owner?.id).toBe(ADA));
+    let isIdle = false;
+    const idle = messages.door.idle().then(() => { isIdle = true; });
+    await new Promise((resolve) => { setImmediate(resolve); });
+    expect([isIdle, sent]).toEqual([false, []]);
+    send();
+    await idle;
+    expect(sent).toEqual([{ chat: WITH_ADA, what: MESSENGER_TEXT.linkedOwner }]);
   });
 
   it('does not take a code that is too old', async () => {
