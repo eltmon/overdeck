@@ -55,7 +55,7 @@ const admission = admissionManagedBotAuthority({ now: () => now, selfId: async (
 const stopMessage = async (id: string): Promise<void> => { stopped.push(id); };
 const routes = threadManagedBotRoutes(admission, { ...defaultManagedBotChatsDeps(() => undefined), now: () => now, selfId: async () => HERE }, stopMessage);
 
-const makeGate = (): ApprovalGate => makeApprovalGate({ now: () => now, newId: () => `m-${++counter}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), log: (line) => { logs.push(line); } });
+const makeGate = (): ApprovalGate => makeApprovalGate({ now: () => now, newId: () => `m-${++counter}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), people: { members: async () => null, isOutside: async () => false }, log: (line) => { logs.push(line); } });
 const makeDoor = (at: Pick<ApprovalGate, 'admit' | 'register'>): typeof door => messengerDoor({
   provider: 'telegram', name: { source: 'telegram', label: 'Telegram', place: 'group' }, store: new MessengerThreadStore('telegram'), files: new ChatFiles(), gate: at, routes: () => routes, mayWrite: async () => true, now: () => now, log: (line) => { logs.push(line); },
   api: {

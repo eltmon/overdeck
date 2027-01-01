@@ -11,13 +11,14 @@ import { TO_APPROVE_REASON_MAX, TO_APPROVE_TEXT_MAX } from '@overdeck/contracts'
 
 import { useNow } from '../../hooks/useNow';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
-import { changePeople, filesToSend, holdEntry, keepKeys, SERVICE_LABELS, storeAnswerFirst, switchOnAutomatic, useToApproveDrafts, writerOf, type Decision, type ToApproveDraft, type ToApproveEntry } from '../../lib/toApprove';
+import { changePeople, filesToSend, holdEntry, keepKeys, roomOf, SERVICE_LABELS, storeAnswerFirst, switchOnAutomatic, useToApproveDrafts, writerOf, type Decision, type ToApproveDraft, type ToApproveEntry } from '../../lib/toApprove';
 import { cn } from '../../lib/utils';
 import { IssueDrawerAvailableContext } from '../drawer/issueDrawerAvailableContext';
 import { IssueOpener } from '../issue-link/IssueOpener';
 import { TrackerButton } from '../issue-link/TrackerButton';
 import { RowButton } from '../home/sheet/RowButton';
 import { AutomaticApproval } from './AutomaticApproval';
+import { OutgoingApproval } from './OutgoingApproval';
 import { ToApproveFiles } from './ToApproveFiles';
 
 /** On the phone 16 px, below which iOS zooms the page into the field. */
@@ -99,8 +100,6 @@ function Target({ entry }: { entry: ToApproveEntry }) {
   );
 }
 
-const roomOf = ({ service }: ToApproveEntry): string => (service === 'slack' ? 'channel' : 'space');
-
 /** Where a message that a conversation prepared goes, and what it took the place of. */
 function Prepared({ entry, now }: { entry: ToApproveEntry; now: Date }) {
   const { to, replaced } = entry.prepared!;
@@ -109,7 +108,7 @@ function Prepared({ entry, now }: { entry: ToApproveEntry; now: Date }) {
     <div className="space-y-0.5 break-words text-xs text-muted-foreground">
       <p>
         {to === null ? `It starts a new message in the ${room}.` : `It goes into the thread of ${to.writer === null ? 'your' : `${to.writer}’s`} message (${formatRelativeTime(to.at, now)}).`}
-        {` Everybody in the ${room} can read it once you send it.`}
+        {` Everybody in the ${room} can read it once it is sent.`}
       </p>
       {replaced && <p className="text-foreground">It takes the place of an earlier message that you did not send.{replaced.trouble !== null && ` The last try to send that one ended with: ${replaced.trouble}`}</p>}
     </div>
@@ -142,6 +141,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
   const headingId = useId();
   const writer = writerOf(entry);
   const answer = entry.kind === 'answer';
+  const Approval = answer ? OutgoingApproval : AutomaticApproval;
   const isPrepared = entry.prepared !== undefined;
   const heading = isPrepared ? `Message from ${entry.target.conversationTitle ?? 'your conversation'}` : answer ? `Answer to ${writer}` : writer;
   const fieldLabel = isPrepared ? `The message to ${entry.placeLabel}` : answer ? `The answer to ${writer}` : `The text that Overdeck gets from ${writer}`;
@@ -306,7 +306,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
         </label>
       )}
 
-      <AutomaticApproval
+      <Approval
         entry={entry}
         paused={paused}
         disabled={locked}
@@ -341,7 +341,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
       ) : (
         <div className="flex flex-wrap gap-2">
           <RowButton variant="primary" disabled={cannotSend || projectMissing} onClick={() => onApprove(entry)}>
-            {isSending ? 'Sending…' : counting ? 'Approve now' : answer ? `${edited ? `Send the edited ${isPrepared ? 'message' : 'answer'}` : send}${withFiles}` : edited ? 'Approve the edited text' : 'Approve'}
+            {isSending ? 'Sending…' : counting ? (answer ? 'Send now' : 'Approve now') : answer ? `${edited ? `Send the edited ${isPrepared ? 'message' : 'answer'}` : send}${withFiles}` : edited ? 'Approve the edited text' : 'Approve'}
           </RowButton>
           {files > 0 && <RowButton disabled={cannotSend} onClick={() => onApprove(entry, true)}>Send without the files</RowButton>}
           {editing

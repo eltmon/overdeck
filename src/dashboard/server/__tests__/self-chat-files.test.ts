@@ -31,7 +31,7 @@ describe('POST /api/self/chat-answer-files', () => {
         kept: [{ name: 'fix.patch', size: 12 }],
         refused: [{ name: '.env', why: 'it may hold a key, a password or a sign-in' }],
         folders: ['/p'],
-        note: 'Your operator sees these files first and may not send them. Do not write that they arrived.',
+        note: 'Your operator decides whether these files go out. Do not write that they arrived.',
       },
       asked: [['otter', 'id-1', ['fix.patch', '.env']]],
     });

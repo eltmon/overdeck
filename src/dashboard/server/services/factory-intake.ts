@@ -149,13 +149,15 @@ export function intakeDoor(provider: DelegationProvider, door: HandlerDoor, deps
     if (install === null) throw new Error('the service is not connected any more');
     return { install, tokens: deps.tokens, now: deps.now() };
   };
+  const allows = async ({ installationId }: DelegationCommand, personId: string): Promise<boolean> => {
+    const install = await deps.installs.get(provider, installationId, { fresh: true });
+    return install !== null && [install.installer, ...install.allowlist].some(({ id }) => id === personId);
+  };
   return {
     name: provider,
     account: ({ installationId }) => installationId,
-    async allowed({ installationId, actorId }) {
-      const install = await deps.installs.get(provider, installationId, { fresh: true });
-      return install !== null && [install.installer, ...install.allowlist].some(({ id }) => id === actorId);
-    },
+    allowed: (command) => allows(command, command.actorId),
+    allows,
     tell: async (command, text) => door.tell(command, text, await contextOf(command)),
     current: async (command) => door.current(command, await contextOf(command)),
     run: async (command, as, passed) => {

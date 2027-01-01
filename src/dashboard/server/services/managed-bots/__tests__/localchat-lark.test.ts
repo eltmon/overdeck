@@ -172,7 +172,7 @@ const routes = threadManagedBotRoutes(admission, { ...defaultManagedBotChatsDeps
 
 /** As after a start of the server: nothing but the files and the database is left from before. */
 function makeMessengers(): void {
-  gate = makeApprovalGate({ now: () => now, newId: () => `m-${++counter}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), log: (line) => { logs.push(line); } });
+  gate = makeApprovalGate({ now: () => now, newId: () => `m-${++counter}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), people: { members: async () => null, isOutside: async () => false }, log: (line) => { logs.push(line); } });
   const make = (region: LarkRegion): ReturnType<typeof larkManagedBotLocalchat> => larkManagedBotLocalchat(region, {
     api: { ...createLarkApi(region, service, () => now), isResting: () => false }, gate, store: new MessengerThreadStore(region), files: new ChatFiles(), routes: () => routes, noteEvent: async () => undefined, now: () => now, selfId: async () => self,
     log: (line) => { logs.push(line); }, connect: (url) => { world[region].sockets.push(new FakeSocket(region, url)); return socket(region); },

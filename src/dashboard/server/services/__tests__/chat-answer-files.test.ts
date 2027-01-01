@@ -1,5 +1,6 @@
 /** PAN-8250 WI-2: which files a conversation can name for its answer, and until when. Real files and a real store. */
-import { mkdir, mkdtemp, realpath, rm, symlink, truncate, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -8,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PASSED_OWNER, passedByApproval } from '../../../../../tests/helpers/passed.js';
 import { getAgentTmpDir, shortScratchName } from '../../../../lib/agent-tmpdir.js';
 import { encodeClaudeProjectDir } from '../../../../lib/runtimes/storage/claude-code.js';
-import { AnswerFiles, answerFolders, type AttachResult } from '../chat-answer-files.js';
+import { AnswerFiles, answerFolders, type AttachResult, hidesSecret, keptFiles } from '../chat-answer-files.js';
 import { ChatFiles } from '../chat-files.js';
 import { answerFileKey, ChatTies, ChatTieStore, type ChatTie, type ChatTieProvider, type TiedMessage, type TieSaid } from '../chat-ties.js';
 
@@ -81,6 +82,35 @@ describe('what is kept', () => {
     const taken = await answers.take(tie, { id });
     expect(taken?.kept.map(({ name, size }) => [name, size])).toEqual([['fix.patch', PATCH.length], ['note.md', 7]]);
     expect(String(await files.read(answerFileKey(tie, id), 1))).toBe(PATCH);
+  });
+
+  it('a kept file has its path and sha256, also after a restart', async () => {
+    const { tie, id } = await asked();
+    const path = await put('out/fix.patch');
+    await symlink(path, join(project, 'link.patch'));
+    await answers.attach('otter', id, ['link.patch', 'gone.patch']);
+    await put('out/fix.patch', 'something else');
+    open();
+    const key = answerFileKey(tie, id);
+    const sha256 = createHash('sha256').update(PATCH).digest('hex');
+    expect(keptFiles(key, (await answers.take(tie, { id }))!)).toEqual({
+      key, names: ['link.patch', 'gone.patch'], kept: ['link.patch'], sources: [{ name: 'link.patch', path, sha256 }],
+    });
+
+    // A wrong source costs the source, not the set.
+    const stored = join(dir, 'chat-files', key, 'set.json');
+    const set = JSON.parse(await readFile(stored, 'utf8')) as { kept: { source: unknown }[] };
+    set.kept[0]!.source = { path, sha256: 7 };
+    await writeFile(stored, JSON.stringify(set));
+    open();
+    expect(keptFiles(key, (await answers.take(tie, { id }))!)).toMatchObject({ kept: ['link.patch'], sources: [] });
+  });
+
+  it('a secret is one in the text, or a file that was left out for it', () => {
+    const token = ['ghp', 'a1B2'.repeat(9)].join('_');
+    expect(hidesSecret(`use ${token}`, [])).toBe(true);
+    expect(hidesSecret('Here it is.', [{ name: '.env', why: 'secret' }])).toBe(true);
+    expect(hidesSecret('Here it is.', [{ name: 'gone.md', why: 'missing' }])).toBe(false);
   });
 
   it('gives every file a name of its own, and keeps a path that is named twice once', async () => {

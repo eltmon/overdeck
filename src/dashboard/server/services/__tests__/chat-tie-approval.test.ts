@@ -202,7 +202,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     };
     ties = new ChatTies({ store: new ChatTieStore(() => join(dir, 'chat-ties.json')), installs, files, queued: () => undefined, now: () => clock, newId: randomUUID });
     const status = new ChatStatusLines({ path: () => join(dir, 'chat-status-lines.json'), now: () => clock });
-    runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: approval.gate.refusesFiles }), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, keepAnswer: approval.gate.keepAnswer, keepPrepared: approval.gate.keepPrepared, refused: () => undefined });
+    runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: approval.gate.refusesFiles }), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, keepAnswer: approval.gate.keepAnswer, keepPrepared: approval.gate.keepPrepared, forgetPlace: approval.gate.forgetPlace, refused: () => undefined });
     vi.spyOn(runner, 'wake').mockImplementation(() => undefined);
 
     const project = (key: string): ProjectEntry => ({ key, config: { name: key, path: `/work/${key}` } as ProjectEntry['config'] });
@@ -629,6 +629,29 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       expect(await approval.entries()).toMatchObject([{ files: 3, attachments: { kept: [], left: [{ name: '.env' }, { name: 'gone.md' }, { name: 'hostname' }] } }]);
       expect((await approve()).status).toBe(200);
       expect(posts.join()).not.toMatch(/\.env|hostname/);
+    });
+
+    // The checks of the interfaces "outgoing facts" and "last look" (PAN-8410): the conversation, the gate and the door mean one person.
+    it('one rule lets an answer and a prepared message for the same person go out by themselves', async () => {
+      await ask({ thread: 2, by: 'bob' });
+      const replyTo = (await current()).id;
+      await attach('fix.patch');
+      expect(await runner.preparedMessages.prepare('otter', { text: 'The notes are ready.', files: ['notes.md'], replyTo, place: null })).toMatchObject({ ok: true });
+      await finishTurn();
+      expect(posts).toEqual(inThread(2, FILES_WAIT));
+      posts = [];
+      expect(await approval.switchOn(30)).toMatchObject({ status: 200, body: { people: [], recipients: [{ service: provider, personId: people.bob, placeLabel: '#web' }] } });
+      const waiting = await approval.entries();
+      expect(waiting.map(({ outgoing }) => outgoing)).toEqual([0, 1].map(() => ({ person: { id: people.bob, name: 'Ada' }, waits: null })));
+      expect(waiting.map(({ automatic }) => automatic?.countdown?.seconds)).toEqual([30, 60]);
+      await approval.pass(60);
+      expect(await approval.entries()).toEqual([]);
+      expect(posts).toHaveLength(4);
+      expect(posts).toEqual(expect.arrayContaining([`file fix.patch: ${PATCH}`, 'file notes.md: the notes', expect.stringContaining('A test is flaky.'), expect.stringContaining('The notes are ready.')]));
+      expect((await approval.decided()).slice(0, 2)).toMatchObject([{ status: 'sent', automaticAfter: 60 }, { status: 'sent', automaticAfter: 30 }]);
+
+      await runner.disconnected((await ties.end((await ties.all())[0]!.id))!);
+      expect((await approval.gate.feed()).recipients).toEqual([]);
     });
 
     it('a path in the text sends no file, and neither does one that was taken back', async () => {
