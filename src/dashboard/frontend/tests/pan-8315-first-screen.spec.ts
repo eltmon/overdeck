@@ -299,7 +299,7 @@ test('a server that stops is said in plain words, and the sentence stays in the 
   await expect(frame(page)).toHaveCount(0);
 });
 
-test('an Overdeck with a project never shows it', async ({ browser }) => {
+test('an Overdeck with a project never shows it by itself', async ({ browser }) => {
   const home = mkdtempSync(join(tmpdir(), 'overdeck-e2e-home-'));
   mkdirSync(join(root, 'shop'), { recursive: true });
   writeFileSync(join(home, 'projects.yaml'), `projects:\n  shop:\n    name: shop\n    path: ${join(root, 'shop')}\n`);
@@ -310,6 +310,7 @@ test('an Overdeck with a project never shows it', async ({ browser }) => {
   await expect(page.getByTestId('home-simple-view')).toHaveCount(0);
   await page.getByTestId('left-menu-help').click();
   await expect(page.getByTestId('left-column-shortcuts')).toBeVisible();
-  await expect(page.getByTestId('left-menu-simple-view')).toHaveCount(0);
+  // The way there is for everybody since PAN-8326; nothing else of the first screen shows.
+  await expect(page.getByTestId('left-menu-simple-view')).toBeVisible();
   await expect(page.locator('html')).not.toHaveAttribute('data-home-view');
 });
