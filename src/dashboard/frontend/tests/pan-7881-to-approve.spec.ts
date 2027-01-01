@@ -158,7 +158,15 @@ const STATES = [
   // These two entries are of Google Chat.
   { name: 'long-patch', entry: withFiles([{ ...DIFF, size: LONG_PATCH.length }]), button: 'Send with 1 file' },
   { name: 'patch', entry: withFiles([DIFF]), button: 'Send with 1 file' },
-  { name: 'refused', entry: withFiles([], [{ name: '.env', why: 'it may hold a key, a password or a sign-in' }, { name: 'login-page.png', why: 'Google Chat takes only text files from Overdeck' }]), button: 'Send' },
+  { name: 'refused', entry: withFiles([], [{ name: '.env', why: 'it may hold a key, a password or a sign-in' }, { name: 'login-page.png', why: 'it is larger than 5 MB' }]), button: 'Send' },
+  // PAN-8329: one file for each way out.
+  {
+    name: 'links', button: 'Send with 4 files',
+    entry: withFiles([
+      { ...SHOT, link: 'binary' }, DIFF, { n: 2, name: 'server-output-of-the-failed-login.log', type: 'application/octet-stream', size: 64_000, link: 'text' },
+      { n: 4, name: 'login-page-with-all-its-pictures-and-styles.zip', type: 'application/octet-stream', size: 1_258_291, link: 'binary' },
+    ]),
+  },
   {
     name: 'not-sent', button: 'Send with 2 files',
     entry: {
@@ -180,7 +188,12 @@ for (const { width, phone } of [{ width: 1440, phone: false }, { width: 390, pho
       await expect(card.getByText('Loading…')).toHaveCount(0);
       if (name === 'patch') {
         await expect(card.getByText('return renew(session)')).toBeVisible();
-        await expect(card.getByText('This file goes out as text')).toBeVisible();
+        await expect(card.getByText('Goes out as text: a message with its whole content.')).toBeVisible();
+      }
+      if (name === 'links') {
+        await expect(card.getByText('Goes out as a download link.')).toHaveCount(3);
+        await expect(card.getByText('Overdeck did not check it for keys and passwords.')).toHaveCount(2);
+        await expect.poll(() => card.getByRole('img').evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(1200);
       }
       if (name === 'long-patch') {
         await card.getByRole('button', { name: 'Show all of login-fix.patch' }).click();
@@ -205,6 +218,10 @@ for (const { width, phone } of [{ width: 1440, phone: false }, { width: 390, pho
         for (let box = element.parentElement; box !== null && box !== document.body; box = box.parentElement) box.style.maxHeight = 'none';
       });
       await card.screenshot({ path: `${SHOT_DIR}/pan-8250-${name}-${width}.png` });
+      if (name === 'links') {
+        await card.getByRole('button', { name: button, exact: true }).click();
+        await expect.poll(() => sent).toEqual([{ revision: 1, withFiles: true, linksShown: true }]);
+      }
       if (name === 'not-sent') {
         await expect(card.getByRole('button', { name: button, exact: true })).toBeEnabled();
         await card.getByRole('button', { name: 'Send without the files' }).click();
@@ -217,7 +234,7 @@ for (const { width, phone } of [{ width: 1440, phone: false }, { width: 390, pho
 
 // PAN-8348: a message that a conversation prepared, with a file, in the place of one that could not be sent.
 const PREPARED = {
-  ...ENTRY, ...withFiles([DIFF], [{ name: 'login-page.png', why: 'Google Chat takes only text files from Overdeck' }]),
+  ...ENTRY, ...withFiles([DIFF], [{ name: 'login-page.png', why: 'it is larger than 5 MB' }]),
   kind: 'answer', quoted: null, answerFirst: null, text: 'Here is the patch for the login page that I promised this morning.',
   target: { ...TARGET, projectKey: null, conversation: 'otter', conversationTitle: 'Fix the login page after the session expired' },
   prepared: { to: { writer: 'Mia', at: new Date(Date.now() - 7_200_000).toISOString() }, replaced: { trouble: 'Google Chat did not answer in time. Look into the space before you try again.' } },

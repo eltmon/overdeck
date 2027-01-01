@@ -23,7 +23,7 @@ beforeEach(() => { ompStatus.mockReset().mockResolvedValue({ status: 'missing' }
 const NOW = Date.parse('2026-12-30T12:00:00.000Z');
 const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
 
-const HARNESSES: Record<RuntimeName, { id: string; label: string; installs: boolean }> = {
+const HARNESSES: Record<RuntimeName, { id: string; label: string; installs: boolean; about?: string }> = {
   'claude-code': { id: 'claude', label: 'Claude Code', installs: true },
   codex: { id: 'codex', label: 'Codex', installs: true },
   pi: { id: 'pi', label: 'Pi', installs: true },
@@ -34,7 +34,7 @@ const HARNESSES: Record<RuntimeName, { id: string; label: string; installs: bool
   muse: { id: 'muse', label: 'Muse Code', installs: false },
   'prime-agent': { id: 'prime-agent', label: 'Prime Agent', installs: false },
   grok: { id: 'grok', label: 'Grok Build', installs: false },
-  antigravity: { id: 'agy', label: 'Antigravity', installs: false },
+  antigravity: { id: 'agy', label: 'Google Antigravity', installs: true, about: ". It is Google's program." },
 };
 
 const running = (msAgo = 0, bytes = 0): SetupInstallJob => ({
@@ -84,16 +84,25 @@ const missingAgent = { agentInstalled: async () => false };
 const missingTools = { toolsInstalled: async () => false };
 
 describe('a missing coding agent', () => {
-  it.each(Object.entries(HARNESSES) as [RuntimeName, (typeof HARNESSES)[RuntimeName]][])('%s: says it and offers the way to get it', async (harness, { id, label, installs }) => {
+  it.each(Object.entries(HARNESSES) as [RuntimeName, (typeof HARNESSES)[RuntimeName]][])('%s: says it and offers the way to get it', async (harness, { id, label, installs, about = '' }) => {
     const installer = fakeInstaller();
     const wait = waitOf(await checkStartReadiness({ harness, model: null, cwd: tmpdir() }, makeDeps({ ...missingAgent, installer })));
     if (installs) {
-      expect(wait).toEqual({ state: 'working', line: `Installing ${label}, about 2 minutes`, action: null });
+      expect(wait).toEqual({ state: 'working', line: `Installing ${label}, about 2 minutes${about}`, action: null });
       expect(installer.start.mock.calls).toEqual([[id, 'boot']]);
     } else {
       expect(wait).toEqual({ state: 'needs-you', line: `${label} is not installed yet`, action: { kind: 'tool', id } });
       expect(installer.start).not.toHaveBeenCalled();
     }
+  });
+
+  it.each([
+    ['on a metered link', false, "Google Antigravity is not installed yet. It is Google's program, and Overdeck installs it for you."],
+    ['on a machine without a build, where Overdeck installs nothing', true, 'Google Antigravity is not installed yet'],
+  ])('says what Google Antigravity is %s (PAN-8321)', async (_case, blocked, line) => {
+    const deps = makeDeps({ ...missingAgent, installer: fakeInstaller({}, blocked), isLowData: () => true });
+    expect(waitOf(await checkStartReadiness({ harness: 'antigravity', model: null, cwd: tmpdir() }, deps)))
+      .toEqual({ state: 'needs-you', line, action: { kind: 'tool', id: 'agy' } });
   });
 
   it.each(['kimi-code', 'acp'] as const)('%s: names the path in the configuration that does not work (PAN-8248)', async (harness) => {
@@ -186,11 +195,19 @@ describe('credentials', () => {
     ['codex', 'codex', 'Sign in to Codex'],
     ['pi', 'pi', 'Sign in to Pi'],
     ['grok', 'grok', 'Sign in to Grok Build'],
-    ['antigravity', 'agy', 'Sign in to Antigravity'],
   ] as const)('%s signed out: offers the sign-in', async (harness, terminal, label) => {
     const wait = waitOf(await checkStartReadiness({ harness, model: null, cwd: tmpdir() }, makeDeps({ signInGap: async () => ({ kind: 'sign-in' }) })));
     expect(wait).toEqual({
       state: 'needs-you', line: 'Your message goes out as soon as you are signed in', action: { kind: 'sign-in', terminal, label },
+    });
+  });
+
+  it('names the Google account when Google Antigravity is signed out (PAN-8321)', async () => {
+    const deps = makeDeps({ signInGap: async () => ({ kind: 'sign-in' }) });
+    expect(waitOf(await checkStartReadiness({ harness: 'antigravity', model: null, cwd: tmpdir() }, deps))).toEqual({
+      state: 'needs-you',
+      line: "Google Antigravity is Google's program. Your message goes out as soon as you are signed in with your Google account.",
+      action: { kind: 'sign-in', terminal: 'agy', label: 'Sign in with Google' },
     });
   });
 

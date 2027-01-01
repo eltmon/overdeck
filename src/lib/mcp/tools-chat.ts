@@ -9,7 +9,7 @@ const attachChatFiles: OverdeckTool = {
   name: 'attach_chat_files',
   title: 'Attach chat files',
   description:
-    'Send files with your answer to a message from a connected chat, for example a finished patch. The message says which files its answer can have: Slack takes pictures, PDF and text files; Google Chat takes only text files, such as a patch or source code, up to about 25 KB, and each one becomes a message with its whole content. Call it before your turn ends, with the id of the chat message and every file: each call replaces the files of the call before, and an empty list takes all back. The files are copied now. It answers which ones were kept, and why the others were not. Your operator looks at them before they are sent.',
+    'Send files with your answer to a message from a connected chat, for example a finished patch. The message says which files its answer can have: Slack takes pictures, PDF and text files; Google Chat takes every kind. There a text file up to about 25 KB becomes a message with its whole content, and any other file a link on overdeck.ai, which everybody who has it can download for 7 days. Call it before your turn ends, with the id of the chat message and every file: each call replaces the files of the call before, and an empty list takes all back. The files are copied now. It answers which ones were kept, and why the others were not. Your operator looks at them before they are sent.',
   scope: 'tell',
   audience: 'agent',
   inputSchema: {
@@ -47,7 +47,7 @@ const prepareChatMessage: OverdeckTool = {
       files: {
         type: 'array',
         items: { type: 'string' },
-        description: 'Paths of files in your project or your scratch folder; relative ones start at your working directory. At most 10 files of 5 MB each and 20 MB in all. Google Chat takes only text files up to about 25 KB.',
+        description: 'Paths of files in your project or your scratch folder; relative ones start at your working directory. At most 10 files of 5 MB each and 20 MB in all. In Google Chat a text file up to about 25 KB goes out as text, and any other file as a link that everybody who has it can download for 7 days.',
       },
       reply_to: { type: 'string', description: 'The id of an earlier chat message, as that message says it. The message goes into its thread.' },
       place: { type: 'string', description: 'The name or the id of the connected place. Needed only when this conversation has several and reply_to is not there.' },

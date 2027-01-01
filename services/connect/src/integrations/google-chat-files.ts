@@ -6,9 +6,9 @@
  * machine sends the ticket back when it wants the file. Nothing is stored, and a ticket does not
  * expire: whoever holds it was given the message.
  *
- * A file that a machine uploads (PAN-8250) works the same way: Google's address of the running upload,
- * and then its token of the finished one, travel as tickets. The purpose is bound too, so that a ticket
- * for one step never opens as another.
+ * A file that a machine uploads (PAN-8329) works the same way: the id and the key of the shared file travel as a
+ * ticket, first for the next piece and then for the post, so the machine never has the link in the clear. The purpose
+ * is bound too, so that a ticket for one step never opens as another.
  *
  * Nothing here logs, and no failure carries a name or a ticket.
  */
@@ -24,7 +24,7 @@ interface TicketPlace {
   readonly space: string;
 }
 
-/** What a ticket holds: the name of a message's file, the address of a running upload, or the token of a finished one. */
+/** What a ticket holds: the name of a message's file, a file that is still being uploaded, or a finished one. */
 type TicketPurpose = 'google-chat-file' | 'google-chat-upload' | 'google-chat-attachment';
 
 const placeText = (purpose: TicketPurpose, place: TicketPlace): string => `${purpose}:${place.workspaceId}:${place.space}`;

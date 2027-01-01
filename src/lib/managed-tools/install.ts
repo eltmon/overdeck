@@ -32,13 +32,13 @@ const execFileAsync = promisify(execFile);
 const APPLE_GIT_STUB = '/usr/bin/git';
 
 /** How long Defender may hold the files of a fresh folder before its rename fails for good. */
-const HELD_FOLDER = { codes: ['EPERM', 'EBUSY', 'EACCES'], retries: 20, waitMs: 500 };
+export const HELD_FOLDER = { codes: ['EPERM', 'EBUSY', 'EACCES'], retries: 20, waitMs: 500 };
 
 /**
- * CLIProxy has a home of its own (`cliproxy.ts`), and so has Herdr on Linux and macOS
- * (`herdr-setup/binary.ts`). Both use `download.ts`.
+ * CLIProxy has a home of its own (`cliproxy.ts`), and so have Herdr on Linux and macOS
+ * (`herdr-setup/binary.ts`) and Antigravity (`antigravity-install.ts`). All use `download.ts`.
  */
-export type InstallableTool = Exclude<ManagedTool, 'cliproxy'>;
+export type InstallableTool = Exclude<ManagedTool, 'cliproxy' | 'agy'>;
 
 export interface ManagedToolDeps {
   /** Default `getOverdeckHome()`. */

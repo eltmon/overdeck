@@ -172,8 +172,8 @@ export const CODING_AGENT_SETUP: readonly CodingAgentSetup[] = [
   {
     harness: 'antigravity',
     prerequisiteId: 'agy',
-    label: 'Antigravity',
-    shortLabel: 'Antigravity',
+    label: 'Google Antigravity',
+    shortLabel: 'Google Antigravity',
     signIn: async (ctx) => {
       const status = await ctx.deps.readAntigravityAuth();
       const detail = status.ready && status.method ? ANTIGRAVITY_METHOD_DETAIL[status.method] : 'No credentials';

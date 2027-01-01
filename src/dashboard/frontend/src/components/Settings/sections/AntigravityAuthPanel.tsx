@@ -5,15 +5,20 @@
  * lets the operator choose the method (`models.providers.google.antigravity_auth`), and
  * opens a sign-in terminal running agy's own `agy login`. Sign out runs `agy logout`,
  * which is machine-wide, so it asks first. Agy keeps its sign-in; Overdeck never reads it.
+ * One row, the one of Home, goes from the install to the sign-in to "Signed in with Google" (PAN-8321).
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Modal } from '../../shared/Modal';
 import formStyles from '../../shared/ModalForm.module.css';
 import { popoutTerminal } from '../../TerminalPanel';
+import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
+import { GOOGLE_INSTALL_ROW, GOOGLE_SIGN_IN_ROW } from '../../home/GetSetUpCard';
+import { SetUpRow, type SetUpRowData } from '../../home/SetUpRow';
+import { useSetupInstalls } from '../../home/useSetupInstalls';
 import { settingsPlaceLabel } from '@overdeck/contracts';
 import { settingsPlaceProps } from '../settingsPlace';
 
@@ -60,10 +65,15 @@ async function antigravityRequest<T>(method: string, path: string, body?: unknow
   return parsed;
 }
 
-function statusText(status: AntigravityAuthStatus): string {
-  if (!status.installed) return 'agy is not installed';
-  if (status.signedIn) return 'signed in with Google';
-  return status.keyringUnavailable ? 'agy could not reach the system keyring' : 'not signed in';
+function googleRow(status: AntigravityAuthStatus): SetUpRowData {
+  if (!status.installed) return GOOGLE_INSTALL_ROW;
+  return status.signedIn ? { ...GOOGLE_SIGN_IN_ROW, done: true, label: SIMPLE_STRINGS.setup.googleDone } : GOOGLE_SIGN_IN_ROW;
+}
+
+/** What keeps Antigravity from starting, unless the row or the keyring text says it already. */
+function otherError(status: AntigravityAuthStatus): string | null {
+  const wantsSignIn = status.setting === 'auto' || status.setting === 'google-sign-in';
+  return !status.installed || status.ready || (wantsSignIn && !status.signedIn) ? null : status.error;
 }
 
 /** Local `HH:MM`, matching the server's `antigravityKeyringUnavailableMessage` (PAN-6468 D9). */
@@ -88,6 +98,12 @@ export function AntigravityAuthPanel({ googleEnabled }: { googleEnabled: boolean
         : false
     ),
   });
+
+  // The install of agy has ended, here or in another tab: read the status again.
+  const installed = useSetupInstalls().targets?.agy?.job.state === 'succeeded';
+  useEffect(() => {
+    if (installed) void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+  }, [installed, queryClient]);
 
   const run = async (action: 'sign-in' | 'sign-out' | 'mode', work: () => Promise<void>) => {
     setBusy(action);
@@ -116,9 +132,10 @@ export function AntigravityAuthPanel({ googleEnabled }: { googleEnabled: boolean
     setConfirmSignOut(false);
   });
 
+  const error = status ? otherError(status) : null;
   return (
     <div className="space-y-2 border-t border-border pt-3" data-testid="antigravity-auth-panel">
-      <div className="text-xs font-medium text-foreground">Antigravity</div>
+      <div className="text-xs font-medium text-foreground">Google Antigravity</div>
       {!googleEnabled && (
         <p className="text-xs text-muted-foreground">
           Turn on the Google provider to use Antigravity models. No API key is needed with Google sign-in.
@@ -128,19 +145,20 @@ export function AntigravityAuthPanel({ googleEnabled }: { googleEnabled: boolean
       {loadError && <p className="text-xs text-warning-foreground">{loadError.message}</p>}
       {status && (
         <>
-          <p className="text-xs text-muted-foreground">Antigravity: {statusText(status)}</p>
+          <SetUpRow row={googleRow(status)} strings={SIMPLE_STRINGS.setup} onSignIn={() => { if (busy === null) void signIn(); }} />
           {status.keyringUnavailable && (
             <p className="text-xs text-warning-foreground">
               agy recorded a keyring timeout at {hhmm(status.keyringUnavailable.recordedAt)} and reads no Google sign-in
               until {hhmm(status.keyringUnavailable.retryAt)}. Unlock the keyring; agy tries it again after that time.
             </p>
           )}
-          <p className={`text-xs ${status.autoFallback?.reason === 'keyring-unavailable' ? 'text-warning-foreground' : 'text-muted-foreground'}`}>
-            Uses: {status.method ? METHOD_LABEL[status.method] : 'no credential'}
-            {status.autoFallback && ` (automatic mode: ${AUTO_FALLBACK_TEXT[status.autoFallback.reason]})`}
-          </p>
-          {/* Explicit google-sign-in with an active marker: status.error is antigravityKeyringUnavailableMessage, already shown above. */}
-          {!status.ready && status.error && !status.keyringUnavailable && <p className="text-xs text-warning-foreground">{status.error}</p>}
+          {status.method && (
+            <p className={`text-xs ${status.autoFallback?.reason === 'keyring-unavailable' ? 'text-warning-foreground' : 'text-muted-foreground'}`}>
+              Uses: {METHOD_LABEL[status.method]}
+              {status.autoFallback && ` (automatic mode: ${AUTO_FALLBACK_TEXT[status.autoFallback.reason]})`}
+            </p>
+          )}
+          {error && <p className="text-xs text-warning-foreground">{error}</p>}
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-foreground">{settingsPlaceLabel('provider-google-credential')}</span>
             <select
@@ -153,29 +171,16 @@ export function AntigravityAuthPanel({ googleEnabled }: { googleEnabled: boolean
               {MODE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>
-          <div className="flex items-center gap-2">
-            {status.installed && !status.signedIn && (
-              <button
-                type="button"
-                onClick={() => void signIn()}
-                disabled={busy !== null}
-                className="text-xs text-primary hover:text-primary/80 font-medium disabled:opacity-50 flex items-center gap-1"
-              >
-                {busy === 'sign-in' && <Loader2 className="w-3 h-3 animate-spin" />}
-                Sign in with Google (Antigravity)
-              </button>
-            )}
-            {status.signedIn && (
-              <button
-                type="button"
-                onClick={() => setConfirmSignOut(true)}
-                disabled={busy !== null}
-                className="text-xs text-muted-foreground hover:text-foreground font-medium disabled:opacity-50"
-              >
-                Sign out
-              </button>
-            )}
-          </div>
+          {status.signedIn && (
+            <button
+              type="button"
+              onClick={() => setConfirmSignOut(true)}
+              disabled={busy !== null}
+              className="text-xs text-muted-foreground hover:text-foreground font-medium disabled:opacity-50"
+            >
+              Sign out
+            </button>
+          )}
         </>
       )}
       {confirmSignOut && (

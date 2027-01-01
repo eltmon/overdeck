@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../tests/helpers/eventually.js';
 import { resolveExecutable } from '../harness-binary.js';
-import { installCodingAgent, type CodingAgentInstallDeps } from '../coding-agent-install.js';
+import { installCodingAgent, installedHarnessProgram, type CodingAgentInstallDeps } from '../coding-agent-install.js';
 import { isConnectionFailure } from '../network/failure.js';
 
 type Run = NonNullable<CodingAgentInstallDeps['run']>;
@@ -25,6 +25,28 @@ const failWith = (lines: string[]): Run => async (_file, _args, { onLine }) => {
   return 1;
 };
 const install = (run: Run) => installCodingAgent('codex', () => undefined, { home, ensureNode, run });
+
+describe('installedHarnessProgram of Antigravity (PAN-8321)', () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('a cut-off agy counts as missing', async () => {
+    const agy = join(home, 'agy');
+    vi.stubEnv('PATH', `${home}:${process.env.PATH}`);
+    writeFileSync(agy, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    await expect(installedHarnessProgram('antigravity')).resolves.toBeNull();
+    writeFileSync(agy, '#!/bin/sh\necho 1.6.7\n', { mode: 0o755 });
+    await expect(installedHarnessProgram('antigravity')).resolves.toBe(agy);
+  });
+
+  it("finds agy where Google's installer puts it on Windows", async () => {
+    const program = 'C:\\Users\\me\\AppData\\Local\\agy\\bin\\agy.exe';
+    vi.stubEnv('LOCALAPPDATA', undefined);
+    await expect(resolveExecutable('agy', {
+      platform: 'win32', home: 'C:\\Users\\me', cwd: 'C:\\Users\\me', pathValue: '', allowLoginShell: false,
+      accessExecutable: async (path) => { if (path !== program) throw new Error('ENOENT'); }, resolveRealPath: async (path) => path,
+    })).resolves.toBe(program);
+  });
+});
 
 describe('installCodingAgent', () => {
   it('runs npm of the found Node.js for that one package', async () => {

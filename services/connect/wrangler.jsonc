@@ -2,7 +2,12 @@
   "name": "overdeck-connect",
   "main": "src/index.ts",
   "compatibility_date": "2026-09-01",
-  "routes": [{ "pattern": "connect.overdeck.ai", "custom_domain": true }],
+  // files.overdeck.ai (PAN-8329) serves the files sent to Google Chat spaces and nothing else. Its addresses hold the
+  // keys of the files, so `observability` must stay off here: its invocation logs would store them.
+  "routes": [
+    { "pattern": "connect.overdeck.ai", "custom_domain": true },
+    { "pattern": "files.overdeck.ai", "custom_domain": true }
+  ],
   "durable_objects": {
     "bindings": [
       { "name": "DIRECTORY", "class_name": "AccountDirectory" },
@@ -22,13 +27,16 @@
     { "name": "FRAME_LIMIT", "namespace_id": "1104", "simple": { "limit": 1500, "period": 60 } }
   ],
   // ACCOUNT_BASE_URL (PAN-6957): where install links pass the owner check (GET /auth/connect-install).
-  "vars": { "PUBLIC_BASE_URL": "https://connect.overdeck.ai", "STUN_URLS": "stun:stun.cloudflare.com:3478", "ACCOUNT_BASE_URL": "https://account.overdeck.ai" },
+  "vars": { "PUBLIC_BASE_URL": "https://connect.overdeck.ai", "STUN_URLS": "stun:stun.cloudflare.com:3478", "ACCOUNT_BASE_URL": "https://account.overdeck.ai", "FILES_BASE_URL": "https://files.overdeck.ai" },
   // The test deployment for billing cases (PAN-8156; docs/ACCOUNT-SERVICE.md "Test deployment"). `routes` must stand
   // here, because Wrangler inherits it: without it `--env test` would take connect.overdeck.ai from the live Worker.
   "env": {
     "test": {
       "name": "overdeck-connect-test",
-      "routes": [{ "pattern": "connect-test.overdeck.ai", "custom_domain": true }],
+      "routes": [
+        { "pattern": "connect-test.overdeck.ai", "custom_domain": true },
+        { "pattern": "files-test.overdeck.ai", "custom_domain": true }
+      ],
       "durable_objects": {
         "bindings": [
           { "name": "DIRECTORY", "class_name": "AccountDirectory" },
@@ -50,6 +58,7 @@
         "PUBLIC_BASE_URL": "https://connect-test.overdeck.ai",
         "STUN_URLS": "stun:stun.cloudflare.com:3478",
         "ACCOUNT_BASE_URL": "https://account-test.overdeck.ai",
+        "FILES_BASE_URL": "https://files-test.overdeck.ai",
         // One minute instead of ten, so a case need not wait for the plan to reach a connected machine.
         "DEVICE_RECHECK_MS": "60000"
       }
