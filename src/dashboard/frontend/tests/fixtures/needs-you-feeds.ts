@@ -28,3 +28,10 @@ export async function fakeNeedsYouFeeds(page: Page, feeds: Partial<Record<keyof 
 export async function pollNeedsYouRoutes(page: Page): Promise<void> {
   await page.route(/\/api\/needs-you\/feeds(\?|$)/, (route) => route.fulfill({ status: 404, json: {} }));
 }
+
+/** A row of the `pendingInput` feed: a conversation that waits for the answer to one question. */
+export const waitingQuestion = (name: string) => ({
+  name,
+  title: name,
+  pendingAskUserQuestion: { toolUseId: name, askedAt: new Date().toISOString(), questions: [{ question: 'Which color?', options: [] }] },
+});

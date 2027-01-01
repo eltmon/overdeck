@@ -542,6 +542,27 @@ describe('KanbanBoard j/k card navigation', () => {
     await waitFor(() => expect(onSelectIssue).toHaveBeenCalledWith('PAN-2'));
   });
 
+  it('j does nothing while single-key shortcuts are off, and Enter still opens the focused card (PAN-8431)', async () => {
+    const onSelectIssue = vi.fn();
+    useDashboardStore.setState({
+      drawer: { issueId: null, tab: 'overview' },
+      issuesRaw: [createBoardIssue({ identifier: 'PAN-1' }), createBoardIssue({ identifier: 'PAN-2' })],
+      agentsById: {},
+      derivedIssueStateByIssueId: {},
+      backendPanesById: {},
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    renderBoard({ selectedIssue: null, onSelectIssue });
+    const card = await screen.findByTestId('issue-card-PAN-1');
+    fireEvent.keyDown(document, { key: 'j' });
+    await waitFor(() => expect(card.className).toContain('ring-primary'));
+
+    localStorage.setItem('overdeck.ui.preferences', JSON.stringify({ singleKeyShortcuts: false }));
+    expect(fireEvent.keyDown(document, { key: 'j' })).toBe(true);
+    fireEvent.keyDown(document, { key: 'Enter' });
+    localStorage.removeItem('overdeck.ui.preferences');
+    expect(onSelectIssue).toHaveBeenCalledWith('PAN-1');
+  });
+
   it('does not move focus when keyboardShortcutsDisabled is true', async () => {
     useDashboardStore.setState({
       drawer: { issueId: null, tab: 'overview' },

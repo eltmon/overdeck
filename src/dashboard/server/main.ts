@@ -229,6 +229,8 @@ try {
   console.warn('[overdeck] Dead-issues-FK rebuild failed (non-fatal):', err);
 }
 
+await (await import('../../lib/overdeck/long-absence.js')).readActivityAtStart((await import('../../lib/overdeck/conversation-reads.js')).resolveSessionFile); // PAN-8326: before anything below resumes and looks like use; 5 s at most
+
 // PAN-4645 D-4645-19: this machine's environment id on local conversation rows (non-fatal).
 await bootConversationEnvironmentOrWarn();
 

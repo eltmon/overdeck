@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react';
+import { RESIZE_HANDLE_FOCUS, resizeHandleProps } from '../shared/resizeHandle';
 import { SessionFeedSidebar } from '../sessionFeed/SessionFeedSidebar';
 import { PAGE_MIN_WIDTH, fitSidePanel, savedLeftColumnWidth, useHostWidth } from './sidePanelFit';
 import { useOverlayPanel } from './useOverlayPanel';
@@ -34,6 +35,11 @@ function readWidth(): number {
   } catch { return DEFAULT_WIDTH; }
 }
 
+function saveWidth(width: number): void {
+  try { localStorage.setItem(SESSION_FEED_SIDEBAR_WIDTH_STORAGE_KEY, String(width)); }
+  catch { /* storage unavailable */ }
+}
+
 function subscribeDrawer(onChange: () => void): () => void {
   if (typeof window.matchMedia !== 'function') return () => {};
   const media = window.matchMedia(DRAWER_QUERY);
@@ -53,7 +59,6 @@ export function RightColumn({ selectedProjectKey, onClose }: { selectedProjectKe
   const fit = fitSidePanel({ host: hostWidth, saved: width, min: MIN_WIDTH, neighbourMin: PAGE_MIN_WIDTH });
   const drawer = windowDrawer || fit.overlay;
   useOverlayPanel({ panelRef, active: drawer, level: 1, onClose });
-  const widthRef = useRef(width);
   const cleanupDragRef = useRef<(() => void) | null>(null);
 
   useEffect(() => () => cleanupDragRef.current?.(), []);
@@ -61,6 +66,10 @@ export function RightColumn({ selectedProjectKey, onClose }: { selectedProjectKe
     if (drawer) cleanupDragRef.current?.();
   }, [drawer]);
 
+  const resizeTo = (next: number) => {
+    setWidth(next);
+    saveWidth(next);
+  };
   const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (drawer) return;
     event.preventDefault();
@@ -69,11 +78,12 @@ export function RightColumn({ selectedProjectKey, onClose }: { selectedProjectKe
     const pointerId = event.pointerId;
     const startX = event.clientX;
     const startWidth = fit.width;
+    let latest = width;
     handle.setPointerCapture?.(pointerId);
     const onMove = (move: PointerEvent) => {
       if (move.pointerId !== pointerId) return;
       const next = clampWidth(startWidth + startX - move.clientX);
-      widthRef.current = next;
+      latest = next;
       setWidth(next);
     };
     const finish = (final: boolean) => {
@@ -82,10 +92,7 @@ export function RightColumn({ selectedProjectKey, onClose }: { selectedProjectKe
       window.removeEventListener('pointercancel', onCancel);
       if (handle.hasPointerCapture?.(pointerId)) handle.releasePointerCapture(pointerId);
       cleanupDragRef.current = null;
-      if (final) {
-        try { localStorage.setItem(SESSION_FEED_SIDEBAR_WIDTH_STORAGE_KEY, String(widthRef.current)); }
-        catch { /* storage unavailable */ }
-      }
+      if (final) saveWidth(latest);
     };
     const onUp = (up: PointerEvent) => { if (up.pointerId === pointerId) finish(true); };
     const onCancel = (cancel: PointerEvent) => { if (cancel.pointerId === pointerId) finish(false); };
@@ -106,7 +113,17 @@ export function RightColumn({ selectedProjectKey, onClose }: { selectedProjectKe
         className={`flex h-full min-h-0 shrink-0 flex-col border-l border-border bg-background outline-none ${drawer ? 'fixed inset-y-0 right-0 z-50 shadow-overlay' : 'relative'}`}
         style={{ width: drawer ? width : fit.width, maxWidth: drawer ? '100vw' : undefined }}
       >
-        {!drawer && <div role="separator" aria-orientation="vertical" aria-label="Resize activity feed" data-testid="right-column-resize" className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize" onPointerDown={startResize} />}
+        {!drawer && (
+          <div
+            {...resizeHandleProps({
+              label: 'Resize activity feed', orientation: 'vertical', grow: 'ArrowLeft', step: 16,
+              value: fit.width, min: MIN_WIDTH, max: MAX_WIDTH, onResize: resizeTo,
+            })}
+            data-testid="right-column-resize"
+            className={`absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize ${RESIZE_HANDLE_FOCUS}`}
+            onPointerDown={startResize}
+          />
+        )}
         <SessionFeedSidebar selectedProjectKey={selectedProjectKey} onClose={onClose} />
       </aside>
     </>

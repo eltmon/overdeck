@@ -26,6 +26,7 @@ import { ServedNote } from './serve-grants';
 import { buildDirectoryTree, entriesForNode, filterRows, visibleNodes, type DirectoryNode } from './directory-tree';
 import { useAgentDirectory } from './useAgentDirectory';
 import { useDirectoryUrlState } from './useDirectoryUrlState';
+import { singleKeysOn } from '../../../lib/shortcuts/singleKeys';
 
 type Pane = 'tree' | 'list' | 'detail';
 
@@ -74,7 +75,7 @@ export function AgentsDirectory() {
   // inputs). stopPropagation keeps the app-wide `/` search (a document
   // listener, above React's root) from also opening.
   const onRootKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || !singleKeysOn()) return;
     const target = event.target as HTMLElement;
     if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return;
     event.preventDefault();

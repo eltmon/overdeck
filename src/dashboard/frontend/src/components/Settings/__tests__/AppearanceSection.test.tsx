@@ -16,7 +16,7 @@ vi.mock('sonner', () => ({
 
 vi.mock('../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'test' })) }));
 
-const DEFAULT_UI_PREFERENCES: UIPreferences = { readyToMergeShimmer: true, tokenRate: true };
+const DEFAULT_UI_PREFERENCES: UIPreferences = { readyToMergeShimmer: true, tokenRate: true, singleKeyShortcuts: true };
 
 function renderSection(uiPrefs: UIPreferences, updateUIPrefs = vi.fn()) {
   return render(<AppearanceSection uiPrefs={uiPrefs} updateUIPrefs={updateUIPrefs} />);
@@ -251,5 +251,21 @@ describe('AppearanceSection', () => {
     await user.click(toggle);
 
     expect(updateUIPrefs).toHaveBeenCalledWith({ tokenRate: false });
+  });
+
+  it('ends with the switch for single-key shortcuts, on by default, and turns it off (PAN-8431)', async () => {
+    const updateUIPrefs = vi.fn();
+    const user = userEvent.setup();
+    const { result } = renderHook(() => useUIPreferences());
+    renderSection(result.current.prefs, updateUIPrefs);
+
+    const toggle = screen.getByRole('switch', { name: 'Toggle single-key shortcuts' });
+    expect(screen.getAllByRole('switch').at(-1)).toBe(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText(/Turn this off if you use voice control\./)).toBeInTheDocument();
+
+    await user.click(toggle);
+
+    expect(updateUIPrefs).toHaveBeenCalledWith({ singleKeyShortcuts: false });
   });
 });

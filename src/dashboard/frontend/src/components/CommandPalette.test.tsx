@@ -30,6 +30,7 @@ const installPaletteFetchMock: typeof installStrictFetchMock = (handler) => inst
   if (request.method === 'GET' && request.url.startsWith('/api/fleet/search')) return Response.json({ machines: [] });
   const answer = handler(request);
   if (answer || request.method !== 'GET') return answer;
+  if (request.url === '/api/home-view') return Response.json({ view: 'everything', choice: null, answered: true, offerSimple: false });
   if (request.url.startsWith('/api/session-trees?')) return Response.json({});
   if (request.url.startsWith('/api/issues?') || request.url.startsWith('/api/issues/resource-allocated?')) return Response.json([]);
   return request.url === '/api/registered-projects' || request.url.startsWith('/api/conversations') ? Response.json([]) : undefined;
