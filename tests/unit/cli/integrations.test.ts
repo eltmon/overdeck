@@ -124,6 +124,9 @@ describe('pan integrations list (PAN-6528 WI-10)', () => {
       '  Reconnect by Jan 31, 2027. After that, overdeck.ai deletes this installation and its allowlist.',
       '  Reconnect by Jan 31, 2027. After that, overdeck.ai deletes this sign-in.',
     ]);
+    const json = fakeDeps(() => listAnswer({ installs: [install(waiting)] }));
+    await runIntegrationsList({ json: true }, json.deps);
+    expect(JSON.parse(json.stdout()).installs[0].deletesAt).toBe(waiting.deletesAt);
   });
 
   it('prints a Jira sign-in without events, an allowlist or Linear advice (PAN-6924)', async () => {
