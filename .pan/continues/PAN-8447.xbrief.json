@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8447",
   "created": "2027-01-01T21:16:37.652Z",
-  "updated": "2027-01-01T21:44:43.312Z",
+  "updated": "2027-01-01T22:04:33.799Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -91,6 +91,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-8447",
       "claimedAt": "2027-01-01T21:44:43.312Z"
+    },
+    "agy-trial": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8447",
+      "claimedAt": "2027-01-01T22:04:33.799Z"
     }
   }
 }
