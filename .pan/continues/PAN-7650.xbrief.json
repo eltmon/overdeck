@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7650",
   "created": "2027-01-01T16:20:29.227Z",
-  "updated": "2027-01-01T16:43:29.892Z",
+  "updated": "2027-01-01T16:43:45.604Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -49,9 +49,10 @@
       "doneAt": "2027-01-01T16:27:43.531Z"
     },
     "install-with-nuget-blocked": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7650",
-      "claimedAt": "2027-01-01T16:27:44.108Z"
+      "claimedAt": "2027-01-01T16:27:44.108Z",
+      "doneAt": "2027-01-01T16:43:45.604Z"
     },
     "install-with-nuget-blocked.ac1": {
       "status": "completed",
@@ -82,6 +83,14 @@
     "npx-replace-network-failure.ac4": {
       "status": "completed",
       "doneAt": "2027-01-01T16:43:29.892Z"
+    },
+    "install-with-nuget-blocked.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:43:45.604Z"
+    },
+    "install-with-nuget-blocked.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:43:45.604Z"
     }
   }
 }
