@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-8214",
   "created": "2027-01-01T06:11:18.831Z",
-  "updated": "2027-01-01T06:59:57.961Z",
+  "updated": "2027-01-01T07:20:34.977Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2027-01-01T07:20Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2027-01-01T07:20:34.977Z"
+    }
+  ],
   "items": {
     "validate": {
       "status": "completed",
@@ -65,5 +71,14 @@
       "status": "completed",
       "doneAt": "2027-01-01T06:59:57.960Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2027-01-01T07:20:34Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8214\n\nPull request: https://github.com/eltmon/overdeck/pull/8400 (head `3ba56b35`)\n\nSource: check_run:test-browser\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-browser\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164447145041/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/53105102991/job/164447145041  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/browser/styleguide-conformance.slow.test.ts\u001b[2m > \u001b[22mstyleguide rendered surface conformance\u001b[2m > \u001b[22mrenders shared primitives on the Agents History route\u001b[2m (initial run)\u001b[22m\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected +0 to be 1 // Object.is equality\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- 1\u001b[39m\n\u001b[31m+ 0\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/e2e/browser/styleguide-conformance.slow.test.ts:\u001b[2m497:141\u001b[22m\u001b[39m\n    \u001b[90m495|\u001b[39m   it('renders shared primitives on the Agents History route', async ()…\n    \u001b[90m496|\u001b[39m     \u001b[35mconst\u001b[39m directory \u001b[33m=\u001b[39m \u001b[35mawait\u001b[39m \u001b[34mopenRoute\u001b[39m(\u001b[32m'/agents?view=history'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m497|\u001b[39m     await expect.poll(() => directory.page.locator('[data-component=\"d…\n    \u001b[90m   |\u001b[39m                                                                                                                                             \u001b[31m^\u001b[39m\n    \u001b[90m498|\u001b[39m     \u001b[35mawait\u001b[39m directory\u001b[33m.\u001b[39mcontext\u001b[33m.\u001b[39m\u001b[34mclose\u001b[39m()\u001b[33m;\u001b[39m\n    \u001b[90m499|\u001b[39m   }\u001b[33m,\u001b[39m \u001b[34m45_000\u001b[39m)\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[1mCaused by: Error\u001b[22m: Matcher did not succeed in time.\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/e2e/browser/styleguide-conformance.slow.test.ts:\u001b[2m497:5\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/browser/styleguide-conformance.slow.test.ts\u001b[2m > \u001b[22mstyleguide rendered surface conformance\u001b[2m > \u001b[22mrenders shared primitives on the Agents History route\u001b[2m (1st retry)\u001b[22m\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected +0 to be 1 // Object.is equality\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- 1\u001b[39m\n\u001b[31m+ 0\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/e2e/browser/styleguide-conformance.slow.test.ts:\u001b[2m497:141\u001b[22m\u001b[39m\n    \u001b[90m495|\u001b[39m   it('renders sha\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m16 passed\u001b[39m\u001b[22m\u001b[90m (17)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
