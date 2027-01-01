@@ -26,7 +26,7 @@ import {
 import { composerCommandAuthorizerForRequest } from '../../composer-command-authorization.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { messageCallerForRequest, type MessageCaller } from '../../message-caller.js';
-import { noteMessageOfPerson } from '../../services/conversation-message-door.js';
+import { noteMessageOfPerson } from '../../services/message-of-person.js';
 import { resolveRequestCredential } from '../dashboard-auth.js';
 import { httpHandler } from '../http-handler.js';
 import { validateOrigin } from '../origin-validation.js';

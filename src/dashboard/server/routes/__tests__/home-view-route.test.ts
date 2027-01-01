@@ -21,7 +21,7 @@ const { readActivityAtStart } = await import('../../../../lib/overdeck/long-abse
 const { INTERNAL_TOKEN_HEADER } = await import('../../../../lib/internal-token.js');
 const { DASHBOARD_CSRF_HEADER, DASHBOARD_SESSION_COOKIE, dashboardCsrfToken } = await import('../dashboard-auth.js');
 const { setPageStatusWake } = await import('../../services/page-status-wake.js');
-const { noteMessageOfPerson } = await import('../../services/conversation-message-door.js');
+const { noteMessageOfPerson } = await import('../../services/message-of-person.js');
 const { homeViewRouteLayer } = await import('../home-view.js');
 
 const JSON_TYPE = { 'content-type': 'application/json' };

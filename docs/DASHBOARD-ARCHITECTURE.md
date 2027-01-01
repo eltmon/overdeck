@@ -579,7 +579,7 @@ The server decides it for all pages (`src/lib/overdeck/home-view.ts`, `GET` and 
   count: a start and an opened page write them. `main.ts` reads it once, for at most 5 seconds and before anything
   resumes; then the value in memory counts, and nothing is stored. The read stops at the first activity inside the 60
   days, so only a complete one leads to an offer, and it is repeated after 24 hours. A failed read means no offer.
-  A message of a person (`noteMessageOfPerson` in `conversation-message-door.ts`) ends the offer; one with the
+  A message of a person (`noteMessageOfPerson` in `message-of-person.ts`) ends the offer; one with the
   internal token does not, because the Deacon and agents send with it.
 - **Waiting questions:** `WaitingQuestions.tsx` counts `usePendingInputSubjects()`, the open questions of
   conversations and agents, because nothing else of the frame could show them. Its line opens the full view and holds the windows of these questions closed
