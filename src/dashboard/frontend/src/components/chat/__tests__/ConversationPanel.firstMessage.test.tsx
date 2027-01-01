@@ -140,6 +140,7 @@ function respond(method: string, url: string): Response | Promise<Response> | un
   if (method === 'GET' && /^\/api\/conversations\/[^/]+\/kickoff$/.test(url)) return Response.json({ held: false });
   if (method === 'GET' && /^\/api\/conversations\/[^/]+\/questions$/.test(url)) return Response.json({ complete: true, tracksSeen: true, rows: [] });
   if (method === 'GET' && /^\/api\/conversations\/[^/]+\/bookmarks$/.test(url)) return Response.json({ bookmarks: [] });
+  if (method === 'GET' && /^\/api\/conversations\/[^/]+\/sign-in$/.test(url)) return Response.json({ way: 'browser', run: null });
   if (method === 'GET' && /^\/api\/conversations\/[^/]+\/scheduled-messages$/.test(url)) {
     return Response.json({ supported: true, limit: null, awaitingStart: keptTexts !== null, messages: (keptTexts ?? []).map((text, index) => ({
       id: index + 1, conversationName: 'test-conv', text, status: 'pending', resetSource: 'start', limitWindow: null, attempts: 0, lastError: null,

@@ -7,6 +7,7 @@
  * PAN-8238: files attached to a message reach that API as they are, and an install of Claude Code
  * that is cut off is done again.
  * PAN-8228: a close request ends the app at its first start, after its dialog and with it open.
+ * PAN-8317: the sign-in also runs without a window, and ends when the page says so.
  * PAN-8315: that dialog waits while Home shows the first screen, so it comes at the second start.
  *
  * Usage: node first-conversation.mjs <Overdeck.exe> <output folder>
@@ -168,6 +169,10 @@ async function catchNpm(startInstall) {
 
 const visibleWindows = () => (existsSync(windowsLog) ? readFileSync(windowsLog, 'utf8') : '')
   .split(/\r?\n/).slice(0, -1).map((line) => JSON.parse(line));
+
+/** The windows of a tool of Overdeck, or of a terminal, that opened after the start of the script. */
+const toolWindows = () => visibleWindows().filter(({ before: old, path, name }) => old === false &&
+  ([tools, join(homedir(), '.local')].some((folder) => path?.toLowerCase().startsWith(folder.toLowerCase())) || /^(conhost|OpenConsole|WindowsTerminal)$/i.test(name ?? '')));
 
 /** The answer to a request; `body` is sent as JSON, or as it is when it is a form. */
 async function ask(method, path, body, ms = 120_000) {
@@ -470,6 +475,27 @@ try {
     });
   });
 
+  await step('the same login runs without a window, and ends when the page stops it', async () => {
+    const signIn = async (body) => JSON.parse(await request(body ? 'POST' : 'GET', '/api/sign-in/claude', body));
+    const others = new Set(pidsOf('claude.exe'));
+    const own = () => pidsOf('claude.exe').filter((pid) => !others.has(pid));
+    const first = await signIn({ do: 'open' });
+    if (first.way !== 'browser') throw new Error(JSON.stringify(first));
+    await until('the login of Claude Code', 60_000, () => own().length > 0);
+    // The page is told "asks" after two reads of a line that Overdeck does not know, or 15 s without an address.
+    for (const end = Date.now() + 20_000; Date.now() < end; await sleep(1_000)) {
+      const { run } = await signIn();
+      if (run?.state !== 'open' || run.page !== null) throw new Error(`the sign-in is ${JSON.stringify(run)}`);
+    }
+    if (toolWindows().length > 0) throw new Error(`a window opened: ${JSON.stringify(toolWindows())}`);
+    const { run } = await signIn({ do: 'stop' });
+    if (run) throw new Error(`after the stop it is ${JSON.stringify(run)}`);
+    await until('the end of the login', 20_000, () => own().length === 0);
+    const { snapshot } = await herdr.call('session.snapshot', {});
+    const left = snapshot.panes.filter(({ tokens }) => tokens?.dashboardTerminal?.startsWith('reauth-hidden-'));
+    if (left.length > 0) throw new Error(`${left.length} hidden terminals are left`);
+  });
+
   await step('after the sign-in the kept message is sent and answered', async () => {
     // Nobody can sign in here. A gateway token is a sign-in too, and it sends Claude Code to the stand-in API.
     const settings = JSON.parse(readFileSync(claudeSettings, 'utf8'));
@@ -493,8 +519,7 @@ try {
   await step('no tool opened a window', async () => {
     windowWatch.kill();
     const opened = visibleWindows().filter((window) => window.before === false);
-    const isTool = ({ path, name }) => [tools, join(homedir(), '.local')].some((folder) => path?.toLowerCase().startsWith(folder.toLowerCase())) || /^(conhost|OpenConsole|WindowsTerminal)$/i.test(name ?? '');
-    if (opened.some(isTool)) throw new Error(JSON.stringify(opened.filter(isTool)));
+    if (toolWindows().length > 0) throw new Error(JSON.stringify(toolWindows()));
     if (!opened.some(({ name }) => name === basename(app, '.exe'))) throw new Error(`the window of the app itself was not seen, so this proves nothing: ${JSON.stringify(opened)}`);
     return `opened: ${opened.map(({ name, title }) => `${name} '${title}'`).join(', ')}`;
   });

@@ -233,8 +233,13 @@ for (const [name, viewport] of [['1440', DESKTOP], ['390', PHONE]] as const) {
       for (const check of report.checks) check.found = true;
       await route.fulfill({ json: { ...report, backend: { ...report.backend, available: true } } });
     });
-    let windows = 0;
-    await page.route('**/api/prereqs/terminals/claude', async (route) => { windows += 1; await route.fulfill({ status: 500, json: { error: 'sh: exit 1' } }); });
+    // The choice and the button both ask for the page of the sign-in (PAN-8317), and here it never comes.
+    let pages = 0;
+    await page.route('**/api/sign-in/claude', async (route) => {
+      if (route.request().method() === 'GET') return route.continue();
+      pages += 1;
+      await route.fulfill({ status: 500, json: { error: 'sh: exit 1' } });
+    });
     await expectOnlyTheFirstScreen(page);
     await page.getByTestId('home-composer-input').click();
     await page.keyboard.type('Can you help me set you up?');
@@ -257,14 +262,15 @@ for (const [name, viewport] of [['1440', DESKTOP], ['390', PHONE]] as const) {
     await expect.poll(() => visibleText(page)).toEqual(chooseNext);
     await page.getByRole('button', { name: 'Choose your account' }).click();
     await page.getByRole('button', { name: /^Continue with Claude/ }).click();
-    await expect.poll(() => visibleText(page), { timeout: 15_000 }).toEqual(accountNext);
+    await expect.poll(() => visibleText(page), { timeout: 15_000 }).toEqual([...accountNext, 'That did not work. Try again.']);
+    expect(pages).toBe(1);
     expect(await controls(page)).toEqual(['button: Sign in to Claude', 'button: Use another account', 'button: Go back']);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
     await shoot(page, `help-${name}`);
 
     await page.getByRole('button', { name: 'Sign in to Claude' }).click();
+    await expect.poll(() => pages).toBe(2);
     await expect.poll(() => visibleText(page)).toEqual([...accountNext, 'That did not work. Try again.']);
-    expect(windows).toBe(1);
     await expect(page).toHaveURL(`${dashboard.baseUrl}/`);
     expect(await page.evaluate(() => localStorage.getItem('conv-draft:home-composer'))).toBeNull();
 

@@ -19,6 +19,12 @@ export interface SetupTerminals {
   open: (id: SetupTerminal, title: string) => void;
 }
 
+/** What may become done now. Without `until` it is watched until it is. */
+export interface SetupWatch {
+  id: SetupTerminal;
+  until?: number | undefined;
+}
+
 const WATCH_MS = 5_000;
 const WATCH_LIMIT_MS = 10 * 60_000;
 
@@ -36,10 +42,9 @@ async function openTerminal(id: SetupTerminal, title: string): Promise<void> {
   popoutTerminal(body.sessionName, title);
 }
 
-export function useSetupTerminals(): SetupTerminals {
+/** Reads the checks again every 5 seconds until the watched one is done. */
+export function useSetupWatch(watch: SetupWatch | null): void {
   const queryClient = useQueryClient();
-  const [errors, setErrors] = useState<SetupTerminals['errors']>({});
-  const [watch, setWatch] = useState<{ id: SetupTerminal; until: number } | null>(null);
 
   useQuery({
     queryKey: ['setup-terminal-watch', watch?.id, watch?.until],
@@ -50,11 +55,17 @@ export function useSetupTerminals(): SetupTerminals {
       return Date.now();
     },
     refetchInterval: () =>
-      watch !== null && Date.now() < watch.until && !isDone(watch.id, queryClient.getQueryData(['prerequisites'])) ? WATCH_MS : false,
+      watch !== null && Date.now() < (watch.until ?? Infinity) && !isDone(watch.id, queryClient.getQueryData(['prerequisites'])) ? WATCH_MS : false,
     // The terminal window may cover this one.
     refetchIntervalInBackground: true,
     retry: false,
   });
+}
+
+export function useSetupTerminals(): SetupTerminals {
+  const [errors, setErrors] = useState<SetupTerminals['errors']>({});
+  const [watch, setWatch] = useState<SetupWatch | null>(null);
+  useSetupWatch(watch);
 
   const open = (id: SetupTerminal, title: string) => {
     setErrors((previous) => ({ ...previous, [id]: undefined }));

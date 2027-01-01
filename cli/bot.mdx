@@ -254,6 +254,24 @@ once more. `rooms` lists the threads of Slack and Google Chat a rule can answer 
 | `--home`, `--new-chat`, `--chat <id>`, `--room <room>` | Where it answers: in the Home chat (the default), in a new chat for each run, in this chat, or in a thread of a connected chat, as `rooms` lists it. Everybody who can read the thread can read the answer. |
 | `--preview` | Show the next times, the limits and the cost, and save nothing. |
 
+## Check a bot from the shell
+
+**Before you start:** the dashboard runs, and you are in your own shell. This example makes a bot for a trial, and gives it a rule that stays off:
+
+```bash
+pan bot create "Trial" --model claude-haiku-5-5
+pan bot rule add Trial --name "Morning look" --task "Say what changed since yesterday." --daily 09:00
+pan bot show Trial
+```
+
+`rule add` saves a draft. The shell cannot switch it on, and it cannot approve a step of a bot either. Both need you, signed in to the dashboard:
+having a shell, a task or a schedule gives nobody the right to approve. Another sign-in that tries `create` is refused with `operator-only`.
+
+When a command gets no answer, run `pan bot list` first. It shows whether the bot was made. To stop the trial, run `pan bot archive Trial`.
+
+[Check that it works for you](/configuration/bots#check-that-it-works-for-you) goes on with the chat, the phone and a connected service, and links
+the list of what is proved.
+
 ## Exit codes
 
 | Code | Meaning |

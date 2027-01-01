@@ -7,6 +7,7 @@ import type { StartAccount, StartAccountChoice, WaitingStartState } from '@overd
 import { applyDefaultConversationModel } from '../components/chat/defaultConversationModel';
 import { usePageStatusPolling } from './pageStatusPush';
 import { forgetSettingsRead } from './settingsRead';
+import { noteAccountChoice, SIGN_IN_QUERY_KEY } from './signIn';
 import { dashboardMutationJsonHeaders } from './wsTransport';
 
 export const WAITING_START_QUERY_KEY = ['waiting-start'] as const;
@@ -51,11 +52,14 @@ export function useChooseAccount() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: postChoice,
-    onSuccess: async (choice) => {
+    onSuccess: async (choice, { account, conversation }) => {
+      noteAccountChoice(choice && account, conversation);
       if (!choice) return queryClient.invalidateQueries({ queryKey: WAITING_START_QUERY_KEY });
       // A read that began before the choice must not bring the question back.
       await queryClient.cancelQueries({ queryKey: WAITING_START_QUERY_KEY });
       queryClient.setQueryData(WAITING_START_QUERY_KEY, { waiting: choice.waiting } satisfies WaitingStartState);
+      // The sign-in can be on the screen already, and then only a new read opens its page.
+      void queryClient.invalidateQueries({ queryKey: SIGN_IN_QUERY_KEY });
       forgetSettingsRead();
       if (choice.model) applyDefaultConversationModel(choice.model);
       void queryClient.invalidateQueries({ queryKey: ['settings'] });

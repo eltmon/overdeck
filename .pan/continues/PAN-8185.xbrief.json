@@ -1,0 +1,83 @@
+{
+  "version": "1",
+  "issueId": "PAN-8185",
+  "created": "2027-01-01T20:06:20.747Z",
+  "updated": "2027-01-01T20:38:19.248Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "matrix": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8185",
+      "claimedAt": "2027-01-01T20:06:20.747Z",
+      "doneAt": "2027-01-01T20:16:33.043Z"
+    },
+    "matrix.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:16:33.043Z"
+    },
+    "matrix.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:16:33.043Z"
+    },
+    "incident": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8185",
+      "claimedAt": "2027-01-01T20:16:33.671Z",
+      "doneAt": "2027-01-01T20:20:26.048Z"
+    },
+    "incident.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:20:26.048Z"
+    },
+    "incident.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:20:26.048Z"
+    },
+    "privacy": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8185",
+      "claimedAt": "2027-01-01T20:20:26.761Z",
+      "doneAt": "2027-01-01T20:25:36.480Z"
+    },
+    "privacy.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:25:36.480Z"
+    },
+    "privacy.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:25:36.480Z"
+    },
+    "journey": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8185",
+      "claimedAt": "2027-01-01T20:25:37.224Z",
+      "doneAt": "2027-01-01T20:35:46.545Z"
+    },
+    "journey.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:35:46.545Z"
+    },
+    "journey.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:35:46.545Z"
+    },
+    "guide": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8185",
+      "claimedAt": "2027-01-01T20:35:47.056Z",
+      "doneAt": "2027-01-01T20:38:19.247Z"
+    },
+    "guide.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:38:19.247Z"
+    },
+    "guide.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T20:38:19.247Z"
+    }
+  }
+}

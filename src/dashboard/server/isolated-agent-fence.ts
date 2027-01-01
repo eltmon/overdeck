@@ -312,6 +312,8 @@ const ISSUE_MEMBERS_PATH = /^\/api\/issues\/[^/]+\/members\/?$/;
 /** `PATCH /api/conversations/<name>/issue` (PAN-6985): linking widens an isolated conversation's
  * own-issue reach, so the write is fenced for every target, the caller itself included. */
 const CONVERSATION_ISSUE_LINK_PATH = /^\/api\/conversations\/[^/]+\/issue\/?$/;
+/** PAN-8317: the sign-in of a waiting conversation. Its answer can hold a one-time code. */
+const CONVERSATION_SIGN_IN_PATH = /^\/api\/conversations\/[^/]+\/sign-in\/?$/;
 /** PAN-8192: a rule starts agents later. Of the isolated agents, only the session of a managed bot writes one, and `managedBotMayCall` judges that before. */
 const BOT_RULE_PATH = /^\/api\/managed-bots\/(?:rules\/[^/]+\/change|[^/]+\/rules(?:\/preview)?)\/?$/;
 /**
@@ -408,6 +410,8 @@ export function isolatedAgentFence(
   if (FENCED_ROUTES.has(`${method} ${lower}`) || FENCED_ROUTES.has(`${method} ${lowerNoSlash}`)) return ISOLATED_FENCED;
   // PAN-6231: the cross-conversation read feeds, whatever the method.
   if (FENCED_READ_FEEDS.has(lower) || FENCED_READ_FEEDS.has(lowerNoSlash)) return ISOLATED_FENCED;
+  // PAN-8317: a sign-in is the operator's, also of the caller's own conversation and also to read.
+  if (CONVERSATION_SIGN_IN_PATH.test(lower)) return ISOLATED_FENCED;
   // PAN-6985: linking a conversation to a ticket is fenced for every target, the caller included.
   if (method !== 'GET' && method !== 'HEAD' && CONVERSATION_ISSUE_LINK_PATH.test(lower)) return ISOLATED_FENCED;
   if (method !== 'GET' && method !== 'HEAD' && BOT_RULE_PATH.test(lower)) return ISOLATED_FENCED;

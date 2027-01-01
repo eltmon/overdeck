@@ -130,7 +130,9 @@ order:
    start of the app, the conversation says that Claude Code installs, and it
    does. The script fails if three cuts come too late.
 4. The conversation waits for the sign-in. The sign-in route opens a terminal
-   that shows the address of Claude's login. The script puts a gateway token into
+   that shows the address of Claude's login. Then the same login runs without a
+   window: the route of the page says that it is open and asks nothing, no tool
+   shows a window, and a stop leaves no `claude.exe` of it (PAN-8317). The script puts a gateway token into
    `~/.claude/settings.json` instead, and the kept message is answered once. The
    stand-in API got the exact bytes of the picture and the words of the text file,
    and the page can show the picture.
@@ -165,6 +167,10 @@ The closes of the first start passed for both users in
 | with that dialog open | 0.4 s | 0.3 s |
 | at the end of the conversation | 0.4 s | 0.4 s |
 
+The sign-in without a window passed for both users in
+[run 53186627245](https://github.com/eltmon/overdeck/actions/runs/53186627245) of
+2027-01-01.
+
 Before attachments were repaired (#8238), the upload of the first message failed
 for both users with `500 {"error":"Invalid attachment path"}`, in
 [run 52868979587](https://github.com/eltmon/overdeck/actions/runs/52868979587) of
@@ -187,7 +193,9 @@ these three systems. The steps on Windows:
 1. One install request brings `agy.exe`, and `agy --version` answers.
 2. The first message is kept, and the conversation asks for the sign-in.
 3. The sign-in route opens a Herdr pane that shows an address at
-   `accounts.google.com`.
+   `accounts.google.com`. Then the same login runs without a window, and a stop
+   leaves no `agy` (PAN-8317). The container on Linux has no screen, so there the
+   sign-in keeps its window.
 4. With an API key in place of an account, the kept message is answered once. A
    second message is answered, a command writes its file, and the answer to a
    question reaches `agy`.
@@ -198,6 +206,11 @@ All steps passed in
 [run 52990256142](https://github.com/eltmon/overdeck/actions/runs/52990256142) of
 2026-12-31, 39 s after the start of the trial. The runner had Git and Node.js, its
 Microsoft Defender was not turned on, and nobody signed in.
+
+The sign-in without a window passed on Windows and macOS in
+[run 53190097849](https://github.com/eltmon/overdeck/actions/runs/53190097849) of
+2027-01-01. The Linux job of that run failed before its first step, because the
+trial called `ps`, which its container lacks.
 
 ## How long the install takes
 
