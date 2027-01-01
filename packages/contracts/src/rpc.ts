@@ -416,6 +416,11 @@ export const SubscribeDomainEventsRpc = Rpc.make(WS_METHODS.subscribeDomainEvent
   payload: Schema.Struct({
     /** PAN-7177: send `needs_you.changed`. An older page does not ask: it cannot decode the event, and its stream would fail. */
     needsYou: Schema.optional(Schema.Boolean),
+    /**
+     * PAN-8411: send `dashboard.lifecycle_started`, the notice of a planned restart. An older page does not
+     * ask: it would end its restarting phase only on an event the new server never sends, and block sending.
+     */
+    restartNotice: Schema.optional(Schema.Boolean),
   }),
   success: DomainEvent,
   stream: true,

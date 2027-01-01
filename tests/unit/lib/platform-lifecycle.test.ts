@@ -36,6 +36,17 @@ const baseConfig = {
 };
 
 const noPortOwners = async (): Promise<number[]> => [];
+// A fake-timer test injects this: the restart notice's own request would end its wait for the first health
+// request before the health wait starts (PAN-8411).
+const noNotice = async (): Promise<void> => {};
+/**
+ * `process.kill` for a stop that cannot pass `graceTimeoutMs`: kill(0) says the process is gone, so the stop does
+ * not wait out its 5 s grace. What survived is then what `pidSurvivorProbe` says.
+ */
+const killedAtOnce = (_pid: number, signal?: string | number): true => {
+  if (signal === 0) throw Object.assign(new Error('gone'), { code: 'ESRCH' });
+  return true;
+};
 
 describe('pidsOnPort', () => {
   afterEach(() => {
@@ -164,6 +175,117 @@ describe('stopDashboard pid death verification', () => {
   });
 });
 
+describe('stopDashboard waits for the process within its grace (PAN-8411)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(0);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** PID 9401 frees its ports at once and ends `endsAfterMs` after SIGTERM, or only on SIGKILL. */
+  function stopSlowProcess(endsAfterMs: number | null) {
+    const signals: Array<[NodeJS.Signals, number]> = [];
+    let alive = true;
+    vi.spyOn(process, 'kill').mockImplementation(((_pid: number, signal: NodeJS.Signals | 0) => {
+      if (signal === 0) {
+        if (!alive) throw Object.assign(new Error('gone'), { code: 'ESRCH' });
+        return true;
+      }
+      signals.push([signal, Date.now()]);
+      if (signal === 'SIGTERM' && endsAfterMs !== null) setTimeout(() => { alive = false; }, endsAfterMs);
+      if (signal === 'SIGKILL') alive = false;
+      return true;
+    }) as typeof process.kill);
+
+    const stopped = stopDashboard(baseConfig, {
+      graceTimeoutMs: 1_000,
+      portOwnerProbe: vi.fn().mockResolvedValueOnce([9401]).mockResolvedValue([]),
+      pidSurvivorProbe: async () => null,
+      writeStopIntent: async () => {},
+    });
+    return { signals, stopped };
+  }
+
+  it('sends no SIGKILL to a process that ends within the grace', async () => {
+    const { signals, stopped } = stopSlowProcess(600);
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    await stopped;
+
+    expect(signals.map(([signal]) => signal)).toEqual(['SIGTERM']);
+  });
+
+  it('sends SIGKILL to a process that outlives the grace', async () => {
+    const { signals, stopped } = stopSlowProcess(null);
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    await stopped;
+
+    expect(signals).toEqual([['SIGTERM', 0], ['SIGKILL', 1_000]]);
+  });
+});
+
+describe('planned restart notice (PAN-8411)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** One port owner (PID 9301), and a record of every request and signal in order. */
+  function recordStop() {
+    const calls: string[] = [];
+    const portOwnerProbe = vi.fn()
+      .mockResolvedValueOnce([9301])
+      .mockResolvedValue([]);
+    vi.spyOn(process, 'kill').mockImplementation(((pid, signal) => {
+      calls.push(`kill:${pid}:${signal}`);
+      return killedAtOnce(pid, signal);
+    }) as typeof process.kill);
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push(`fetch:${url}`);
+      return { ok: true, status: 200 };
+    }));
+    return { calls, opts: { portOwnerProbe, pidSurvivorProbe: async () => null, writeStopIntent: async () => {} } };
+  }
+
+  const NOTICE = `fetch:http://127.0.0.1:${baseConfig.dashboardApiPort}/api/system/restart-notice`;
+
+  it('restartDashboard posts the notice to the API port before SIGTERM', async () => {
+    const { calls, opts } = recordStop();
+
+    await restartDashboard(baseConfig, async () => {}, { healthTimeoutMs: 2000, ...opts });
+
+    expect(calls.indexOf(NOTICE)).toBe(0);
+    expect(calls.indexOf('kill:9301:SIGTERM')).toBeGreaterThan(0);
+  });
+
+  it('stopDashboard with announceRestart announces before SIGTERM', async () => {
+    const { calls, opts } = recordStop();
+
+    await stopDashboard(baseConfig, {
+      graceTimeoutMs: 100,
+      ...opts,
+      announceRestart: async (apiPort) => { calls.push(`announce:${apiPort}`); },
+    });
+
+    expect(calls.indexOf(`announce:${baseConfig.dashboardApiPort}`)).toBe(0);
+    expect(calls.indexOf('kill:9301:SIGTERM')).toBeGreaterThan(0);
+  });
+
+  it('a plain stopDashboard, as pan down and pan up call it, sends no notice', async () => {
+    const { calls, opts } = recordStop();
+
+    await stopDashboard(baseConfig, { graceTimeoutMs: 100, ...opts });
+
+    expect(calls).toContain('kill:9301:SIGTERM');
+    expect(calls.filter((call) => call.startsWith('fetch:'))).toEqual([]);
+  });
+});
+
 describe('stopDashboard stop intent (PAN-6465)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -254,7 +376,7 @@ describe('restartDashboard — scope contract', () => {
     const portOwnerProbe = vi.fn()
       .mockResolvedValueOnce([9161])
       .mockResolvedValue([]);
-    vi.spyOn(process, 'kill').mockImplementation((() => true) as typeof process.kill);
+    vi.spyOn(process, 'kill').mockImplementation(killedAtOnce as typeof process.kill);
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const startHook = vi.fn().mockResolvedValue(undefined);
 
@@ -297,7 +419,7 @@ describe('restartDashboard — scope contract', () => {
     const startHook = vi.fn().mockResolvedValue({ stop });
 
     try {
-      const restart = restartDashboard(baseConfig, startHook, { healthTimeoutMs: 300, portOwnerProbe: noPortOwners });
+      const restart = restartDashboard(baseConfig, startHook, { healthTimeoutMs: 300, portOwnerProbe: noPortOwners, announceRestart: noNotice });
       while (fetchMock.mock.calls.length === 0) {
         await new Promise<void>((resolve) => setImmediate(resolve));
       }
@@ -487,6 +609,7 @@ describe('dashboard health ownership', () => {
         expectedIdentity: { repoRoot: '/repo', mode: 'primary' },
         spawnedPidAlive: async () => true,
         portOwnerProbe: noPortOwners,
+        announceRestart: noNotice,
       },
     );
     const rejection = expect(restart).rejects.toMatchObject({
@@ -514,7 +637,7 @@ describe('dashboard health ownership', () => {
     await expect(restartDashboard(
       baseConfig,
       () => ({ stop: vi.fn(), pid: async () => 7303 }),
-      { expectedIdentity: { repoRoot: '/repo', mode: 'primary' }, portOwnerProbe: noPortOwners },
+      { expectedIdentity: { repoRoot: '/repo', mode: 'primary' }, portOwnerProbe: noPortOwners, announceRestart: noNotice },
     )).resolves.toEqual({ ownershipVerified: true, spawnedPid: 7303 });
   });
 
@@ -530,6 +653,7 @@ describe('dashboard health ownership', () => {
         expectedIdentity: { repoRoot: '/repo', mode: 'primary' },
         spawnedPidAlive,
         portOwnerProbe: noPortOwners,
+        announceRestart: noNotice,
       },
     );
     const rejection = expect(restart).rejects.toSatisfy((error: StageError) =>
@@ -560,6 +684,7 @@ describe('dashboard health ownership', () => {
         expectedIdentity: { repoRoot: '/repo', mode: 'primary' },
         spawnedPidAlive: async () => true,
         portOwnerProbe: noPortOwners,
+        announceRestart: noNotice,
       },
     );
     const rejection = expect(restart).rejects.toMatchObject({
@@ -592,7 +717,7 @@ describe('dashboard health ownership', () => {
     await expect(restartDashboard(
       baseConfig,
       () => ({ stop: vi.fn(), pid: async () => null }),
-      { expectedIdentity: { repoRoot: '/repo', mode: 'primary' }, portOwnerProbe: noPortOwners },
+      { expectedIdentity: { repoRoot: '/repo', mode: 'primary' }, portOwnerProbe: noPortOwners, announceRestart: noNotice },
     )).resolves.toEqual({ ownershipVerified: false, spawnedPid: null });
   });
 });
@@ -633,6 +758,7 @@ describe('dashboard EADDRINUSE fast failure', () => {
         healthTimeoutMs: 5_000,
         expectedIdentity: { repoRoot: '/repo', mode: 'primary' },
         eaddrinuseLogPath: logPath,
+        announceRestart: noNotice,
         portOwnerProbe: vi.fn()
           .mockResolvedValueOnce([])
           .mockResolvedValueOnce([])
@@ -676,7 +802,9 @@ describe('dashboard EADDRINUSE fast failure', () => {
       {
         expectedIdentity: { repoRoot: '/repo', mode: 'primary' },
         eaddrinuseLogPath: logPath,
+        announceRestart: noNotice,
         portOwnerProbe: noPortOwners,
+        announceRestart: noNotice,
       },
     )).resolves.toEqual({ ownershipVerified: true, spawnedPid: 8303 });
   });

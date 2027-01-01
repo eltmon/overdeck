@@ -47,6 +47,20 @@ export function validateBroadcastDomainEvent(stored: StoredEvent, options: Valid
   return result;
 }
 
+/**
+ * Whether one subscriber of the domain event stream gets this event. Two event types go only to a page that
+ * asked for them in its subscribe payload: `needs_you.changed` (PAN-7177) and the planned restart notice (PAN-8411).
+ */
+export function wantsDomainEvent(
+  event: DomainEvent | null,
+  input: { readonly needsYou?: boolean; readonly restartNotice?: boolean },
+): event is DomainEvent {
+  if (event === null) return false;
+  if (event.type === 'needs_you.changed') return input.needsYou === true;
+  if (event.type === 'dashboard.lifecycle_started') return input.restartNotice === true;
+  return true;
+}
+
 /** Whether the project, given by its key or name, is the one the issue runs in: for a shared prefix its home (PAN-7807). */
 export function issueBelongsToProject(issueId: string, project: string): boolean {
   const own = resolveProjectFromIssueSync(issueId);
