@@ -5,7 +5,8 @@
  * the transcript of the agent, so a server that starts again goes on where the last one stopped:
  *
  * - `waiting`: handed over when no other message is with the agent. A session that has ended is resumed first. The bot
- *   may be paused, or the account may be at its limit; then the message waits and its code says so.
+ *   may be paused, the account may be at its limit, or the budget of the bot may be used up (PAN-8193, `upkeep-limits.ts`);
+ *   then the message waits and its code says so. Who asked, and the rule behind it, are looked at again before it goes on.
  * - `sending`: Overdeck stopped, or the terminal gave no clear answer. Each delivery carries a mark of its own, so the
  *   transcript shows whether it arrived. It is sent again only when the session is stopped and the mark is not there.
  *   When nobody can read that, the message is `unknown` and only a person sends it again.
@@ -34,6 +35,7 @@ import { AWAITING_START_FAILED } from '../../../../lib/overdeck/kept-start.js';
 import { type KeptStartEvidence, readMarkedEvidence } from '../../../../lib/overdeck/kept-start-evidence.js';
 import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.js';
 import { endManagedBotJob, managedBotJobAccess, stopManagedBotJobs } from '../../../../lib/overdeck/managed-bot-authority-records.js';
+import { isManagedBotRuleMessageStale } from '../../../../lib/overdeck/managed-bot-automation-records.js';
 import {
   answerManagedBotChatMessages,
   changeManagedBotChat,
@@ -48,6 +50,7 @@ import {
   listManagedBotChatMessages,
   listManagedBotChatsWithWork,
   listOpenManagedBotChatMessages,
+  managedBotChatMessageCause,
   managedBotChatSharedAfter,
   type ManagedBotChatMessageRecord,
   type ManagedBotChatRecord,
@@ -60,6 +63,7 @@ import {
 import { isManagedBotContextStale, managedBotContextForHost, quoteForManagedBot } from '../../../../lib/overdeck/managed-bot-context.js';
 import { managedBotEffectsLeft } from '../../../../lib/overdeck/managed-bot-effect-records.js';
 import { getManagedBot } from '../../../../lib/overdeck/managed-bot-records.js';
+import { listOpenManagedBotSpend } from '../../../../lib/overdeck/managed-bot-spend-records.js';
 import { UNCHECKED_DELIVERY } from '../../../../lib/overdeck/start-readiness.js';
 import { readStartWait } from '../../../../lib/overdeck/start-wait-registry.js';
 import { isShutdownDrainingSync } from '../../../../lib/shutdown/drain-record.js';
@@ -71,6 +75,7 @@ import type { ManagedBotEffects } from './authority-effects.js';
 import { awayManagedBotChats, defaultManagedBotHostRequest, type ManagedBotHostRequest } from './chats-away.js';
 import { chatAnswer, defaultManagedBotSessionDeps, isSamePrincipal, managedBotChatFor, managedBotChatMessageView, managedBotChatView, type ManagedBotSessionDeps, mayManagedBotChatAuthorAsk, startManagedBotChatSession, STOP_FAILED, stopManagedBotSession, UNKNOWN_CHAT } from './chats-binding.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
+import { gateManagedBotSpend, type ManagedBotSpendGate } from './upkeep-limits.js';
 
 export interface ManagedBotResumeDeps extends ManagedBotSessionDeps {
   selfId: () => Promise<string>;
@@ -91,6 +96,7 @@ export interface ManagedBotResumeDeps extends ManagedBotSessionDeps {
   isDraining: () => boolean;
   /** One request to a linked computer. */
   toHost: ManagedBotHostRequest;
+  limits: ManagedBotSpendGate;
 }
 
 export interface ManagedBotChatResume {
@@ -246,8 +252,39 @@ export function resumeManagedBotChats(
   const mayAsk = (chat: ManagedBotChatRecord, { author }: ManagedBotChatMessageRecord): boolean =>
     author === null || mayManagedBotChatAuthorAsk(admission, chat, author, deps.now());
 
+  /** Brings what was set aside for the turns of this chat in line with its messages. */
+  const settleSpend = (chatId: string): void => {
+    const chat = getManagedBotChat(chatId);
+    const session = chat?.conversation ?? null;
+    deps.limits.settleChat(chatId, { agentId: session === null || isManagedBotSessionAway(session) ? null : deps.conversation(session)?.tmuxSession ?? null, jobId: chat?.jobId ?? null }, deps.now());
+  };
+
+  /** Sets the amount of one turn aside. Else the message waits, and this is for how long. */
+  function setAside(chat: ManagedBotChatRecord, bot: ManagedBotProfile, message: ManagedBotChatMessageRecord, isLocal: boolean): number | null {
+    const { harness, model } = chat.kind === 'home' ? bot.runtime : chat.runtime;
+    const attempt = message.attempt + 1;
+    const admitted = deps.limits.admit({
+      key: `${message.id}.${attempt}`, botId: chat.botId, hostId: chat.hostId, kind: managedBotChatMessageCause(message.id), jobId: chat.jobId, requester: message.author ?? chat.owner,
+      installation: chat.installation, source: chat.source, model, harness, isLocal, chatId: chat.id, subject: message.id, attempt,
+      unattended: message.author === null || ['a2a', 'agent', 'token'].includes(message.author.kind),
+    }, deps.now());
+    if (admitted.ok) return null;
+    wait(message, admitted.code);
+    return Math.max(MANAGED_BOT_CHAT_TICK_MS, admitted.retryAtMs - deps.now());
+  }
+
+  /** Stops a turn that has used up its amount when nothing is left for it. False when it may go on. */
+  async function stopOverspent(chat: ManagedBotChatRecord): Promise<boolean> {
+    const withAgent = listOpenManagedBotChatMessages(chat.id).filter(({ status }) => status !== 'waiting');
+    if (withAgent.length === 0 || !listOpenManagedBotSpend({ chatId: chat.id }).some(({ id }) => deps.limits.isOverspent(id, deps.now()))) return false;
+    await pause(getManagedBotChat(chat.id)!);
+    end(withAgent, 'failed', 'budget-stopped');
+    return true;
+  }
+
   /** Returns after how long to look again; null when nothing has to move on. */
   async function step(chatId: string): Promise<number | null> {
+    settleSpend(chatId);
     const chat = getManagedBotChat(chatId);
     const bot = chat && getManagedBot(chat.botId);
     const open = chat && bot ? listOpenManagedBotChatMessages(chatId) : [];
@@ -257,10 +294,28 @@ export function resumeManagedBotChats(
       end(refused, 'failed', 'author-left');
       return 0;
     }
-    if (chat.hostId !== await deps.selfId()) return away.step(chat, bot, open);
-    if (open.length === 0) return null;
+    const stale = open.filter(({ id, status, author }) => status === 'waiting' && author === null && isManagedBotRuleMessageStale(id));
+    if (stale.length > 0) {
+      end(stale, 'cancelled', 'rule-changed');
+      return 0;
+    }
     const withAgent = open.filter(({ status }) => status !== 'waiting');
-    return withAgent.length > 0 ? advance(chat, withAgent) : handOver(chat, bot, open[0]!);
+    if (chat.hostId !== await deps.selfId()) return stepAway(chat, bot, open, withAgent.length === 0);
+    if (open.length === 0) return null;
+    if (withAgent.length === 0) return handOver(chat, bot, open[0]!);
+    const delay = await advance(chat, withAgent);
+    return await stopOverspent(chat) ? 0 : delay;
+  }
+
+  async function stepAway(chat: ManagedBotChatRecord, bot: ManagedBotProfile, open: readonly ManagedBotChatMessageRecord[], isFree: boolean): Promise<number | null> {
+    const delay = isFree && open.length > 0 && bot.status === 'active' ? setAside(chat, bot, open[0]!, false) : null;
+    // A session over there that has to stop does not wait for the budget.
+    if (delay !== null) return Math.min(await away.step(chat, bot, []) ?? delay, delay);
+    try {
+      return await away.step(chat, bot, open);
+    } finally {
+      settleSpend(chat.id);
+    }
   }
 
   async function advance(chat: ManagedBotChatRecord, messages: readonly ManagedBotChatMessageRecord[]): Promise<number> {
@@ -406,6 +461,16 @@ export function resumeManagedBotChats(
       end([message], 'failed', 'agent-not-supported');
       return 0;
     }
+    const delay = setAside(before, bot, message, true);
+    if (delay !== null) return delay;
+    try {
+      return await give(before, bot, message, runtime);
+    } finally {
+      settleSpend(before.id);
+    }
+  }
+
+  async function give(before: ManagedBotChatRecord, bot: ManagedBotProfile, message: ManagedBotChatMessageRecord, runtime: ManagedBotRuntime): Promise<number> {
     const conversation = before.conversation === null ? null : conversationOf(before);
     const reason = before.conversation === null ? null : await unfit(before, conversation, runtime);
     if (reason !== null) await abandon({ ...before, conversation: conversation?.name ?? before.conversation }, reason);
@@ -509,7 +574,7 @@ export function resumeManagedBotChats(
   async function pass(): Promise<void> {
     if (deps.isDraining()) return;
     const now = deps.now();
-    const due = listManagedBotChatsWithWork().filter((id) => (dueAt.get(id) ?? 0) <= now);
+    const due = [...new Set([...listManagedBotChatsWithWork(), ...deps.limits.openChats()])].filter((id) => (dueAt.get(id) ?? 0) <= now);
     await Promise.all(due.map(look));
   }
   const tick = (): void => {
@@ -712,5 +777,6 @@ export function defaultManagedBotResumeDeps(): ManagedBotResumeDeps {
     canRun: canRunManagedBot,
     isDraining: isShutdownDrainingSync,
     toHost: defaultManagedBotHostRequest,
+    limits: gateManagedBotSpend(),
   };
 }

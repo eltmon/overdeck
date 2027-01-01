@@ -39,6 +39,7 @@ const isOpen = ({ status }: ManagedBotChatMessage): boolean => status === 'waiti
 
 const WHY: Record<string, string> = {
   'access-revoked': 'The access to this bot was taken away.',
+  'budget-stopped': 'The budget of this bot was used up while it worked on it. Send it again once there is budget.',
   'agent-not-supported': 'Overdeck cannot run a bot with this harness yet. Choose Claude Code for the bot.',
   'answer-refused': 'The bot answered, but you may not have the answer.',
   'author-left': 'The person who wrote it may not ask this bot any more, or is not in this chat any more.',
@@ -68,6 +69,9 @@ export function stateOf(message: ManagedBotChatMessage, open: readonly ManagedBo
         case 'host-offline': return { label: `Waiting for ${bot.hostLabel}`, why: 'It is offline. The message goes out once it is back.' };
         case 'quota': return { label: 'Waiting', why: 'The account is at its usage limit. It goes on by itself.' };
         case 'bot-unavailable': return { label: 'Waiting', why: `${bot.name} is paused. It goes on when the bot does.` };
+        case 'budget-reached': return { label: 'Waiting', why: `The budget of ${bot.name} is used up. It goes on after the reset, or when the operator raises it.` };
+        case 'budget-busy': return { label: 'Waiting', why: `${bot.name} works on as much as its budget allows at once.` };
+        case 'budget-not-enforceable': return { label: 'Waiting', why: `${bot.name} has a spending limit that Overdeck cannot keep to for this work, so nothing starts by itself.` };
         case 'too-many-jobs': return { label: 'Waiting', why: 'Too many chats with this bot are open. Close one.' };
         default: return { label: 'Queued', why: running.length > 0 ? 'It goes to the bot after this answer.' : '' };
       }

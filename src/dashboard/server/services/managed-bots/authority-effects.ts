@@ -106,6 +106,7 @@ const REASONS: Readonly<Record<string, string>> = {
   'issue-unknown': 'This issue does not belong to the project you work in, or Overdeck cannot read it now. A change needs an issue.',
   'issue-over': 'This issue is closed or merged already.',
   'issue-held': 'This issue is held. Only the operator can let it go on.',
+  'budget-reached': 'Your budget is used up, so you can start nothing now. Do not ask again before it resets. The person who runs you sees it on the Bots page.',
   'work-runs': 'An agent works on this issue already, so none was started.',
   'other-overdeck': 'Another Overdeck of the operator looks after this issue.',
   'workers-off': 'The person wants no workers for this. The agent of the issue does the work.',

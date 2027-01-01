@@ -287,6 +287,13 @@ export function getManagedBotChatMessage(id: string): ManagedBotChatMessageRecor
   return row ? messageFromRow(row) : null;
 }
 
+/** Why the message is there. Only Overdeck writes one without an author, and its operation id says for what. */
+export function managedBotChatMessageCause(id: string): 'chat' | 'rule' | 'work' | 'item' {
+  const row = database().prepare('SELECT author_kind, operation_id FROM managed_bot_chat_messages WHERE id = ?').get<Pick<MessageRow, 'author_kind'> & { operation_id: string | null }>(id);
+  if (!row || row.author_kind !== null) return 'chat';
+  return row.operation_id?.startsWith('mbrun_') ? 'rule' : row.operation_id?.startsWith('work:') ? 'work' : 'item';
+}
+
 /** Stores what a person wrote. It waits until it is handed to the agent. */
 export function insertManagedBotChatMessage(
   message: { id: string; chat: Pick<ManagedBotChatRecord, 'id' | 'botId' | 'hostId'>; /** Null: Overdeck itself, about an item (PAN-8190). */ author: ManagedBotPrincipal | null; text: string; /** Ids of what the author has put into the chat. */ files: readonly string[]; /** Names a chat that has no name yet. */ title: string },

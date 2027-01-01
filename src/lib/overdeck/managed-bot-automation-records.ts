@@ -514,6 +514,11 @@ export function isManagedBotRuleEffectStale(effectId: string): boolean {
   return row !== undefined && row.live !== 1;
 }
 
+/** Whether this message carries a run of a rule that was changed, paused or removed since. */
+export const isManagedBotRuleMessageStale = (messageId: string): boolean => database().prepare(`
+  SELECT 1 FROM managed_bot_rule_runs u JOIN managed_bot_rules r ON r.id = u.rule_id WHERE u.message_id = ? AND NOT ${LIVE_RULE}
+`).get(messageId) !== undefined;
+
 /** What an answer of this bot has cost on average, in the sessions its chats have now; null while nobody knows. */
 export function managedBotUsdPerAnswer(botId: string): number | null {
   const rows = database().prepare(`

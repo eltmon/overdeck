@@ -110,8 +110,8 @@ export const previewManagedBotAdoption = (botId: string, conversation: string) =
 export const adoptConversation = (botId: string, preview: Pick<ManagedBotAdoptionPreview, 'conversation' | 'token'>) =>
   post<ManagedBotChatView>(`/api/managed-bots/${botId}/chats/adopt`, 'chat', { conversation: preview.conversation, token: preview.token, kind: 'home' });
 
-/** `/bots?bot=<id>&chat=<id>`. `chat` is also `home` or `new`: a chat is made with its first message. `view=memory` is what the bot knows and can use (PAN-8189), `/bots?view=items` what the bots promised to do, `/bots?view=approvals` the steps that wait for the operator (PAN-8190), `/bots?view=rules` what gives them work by itself, with `rule=new` or `rule=<id>` for the form (PAN-8192), and `/bots?send=<address>` sends an issue or a pull request to a bot (PAN-8191). `replace`: Back does not come here again. */
-export function goToBots(params: { bot?: string; chat?: string; save?: string; send?: string; view?: 'memory' | 'items' | 'approvals' | 'rules'; rule?: string }, { replace = false } = {}): void {
+/** `/bots?bot=<id>&chat=<id>`. `chat` is also `home` or `new`: a chat is made with its first message. `view=memory` is what the bot knows and can use (PAN-8189), `view=upkeep` what it may spend and how it keeps itself in order (PAN-8193), `/bots?view=items` what the bots promised to do, `/bots?view=approvals` the steps that wait for the operator (PAN-8190), `/bots?view=rules` what gives them work by itself, with `rule=new` or `rule=<id>` for the form (PAN-8192), and `/bots?send=<address>` sends an issue or a pull request to a bot (PAN-8191). `replace`: Back does not come here again. */
+export function goToBots(params: { bot?: string; chat?: string; save?: string; send?: string; view?: 'memory' | 'upkeep' | 'items' | 'approvals' | 'rules'; rule?: string }, { replace = false } = {}): void {
   const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined)).toString();
   window.history[replace ? 'replaceState' : 'pushState']({ tab: 'bots' }, '', `/bots${query === '' ? '' : `?${query}`}`);
   window.dispatchEvent(new PopStateEvent('popstate'));

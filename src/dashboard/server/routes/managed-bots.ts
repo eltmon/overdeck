@@ -76,9 +76,14 @@
  * - `POST /api/managed-bots/rules/:id/change` (`tell`) `ManagedBotRuleChange`: edit, enable, pause, run or remove, and cancel or rerun one run. Only the operator in
  *   person enables one, and repeats the digest of what they read.
  *
+ * What a bot may spend (PAN-8193, `services/managed-bots/upkeep-limits.ts`). The operator only:
+ *
+ * - `GET /api/managed-bots/:id/limits` (`read:costs`): its budget, what it has spent and why it waits. All bots together: `GET /api/costs/managed-bots`.
+ * - `POST /api/managed-bots/:id/limits` `{ budget, revision, operationId }`: the operator in person; 409 `stale-revision` when it was changed since.
+ *
  * The three doors for a linked computer whose bot works here are in `services/managed-bots/chats-host.ts`.
  *
- * Adopting, the four writes and the grant have no row in `route-scopes.ts`: an `admin` credential only, and the services
+ * Adopting, the four writes, the grant and the budget have no row in `route-scopes.ts`: an `admin` credential only, and the services
  * refuse every credential that is not the operator's as well. Answers are `no-store`.
  *
  * Skills, connected tools and suggestions (PAN-8189, `services/managed-bots/memory-abilities.ts`):
@@ -113,6 +118,7 @@ import { defaultManagedBotItemResumeDeps, type ManagedBotItemResume, resumeManag
 import { type ManagedBotMemoryStorage, storageManagedBotMemory } from '../services/managed-bots/memory-storage.js';
 import { dispatchManagedBotWork, type ManagedBotWorkDispatch } from '../services/managed-bots/work-dispatch.js';
 import { defaultManagedBotWorkSuperviseDeps, type ManagedBotWorkSupervision, superviseManagedBotWork, withOpenWork } from '../services/managed-bots/work-supervise.js';
+import { limitsManagedBotUpkeep, type ManagedBotLimitsService } from '../services/managed-bots/upkeep-limits.js';
 import { servedManagedBotDoor } from '../services/managed-bots/served-door.js';
 import { type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -257,6 +263,13 @@ export function makeManagedBotRulesRouteLayer(rules: ManagedBotRules) {
   );
 }
 
+export function makeManagedBotLimitsRouteLayer(limits: ManagedBotLimitsService) {
+  return Layer.mergeAll(
+    HttpRouter.add('GET', '/api/managed-bots/:id/limits', read((credential, _query, id) => limits.read(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/limits', write((credential, id, body) => limits.change(credential, id, body))),
+  );
+}
+
 export function makeManagedBotHostRouteLayer(host: ManagedBotChatHost) {
   return Layer.mergeAll(
     HttpRouter.add('POST', '/api/machines/work/bot-turns', write((credential, _id, body) => host.turn(credential, body))),
@@ -299,5 +312,6 @@ export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotItemsRouteLayer(items, managedBotItemResume),
   makeManagedBotWorkRouteLayer(dispatchManagedBotWork(admission, chats), managedBotWorkSupervision),
   makeManagedBotRulesRouteLayer(rulesManagedBotAutomation(admission, defaultManagedBotRulesDeps(managedBotRuns.wake, managedBotChatResume.stopMessage))),
+  makeManagedBotLimitsRouteLayer(limitsManagedBotUpkeep(admission)),
   makeManagedBotHostRouteLayer(hostManagedBotChats(managedBotChatResume)),
 );
