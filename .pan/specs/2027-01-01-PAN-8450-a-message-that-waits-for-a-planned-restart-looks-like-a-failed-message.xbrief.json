@@ -4,17 +4,17 @@
     "created": "2027-01-01T21:47:43Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8450: A message that waits for a planned restart looks like a failed message",
-    "updated": "2027-01-01T21:52:57.888Z"
+    "updated": "2027-01-01T21:53:29.313Z"
   },
   "plan": {
     "id": "pan-8450",
     "title": "A message that waits for a planned restart looks like a failed message",
-    "status": "proposed",
+    "status": "running",
     "uid": "e5caec19-c70a-4461-a4c0-af4a6c5fe5bf",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T21:47:43Z",
-    "updated": "2027-01-01T21:52:57.888Z",
+    "updated": "2027-01-01T21:53:29.313Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8450",
@@ -324,5 +324,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
