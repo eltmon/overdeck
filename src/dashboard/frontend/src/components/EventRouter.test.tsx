@@ -530,6 +530,71 @@ describe('EventRouter memory updates', () => {
     warn.mockRestore()
   })
 
+  describe('the planned restart notice (PAN-8411)', () => {
+    const lifecycle = (type: 'started' | 'completed' | 'failed'): DomainEvent => ({
+      type: `dashboard.lifecycle_${type}`,
+      sequence: -1,
+      timestamp: '2026-05-16T12:00:01.000Z',
+      payload: { reason: 'planned restart', trigger: 'planned-restart' },
+    }) as DomainEvent
+
+    async function renderBootstrapped() {
+      renderPage(<EventRouter />)
+      await act(async () => {
+        await Promise.resolve()
+      })
+      expect(connectionPhase()).toBe('live')
+    }
+
+    afterEach(() => {
+      useConnectionState.getState().endRestartNotice()
+    })
+
+    it('asks the server for the notice', async () => {
+      await renderBootstrapped()
+      const subscribeDomainEvents = vi.fn()
+      const connect = subscribe.mock.calls[0]![0] as (client: unknown) => unknown
+
+      connect({ [WS_METHODS.subscribeDomainEvents]: subscribeDomainEvents })
+
+      expect(subscribeDomainEvents).toHaveBeenCalledWith({ needsYou: true, restartNotice: true })
+    })
+
+    it('is restarting on the event and live again after the new bootstrap, without a completed event', async () => {
+      await renderBootstrapped()
+
+      act(() => {
+        wsTransport.subscribed!(lifecycle('started'))
+      })
+      expect(connectionPhase()).toBe('restarting')
+
+      // The old server stops, then the stream comes back on the new one.
+      act(() => {
+        wsTransport.subscribeOptions!.onRetry!(1)
+      })
+      expect(connectionPhase()).toBe('restarting')
+      await act(async () => {
+        wsTransport.subscribeOptions!.onReconnect!()
+        await vi.advanceTimersByTimeAsync(RECONNECT_SETTLE_MS)
+      })
+
+      expect(connectionPhase()).toBe('live')
+    })
+
+    it.each(['completed', 'failed'] as const)('ends on the %s event', async (end) => {
+      await renderBootstrapped()
+      act(() => {
+        wsTransport.subscribed!(lifecycle('started'))
+      })
+
+      act(() => {
+        wsTransport.subscribed!(lifecycle(end))
+      })
+
+      expect(connectionPhase()).toBe('live')
+    })
+  })
+
   it('opts the domain stream out of silent-reconnect restarts (PAN-5767)', async () => {
     renderPage(<EventRouter />)
 

@@ -27,6 +27,7 @@ import { parse as parseToml } from '@iarna/toml';
 import { LOGS_DIR, OVERDECK_HOME, TRAEFIK_DIR, CONFIG_FILE } from './paths.js';
 import { readDevSupervisorMarker } from './dev-supervisor.js';
 import { writeDashboardStopIntent } from './dashboard-stop-intent.js';
+import { announceDashboardRestart } from './dashboard-restart-notice.js';
 
 const execAsync = promisify(exec);
 
@@ -135,6 +136,11 @@ type DashboardStopOptions = {
   pidSurvivorProbe?: PidSurvivorProbe;
   /** Records that a stop door ends this run (PAN-6465); tests pass a fake. Never rejects. */
   writeStopIntent?: (targetPids: readonly number[]) => Promise<void>;
+  /**
+   * PAN-8411: tells open pages that this stop is part of a planned restart, before the first SIGTERM.
+   * No default: `pan down` and `pan up` leave it out, so their pages say the server is unreachable. Never rejects.
+   */
+  announceRestart?: (apiPort: number) => Promise<void>;
 };
 
 export function readPlatformConfig(): PlatformConfig {
@@ -253,6 +259,11 @@ function isPidAlive(pid: number): boolean {
     // replacement dashboard from starting.
     return (error as NodeJS.ErrnoException).code === 'EPERM';
   }
+}
+
+/** Wait until none of the processes lives, or until `deadline`. */
+async function waitForPidsGone(pids: readonly number[], deadline: number): Promise<void> {
+  while (pids.some(isPidAlive) && Date.now() < deadline) await sleep(100);
 }
 
 async function waitForPortFree(
@@ -396,6 +407,9 @@ async function stopDashboardBody(
   const pidSurvivorProbe = opts.pidSurvivorProbe ?? describeSurvivingPid;
   const writeStopIntent = opts.writeStopIntent ?? writeDashboardStopIntent;
 
+  // Before any signal: the server cannot tell its pages once it is stopping (PAN-8411).
+  await opts.announceRestart?.(config.dashboardApiPort);
+
   // 0. If an interactive `pan dev` session owns these ports, route the stop to
   //    the supervisor itself rather than port-killing its children. The dev
   //    supervisor respawns any child that dies while it is up, so killing the
@@ -424,10 +438,13 @@ async function stopDashboardBody(
   // Record the stop intent first so the dashboard stamps `cleanExitCause: 'operator'` (PAN-6465).
   await writeStopIntent([...allPids]);
   killPidsSync([...allPids], 'SIGTERM');
+  const graceEnd = Date.now() + graceMs;
 
-  // 2. Wait for ports to free. A process that closes its listener but survives
-  // SIGTERM is still part of this teardown, so include it in the SIGKILL set.
+  // 2. Wait for ports to free, then for the processes to end: the server closes its ports first and still
+  // saves its state (PAN-8411). Both waits share the one grace after SIGTERM. A process that outlives it is
+  // still part of this teardown, so include it in the SIGKILL set.
   const freed = await Promise.all(ports.map((p) => waitForPortFree(p, graceMs, portOwnerProbe)));
+  await waitForPidsGone([...allPids], graceEnd);
   const stubbornPids = new Set([...allPids].filter(isPidAlive));
   if (!freed.every(Boolean)) {
     for (const p of ports) {
@@ -626,10 +643,12 @@ async function restartDashboardBody(
      * used only to spot a zombie.
      */
     spawnedPidAlive?: (pid: number) => Promise<boolean>;
+    announceRestart?: DashboardStopOptions['announceRestart'];
   } = {},
 ): Promise<DashboardRestartResult> {
   try {
     await stopDashboardBody(config, {
+      announceRestart: opts.announceRestart ?? announceDashboardRestart,
       portOwnerProbe: opts.portOwnerProbe,
       pidSurvivorProbe: opts.pidSurvivorProbe,
     });
@@ -802,6 +821,7 @@ export function restartDashboard(
     pidDescriptor?: (pid: number) => Promise<string>;
     pidSurvivorProbe?: PidSurvivorProbe;
     spawnedPidAlive?: (pid: number) => Promise<boolean>;
+    announceRestart?: DashboardStopOptions['announceRestart'];
   } = {},
 ): Promise<DashboardRestartResult> {
   return asStage('restartDashboard', () => restartDashboardBody(config, startDashboardFn, opts));

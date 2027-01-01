@@ -9,6 +9,7 @@
  *   POST /api/restart-gate/approve   operator approval (banner, `pan restart approve`);
  *                                    409 while the operator restart hold is active (PAN-5007)
  *   GET  /api/restart-gate           read door for the current gate
+ *   POST /api/system/restart-notice  tell open pages that a planned restart stops the server (PAN-8411)
  *
  * These handlers are deliberately thin: every state transition happens inside
  * `services/restart-gate.ts`, the one writer for gate state. Nothing here
@@ -25,11 +26,15 @@ import { HttpRouter, HttpServerRequest } from 'effect/http';
 import type { RestartGateKind } from '@overdeck/contracts';
 
 import { describeRestartHold, readRestartHold } from '../../../lib/restart-hold.js';
+import { getEventStore } from '../event-store.js';
 import { jsonResponse } from '../http-helpers.js';
 import { getRestartGate } from '../services/restart-gate.js';
 import { httpHandler } from './http-handler.js';
 
 const VALID_KINDS: readonly RestartGateKind[] = ['deploy', 'reload', 'restart'];
+
+/** PAN-8411: how long the notice route waits so that the event frames leave before the SIGTERM that follows. */
+const RESTART_NOTICE_FLUSH_MS = 100;
 
 const readJsonBody = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
@@ -141,10 +146,29 @@ const getRestartGateRoute = HttpRouter.add(
   ),
 );
 
+// PAN-8411: the stop door calls this before SIGTERM. The event is live only, so it cannot replay on the new
+// server, and the answer never waits for a page.
+const postRestartNoticeRoute = HttpRouter.add(
+  'POST',
+  '/api/system/restart-notice',
+  httpHandler(
+    Effect.gen(function* () {
+      getEventStore().emitOnly({
+        type: 'dashboard.lifecycle_started',
+        timestamp: new Date().toISOString(),
+        payload: { reason: 'planned restart', trigger: 'planned-restart' },
+      });
+      yield* Effect.sleep(`${RESTART_NOTICE_FLUSH_MS} millis`);
+      return jsonResponse({ ok: true });
+    }),
+  ),
+);
+
 export const restartGateRouteLayer = Layer.mergeAll(
   postRequestRoute,
   postClaimRoute,
   postWithdrawRoute,
   postApproveRoute,
   getRestartGateRoute,
+  postRestartNoticeRoute,
 );

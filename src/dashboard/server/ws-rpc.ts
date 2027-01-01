@@ -20,7 +20,7 @@ import { EventStoreService } from './services/domain-services.js';
 import { ReadModelService } from './read-model.js';
 import { TerminalService } from './services/terminal-service.js';
 import { streamAgentOutput } from './services/agent-output-stream.js';
-import { issueBelongsToProject, validateBroadcastDomainEvent } from './ws-rpc-event-filter.js';
+import { issueBelongsToProject, validateBroadcastDomainEvent, wantsDomainEvent } from './ws-rpc-event-filter.js';
 import type { LegacyConversation } from '../../lib/overdeck/conversations.js';
 import type { ParseResult } from './services/conversation-service.js';
 import {
@@ -607,7 +607,7 @@ const PanRpcLayer = PanRpcGroup.toLayer(
         const needsYou = input.needsYou === true;
         const events = eventStore.streamEvents.pipe(
           Stream.map((stored) => validateBroadcastDomainEvent(stored)),
-          Stream.filter((event): event is DomainEvent => event !== null && (needsYou || event.type !== 'needs_you.changed')),
+          Stream.filter((event): event is DomainEvent => wantsDomainEvent(event, input)),
           Stream.merge(heartbeats),
         );
         if (!needsYou) return events;

@@ -462,6 +462,11 @@ export function EventRouter() {
       }
       if (!isSequencedDomainEvent(event)) return
 
+      // PAN-8411: before the sequence checks, because the notice must show while a recovery defers events
+      // too. Every surface that shows the page mounts EventRouter.
+      if (event.type === 'dashboard.lifecycle_started') connection.startRestartNotice()
+      else if (event.type === 'dashboard.lifecycle_completed' || event.type === 'dashboard.lifecycle_failed') connection.endRestartNotice()
+
       const classification = coordinator.classifyDomainEvent(event.sequence)
       if (classification === 'ignore') return
       if (classification === 'defer') {
@@ -483,7 +488,7 @@ export function EventRouter() {
       unsubscribe?.()
       unsubscribe = getTransport().subscribe(
         (client) =>
-          (client as PanRpcProtocolClient)[WS_METHODS.subscribeDomainEvents]({ needsYou: true }) as unknown as Stream.Stream<DomainEvent, Error>,
+          (client as PanRpcProtocolClient)[WS_METHODS.subscribeDomainEvents]({ needsYou: true, restartNotice: true }) as unknown as Stream.Stream<DomainEvent, Error>,
         (event) => handleEvent(event as DomainEvent),
         {
           // PAN-5767: never re-issued by the transport after a silent reconnect —
