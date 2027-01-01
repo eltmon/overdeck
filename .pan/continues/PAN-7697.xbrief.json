@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7697",
   "created": "2027-01-01T21:28:21.229Z",
-  "updated": "2027-01-01T21:33:50.268Z",
+  "updated": "2027-01-01T21:33:51.329Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "deletion.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T21:33:50.267Z"
+    },
+    "notice": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7697",
+      "claimedAt": "2027-01-01T21:33:51.328Z"
     }
   }
 }
