@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8316",
   "created": "2027-01-01T15:51:44.593Z",
-  "updated": "2027-01-01T16:53:41.845Z",
+  "updated": "2027-01-01T16:53:42.343Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -176,6 +176,11 @@
     "browser-journeys.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T16:53:41.845Z"
+    },
+    "docs-and-pr": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8316",
+      "claimedAt": "2027-01-01T16:53:42.343Z"
     }
   }
 }
