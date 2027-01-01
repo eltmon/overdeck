@@ -4,14 +4,22 @@
 // Classifies by the installer's own output text, not its exit code: bun
 // exits 127 for both a 403 and an integrity error alike, because it still
 // runs the `prepare` script after a failed download.
+//
+// PAN-7650: `package <file.tgz>` installs a packed package once into a folder that
+// it then removes. What stays is npm's cache, from which a later step of the job
+// can install without the network.
 import { spawn } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const INSTALLERS = {
   bun: ['bun', 'install', '--frozen-lockfile'],
   npm: ['npm', 'ci'],
 };
+/** The one command for the packed package, so that the smoke asks npm's cache for what the download step put there. */
+export const npmInstallCommand = (prefix, tarball) => ['npm', 'install', '--prefix', prefix, '--no-audit', '--no-fund', tarball];
 const RETRY_WAITS_MS = [10_000, 30_000];
 // Matched on the output, never the exit code: bun exits 127 for a 403 and for
 // an integrity error alike, because it still runs the `prepare` script.
@@ -92,10 +100,15 @@ export async function installWithRetry(command, { run = runCommand, log = consol
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 
 if (isMain) {
-  const command = INSTALLERS[process.argv[2]];
-  if (!command) {
-    console.error('usage: node scripts/ci/install-deps.mjs <bun|npm>');
-    process.exit(2);
+  const [mode, file] = process.argv.slice(2);
+  if (mode === 'package' && file) {
+    const prefix = mkdtempSync(join(tmpdir(), 'install-package-'));
+    process.exitCode = await installWithRetry(npmInstallCommand(prefix, resolve(file)), { fault: writeSetupFault });
+    rmSync(prefix, { recursive: true, force: true });
+  } else if (INSTALLERS[mode]) {
+    process.exitCode = await installWithRetry(INSTALLERS[mode], { fault: writeSetupFault });
+  } else {
+    console.error('usage: node scripts/ci/install-deps.mjs <bun|npm>\n       node scripts/ci/install-deps.mjs package <file.tgz>');
+    process.exitCode = 2;
   }
-  process.exitCode = await installWithRetry(command, { fault: writeSetupFault });
 }
