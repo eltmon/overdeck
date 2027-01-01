@@ -310,6 +310,8 @@ const ISSUE_MEMBERS_PATH = /^\/api\/issues\/[^/]+\/members\/?$/;
 /** `PATCH /api/conversations/<name>/issue` (PAN-6985): linking widens an isolated conversation's
  * own-issue reach, so the write is fenced for every target, the caller itself included. */
 const CONVERSATION_ISSUE_LINK_PATH = /^\/api\/conversations\/[^/]+\/issue\/?$/;
+/** PAN-8192: a rule starts agents later. Of the isolated agents, only the session of a managed bot writes one, and `managedBotMayCall` judges that before. */
+const BOT_RULE_PATH = /^\/api\/managed-bots\/(?:rules\/[^/]+\/change|[^/]+\/rules(?:\/preview)?)\/?$/;
 /**
  * Cross-conversation read feeds (PAN-6231): each returns content or needs-you text drawn from
  * every conversation, so it cannot be scoped by a path segment. An isolated agent has no need to
@@ -402,6 +404,7 @@ export function isolatedAgentFence(
   if (FENCED_READ_FEEDS.has(lower) || FENCED_READ_FEEDS.has(lowerNoSlash)) return ISOLATED_FENCED;
   // PAN-6985: linking a conversation to a ticket is fenced for every target, the caller included.
   if (method !== 'GET' && method !== 'HEAD' && CONVERSATION_ISSUE_LINK_PATH.test(lower)) return ISOLATED_FENCED;
+  if (method !== 'GET' && method !== 'HEAD' && BOT_RULE_PATH.test(lower)) return ISOLATED_FENCED;
 
   // PAN-6231: a read of a specific conversation is held to the caller's own targets, like a write
   // is, so it cannot read another conversation by any spelling the handlers resolve (a stored

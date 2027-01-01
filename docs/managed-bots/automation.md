@@ -63,6 +63,7 @@ Rules the store and the drivers keep:
 | The person a rule is for, with `view` at the bot and its project now | Read it. |
 | The same person, with `request` as well | The same changes as the shell, and choose a connected thread of their own while they may use it. |
 | The session of a bot, when its person is alone in the chat | Read and propose rules for that person, edit a draft, and pause. Not choose a connected thread, and nothing at all during a run of a rule. |
+| Another isolated agent, also a worker of a bot | Nothing: `isolated-agent-fence.ts` refuses every route of the rules. |
 | Everybody else | The answer for a rule that does not exist. |
 
 Access is checked again when a rule is saved, when it is switched on, before each run, at each step of the bot, and before each try to deliver. A run works with the rights its person has then. It can read and
