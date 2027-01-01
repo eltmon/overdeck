@@ -1,0 +1,312 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:54:00Z",
+    "author": "Overdeck",
+    "description": "Plan for PAN-8460 — Deliver an installable T3 Code mod for Overdeck workflows"
+  },
+  "plan": {
+    "id": "pan-8460",
+    "title": "Deliver an installable T3 Code mod for Overdeck workflows",
+    "status": "draft",
+    "author": "agent:codex",
+    "sequence": 1,
+    "created": "2027-01-01T21:54:00Z",
+    "updated": "2027-01-01T21:54:00Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8460",
+        "label": "PAN-8460",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "t3-code"
+    ],
+    "narratives": {
+      "Problem": "A T3 user should be able to turn a selected request into tracked work and follow it without leaving the thread.",
+      "Proposal": "Build a versioned Agent-Native source mod targeting the pinned T3 base. Add a thread action and panel that use the paired MCP connection. Display linked workers, progress, checks, reviews, costs, context mode, project memory and scheduled workflows. Expose scoped links for details. Keep the patch, manifest, provenance, compatibility checks and removal instructions in Overdeck. Test clean apply and rollback in a disposable T3 build. Show a clear incompatibility on drift. Allow preview of selected text, issue creation and plan-only requests separately from starting an authorized issue. Support agent message, pause or resume, verification and review submission, and schedule management. Reuse existing tools where available. Add narrow adapters through the same dashboard authorization and lifecycle checks where missing. Show project, machine and consequence before writes. Persist client action IDs so retries return the original result. Reject unsupported actions and direct users to the authorized Overdeck view.",
+      "NonGoals": "- No store publication, silent issue release, approval bypass or auto-merge."
+    },
+    "autoDecisions": [],
+    "metadata": {
+      "canonicalFilename": "2027-01-01-PAN-8460-deliver-an-installable-t3-code-mod-for-overdeck-workflows.xbrief.json",
+      "expectedBehaviors": [
+        {
+          "id": "wi-1-case-1",
+          "expected": "A clean supported T3 checkout builds with the mod, opens the bound panel and restores the original tree on removal.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A clean supported T3 checkout builds with the mod, opens the bound panel and restores the original tree on removal."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac1"
+          }
+        },
+        {
+          "id": "wi-1-case-2",
+          "expected": "A changed upstream target refuses installation before mutation. Revocation removes live data and actionable controls.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A changed upstream target refuses installation before mutation. Revocation removes live data and actionable controls."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac2"
+          }
+        },
+        {
+          "id": "wi-2-case-1",
+          "expected": "A plan-only request creates one linked issue and no work agent even after a retry. Starting requires a separate authorized action.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A plan-only request creates one linked issue and no work agent even after a retry. Starting requires a separate authorized action."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac1"
+          }
+        },
+        {
+          "id": "wi-2-case-2",
+          "expected": "The fixture covers agent control, verification, review submission and schedule changes and rejects writes from read-only or expired clients.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A fixture exercises agent control, review, verification and schedule changes. Read-only and expired clients receive no write access."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac2"
+          }
+        },
+        {
+          "id": "wi-3-case-1",
+          "expected": "configuration/mcp.mdx contains a worked example covering mod installation, action permissions, compatibility checks and clean removal.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "configuration/mcp.mdx contains a worked example covering mod installation, action permissions, compatibility checks and clean removal."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac1"
+          }
+        },
+        {
+          "id": "wi-3-case-2",
+          "expected": "docs/T3-CODE-INTEGRATION.md records the failure behavior and npm run lint:docs exits successfully.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "docs/T3-CODE-INTEGRATION.md records the failure behavior and npm run lint:docs exits successfully."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac2"
+          }
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "wi-1",
+        "title": "Package the T3 client and its read views",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8460",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-2"
+          ],
+          "files_scope": [
+            "src/lib/mcp/server.ts",
+            "src/lib/mcp/tools-pr.ts",
+            "src/lib/mcp/tools-orders.ts",
+            "integrations/t3-code/overdeck-panel/build-mod.ts",
+            "integrations/t3-code/overdeck-panel/build-mod.test.ts",
+            "integrations/t3-code/overdeck-panel/mod.json",
+            "integrations/t3-code/overdeck-panel/changes.patch",
+            "integrations/t3-code/overdeck-panel/README.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run integrations/t3-code/overdeck-panel/build-mod.test.ts"
+          ],
+          "expected_outputs": [
+            "integrations/t3-code/overdeck-panel/build-mod.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Build a versioned Agent-Native source mod targeting the pinned T3 base. Add a thread action and panel that use the paired MCP connection. Display linked workers, progress, checks, reviews, costs, context mode, project memory and scheduled workflows. Expose scoped links for details. Keep the patch, manifest, provenance, compatibility checks and removal instructions in Overdeck. Test clean apply and rollback in a disposable T3 build. Show a clear incompatibility on drift. Add integrations/t3-code/overdeck-panel/build-mod.ts and cover the scenarios in integrations/t3-code/overdeck-panel/build-mod.test.ts. Follow item 1 of .pan/drafts/pan-8460.md."
+        },
+        "items": [
+          {
+            "id": "wi-1.ac1",
+            "title": "A clean supported T3 checkout builds with the mod, opens the bound panel and restores the original tree on removal.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1.ac2",
+            "title": "A changed upstream target refuses installation before mutation. Revocation removes live data and actionable controls.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-2",
+        "title": "Map explicit actions to existing permissions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8460",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-3"
+          ],
+          "files_scope": [
+            "src/lib/mcp/tools-write.ts",
+            "src/lib/mcp/tools-schedule.ts",
+            "src/lib/mcp/tools-approve.ts",
+            "src/lib/mcp/tools-pr.ts",
+            "src/lib/mcp/t3-actions.ts",
+            "src/lib/mcp/t3-actions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/mcp/t3-actions.test.ts"
+          ],
+          "expected_outputs": [
+            "src/lib/mcp/t3-actions.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Allow preview of selected text, issue creation and plan-only requests separately from starting an authorized issue. Support agent message, pause or resume, verification and review submission, and schedule management. Reuse existing tools where available. Add narrow adapters through the same dashboard authorization and lifecycle checks where missing. Show project, machine and consequence before writes. Persist client action IDs so retries return the original result. Reject unsupported actions and direct users to the authorized Overdeck view. Add src/lib/mcp/t3-actions.ts and cover the scenarios in src/lib/mcp/t3-actions.test.ts. Follow item 2 of .pan/drafts/pan-8460.md."
+        },
+        "items": [
+          {
+            "id": "wi-2.ac1",
+            "title": "A plan-only request creates one linked issue and no work agent even after a retry. Starting requires a separate authorized action.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2.ac2",
+            "title": "The fixture covers agent control, verification, review submission and schedule changes and rejects writes from read-only or expired clients.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-3",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8460",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/mcp.mdx",
+            "docs/T3-CODE-INTEGRATION.md",
+            "changelog.d/pan-8460.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Update `configuration/mcp.mdx` and the dedicated guide `docs/T3-CODE-INTEGRATION.md`. Explain mod installation, action permissions, compatibility checks and clean removal. Update the affected module headers and add a user-facing changelog entry. Follow item 3 of .pan/drafts/pan-8460.md."
+        },
+        "items": [
+          {
+            "id": "wi-3.ac1",
+            "title": "configuration/mcp.mdx contains a worked example covering mod installation, action permissions, compatibility checks and clean removal.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3.ac2",
+            "title": "docs/T3-CODE-INTEGRATION.md records the failure behavior and npm run lint:docs exits successfully.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi-1",
+        "to": "wi-2",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2",
+        "to": "wi-3",
+        "type": "blocks"
+      }
+    ],
+    "uid": "97cb5403-4837-42cb-b3c4-10ec075327fe"
+  }
+}
