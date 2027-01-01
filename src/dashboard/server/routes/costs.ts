@@ -338,19 +338,16 @@ const getCostsRollingRoute = HttpRouter.add(
   })),
 );
 
-// ─── Compose all routes into a single Layer ───────────────────────────────────
-
 // ─── Route: GET /api/costs/managed-bots ──────────────────────────────────────
 // PAN-8193: what the managed bots spent this month, by bot, job, requester, computer, source and kind of turn.
 
 const getCostsManagedBotsRoute = HttpRouter.add(
   'GET',
   '/api/costs/managed-bots',
-  httpHandler(Effect.try({
-    try: () => jsonResponse(managedBotCosts(Date.now())),
-    catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
-  })),
+  httpHandler(Effect.sync(() => jsonResponse(managedBotCosts(Date.now())))),
 );
+
+// ─── Compose all routes into a single Layer ───────────────────────────────────
 
 export const costsRouteLayer = Layer.mergeAll(
   getCostsSummaryRoute,

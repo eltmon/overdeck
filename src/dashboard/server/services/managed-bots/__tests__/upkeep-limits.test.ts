@@ -111,6 +111,8 @@ function ran(key: string, cost: number | null, fields: Partial<ManagedBotTurn> =
 
 interface FakeAgent { alive: boolean; rows: RelayMessage[]; turnEnded: boolean }
 let agents: Map<string, FakeAgent>;
+/** When the account of the agents is refilled. */
+let limitedUntil: number | null;
 let log: string[];
 const agentOf = (name: string): FakeAgent => {
   if (!agents.has(name)) agents.set(name, { alive: false, rows: [], turnEnded: true });
@@ -139,7 +141,7 @@ const driver = () => resumeManagedBotChats(admission, effects, {
     typed(name, 'user', text);
     return { status: 200, body: { ok: true } };
   },
-  stopConversation, hasTranscript: async () => true, limitedUntil: async () => null, canRun: () => true, isDraining: () => false, limits: gate,
+  stopConversation, hasTranscript: async () => true, limitedUntil: async () => limitedUntil, canRun: () => true, isDraining: () => false, limits: gate,
   evidence: async ({ name }, mark) => (agentOf(name).rows.some(({ role, text }) => role === 'user' && text.includes(mark)) ? 'delivered' : 'absent'),
   readers: {
     activity: async (name) => ({ kind: 'read', isWorking: !agentOf(name).turnEnded, turnEnded: agentOf(name).turnEnded, lastMessageId: String(agentOf(name).rows.length) }),
@@ -234,7 +236,7 @@ async function liveRule(): Promise<string> {
 }
 
 beforeEach(() => {
-  [now, agents, log, workers, afterConfirm] = [T0, new Map(), [], new Map(), () => undefined];
+  [now, agents, limitedUntil, log, workers, afterConfirm] = [T0, new Map(), null, [], new Map(), () => undefined];
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   closeOverdeckDatabase();
   for (const file of ['overdeck.db', 'overdeck.db-wal', 'overdeck.db-shm']) rmSync(join(TEST_HOME, file), { force: true });
@@ -460,6 +462,23 @@ describe('limits.ac2', () => {
     // Without a ceiling there is nothing to keep to.
     await setBudget({ dailyUsd: null, monthlyUsd: null, turnUsd: null }, FAR);
     expect((await view(FAR)).pause).toBeNull();
+  });
+
+  it('keeps the estimate of a turn that the limit of the account cut off', async () => {
+    await setBudget();
+    const chat = await openChat(OWNER);
+    const message = await send(OWNER, chat);
+    await look();
+    launch(chat);
+    await look();
+    expect(statusOf(message)).toBe('running');
+    typed(sessionOf(chat), 'assistant', 'You have reached your limit.');
+    limitedUntil = now + 3_600_000;
+    await look();
+    expect(statusOf(message)).toBe('waiting quota');
+    await look();
+    now += MANAGED_BOT_RECEIPT_GRACE_MS;
+    expect((await view()).day).toMatchObject({ settledUsd: 0, heldUsd: 0, unknownUsd: 1, unknownTurns: 1, leftUsd: 2 });
   });
 
   it('sets nothing aside for a message that never left', async () => {

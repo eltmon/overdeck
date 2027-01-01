@@ -220,8 +220,8 @@ export function gateManagedBotSpend(deps: ManagedBotSpendGateDeps = defaultManag
         const wasTaken = message !== null && message.attempt >= spend.attempt;
         if (wasTaken) bindManagedBotSpend(spend.id, session);
         if (wasTaken && message.attempt === spend.attempt && (message.status === 'sending' || message.status === 'running')) continue;
-        // The session took it and was lost, or nobody can tell: then it can have cost something. Put back or refused, it cost nothing.
-        const unused = !wasTaken || (message.status === 'waiting' && message.code !== 'session-ended') || (message.status === 'failed' && ['not-accepted', 'not-delivered', 'start-failed'].includes(message.code ?? ''));
+        // The session took it and was lost, or reached the limit of its account, or nobody can tell: then it can have cost something. Put back or refused, it cost nothing.
+        const unused = !wasTaken || (message.status === 'waiting' && message.code !== 'session-ended' && message.code !== 'quota') || (message.status === 'failed' && ['not-accepted', 'not-delivered', 'start-failed'].includes(message.code ?? ''));
         closeManagedBotSpend(spend.id, { unused, code: message?.code === 'budget-stopped' ? 'budget-stopped' : null }, nowMs);
       }
     },
@@ -289,7 +289,11 @@ const spendView = (spend: ManagedBotSpendRecord, nowMs: number): ManagedBotSpend
 export function managedBotCosts(nowMs: number): ManagedBotCosts {
   const names = new Map(listManagedBots().map(({ id, name }) => [id, name]));
   const hosts = new Map(listManagedBots().map(({ hostId, hostLabel }) => [hostId, hostLabel]));
-  const spent = [...names.keys()].flatMap((botId) => standingOf(botId, nowMs).spent.filter((spend) => spend.openedAtMs >= managedBotBudgetPeriod('month', getManagedBotBudget(botId)?.timeZone ?? defaultScheduleTimeZone(), nowMs).fromMs || spend.monthUsd > 0));
+  const spent = [...names.keys()].flatMap((botId) => {
+    const standing = standingOf(botId, nowMs);
+    const fromMs = Date.parse(standing.month.from);
+    return standing.spent.filter((spend) => spend.openedAtMs >= fromMs || spend.monthUsd > 0);
+  });
   const shares = (of: (spend: ManagedBotSpendSince) => readonly [key: string, label: string]): ManagedBotSpendShare[] => {
     const found = new Map<string, ManagedBotSpendShare>();
     for (const spend of spent) {
