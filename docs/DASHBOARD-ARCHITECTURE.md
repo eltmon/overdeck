@@ -565,9 +565,26 @@ The server decides it for all pages (`src/lib/overdeck/home-view.ts`, `GET` and 
 - **The frame:** while the view is simple and Home is open, `frameHeld` in `App.tsx` leaves out the top bar, both
   columns, the palette and the shortcuts sheet, and `useAppShortcuts({ held })` registers no key. Every
   other address keeps the frame.
-- **The way back:** `BackToSimpleView` on the full Home while a choice is stored and there is no project, and the
-  entry in the Help menu while a choice is stored. The help answer has a history entry of its own
+- **The way back** (PAN-8326): for everybody, the entry in the Help menu and the row in the search window
+  (`palette-home-actions.ts`). Both use `useGoToSimpleView()` (`lib/homeView.ts`): it stores `simple` and opens
+  Home. When the server says that the view is simple already, it stores nothing, because a stored choice would outlive
+  the first project.
+  Only the choice changes. `BackToSimpleView` is a button on the full Home while a choice is stored and there is no
+  project. The help answer has a history entry of its own
   (`useHelpAnswer.ts`), so Back in the browser leads to the question.
+- **The offer** (PAN-8326): `offerSimple` in the same answer is true while the view is `everything` and both the
+  newest activity and the last choice are 60 days old (`src/lib/overdeck/long-absence.ts`); `SimpleViewOffer.tsx`
+  shows it above the composer. Activity is the newest of `created_at` of any conversation outside the vault, the last
+  record of each unarchived transcript, and the last activity of each agent. `ended_at` and `last_attached_at` do not
+  count: a start and an opened page write them. `main.ts` reads it once, for at most 5 seconds and before anything
+  resumes; then the value in memory counts, and nothing is stored. The read stops at the first activity inside the 60
+  days, so only a complete one leads to an offer, and it is repeated after 24 hours. A failed read means no offer.
+  A message of a person (`noteMessageOfPerson` in `message-of-person.ts`) ends the offer; one with the
+  internal token does not, because the Deacon and agents send with it.
+- **Waiting questions:** `WaitingQuestions.tsx` counts `usePendingInputSubjects()`, the open questions of
+  conversations and agents, because nothing else of the frame could show them. Its line opens the full view and holds
+  the windows of these questions closed (`useHoldPopups`), but not one that the person asks for. The screen of a
+  waiting message and the help answer have no line, so there the windows open.
 - **The account** (PAN-8316): Claude, ChatGPT or Google. When nobody is signed in and nobody chose, the first message
   waits for the answer to "Which account do you have?" (see "Messages kept until a conversation can start").
   `startAccountReport` (`src/lib/overdeck/start-account.ts`, `startAccount` of `GET /api/prerequisites`) uses the same

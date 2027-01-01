@@ -49,7 +49,7 @@ vi.mock('../../../../lib/wsTransport', async (importOriginal) => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }));
 
-const EVERYTHING: HomeViewState = { view: 'everything', choice: { view: 'everything', at: '2026-12-31T10:00:00.000Z' }, answered: false };
+const EVERYTHING: HomeViewState = { view: 'everything', choice: { view: 'everything', at: '2026-12-31T10:00:00.000Z' }, answered: false, offerSimple: false };
 const ASK: ConversationStartWait = { state: 'needs-you', line: 'Which account do you have?', action: { kind: 'account' } };
 const WAITING: WaitingStart = { name: 'conv-1', text: 'A small game', wait: ASK, account: 'claude', canChangeAccount: true };
 const assign = vi.fn();
@@ -93,6 +93,7 @@ beforeEach(() => {
     '/api/prereqs/installs': () => Response.json({ targets: {} }),
     '/api/registered-projects': () => Response.json([{ key: 'shop', name: 'shop', path: '/shop' }]),
     '/api/conversations': () => Response.json({ name: 'conv-1' }),
+    '/api/conversations/pending-input': () => Response.json([]),
     '/api/home-view': () => Response.json(EVERYTHING),
     '/api/waiting-start': () => Response.json({ waiting: null }),
   };
@@ -122,6 +123,16 @@ describe('SimpleHome', () => {
     answers['/api/prerequisites'] = report({ account: 'chatgpt', signedIn: true, asks: false });
     show();
     expect(await screen.findByText('You are signed in with ChatGPT.')).toBeVisible();
+  });
+
+  it('shows a question that waits, but not beside the answer to a call for help', async () => {
+    answers['/api/conversations/pending-input'] = () => Response.json([{
+      name: 'conv-1', pendingAskUserQuestion: { toolUseId: 't', questions: [{ question: 'Which color?', header: 'Color', options: [] }], askedAt: '2027-01-01T09:00:00.000Z' },
+    }]);
+    show();
+    expect(await screen.findByRole('button', { name: '1 question waits for you' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'I need help' }));
+    expect(screen.queryByRole('button', { name: '1 question waits for you' })).toBeNull();
   });
 
   it('an example fills the box, takes the focus and sends nothing', async () => {

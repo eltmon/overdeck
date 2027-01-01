@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { toast } from 'sonner'
 import { Plus, SquareSplitHorizontal, TerminalSquare, Trash2, X as XIcon } from 'lucide-react'
+import { RESIZE_HANDLE_FOCUS, resizeHandleProps } from '../shared/resizeHandle'
 import { XTerminal } from '../XTerminal'
 import {
   useTerminalStateStore,
@@ -284,7 +285,12 @@ export function TerminalDrawer({ threadId, cwd }: TerminalDrawerProps) {
       data-testid="terminal-drawer"
     >
       <div
-        className="absolute inset-x-0 top-0 z-20 h-1.5 cursor-row-resize"
+        {...resizeHandleProps({
+          label: 'Resize terminal drawer', orientation: 'horizontal', grow: 'ArrowUp', step: 16,
+          value: drawerHeight, min: MIN_DRAWER_HEIGHT, max: maxDrawerHeight(),
+          onResize: (next) => { setTerminalHeight(threadId, next); pokeResize() },
+        })}
+        className={`absolute inset-x-0 top-0 z-20 h-1.5 cursor-row-resize ${RESIZE_HANDLE_FOCUS}`}
         onPointerDown={onResizeDown}
         onPointerMove={onResizeMove}
         onPointerUp={onResizeEnd}
@@ -389,7 +395,7 @@ export function TerminalDrawer({ threadId, cwd }: TerminalDrawerProps) {
                               {normalizedTerminalIds.length > 1 && (
                                 <button
                                   type="button"
-                                  className="inline-flex size-3.5 items-center justify-center rounded text-muted-foreground opacity-0 transition hover:bg-accent hover:text-foreground group-hover:opacity-100"
+                                  className="inline-flex size-3.5 items-center justify-center rounded text-muted-foreground opacity-0 transition hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
                                   onClick={() => handleClose(terminalId)}
                                   title={`Close ${terminalLabelById.get(terminalId) ?? 'terminal'}`}
                                   aria-label={`Close ${terminalLabelById.get(terminalId) ?? 'terminal'}`}

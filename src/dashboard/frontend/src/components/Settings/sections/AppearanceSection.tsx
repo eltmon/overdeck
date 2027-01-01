@@ -166,6 +166,29 @@ export function AppearanceSection({ uiPrefs, updateUIPrefs }: AppearanceSectionP
             }`} />
           </button>
         </div>
+        <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
+          <div className="min-w-0">
+            <span className="text-sm font-medium text-foreground">Single-key shortcuts</span>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Letters, digits and signs such as N, J, ? and / act at once while you are not typing. Turn this off if you
+              use voice control. Shortcuts with Ctrl, Alt or ⌘ stay on.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={uiPrefs.singleKeyShortcuts}
+            aria-label="Toggle single-key shortcuts"
+            onClick={() => updateUIPrefs({ singleKeyShortcuts: !uiPrefs.singleKeyShortcuts })}
+            className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${
+              uiPrefs.singleKeyShortcuts ? 'bg-primary' : 'bg-muted'
+            }`}
+          >
+            <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+              uiPrefs.singleKeyShortcuts ? 'translate-x-[18px]' : 'translate-x-[3px]'
+            }`} />
+          </button>
+        </div>
       </div>
     </section>
   );

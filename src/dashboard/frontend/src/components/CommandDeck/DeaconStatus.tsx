@@ -117,7 +117,12 @@ export function DeaconStatus() {
 
   return (
     <div className={styles.deaconPanel}>
-      <div className={styles.deaconHeader} onClick={() => setExpanded(!expanded)}>
+      <button
+        type="button"
+        className={`${styles.deaconButton} ${styles.deaconHeader}`}
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
         <Shield size={12} style={{ color: status.isRunning ? 'var(--success)' : 'var(--muted-foreground)', flexShrink: 0 }} />
         <span className={styles.deaconTitle}>Deacon</span>
         <span className={styles.deaconMeta}>
@@ -128,7 +133,7 @@ export function DeaconStatus() {
         ) : (
           <ChevronRight size={12} style={{ color: 'var(--muted-foreground)', flexShrink: 0 }} />
         )}
-      </div>
+      </button>
 
       {/* Expanded: last error + logs toggle */}
       {expanded && (
@@ -140,13 +145,15 @@ export function DeaconStatus() {
           )}
 
           {/* Log toggle button */}
-          <div
-            className={styles.deaconLogToggle}
-            onClick={(e) => { e.stopPropagation(); setShowLogs(!showLogs); }}
+          <button
+            type="button"
+            className={`${styles.deaconButton} ${styles.deaconLogToggle}`}
+            aria-expanded={showLogs}
+            onClick={() => setShowLogs(!showLogs)}
           >
             <ScrollText size={10} style={{ color: 'var(--muted-foreground)', flexShrink: 0 }} />
             <span>{showLogs ? 'Hide logs' : 'Show logs'}</span>
-          </div>
+          </button>
 
           {/* Log viewer */}
           {showLogs && (

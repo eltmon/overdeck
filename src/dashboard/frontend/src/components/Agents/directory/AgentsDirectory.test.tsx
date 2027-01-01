@@ -233,6 +233,14 @@ describe('AgentsDirectory', () => {
     expect(rowIds()).toEqual(['agent-pan-1']);
   });
 
+  it('/ does nothing while single-key shortcuts are off (PAN-8431)', () => {
+    localStorage.setItem('overdeck.ui.preferences', JSON.stringify({ singleKeyShortcuts: false }));
+    render(<AgentsDirectory />);
+    expect(fireEvent.keyDown(screen.getByRole('tree'), { key: '/' })).toBe(true);
+    localStorage.removeItem('overdeck.ui.preferences');
+    expect(document.activeElement).not.toBe(screen.getByRole('searchbox', { name: 'Filter agents' }));
+  });
+
   it('/ focuses the filter, not the app-wide search, and the filter narrows the list', () => {
     const documentSlash = vi.fn();
     document.addEventListener('keydown', documentSlash);

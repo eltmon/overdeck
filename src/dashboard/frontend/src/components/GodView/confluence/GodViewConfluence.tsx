@@ -12,6 +12,7 @@ import { useConfluenceChoreography, useSweepChoreography } from './useConfluence
 import { isClaimedLiveStatus, withObservedLiveness } from './liveness';
 import { STAGES } from './model';
 import type { ConfluenceData, ConfluenceOrb } from './useConfluenceData';
+import { singleKeysOn } from '../../../lib/shortcuts/singleKeys';
 import './confluence.css';
 
 interface HoverState {
@@ -73,12 +74,14 @@ export function GodViewConfluence({
     const onKeyDown = (event: KeyboardEvent) => {
       if (useDashboardStore.getState().drawer.issueId) return; // the keys belong to the drawer over this page
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || hasModalOrTextFocus()) return;
-      if (event.key === 'h' || event.key === '?') {
-        event.preventDefault();
-        onHelpOpenChange(!helpOpen);
-      } else if (event.key === 'Escape' && helpOpen) {
+      if (event.key === 'Escape' && helpOpen) {
         event.preventDefault();
         onHelpOpenChange(false);
+      } else if (!singleKeysOn()) {
+        return;
+      } else if (event.key === 'h' || event.key === '?') {
+        event.preventDefault();
+        onHelpOpenChange(!helpOpen);
       } else if (event.key === 'f') {
         event.preventDefault();
         onToggleFullscreen();

@@ -3,7 +3,7 @@
  *
  * `watch` registers a listener for the host's `TerminalPayload`s and returns its stop function;
  * mounting starts the watch and unmounting stops it. The xterm is created with `disableStdin` and
- * no input handler, so nothing typed here reaches the host. It sizes to the host's grid, never to
+ * no input handler, so nothing typed here reaches the host, and every key stays with the browser. It sizes to the host's grid, never to
  * its container (D-10): no fit addon, and the container scrolls when the host grid is larger.
  */
 import type { TerminalPayload, TerminalUnavailableReason } from '@overdeck/contracts';
@@ -50,6 +50,8 @@ export function SharedTerminalView({ watch }: { watch: TerminalWatch }) {
       fontFamily: resolveMonoFontFamily(),
       theme: { ...paletteRef.current },
     });
+    // No key belongs to this terminal. disableStdin alone still cancels Tab, which traps the focus.
+    term.attachCustomKeyEventHandler(() => false);
     term.open(host);
     termRef.current = term;
     const stop = watch((payload) => {

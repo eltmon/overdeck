@@ -48,4 +48,22 @@ describe('ShortcutsSheet', () => {
     expect(screen.queryByText('Toggle terminal')).toBeNull()
     expect(screen.queryByText('Go to tab 2')).toBeNull()
   })
+
+  it('leaves single keys out while they are off, and says where to turn them on (PAN-8431)', () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux x86_64')
+    registerShortcut(def({ id: 'new', keys: { mac: 'N', other: 'N' }, label: 'New conversation', group: 'Conversation' }))
+    const { unmount } = render(<ShortcutsSheet onClose={() => {}} />)
+    expect(screen.getByText('New conversation')).toBeTruthy()
+    expect(screen.queryByText(/Single-key shortcuts are off/)).toBeNull()
+    unmount()
+
+    localStorage.setItem('overdeck.ui.preferences', JSON.stringify({ singleKeyShortcuts: false }))
+    render(<ShortcutsSheet onClose={() => {}} />)
+    localStorage.removeItem('overdeck.ui.preferences')
+    expect(screen.queryByText('New conversation')).toBeNull()
+    expect(screen.queryByText('Go to Pipeline')).toBeNull()
+    expect(screen.getByText('Ctrl K')).toBeTruthy()
+    expect(screen.getByText(/Single-key shortcuts are off/).textContent).toBe('Single-key shortcuts are off. Turn them on in Settings → Appearance.')
+    expect(screen.getByRole('link', { name: 'Appearance' })).toBeTruthy()
+  })
 })

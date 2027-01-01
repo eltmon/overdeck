@@ -25,7 +25,7 @@ function inOrder(issues: Issue[], order: string[] | undefined): Issue[] {
 }
 
 /**
- * Dragging a card orders its own column, in memory only. `sort` names the order of `groups`: a card
+ * Dragging a card, or moving it from its menu, orders its own column, in memory only. `sort` names the order of `groups`: a card
  * that was dragged under one order does not hold back another one that the person chooses.
  */
 export function useDragDrop(groups: readonly WorkGroup[], sort: string | null) {
@@ -60,17 +60,22 @@ export function useDragDrop(groups: readonly WorkGroup[], sort: string | null) {
     setActiveOverId((event.over?.id as string) ?? null);
   };
 
+  /** Puts an issue next to another one of its column, both by their identifier (PAN-8431). */
+  const moveCard = (issueId: string, targetId: string, side: 'before' | 'after') => {
+    const group = groupOf(columns, issueId);
+    if (!group || issueId === targetId) return;
+    const order = group.issues.map((issue) => issue.identifier).filter((id) => id !== issueId);
+    const at = order.indexOf(targetId);
+    if (at === -1) return;
+    order.splice(side === 'after' ? at + 1 : at, 0, issueId);
+    setColumnOrderOverrides((prev) => ({ ...prev, [orderKey(group)]: order }));
+  };
+
   // Handle drag end
   const handleDragEnd = (event: DragEndEvent) => {
     const activeIssue = event.active.data.current?.issue as Issue | undefined;
-    const group = groupOf(columns, activeIssue?.id);
-    const overIssue = group?.issues.find((issue) => issue.id === event.over?.id);
-
-    if (activeIssue && group && overIssue && activeIssue.id !== overIssue.id) {
-      const order = group.issues.map((issue) => issue.identifier).filter((id) => id !== activeIssue.identifier);
-      order.splice(order.indexOf(overIssue.identifier), 0, activeIssue.identifier);
-      setColumnOrderOverrides((prev) => ({ ...prev, [orderKey(group)]: order }));
-    }
+    const overIssue = groupOf(columns, activeIssue?.id)?.issues.find((issue) => issue.id === event.over?.id);
+    if (activeIssue && overIssue) moveCard(activeIssue.identifier, overIssue.identifier, 'before');
 
     setActiveDragIssue(null);
     setActiveDragGroup(null);
@@ -96,6 +101,7 @@ export function useDragDrop(groups: readonly WorkGroup[], sort: string | null) {
     handleDragEnd,
     handleDragOver,
     handleDragStart,
+    moveCard,
     sensors,
   };
 }

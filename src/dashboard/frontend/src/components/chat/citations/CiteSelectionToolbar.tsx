@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { addCitation } from '../../../lib/composerCitations';
+import { singleKeysOn } from '../../../lib/shortcuts/singleKeys';
 import type { CitationSource, PendingCitation } from '../../../lib/citationFormat';
 import { resolveMessageSelection, type SelectionCitationResolver } from './resolveSelectionCitation';
 
@@ -104,12 +105,12 @@ export function CiteSelectionToolbar({
   }, [isOpen]);
 
   // D13: while the button is visible (box closed), `c`/`C` with no modifiers opens
-  // the box, unless focus is already in an editable element.
+  // the box, unless focus is already in an editable element or single keys are off (PAN-8431).
   useEffect(() => {
     if (isOpen) return;
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key.toLowerCase() !== 'c' || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (isEditableElement(document.activeElement)) return;
+      if (isEditableElement(document.activeElement) || !singleKeysOn()) return;
       event.preventDefault();
       onOpen();
     };

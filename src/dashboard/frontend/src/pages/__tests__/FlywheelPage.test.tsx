@@ -407,6 +407,23 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
     window.localStorage.removeItem(FLYWHEEL_SPLIT_STORAGE_KEY);
   });
 
+  it('the arrow keys on the handle save a step, and End leaves the conversation 420 px (PAN-8431)', async () => {
+    window.localStorage.setItem(FLYWHEEL_SPLIT_STORAGE_KEY, '560');
+    setup(flywheelStatus({ run: 'idle', conversation: null, lastTick: null, freshness: null }));
+    renderWithQuery(<FlywheelPage />);
+    await screen.findByTestId('flywheel-run-chip');
+    screen.getByLabelText('Flywheel page').getBoundingClientRect = () => ({ width: 900 }) as DOMRect;
+    screen.getByLabelText('Flywheel control rail').getBoundingClientRect = () => ({ width: 440 }) as DOMRect;
+
+    const separator = screen.getByRole('separator', { name: 'Resize flywheel panes' });
+    expect(separator.tabIndex).toBe(0);
+    fireEvent.keyDown(separator, { key: 'ArrowRight' });
+    expect(window.localStorage.getItem(FLYWHEEL_SPLIT_STORAGE_KEY)).toBe('456');
+    fireEvent.keyDown(separator, { key: 'End' });
+    expect(window.localStorage.getItem(FLYWHEEL_SPLIT_STORAGE_KEY)).toBe('474');
+    window.localStorage.removeItem(FLYWHEEL_SPLIT_STORAGE_KEY);
+  });
+
   // PAN-7626: the page's own statement and the app banner read one store value.
   const pausedQuota = () => {
     // From the real clock: the page hides a pause whose end has passed.

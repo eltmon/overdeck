@@ -3,8 +3,8 @@
  * Start button at the top of the issue. A key acts on the question with the focus, else on the first
  * one without an answer. The arrows keep scrolling, and Enter only sends: the drawer has no rows.
  *
- * After a click on a title the focus is still on that link, under the drawer. So a key first takes the
- * focus to its question, and Enter leaves only a button or a link of the drawer to itself.
+ * The drawer itself has the focus after it opens (`useDrawerFocus`). So a key first takes the focus to
+ * its question, and Enter leaves only a button or a link of the drawer to itself.
  */
 import { useEffect, type RefObject } from 'react';
 import { isNotEditingFocus, registerShortcut } from '../../lib/shortcuts/registry';

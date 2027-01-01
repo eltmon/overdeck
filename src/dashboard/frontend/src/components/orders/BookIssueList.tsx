@@ -6,12 +6,14 @@
  *
  * Drag and drop: rows move within and between lanes (`PATCH …/items/:issue`
  * with `{ lane, order }`). A drop carrying `ADD_ISSUE_DRAG_TYPE` comes from the
- * Add issues panel and adds that issue to the lane it lands in.
+ * Add issues panel and adds that issue to the lane it lands in. Move up and
+ * Move down of a row send the same request with the place of the row next to it
+ * that shows (PAN-8431).
  *
  * A row's ID or title opens the issue drawer through the store's `openIssue`,
  * in `readOnly` too.
  */
-import { useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import type { OrderBookItem, OrderBookLane } from '@overdeck/contracts';
 
 import { useWordsOf } from '../issue-times/useWordsOf';
@@ -77,6 +79,25 @@ export function BookIssueList({
   const [pendingConcurrency, setPendingConcurrency] = useState<number | null>(null);
   const concurrencyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  const list = useRef<HTMLDivElement>(null);
+  /** The move that the book does not show yet. With the answer it ends, also when somebody else moved the row elsewhere. */
+  const moved = useRef<{ issue: string; order: number; by: 'up' | 'down'; answered: boolean } | null>(null);
+
+  // React moves the row in the page, and the browser then drops the focus of its button.
+  useEffect(() => {
+    const move = moved.current;
+    if (!move) return;
+    const arrived = book.items.find((item) => item.issue === move.issue)?.order === move.order;
+    if (arrived || move.answered) moved.current = null;
+    if (!arrived || document.activeElement !== document.body) return;
+    const row = Array.from(list.current?.querySelectorAll<HTMLElement>('[data-issue]') ?? []).find((element) => element.dataset.issue === move.issue);
+    // Where a finger can touch, the button of the row does not show and the button More has its actions.
+    for (const button of row?.querySelectorAll<HTMLElement>(`[data-move="${move.by}"], [data-more]`) ?? []) {
+      button.focus();
+      if (document.activeElement === button) return;
+    }
+  }, [book]);
+
   const context = orderBookContext(book, derivedById, flywheelRunning, useWordsOf());
   const titles = new Map(issues.map((issue) => [issue.identifier.toUpperCase(), issue.title]));
   const concurrency = pendingConcurrency ?? book.settings.laneAConcurrency;
@@ -109,6 +130,16 @@ export function BookIssueList({
     setDraggedIssue(null);
   };
 
+  /** To the place of `target`. That is right both ways: the server takes the issue out before it puts it in. */
+  const moveTo = (item: OrderBookItem, target: OrderBookItem | undefined, by: 'up' | 'down') => target && (() => {
+    const move = { issue: item.issue, order: target.order, by, answered: false };
+    moved.current = move;
+    void mutate(itemPath(item.issue), 'PATCH', { lane: target.lane, order: target.order }).then(
+      () => { move.answered = true; },
+      () => { if (moved.current === move) moved.current = null; },
+    );
+  });
+
   const swapLane = (item: OrderBookItem) => {
     const lane: OrderBookLane = item.lane === 'A' ? 'B' : 'A';
     void mutate(itemPath(item.issue), 'PATCH', { lane, order: laneCount(lane) + 1 }).catch(() => undefined);
@@ -133,7 +164,7 @@ export function BookIssueList({
   ];
 
   return (
-    <div className="@container/book-issues grid gap-4" data-section="OrderBookIssueList">
+    <div ref={list} className="@container/book-issues grid gap-4" data-section="OrderBookIssueList">
       {lanes.map(({ lane, heading, empty }) => {
         const items = book.items.filter((item) => item.lane === lane).sort((left, right) => left.order - right.order);
         const landed = items.filter((item) => isLanded(context, item));
@@ -181,7 +212,7 @@ export function BookIssueList({
               )}
               <span className="ml-auto rounded-md border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">Lane {lane}</span>
             </div>
-            {visible.map((item) => {
+            {visible.map((item, index) => {
               const status = itemStatus(context, item);
               return (
                 <IssueRow
@@ -193,6 +224,8 @@ export function BookIssueList({
                   readOnly={readOnly}
                   onDragStart={setDraggedIssue}
                   onDrop={drop}
+                  onMoveUp={moveTo(item, visible[index - 1], 'up')}
+                  onMoveDown={moveTo(item, visible[index + 1], 'down')}
                   onSwapLane={swapLane}
                   onRemove={(issueId) => void mutate(itemPath(issueId), 'DELETE').catch(() => undefined)}
                   onSaveOptions={saveOptions}

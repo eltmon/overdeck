@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { currentPlatform, formatSpec, matchesSpec } from '../keys'
+import { currentPlatform, formatSpec, matchesSpec, isSingleKeySpec } from '../keys'
 
 function key(init: KeyboardEventInit): KeyboardEvent {
   return new KeyboardEvent('keydown', init)
@@ -81,4 +81,16 @@ describe('formatSpec', () => {
     expect(formatSpec('G P', 'mac')).toBe('G then P')
     expect(formatSpec('G P', 'other')).toBe('G then P')
   })
+})
+
+describe('isSingleKeySpec (PAN-8431)', () => {
+  it.each(['N', '?', '/', '[', '1', 'G P', 'Shift+N', '+'])('%s is one character', (spec) => {
+    expect(isSingleKeySpec(spec)).toBe(true)
+  })
+  it.each(['Ctrl+K', 'Meta+K', 'Alt+1', 'Ctrl+Shift+.', 'Ctrl++', 'Enter', 'Escape', 'Home', 'ArrowDown', 'Shift+Enter', ''])(
+    '"%s" is not',
+    (spec) => {
+      expect(isSingleKeySpec(spec)).toBe(false)
+    },
+  )
 })

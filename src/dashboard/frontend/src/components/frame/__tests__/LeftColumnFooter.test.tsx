@@ -3,20 +3,23 @@
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { HomeViewState } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Tab } from '../../Header';
 import { TooltipProvider } from '../../shared/Tooltip';
 import { LeftColumnFooter } from '../LeftColumnFooter';
+import { HOME_VIEW_QUERY_KEY } from '../../../lib/homeView';
 import { consumePendingSettingsSection } from '../../../lib/settingsSection';
 
 vi.mock('../../FreshnessIndicator', () => ({ FreshnessIndicator: () => <span data-testid="freshness-indicator" /> }));
 
 let props: { onTabChange: ReturnType<typeof vi.fn>; onOpenUpdater: ReturnType<typeof vi.fn>; onOpenShortcuts: ReturnType<typeof vi.fn> };
 
-function renderFooter(version: { version: string; isDev?: boolean; newerVersion?: string }, view: { activeTab?: Tab; open?: boolean; links?: unknown[] } = {}) {
+function renderFooter(version: { version: string; isDev?: boolean; newerVersion?: string }, view: { activeTab?: Tab; open?: boolean; links?: unknown[]; homeView?: HomeViewState } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['backend-health'], version);
   client.setQueryData(['anywhere-machines'], { links: view.links ?? [] });
+  if (view.homeView) client.setQueryData(HOME_VIEW_QUERY_KEY, view.homeView);
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
@@ -159,27 +162,46 @@ describe('LeftColumnFooter (PAN-5293 F-D19)', () => {
 });
 
 describe('the way back to the simple Home (PAN-8315)', () => {
-  const EVERYTHING = { view: 'everything', choice: { view: 'everything', at: '2026-12-31T10:00:00.000Z' }, answered: false };
+  const EVERYTHING = { view: 'everything', choice: { view: 'everything', at: '2026-12-31T10:00:00.000Z' }, answered: false, offerSimple: false };
   const answerWith = (get: unknown, put: () => Response) => vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input) !== '/api/home-view') return Response.json({ links: [], csrfToken: 'token' });
     return init?.method === 'PUT' ? put() : Response.json(get);
   }));
 
-  it('is not there for somebody who never made a choice', async () => {
-    answerWith({ view: 'everything', choice: null, answered: false }, () => Response.json({}));
-    renderFooter({ version: '0.90.0' });
-    openHelp();
-    await act(async () => {});
-    expect(screen.queryByRole('menuitem', { name: 'Back to the simple view' })).toBeNull();
-  });
+  const puts = () => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'PUT').map(([url, init]) => [url, init!.body]);
 
-  it('stores the choice, then closes the menu and opens Home', async () => {
-    answerWith(EVERYTHING, () => Response.json({ ...EVERYTHING, view: 'simple' }));
+  it.each([
+    ['somebody who never made a choice', null],
+    ['somebody who made one', EVERYTHING.choice],
+  ])('stores the choice of %s, then closes the menu and opens Home', async (_who, choice) => {
+    answerWith({ ...EVERYTHING, choice }, () => Response.json({ ...EVERYTHING, view: 'simple' }));
     renderFooter({ version: '0.90.0' }, { activeTab: 'settings' });
     openHelp();
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Back to the simple view' }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Back to the simple view' }));
     await waitFor(() => expect(props.onTabChange).toHaveBeenCalledWith('home'));
-    expect(screen.queryByRole('menu')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(puts()).toEqual([['/api/home-view', '{"view":"simple"}']]);
+  });
+
+  it('only opens Home when the view is simple already (PAN-8326)', async () => {
+    const simple: HomeViewState = { view: 'simple', choice: null, answered: false, offerSimple: false };
+    answerWith(simple, () => Response.json({}));
+    renderFooter({ version: '0.90.0' }, { activeTab: 'settings', homeView: simple });
+    openHelp();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Back to the simple view' }));
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(props.onTabChange).toHaveBeenCalledWith('home');
+    expect(puts()).toEqual([]);
+  });
+
+  it('asks the server, because the page can still hold a simple view that somebody has left', async () => {
+    answerWith(EVERYTHING, () => Response.json({ ...EVERYTHING, view: 'simple' }));
+    renderFooter({ version: '0.90.0' }, { homeView: { view: 'simple', choice: null, answered: false, offerSimple: false } });
+    openHelp();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Back to the simple view' }));
+    await waitFor(() => expect(props.onTabChange).toHaveBeenCalledWith('home'));
+    expect(puts()).toEqual([['/api/home-view', '{"view":"simple"}']]);
   });
 
   it('says when it did not work, and stays where it is', async () => {
