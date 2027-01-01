@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8410",
   "created": "2027-01-01T14:43:39.312Z",
-  "updated": "2027-01-01T14:48:46.922Z",
+  "updated": "2027-01-01T14:56:27.125Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,9 +54,38 @@
       "doneAt": "2027-01-01T14:48:46.224Z"
     },
     "outgoing-core": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8410",
-      "claimedAt": "2027-01-01T14:48:46.922Z"
+      "claimedAt": "2027-01-01T14:48:46.922Z",
+      "doneAt": "2027-01-01T14:56:27.125Z"
+    },
+    "outgoing-core.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T14:56:27.125Z"
+    },
+    "outgoing-core.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T14:56:27.125Z"
+    },
+    "outgoing-core.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T14:56:27.125Z"
+    },
+    "outgoing-core.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T14:56:27.125Z"
+    },
+    "outgoing-core.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T14:56:27.125Z"
+    },
+    "outgoing-core.ac6": {
+      "status": "completed",
+      "doneAt": "2027-01-01T14:56:27.125Z"
+    },
+    "outgoing-core.ac7": {
+      "status": "completed",
+      "doneAt": "2027-01-01T14:56:27.125Z"
     }
   }
 }
