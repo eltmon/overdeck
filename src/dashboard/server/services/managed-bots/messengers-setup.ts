@@ -173,7 +173,7 @@ export function setupManagedBotMessengers(admission: Pick<ManagedBotAdmission, '
       if (isAnswer(given)) return given;
       try {
         const { identity, webhook } = await given.adapter.inspect(given.token);
-        return { status: 200, body: { ...identity, webhook, isConnected: getManagedBotMessenger(identity)?.state === 'active' } satisfies ManagedBotMessengerCheck };
+        return { status: 200, body: { ...identity, webhook, isConnected: getManagedBotMessenger(identity)?.state === 'active', hostLabel: (await deps.host()).label } satisfies ManagedBotMessengerCheck };
       } catch (error) {
         return failure(given.adapter.provider, error);
       }

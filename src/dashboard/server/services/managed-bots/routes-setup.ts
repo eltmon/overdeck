@@ -57,7 +57,7 @@ import {
   updateManagedBotRoute,
 } from '../../../../lib/overdeck/managed-bot-route-records.js';
 import { listManagedBotMessengerPlaces } from '../../../../lib/overdeck/managed-bot-messenger-records.js';
-import { listManagedBotRouteDeliveries, type ManagedBotRouteDeliveryRecord } from '../../../../lib/overdeck/managed-bot-route-deliveries.js';
+import { listManagedBotRouteDeliveries, listManagedBotRouteDeliveriesOfChat, type ManagedBotRouteDeliveryRecord } from '../../../../lib/overdeck/managed-bot-route-deliveries.js';
 import { isPersonCredential } from '../../person-credential.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { type ManagedBotAdmission, managedBotRefusals as refusals, managedBotRoutePersonId, objectWith } from './authority-admission.js';
@@ -83,6 +83,8 @@ export interface ManagedBotRouteSetup {
   list(credential: DashboardCredential | null): Promise<ManagedBotAnswer>;
   /** `ManagedBotRouteDeliveries`: what went to the threads of a route lately, or could not go. */
   deliveries(credential: DashboardCredential | null, routeId: string): Promise<ManagedBotAnswer>;
+  /** The same for one chat: what its thread got, or did not get. */
+  deliveriesOfChat(credential: DashboardCredential | null, chatId: string): Promise<ManagedBotAnswer>;
   /** `ManagedBotRoutePreview`, of a `ManagedBotRouteInput` without its operation id. */
   preview(credential: DashboardCredential | null, botId: string, body: unknown): Promise<ManagedBotAnswer>;
   /** `ManagedBotRouteInput` */
@@ -125,6 +127,7 @@ const REASONS: Readonly<Record<string, string>> = {
   'gave-up': 'It could not be sent in time. The answer is in the chat.',
   expired: 'The checks did not end within a day.',
   refused: 'The service refused it. The answer is in the chat.',
+  'too-large': 'The service takes no file of this size. It went nowhere else. You find it in the chat.',
   'route-off': 'The thread was ended before it was sent.',
   'bot-gone': 'The bot is archived.',
   'bot-unavailable': 'The bot is paused.',
@@ -340,6 +343,15 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
       const route = getManagedBotRoute(routeId);
       if (!route) return UNKNOWN_ROUTE;
       return { status: 200, body: { deliveries: listManagedBotRouteDeliveries(routeId, DELIVERIES_SHOWN).map((row) => deliveryOf(row, route)) } satisfies ManagedBotRouteDeliveries };
+    },
+
+    async deliveriesOfChat(credential, chatId) {
+      if (!await inPerson(credential)) return refusals.operatorInPerson;
+      const deliveries = listManagedBotRouteDeliveriesOfChat(chatId, DELIVERIES_SHOWN).flatMap((row) => {
+        const route = getManagedBotRoute(row.routeId);
+        return route ? [deliveryOf(row, route)] : [];
+      });
+      return { status: 200, body: { deliveries } satisfies ManagedBotRouteDeliveries };
     },
 
     async preview(credential, botId, body) {

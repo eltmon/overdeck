@@ -15,7 +15,7 @@ import type { ManagedBotItemThreadDoor, ManagedBotRouteProvider } from '@overdec
 
 import { createIssueComment, createReviewNotes, GitHubIssueApiError, type GitHubReviewNote, hasBotPost, replyToReviewComment } from '../../../../lib/github-issue-comments.js';
 import { redactSensitiveText } from '../../../../lib/secret-redaction.js';
-import { chatRoomsOf, type ChatRoomSent } from '../chat-rooms.js';
+import { chatRoomsOf, type ChatRoomFileSent, type ChatRoomSent } from '../chat-rooms.js';
 import { safeGoogleChatText } from '../google-chat-text.js';
 import { isTextName } from '../google-chat-file-text.js';
 import type { IntegrationTokens } from '../integration-tokens.js';
@@ -66,7 +66,7 @@ export interface RouteFile {
 
 export interface RouteRoomPort {
   send(at: RoutePlaceRef, post: RoutePost): Promise<ChatRoomSent>;
-  sendFile(at: RoutePlaceRef, file: RouteFile): Promise<ChatRoomSent>;
+  sendFile(at: RoutePlaceRef, file: RouteFile): Promise<ChatRoomFileSent>;
   /** Notes on the lines of a commit. Null: there are none in this service. */
   readonly sendNotes: ((at: RoutePlaceRef, commit: string, post: RoutePost, notes: readonly GitHubReviewNote[]) => Promise<ChatRoomSent>) | null;
   /** Whether the post stands there. Rejects when nobody can tell. Null: a post with the same id is never made twice. */

@@ -448,7 +448,7 @@ describe('posts', () => {
     await arrive(message(ADA, '@ops a job'));
     calls = [];
     answers = [{ path: /\/messages$/, answer: () => Response.json({ message: 'Request entity too large', code: 40005 }, { status: 413 }) }];
-    expect(await routeRoomOf('discord')!.sendFile(place, { ...post, title: 'A file', name: 'big.txt', bytes: Buffer.from('x') })).toBe('refused');
+    expect(await routeRoomOf('discord')!.sendFile(place, { ...post, title: 'A file', name: 'big.txt', bytes: Buffer.from('x') })).toBe('too-large');
     expect(posts()).toHaveLength(1);
   });
 

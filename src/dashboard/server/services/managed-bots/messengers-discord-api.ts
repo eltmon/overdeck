@@ -55,6 +55,7 @@ function failureOf(status: number, body: Obj, isWrite: boolean): MessengerError 
   if (status === 401) return new MessengerError('unauthorized', 'Discord does not accept the token of this bot');
   if (status === 429) return new MessengerError('rate_limited', 'Discord asked to slow down', typeof body['retry_after'] === 'number' ? Math.ceil(body['retry_after'] * 1_000) : null);
   if (status >= 500) return isWrite ? new MessengerError('unsure', `Discord answered HTTP ${status}`) : new MessengerError('offline', `Discord answered HTTP ${status}`);
+  if (status === 413 || body['code'] === 40_005) return new MessengerError('too-large', 'Discord takes no file of this size');
   return new MessengerError('refused', `Discord refused the request with HTTP ${status}`);
 }
 

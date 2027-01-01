@@ -110,7 +110,7 @@ export interface ManagedBotRouteDeliveryView {
   readonly chat: string | null
 }
 
-/** `GET /api/managed-bots/routes/:id/deliveries`, newest first. */
+/** `GET /api/managed-bots/routes/:id/deliveries`, and `GET /api/managed-bots/chats/:id/deliveries` for one chat. Newest first. */
 export interface ManagedBotRouteDeliveries {
   readonly deliveries: readonly ManagedBotRouteDeliveryView[]
 }

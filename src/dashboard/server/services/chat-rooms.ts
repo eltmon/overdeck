@@ -34,6 +34,9 @@ export type ChatRoomFound = ChatRoom | 'gone' | 'off' | 'later';
  */
 export type ChatRoomSent = 'posted' | 'offline' | 'later' | 'unsure' | 'refused' | 'gone' | 'off';
 
+/** `too-large`: it takes no file of this size. */
+export type ChatRoomFileSent = ChatRoomSent | 'too-large';
+
 export interface ChatRoomPost {
   /** The same for every try to send this answer. */
   readonly id: string;
@@ -56,7 +59,7 @@ export interface ChatRoomPort {
   /** Where the thread is, in words. */
   label(key: string): Promise<string>;
   send(key: string, post: ChatRoomPost): Promise<ChatRoomSent>;
-  sendFile(key: string, file: ChatRoomFile): Promise<ChatRoomSent>;
+  sendFile(key: string, file: ChatRoomFile): Promise<ChatRoomFileSent>;
   /** Whether an answer that names `mark` stands in the thread. Rejects when nobody can tell. Null: a post with the same id is never made twice. */
   readonly holds: ((key: string, mark: string, sinceMs: number) => Promise<boolean>) | null;
 }
@@ -73,6 +76,7 @@ export interface ChatRoomOptions<R extends ChatThreadRecord> extends Pick<ChatTh
   postFile(record: R, file: ChatRoomFile, signal: AbortSignal): Promise<void>;
   /** The request may have arrived. */
   isUnsure(error: unknown): boolean;
+  isTooLarge?(error: unknown): boolean;
   /** Absent: a post with the same id is never made twice. */
   holds?(record: R, mark: string, sinceMs: number): Promise<boolean>;
   now?(): number;
@@ -143,17 +147,22 @@ export function makeChatRooms<R extends ChatThreadRecord>(options: ChatRoomOptio
 
     send: (key, { id, markdown }) => sendBy(key, (record) => options.post(record, { what: id, markdown: options.safeAnswer(markdown) })),
 
-    sendFile(key, file) {
+    async sendFile(key, file) {
       // Not `AbortSignal.timeout`, which the fake timers of a test do not move.
       const late = new AbortController();
-      return sendBy(key, async (record) => {
+      let isTooLarge = false;
+      const sent = await sendBy(key, async (record) => {
         const timer = setTimeout(() => late.abort(new Error('the file took longer than 2 minutes')), FILE_MS);
         try {
           await options.postFile(record, file, late.signal);
+        } catch (error) {
+          isTooLarge = options.isTooLarge?.(error) === true;
+          throw error;
         } finally {
           clearTimeout(timer);
         }
       }, () => late.signal.aborted);
+      return sent === 'refused' && isTooLarge ? 'too-large' : sent;
     },
 
     holds: options.holds ? async (key, mark, sinceMs) => {

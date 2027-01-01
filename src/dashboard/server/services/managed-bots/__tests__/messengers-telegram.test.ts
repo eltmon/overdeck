@@ -464,6 +464,12 @@ describe('posts', () => {
     expect(callsOf('sendMessage')).toHaveLength(2);
   });
 
+  it('tells a file that is too large from one that was refused', async () => {
+    const tried = (status: number, description: string): Promise<string> => createTelegramApi(async () => Response.json({ ok: false, description }, { status }))
+      .sendDocument(TOKEN, { chat: '1', topic: null, replyTo: null }, { name: 'big.zip', bytes: Buffer.from('x'), words: '' }, new AbortController().signal).then(() => 'sent', (error: { code: string }) => error.code);
+    expect([await tried(413, 'Request Entity Too Large'), await tried(400, 'Bad Request: file is too big'), await tried(400, 'Bad Request: chat not found')]).toEqual(['too-large', 'too-large', 'refused']);
+  });
+
   it('brings a file along, and tells what it does not act on', async () => {
     await ready();
     const withFile = update(ADA, '');

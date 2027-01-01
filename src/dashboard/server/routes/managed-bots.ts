@@ -98,6 +98,7 @@
  *
  * - `GET /api/managed-bots/routes`: the connected bots, and the accounts they can be connected to.
  * - `GET /api/managed-bots/routes/:id/deliveries`: what went to the threads of a route lately, without the words.
+ * - `GET /api/managed-bots/chats/:id/deliveries`: the same for one chat.
  * - `POST /api/managed-bots/:id/routes/preview` `ManagedBotRouteInput` without `operationId`: what connecting would do. Sends and writes nothing.
  * - `POST /api/managed-bots/:id/routes` `ManagedBotRouteInput`: connect the bot; 409 `place-taken` when another bot has the place.
  * - `POST /api/managed-bots/routes/:id/change` `ManagedBotRouteChange`: edit, switch to another bot, or disconnect; 409 `stale-version`.
@@ -332,6 +333,7 @@ export function makeManagedBotRoutesRouteLayer(setup: ManagedBotRouteSetup) {
   return Layer.mergeAll(
     HttpRouter.add('GET', '/api/managed-bots/routes', read((credential) => setup.list(credential))),
     HttpRouter.add('GET', '/api/managed-bots/routes/:id/deliveries', read((credential, _query, id) => setup.deliveries(credential, id))),
+    HttpRouter.add('GET', '/api/managed-bots/chats/:id/deliveries', read((credential, _query, id) => setup.deliveriesOfChat(credential, id))),
     HttpRouter.add('POST', '/api/managed-bots/:id/routes/preview', write((credential, id, body) => setup.preview(credential, id, body))),
     HttpRouter.add('POST', '/api/managed-bots/:id/routes', write((credential, id, body) => setup.connect(credential, id, body))),
     HttpRouter.add('POST', '/api/managed-bots/routes/:id/change', write((credential, id, body) => setup.change(credential, id, body))),

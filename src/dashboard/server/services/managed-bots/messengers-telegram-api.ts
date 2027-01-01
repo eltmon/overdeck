@@ -53,6 +53,7 @@ function failureOf(status: number, body: Obj, isWrite: boolean): MessengerError 
   if (status === 409) return description.includes('webhook') ? new MessengerError('webhook-set', 'Telegram sends the messages of this bot to a webhook') : new MessengerError('other-receiver', 'Another program receives the messages of this bot');
   if (status === 429) return new MessengerError('rate_limited', 'Telegram asked to slow down', typeof after === 'number' && after > 0 ? after * 1_000 : null);
   if (status >= 500) return isWrite ? new MessengerError('unsure', `Telegram answered HTTP ${status}`) : new MessengerError('offline', `Telegram answered HTTP ${status}`);
+  if (status === 413 || /too (?:big|large)/.test(description)) return new MessengerError('too-large', 'Telegram takes no file of this size');
   return new MessengerError('refused', description.includes("can't parse entities") ? CANNOT_PARSE : `Telegram refused the request with HTTP ${status}`);
 }
 const CANNOT_PARSE = 'Telegram could not read the formatting';

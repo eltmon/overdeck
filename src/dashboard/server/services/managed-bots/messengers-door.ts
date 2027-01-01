@@ -79,8 +79,8 @@ export interface MessengerMessage extends MessengerRoom, ChatFileFacts, ChatQuot
   readonly isReply: boolean;
 }
 
-/** - `offline`, `rate_limited`, `unauthorized` and `refused`: nothing was taken. - `unsure`: it may have been. Fixed messages only, and never a cause: a request has the token in it. */
-export type MessengerErrorCode = 'offline' | 'rate_limited' | 'unsure' | 'unauthorized' | 'other-receiver' | 'webhook-set' | 'refused';
+/** - `offline`, `rate_limited`, `unauthorized`, `too-large` and `refused`: nothing was taken. - `unsure`: it may have been. Fixed messages only, and never a cause: a request has the token in it. */
+export type MessengerErrorCode = 'offline' | 'rate_limited' | 'unsure' | 'unauthorized' | 'other-receiver' | 'webhook-set' | 'too-large' | 'refused';
 
 export class MessengerError extends Error {
   constructor(readonly code: MessengerErrorCode, message: string, readonly retryAfterMs: number | null = null) {
@@ -230,6 +230,7 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
     isUnsure: (error) => codeOf(error) === 'unsure',
     notReached: (error) => codeOf(error) === 'offline' || codeOf(error) === 'unauthorized',
     isTransient: (error) => codeOf(error) === 'rate_limited',
+    isTooLarge: (error) => codeOf(error) === 'too-large',
     safeAnswer: api.safe,
     resting: api.isResting,
     enabled: async () => true,

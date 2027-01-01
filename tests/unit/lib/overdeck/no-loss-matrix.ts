@@ -847,6 +847,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/managed-bots/rules/:id/change', kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/automation-rules.change, compare-and-swap on the version; only the operator in person confirms (PAN-8192)' },
   { surface: 'GET /api/managed-bots/routes', kind: 'http', disposition: 'READ', door: 'services/managed-bots/routes-setup.list, the operator in person only (PAN-8194)' },
   { surface: 'GET /api/managed-bots/routes/:id/deliveries', kind: 'http', disposition: 'READ', door: 'services/managed-bots/routes-setup.deliveries, the operator in person only; never the words (PAN-8194)' },
+  { surface: 'GET /api/managed-bots/chats/:id/deliveries', kind: 'http', disposition: 'READ', door: 'services/managed-bots/routes-setup.deliveriesOfChat, the operator in person only; never the words (PAN-8195)' },
   { surface: 'POST /api/managed-bots/:id/routes/preview', kind: 'http', disposition: 'READ', door: 'services/managed-bots/routes-setup.preview, sends and writes nothing; only the operator in person (PAN-8194)' },
   { surface: 'POST /api/managed-bots/:id/routes', kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/routes-setup.connect, a route and the grants of its people; only the operator in person (PAN-8194)' },
   { surface: 'POST /api/managed-bots/routes/:id/change', kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/routes-setup.change, compare-and-swap on the version; only the operator in person (PAN-8194)' },

@@ -50,6 +50,8 @@ export interface ManagedBotMessengerCheck extends ManagedBotMessengerIdentity {
   /** The service sends the messages of this bot to an address already. Connecting would end that, so the operator confirms it by its host. */
   readonly webhook: { readonly host: string; readonly pending: number } | null
   readonly isConnected: boolean
+  /** The computer that would receive for it. */
+  readonly hostLabel: string
 }
 
 export interface ManagedBotMessengerView extends ManagedBotMessengerIdentity {

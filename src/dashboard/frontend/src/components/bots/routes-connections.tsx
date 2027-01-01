@@ -10,7 +10,7 @@
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { MANAGED_BOT_ROUTE_DIRECT, isManagedBotChatRoute, type ManagedBotEntry, type ManagedBotRouteDeliveryView, type ManagedBotRoutesOverview, type ManagedBotRouteView } from '@overdeck/contracts';
+import { isManagedBotChatRoute, type ManagedBotEntry, type ManagedBotRoutesOverview, type ManagedBotRouteView } from '@overdeck/contracts';
 
 import { useConfirm } from '../DialogProvider';
 import { SettingsPath } from '../settings-path/SettingsPath';
@@ -19,30 +19,18 @@ import { plain } from './authority-review';
 import { Fact, Field, sentence } from './automation-form';
 import { touchable } from './chats-thread';
 import { goToBots, useBotsAddress } from './managedBotChatsApi';
-import { changeManagedBotRoute, MANAGED_BOT_ROUTES_QUERY_KEY, useManagedBotRouteDeliveries, useManagedBotRoutes } from './managedBotRoutesApi';
+import { isMessenger } from './managedBotMessengersApi';
+import { changeManagedBotRoute, MANAGED_BOT_ROUTES_QUERY_KEY, STATE_WORDS, useManagedBotRouteDeliveries, useManagedBotRoutes, WHAT_WORDS } from './managedBotRoutesApi';
 import { loadBotDirectory, MANAGED_BOTS_QUERY_KEY, type ManagedBotAnswer } from './managedBotsApi';
-import { RouteForm } from './routes-form';
+import { ManageManagedBotMessengers } from './messengers-manage';
+import { accountOf, RouteForm, takesText } from './routes-form';
 
 const BUTTON = `${formStyles.button} ${touchable}`;
 const PRIMARY = `${formStyles.primaryButton} ${touchable}`;
 const BADGE = 'inline-flex h-5 shrink-0 items-center rounded-md border px-1.5 text-xs font-medium badge-bg-warning badge-border-warning text-warning-foreground';
 const HINT = 'text-xs text-muted-foreground';
 
-const WHAT_WORDS: Record<ManagedBotRouteDeliveryView['what'], string> = { answer: 'Answer', file: 'File', notes: 'Notes on the change', line: 'Short note' };
-const STATE_WORDS: Record<ManagedBotRouteDeliveryView['state'], string> = {
-  waiting: 'Waits to be sent', delivered: 'Delivered', unknown: 'Nobody knows whether it arrived', failed: 'Could not be sent', blocked: 'Not sent', held: 'Waits for you in To approve',
-};
-
 const when = (iso: string): string => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-const accountOf = ({ connection, provider }: ManagedBotRouteView): string => plain(connection?.label ?? { slack: 'Slack', 'google-chat': 'Google Chat', github: 'GitHub', linear: 'Linear' }[provider]);
-
-function takesText({ provider, places, anywhere }: ManagedBotRouteView): string {
-  const names = places.map(({ id, label }) => (id === MANAGED_BOT_ROUTE_DIRECT ? 'direct messages' : plain(label))).join(', ');
-  if (!isManagedBotChatRoute(provider)) return `Messages with its name, in ${names}`;
-  const named = anywhere ? `messages with its name everywhere${names === '' ? '' : ' else'}` : 'nothing else';
-  return names === '' ? `M${named.slice(1)}` : `Messages without a bot name in ${names}, and ${named}`;
-}
-
 /** Sends a change, unless another one is still on its way. True when it was made. */
 type Run = (change: () => Promise<ManagedBotAnswer<unknown>>, done: string) => Promise<boolean>;
 
@@ -118,7 +106,7 @@ function RouteRow({ route, bots, isUnread, onRun }: { route: ManagedBotRouteView
         <h2 className="min-w-0 break-words text-sm font-medium text-foreground">{title}</h2>
         {problem && <span className={BADGE}>{problem}</span>}
       </div>
-      {connection === null && !isUnread && <p className="mt-1 text-sm text-foreground">Nobody gets an answer from there until the account is connected again in <SettingsPath to="anywhere-integrations" />.</p>}
+      {connection === null && !isUnread && <p className="mt-1 text-sm text-foreground">Nobody gets an answer from there until the account is connected again{isMessenger(route.provider) ? ' below' : <> in <SettingsPath to="anywhere-integrations" /></>}.</p>}
       <dl data-testid="bot-route-facts" className="mt-2 grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
         <Fact name="Name there"><code className="font-mono text-xs">{isManagedBotChatRoute(route.provider) ? `@${botHandle}` : `bot:${botHandle}`}</code></Fact>
         <Fact name="Write"><code className="font-mono text-xs">{plain(example)}</code></Fact>
@@ -140,9 +128,9 @@ function RouteRow({ route, bots, isUnread, onRun }: { route: ManagedBotRouteView
   );
 }
 
-const NO_ACCOUNT = <p className="mt-4 text-sm text-muted-foreground">No account is connected to this Overdeck yet. Connect Slack, Google Chat or Linear in <SettingsPath to="anywhere-integrations" />, and GitHub with <SettingsPath to="tracker-keys" />.</p>;
+const NO_ACCOUNT = <p className="mt-4 text-sm text-muted-foreground">No account is connected to this Overdeck yet. Connect Slack, Google Chat or Linear in <SettingsPath to="anywhere-integrations" />, and GitHub with <SettingsPath to="tracker-keys" />. Telegram and Discord are connected here.</p>;
 
-function RoutePage({ routeId, overview, problem, bots, onSaved }: { routeId: string; overview: ManagedBotRoutesOverview | undefined; problem: Error | null; bots: readonly ManagedBotEntry[] | null; onSaved: (route: ManagedBotRouteView) => void }) {
+function RoutePage({ routeId, account, overview, problem, bots, onSaved }: { routeId: string; account: string | null; overview: ManagedBotRoutesOverview | undefined; problem: Error | null; bots: readonly ManagedBotEntry[] | null; onSaved: (route: ManagedBotRouteView) => void }) {
   const close = () => goToBots({ view: 'accounts' });
   const isNew = routeId === 'new';
   const route = overview?.routes.find(({ id }) => id === routeId) ?? null;
@@ -155,14 +143,14 @@ function RoutePage({ routeId, overview, problem, bots, onSaved }: { routeId: str
         ? problem ? <p role="alert" className="mt-4 text-sm text-destructive">Could not load the connected accounts. {problem.message}</p> : <p className="mt-4 text-sm text-muted-foreground">Loading…</p>
         : !isNew && route === null ? <p role="alert" className="mt-4 text-sm text-destructive">This bot is not connected there any more.</p>
           : isNew && overview.connections.length === 0 ? NO_ACCOUNT
-            : <RouteForm route={route} bots={bots} connections={overview.connections} onSaved={onSaved} onClose={close} />}
+            : <RouteForm route={route} bots={bots} connections={overview.connections} account={account} onSaved={onSaved} onClose={close} />}
     </main>
   );
 }
 
 export function ConnectionsManagedBotRoutes() {
   const queryClient = useQueryClient();
-  const { route: address } = useBotsAddress();
+  const { route: address, account, messenger } = useBotsAddress();
   const overview = useManagedBotRoutes();
   const directory = useQuery({ queryKey: MANAGED_BOTS_QUERY_KEY, queryFn: loadBotDirectory, refetchInterval: 5000, retry: false, networkMode: 'always' });
   const [notice, setNotice] = useState('');
@@ -172,7 +160,7 @@ export function ConnectionsManagedBotRoutes() {
   const bots = directory.data ? directory.data.bots.filter((bot): bot is ManagedBotEntry => bot.kind === 'managed') : directory.isError ? [] : null;
 
   // The button that led here, or the form, is gone with its page.
-  useEffect(() => { if (address === null) headingRef.current?.focus(); }, [address]);
+  useEffect(() => { if (address === null && messenger === null) headingRef.current?.focus(); }, [address, messenger]);
 
   const onRun: Run = async (change, done) => {
     if (isBusy.current) return false;
@@ -199,7 +187,8 @@ export function ConnectionsManagedBotRoutes() {
     goToBots({ view: 'accounts' }, { replace: true });
   }
 
-  if (address !== null) return <RoutePage key={address} routeId={address} overview={overview.data} problem={overview.error} bots={bots} onSaved={saved} />;
+  if (messenger !== null) return <ManageManagedBotMessengers />;
+  if (address !== null) return <RoutePage key={address} routeId={address} account={account} overview={overview.data} problem={overview.error} bots={bots} onSaved={saved} />;
 
   const { data } = overview;
   const isUnread = data?.connectionsUnread === true;
@@ -207,7 +196,7 @@ export function ConnectionsManagedBotRoutes() {
     <main data-testid="bot-routes" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
       <button type="button" className={BUTTON} onClick={() => goToBots({})}>Back to Bots</button>
       <h1 ref={headingRef} tabIndex={-1} className="mt-4 text-xl font-medium text-foreground">Connected accounts</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Which bot gets the messages of your Slack, Google Chat, GitHub and Linear. Only people you choose can ask it.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Which bot gets the messages of your Slack, Google Chat, GitHub, Linear, Telegram and Discord. Only people you choose can ask it.</p>
       {/* The row that was changed can be far down the page, so this stays at the edge of the screen. */}
       <div className="sticky top-0 z-10 bg-background">
         <p role="status" className="py-2 text-sm text-foreground empty:hidden">{notice}</p>
@@ -229,6 +218,7 @@ export function ConnectionsManagedBotRoutes() {
           {data.routes.map((route) => <RouteRow key={route.id} route={route} bots={bots} isUnread={isUnread} onRun={onRun} />)}
         </ul>
       )}
+      <ManageManagedBotMessengers />
     </main>
   );
 }
@@ -242,7 +232,7 @@ export function ManagedBotRoutesEntry() {
       <h2 id="bot-routes-heading" className="text-base font-medium text-foreground">Connected accounts</h2>
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className="min-w-0 flex-1 basis-64 text-sm text-muted-foreground">
-          Let people ask your bots from Slack, Google Chat, GitHub and Linear.{data ? ` ${data.routes.length === 0 ? 'None is' : data.routes.length === 1 ? 'One is' : `${data.routes.length} are`} connected.` : ''}
+          Let people ask your bots from Slack, Google Chat, GitHub, Linear, Telegram and Discord.{data ? ` ${data.routes.length === 0 ? 'None is' : data.routes.length === 1 ? 'One is' : `${data.routes.length} are`} connected.` : ''}
         </p>
         <button type="button" className={BUTTON} onClick={() => goToBots({ view: 'accounts' })}>Show accounts</button>
       </div>

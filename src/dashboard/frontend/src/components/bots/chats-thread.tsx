@@ -16,6 +16,7 @@ import formStyles from '../shared/ModalForm.module.css';
 import { plain, stepName } from './authority-review';
 import { useManagedBotAuthority } from './managedBotAuthorityApi';
 import { actOnManagedBotChat, computerOf, goToBots, loadManagedBotChat, MANAGED_BOT_CHATS_QUERY_KEY, ManagedBotChatError, managedBotChatFileUrl } from './managedBotChatsApi';
+import { STATE_WORDS, useManagedBotChatDeliveries, WHAT_WORDS } from './managedBotRoutesApi';
 import { ManagedBotWorkOfChat, WithTrackerTexts } from './work-progress';
 
 const OPEN_POLL_MS = 2000;
@@ -242,6 +243,21 @@ function WaitingApprovals({ chatId }: { chatId: string }) {
   );
 }
 
+/** What did not get to the thread outside that this chat belongs to (PAN-8195). Only the operator sees it, and the words and files themselves are in the chat. */
+function NotDelivered({ chatId }: { chatId: string }) {
+  const missing = (useManagedBotChatDeliveries(chatId).data?.deliveries ?? []).filter(({ state }) => state !== 'delivered');
+  if (missing.length === 0) return null;
+  return (
+    <ul aria-label="Not delivered" className="max-h-32 overflow-y-auto border-t border-border">
+      {missing.slice(0, 5).map(({ id, what, state, reason, place, at }) => (
+        <li key={id} data-testid="bot-chat-delivery" className="mx-auto max-w-2xl break-words px-4 py-2 text-xs text-muted-foreground">
+          <span className="font-medium text-foreground">{WHAT_WORDS[what]} to {plain(place)}: {STATE_WORDS[state].toLowerCase()}.</span>{reason && ` ${reason}`} <time dateTime={at}>{timeOf(at)}</time>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export interface ManagedBotChatThreadProps {
   bot: ManagedBotEntry;
   /** Null: there is no chat yet. It is made with the first message. */
@@ -395,6 +411,7 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
           {messages.map((message) => <Message key={message.id} message={message} open={open} bot={bot} canSend={!closed && blocked === null} onAct={(action) => void actOnMessage(action)} />)}
         </ol>
       </div>
+      {chatId !== null && !isHome && <NotDelivered chatId={chatId} />}
       {chatId !== null && <WaitingApprovals chatId={chatId} />}
       {closed
         ? <p className="border-t border-border px-4 py-3 text-center text-sm text-muted-foreground">This chat is closed. Its messages stay here. Open it again to go on.</p>

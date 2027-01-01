@@ -240,7 +240,7 @@ export function replyManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
     moveManagedBotRouteDelivery(row.id, 'later', { state: 'pending', content }, deps.now());
   }
 
-  async function post(row: ManagedBotRouteDeliveryRecord, turn: ManagedBotRouteTurnRecord, port: RouteRoomPort): Promise<Awaited<ReturnType<RouteRoomPort['send']>>> {
+  async function post(row: ManagedBotRouteDeliveryRecord, turn: ManagedBotRouteTurnRecord, port: RouteRoomPort): Promise<Awaited<ReturnType<RouteRoomPort['sendFile']>>> {
     const at = { installationId: row.installationId, roomKey: row.roomKey };
     const as = { id: row.id, mark: markOf(row.id) };
     const content = row.content!;
@@ -256,10 +256,10 @@ export function replyManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
   }
 
   /** What the thread gets in the place of something that it did not take. */
-  async function insteadOf(row: ManagedBotRouteDeliveryRecord, turn: ManagedBotRouteTurnRecord): Promise<void> {
+  async function insteadOf(row: ManagedBotRouteDeliveryRecord, turn: ManagedBotRouteTurnRecord, isTooLarge: boolean): Promise<void> {
     if (row.kind !== 'file' && row.kind !== 'notes') return;
     const file = row.kind === 'file' ? await readManagedBotChatFile(row.content!) : null;
-    const content = row.kind === 'notes' ? notesAsText(JSON.parse(row.content!) as GitHubReviewNote[]) : `The file ${file === null ? '' : `\`${file.name}\` `}of ${nameOf(turn.botId)} could not be sent here.`;
+    const content = row.kind === 'notes' ? notesAsText(JSON.parse(row.content!) as GitHubReviewNote[]) : `The file ${file === null ? '' : `\`${file.name}\` `}of ${nameOf(turn.botId)} ${isTooLarge ? 'is too large for this chat, so it was not sent' : 'could not be sent here'}.`;
     addManagedBotRouteDeliveries(turn, row.jobId, [{ artifact: `instead:${row.artifact}`, kind: 'text', content }], deps.now());
   }
 
@@ -326,9 +326,9 @@ export function replyManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
         if (isOver) return move('sending', { state: lost, code: 'gave-up' }) || true;
         move('sending', { state: waiting, code: 'not-reached', nextAtMs: deps.now() + FIRST_PAUSE_MS });
         return false;
-      case 'refused':
-        if (lost === 'failed') await insteadOf(row, turn);
-        return move('sending', { state: lost, code: 'refused' }) || true;
+      case 'refused': case 'too-large':
+        if (lost === 'failed') await insteadOf(row, turn, sent === 'too-large');
+        return move('sending', { state: lost, code: sent }) || true;
       case 'gone': case 'off': return move('sending', { state: lost === 'failed' ? 'blocked' : lost, code: `place-${sent}` }) || true;
     }
   }
