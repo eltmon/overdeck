@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8213",
   "created": "2027-01-01T01:39:28.561Z",
-  "updated": "2027-01-01T01:56:35.238Z",
+  "updated": "2027-01-01T01:56:35.982Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,6 +36,11 @@
     "restrict.ac2": {
       "status": "completed",
       "doneAt": "2027-01-01T01:56:35.237Z"
+    },
+    "route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8213",
+      "claimedAt": "2027-01-01T01:56:35.982Z"
     }
   }
 }
