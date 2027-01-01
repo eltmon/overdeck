@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7924",
   "created": "2027-01-01T23:05:12.803Z",
-  "updated": "2027-01-01T23:06:22.823Z",
+  "updated": "2027-01-01T23:06:24.621Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -42,6 +42,11 @@
         "kind": "file",
         "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs"
       }
+    },
+    "dashboard-checks": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7924",
+      "claimedAt": "2027-01-01T23:06:24.621Z"
     }
   }
 }
