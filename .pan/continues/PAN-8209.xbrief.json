@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8209",
   "created": "2026-12-31T23:39:05.866Z",
-  "updated": "2027-01-01T00:06:26.289Z",
+  "updated": "2027-01-01T00:08:48.642Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,9 +52,18 @@
       "doneAt": "2027-01-01T00:06:25.666Z"
     },
     "guide": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8209",
-      "claimedAt": "2027-01-01T00:06:26.289Z"
+      "claimedAt": "2027-01-01T00:06:26.289Z",
+      "doneAt": "2027-01-01T00:08:48.641Z"
+    },
+    "guide.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T00:08:48.641Z"
+    },
+    "guide.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T00:08:48.641Z"
     }
   }
 }
