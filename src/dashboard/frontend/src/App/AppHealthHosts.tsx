@@ -17,6 +17,7 @@ import { requestJiraSetup } from '../lib/jiraSetup';
 import { usePageStatusPolling } from '../lib/pageStatusPush';
 import { requestSettingsSection } from '../lib/settingsSection';
 import { selectDashboardLifecycle, useDashboardStore } from '../lib/store';
+import { TeammateRefusedError } from '../lib/teammateRefusal';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 import { fetchBackendHealth, fetchCliproxyStatus, fetchTrackerStatus, getCachedSupervisorUrl, type JiraSiteStatus, restartCliproxy } from './api';
 import { countRunningAgents } from './AppLiveStoreHost';
@@ -34,7 +35,7 @@ export function BackendHealthPoller() {
 
   // Backend health check — every 5s while the stream cannot vouch for the
   // server or a probe called it unreachable: only an answer here clears that
-  const { isError: backendDown, failureCount: backendFailureCount, dataUpdatedAt, errorUpdatedAt } = useQuery({
+  const { isError: backendDown, error: backendError, failureCount: backendFailureCount, dataUpdatedAt, errorUpdatedAt } = useQuery({
     queryKey: ['backend-health'],
     queryFn: fetchBackendHealth,
     refetchInterval: (query) => (streamVouches && query.state.status !== 'error' ? BACKEND_HEALTH_LIVE_POLL_MS : BACKEND_HEALTH_DOWN_POLL_MS),
@@ -45,7 +46,8 @@ export function BackendHealthPoller() {
   });
   // Feed the connection store (PAN-4279) on every poll: 2 failed polls ⇒
   // unreachable, one success ⇒ reachable, so a single hiccup never latches it.
-  const backendUnreachable = backendDown && backendFailureCount >= 2;
+  // A server that refuses a teammate has answered (PAN-8446).
+  const backendUnreachable = backendDown && backendFailureCount >= 2 && !(backendError instanceof TeammateRefusedError);
   useEffect(() => {
     useConnectionState.getState().setServerReachable(!backendUnreachable);
   }, [backendUnreachable, dataUpdatedAt, errorUpdatedAt]);
