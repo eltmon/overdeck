@@ -57,8 +57,9 @@ function isHeadlessHost(): boolean {
 
 function generateReauthSession(
   purpose: ReauthSession['purpose'] = 'codex-reauth',
+  prefix = 'reauth-',
 ): { sessionName: string; terminalToken: string; statusToken: string } {
-  const sessionName = `reauth-${randomUUID()}`;
+  const sessionName = `${prefix}${randomUUID()}`;
   const terminalToken = randomUUID();
   const statusToken = randomUUID();
   reauthSessions.set(sessionName, { terminalToken, statusToken, createdAt: Date.now(), purpose });
@@ -188,24 +189,43 @@ async function signInPath(): Promise<string> {
   return claude ? `${win32.dirname(claude)};${path}` : path;
 }
 
+/** With `reauth-` at its start `/ws/terminal` wants the one-time cookie for it too. */
+export const HIDDEN_AUTH_TERMINAL_PREFIX = 'reauth-hidden-';
+
+/** Without these a program finds no browser. The tmux server can be older than the desktop session, so it may not have them. */
+function screenEnv(): Record<string, string> {
+  const names = ['DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS', 'XDG_RUNTIME_DIR', 'BROWSER'];
+  return Object.fromEntries(names.flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])));
+}
+
 /**
  * PAN-6058: open a dashboard terminal running a fixed sign-in command (the
  * CLI's own login writes its credentials; Overdeck never does). The session
  * keeps the `reauth-` prefix, so `/ws/terminal` admits it only with the
  * one-time cookie this returns. `command` must be built on the server from a
- * fixed table; no request text may reach it.
+ * fixed table; no request text may reach it. `hidden`: nobody looks at it, and the
+ * command opens the page in the browser itself (PAN-8317).
  */
-export async function startAuthTerminal(command: string): Promise<{ sessionName: string; cookie: string }> {
+export async function startAuthTerminal(
+  command: string,
+  { hidden = false }: { hidden?: boolean } = {},
+): Promise<{ sessionName: string; cookie: string }> {
   cleanupExpiredReauthSessions();
-  const { sessionName, terminalToken } = generateReauthSession('plan-usage-sign-in');
+  const { sessionName, terminalToken } = generateReauthSession('plan-usage-sign-in', hidden ? HIDDEN_AUTH_TERMINAL_PREFIX : undefined);
   try {
-    const env = { PATH: await signInPath(), ...(await claudeProgramEnv()) };
+    const env = { PATH: await signInPath(), ...(await claudeProgramEnv()), ...(hidden ? screenEnv() : {}) };
     await openDashboardTerminal({ name: sessionName, cwd: homedir(), command, env });
   } catch (err) {
     reauthSessions.delete(sessionName);
     throw err;
   }
   return { sessionName, cookie: buildTerminalCookie(sessionName, terminalToken) };
+}
+
+/** The cookie that opens the terminal of `startAuthTerminal` in a window later, or null when it is too old. */
+export function authTerminalCookie(sessionName: string): string | null {
+  const session = getLiveReauthSession(sessionName);
+  return session ? buildTerminalCookie(sessionName, session.terminalToken) : null;
 }
 
 /** The same headless test the Codex re-auth route uses (PAN-6058 sign-in commands). */
