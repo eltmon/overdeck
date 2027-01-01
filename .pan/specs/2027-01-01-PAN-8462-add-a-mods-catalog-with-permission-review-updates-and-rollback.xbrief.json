@@ -1,0 +1,306 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:54:00Z",
+    "author": "Overdeck",
+    "description": "Plan for PAN-8462 — Add a Mods catalog with permission review, updates and rollback"
+  },
+  "plan": {
+    "id": "pan-8462",
+    "title": "Add a Mods catalog with permission review, updates and rollback",
+    "status": "draft",
+    "author": "agent:codex",
+    "sequence": 1,
+    "created": "2027-01-01T21:54:00Z",
+    "updated": "2027-01-01T21:54:00Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8462",
+        "label": "PAN-8462",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "mods"
+    ],
+    "narratives": {
+      "Problem": "Operators need one place to discover first-party, community and adapted mods, see their effects and restore a working setup.",
+      "Proposal": "Keep mods separate from skills. Store local catalog entries and installed versions by ID, origin and digest. Validate compatibility, grants and dependencies against the registry before an atomic switch. Retain the last working version. Require fresh consent for added grants. Support disable, update, rollback and uninstall, preserving unrelated settings. Never fetch or run catalog code at startup. Add Settings → Mods and a command palette shortcut. Offer Overdeck, Community and Adapted filters, search, installed state, origin, version, capability diff, preview and explicit Keep or Discard. Ship a first-party attention view showing pending replies, approvals and plan reviews with model and harness labels. Include offline, empty and unsupported states and keyboard access.",
+      "NonGoals": "- No automatic publication, hosted marketplace service or silent third-party updates."
+    },
+    "autoDecisions": [],
+    "metadata": {
+      "canonicalFilename": "2027-01-01-PAN-8462-add-a-mods-catalog-with-permission-review-updates-and-rollback.xbrief.json",
+      "expectedBehaviors": [
+        {
+          "id": "wi-1-case-1",
+          "expected": "A failed update leaves the active version and other mods untouched after restart. Rollback restores the previous version and its allowed grants.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A failed update leaves the active version and other mods untouched after restart. Rollback restores the previous version and its allowed grants."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac1"
+          }
+        },
+        {
+          "id": "wi-1-case-2",
+          "expected": "The registry refuses silent activation after a digest, dependency or grant change and removes only the selected mod on uninstall.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A changed digest, removed dependency or new privilege prevents silent activation. Uninstall removes only the selected mod."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac2"
+          }
+        },
+        {
+          "id": "wi-2-case-1",
+          "expected": "A user can find the attention view, preview it, discard without changes, then enable it and navigate to a pending decision.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A user can find the attention view, preview it, discard without changes, then enable it and navigate to a pending decision."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac1"
+          }
+        },
+        {
+          "id": "wi-2-case-2",
+          "expected": "When offline, a keyboard user can inspect permission changes, decline an update, disable a mod and restore its prior version.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A keyboard user can find a changed permission, decline the update, disable the mod and restore a previous version offline."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac2"
+          }
+        },
+        {
+          "id": "wi-3-case-1",
+          "expected": "reference/settings.mdx contains a worked example covering finding, previewing, installing and reverting mods, with an example of permission expansion.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "reference/settings.mdx contains a worked example covering finding, previewing, installing and reverting mods, with an example of permission expansion."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac1"
+          }
+        },
+        {
+          "id": "wi-3-case-2",
+          "expected": "docs/OVERDECK-MODS.md records the failure behavior and npm run lint:docs exits successfully.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "docs/OVERDECK-MODS.md records the failure behavior and npm run lint:docs exits successfully."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac2"
+          }
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "wi-1",
+        "title": "Stage and activate immutable versions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8462",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-2"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/settings.ts",
+            "src/lib/mcp/tools-skill-packs.ts",
+            "src/lib/overdeck/mod-install.ts",
+            "src/lib/overdeck/mod-install.test.ts",
+            "src/lib/overdeck/mod-registry.ts",
+            "examples/mods/attention/mod.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/mod-install.test.ts"
+          ],
+          "expected_outputs": [
+            "src/lib/overdeck/mod-install.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Keep mods separate from skills. Store local catalog entries and installed versions by ID, origin and digest. Validate compatibility, grants and dependencies against the registry before an atomic switch. Retain the last working version. Require fresh consent for added grants. Support disable, update, rollback and uninstall, preserving unrelated settings. Never fetch or run catalog code at startup. Add src/lib/overdeck/mod-install.ts and cover the scenarios in src/lib/overdeck/mod-install.test.ts. Follow item 1 of .pan/drafts/pan-8462.md."
+        },
+        "items": [
+          {
+            "id": "wi-1.ac1",
+            "title": "A failed update leaves the active version and other mods untouched after restart. Rollback restores the previous version and its allowed grants.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1.ac2",
+            "title": "The registry refuses silent activation after a digest, dependency or grant change and removes only the selected mod on uninstall.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-2",
+        "title": "Build a discoverable catalog and a working example",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8462",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/SettingsPage.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRowContent.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ModsSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ModsSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/sections/ModsSection.test.tsx"
+          ],
+          "expected_outputs": [
+            "src/dashboard/frontend/src/components/Settings/sections/ModsSection.test.tsx passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Add Settings → Mods and a command palette shortcut. Offer Overdeck, Community and Adapted filters, search, installed state, origin, version, capability diff, preview and explicit Keep or Discard. Ship a first-party attention view showing pending replies, approvals and plan reviews with model and harness labels. Include offline, empty and unsupported states and keyboard access. Add src/dashboard/frontend/src/components/Settings/sections/ModsSection.tsx and cover the scenarios in src/dashboard/frontend/src/components/Settings/sections/ModsSection.test.tsx. Follow item 2 of .pan/drafts/pan-8462.md."
+        },
+        "items": [
+          {
+            "id": "wi-2.ac1",
+            "title": "A user can find the attention view, preview it, discard without changes, then enable it and navigate to a pending decision.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2.ac2",
+            "title": "When offline, a keyboard user can inspect permission changes, decline an update, disable a mod and restore its prior version.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-3",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8462",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "reference/settings.mdx",
+            "docs/OVERDECK-MODS.md",
+            "changelog.d/pan-8462.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Update `reference/settings.mdx` and the dedicated guide `docs/OVERDECK-MODS.md`. Explain finding, previewing, installing and reverting mods, with an example of permission expansion. Update the affected module headers and add a user-facing changelog entry. Follow item 3 of .pan/drafts/pan-8462.md."
+        },
+        "items": [
+          {
+            "id": "wi-3.ac1",
+            "title": "reference/settings.mdx contains a worked example covering finding, previewing, installing and reverting mods, with an example of permission expansion.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3.ac2",
+            "title": "docs/OVERDECK-MODS.md records the failure behavior and npm run lint:docs exits successfully.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi-1",
+        "to": "wi-2",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2",
+        "to": "wi-3",
+        "type": "blocks"
+      }
+    ],
+    "uid": "ac00f966-9c1b-4685-9035-f246ae24c131"
+  }
+}
