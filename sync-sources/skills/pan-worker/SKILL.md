@@ -133,6 +133,10 @@ pan worker list --work mbw_60e38cd005cbc2e98a798e85369cc30a
 - **By capability (`--capability <tags>`).** Gives the brief to one agent that has all the tags: a worker here or a
   registered external agent. `delegate_task` does the same with `capabilities`; `match_capability` only shows who would
   get it. `pan agents list` shows the tags. `--target <id>` names the agent, which must have the tags too.
+  - `--task-type <kind>` (`taskType` on `delegate_task`) says what kind of work it is, for example `review`. The operator's
+    fleet policy then says who comes first. Overdeck adds the house rules to every task, so do not repeat them. When it
+    says that the fleet policy has an error, nothing starts until the operator corrects the file: tell them, and do not
+    leave out the kind to get past it.
   - A refusal starts nothing and says what is missing. Split the work, ask for fewer tags or choose another agent. Never
     leave out a capability that the work needs just to get past the refusal.
   - Only the operator can allow one job for a named agent that lacks a tag, on the Agents page under Delegations. Ask

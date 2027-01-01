@@ -223,6 +223,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/agent-directory/log/export.jsonl",
   "/api/agent-directory/log/summary",
   "/api/agent-directory/match",
+  "/api/agent-directory/policy",
   "/api/agent-directory/targets",
   "/api/agent-isolation/settings",
   "/api/agent-requests",

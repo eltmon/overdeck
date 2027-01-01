@@ -22,8 +22,12 @@
  *
  * - `GET /api/agent-directory/targets?capability=&host=&available=1` (`read:state`, also a teammate): the targets this caller may see, with
  *   every `capability` that is given. It never says that others exist.
- * - `GET /api/agent-directory/match?capability=&taskType=` (PAN-8208, `read:state`): who of them would get work that needs these
- *   capabilities now, and why. It starts nothing. A refusal answers 200 with `ok: false`.
+ * - `GET /api/agent-directory/match?capability=&taskType=&projectKey=` (PAN-8208, `read:state`): who of them would get work that needs these
+ *   capabilities now, and why. It starts nothing. A refusal answers 200 with `ok: false`. It uses the fleet policy (PAN-8209): that of
+ *   the agent's own issue, or of `projectKey`, or the operator's. An error in it that concerns the work answers 409 `policy-invalid`.
+ * - `GET /api/agent-directory/policy?projectKey=` (PAN-8209, `read:state`): who gets which kind of work by the fleet policy, and the house
+ *   rules (`lib/fleet/policy-table.ts`). An agent that the caller may not see is a restricted entry. The paths and the details of the
+ *   problems are for the operator.
  * - `POST /api/agent-directory/targets/edit` `{ id, revision, tags?, description? }`: the operator's own tags; 409 with the
  *   revision it has now when somebody was faster.
  * - `GET /api/agent-directory/targets/history?id=`: who changed what. Like the edit, it needs admin and the operator's own sign-in.
@@ -42,16 +46,21 @@
 import { Effect, Layer, Option, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
-import { type DelegationLogDetail, type DirectoryScope, matchesTarget, type TargetFilter } from '@overdeck/contracts';
+import { type DelegationLogDetail, type DirectoryScope, type FleetPolicyView, matchesTarget, type TargetFilter } from '@overdeck/contracts';
 
+import { fleetPolicyFile } from '../../../lib/context-layers/layers.js';
 import { describeReviewRouteRef } from '../../../lib/cloister/review-route-records.js';
 import { type DelegationAccess, queryLog } from '../../../lib/fleet/log-query.js';
 import { type DelegationFilter, LIST_MAX } from '../../../lib/fleet/log-ledger.js';
 import { allowException, ExceptionError, exceptionOf, refusesAtWorkerDoor } from '../../../lib/fleet/match-guard.js';
 import { requiredTags } from '../../../lib/fleet/match-resolve.js';
+import { applyPolicy, policyRefusalResponse } from '../../../lib/fleet/policy-apply.js';
+import { OPERATOR_SCOPE, type PolicyScope, scopeOfIssue, scopeOfProject } from '../../../lib/fleet/policy-load.js';
+import { readPolicyTable, writePolicyTables } from '../../../lib/fleet/policy-table.js';
 import { catalogTags, normalizeTag, requireEditor, type TagEditor, TagError } from '../../../lib/fleet/tags-catalog.js';
 import { type ImportDeps, importTags, RegistryError, startRegistryRefresh } from '../../../lib/fleet/tags-import.js';
 
+import { listProjectsSync } from '../../../lib/projects.js';
 import { jsonResponse } from '../http-helpers.js';
 import { isPersonCredential } from '../person-credential.js';
 import {
@@ -62,6 +71,7 @@ import {
 } from '../services/agent-directory.js';
 import { buildTargetDirectory, type TargetDirectory } from '../services/agent-directory-targets.js';
 import { credentialScopes, type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
+import { selfCallerFromCredential } from '../self-caller.js';
 import { httpHandler } from './http-handler.js';
 import { validateOrigin } from './origin-validation.js';
 import { tokenActor } from './workers.js';
@@ -126,6 +136,13 @@ export function delegationAccessOf(credential: DashboardCredential | null): Dele
   const callerId = tokenActor(credential);
   if (callerId !== null) return { callerId };
   return credentialScopes(credential).includes('admin') ? 'all' : null;
+}
+
+/** Whose fleet policy a preview uses. An agent cannot choose another one than that of its issue. */
+function policyScopeOf(credential: DashboardCredential | null, query: URLSearchParams): PolicyScope {
+  const self = selfCallerFromCredential(credential);
+  if (self.ok && self.caller.issueId !== null) return scopeOfIssue(self.caller.issueId);
+  return scopeOfProject(query.get('projectKey'));
 }
 
 const NO_ACCESS = { code: 'not-allowed', error: 'The delegation log is private. Ask the person who runs this Overdeck.' } as const;
@@ -253,6 +270,28 @@ function curate(directory: TargetDirectory, method: 'GET' | 'POST' | 'DELETE', p
   })));
 }
 
+/** One look at the files and the directory, for one reader. Only the operator can choose a project (`asked`); an agent has that of its issue. */
+export async function policyView(directory: TargetDirectory, credential: DashboardCredential | null, asked: PolicyScope): Promise<FleetPolicyView> {
+  const [seen, editor] = await Promise.all([directory.list(credential), directory.editor(credential)]);
+  const self = selfCallerFromCredential(credential);
+  const scope = editor || (self.ok && self.caller.issueId !== null) ? asked : OPERATOR_SCOPE;
+  const visible = new Set(seen.map(({ id }) => id));
+  const { loaded, table } = await readPolicyTable(scope, directory.policyTargets, ({ id }) => visible.has(id));
+  return {
+    ...table,
+    projectKey: scope.projectKey,
+    projects: editor ? listProjectsSync().map(({ key, config }) => ({ key, name: config.name })) : [],
+    problems: editor && loaded.problems,
+    files: editor && { operator: fleetPolicyFile(null), project: scope.projectPath && fleetPolicyFile(scope.projectPath) },
+  };
+}
+
+/** The text for the harnesses follows a change of the tags. The change stands when that fails: the next `pan sync` writes the text. */
+async function refreshPolicyText(directory: TargetDirectory): Promise<void> {
+  await writePolicyTables(directory.policyTargets)
+    .catch((error: unknown) => console.warn(`[fleet-policy] the ownership table could not be written: ${error instanceof Error ? error.message : String(error)}`));
+}
+
 /** The filter of a request; null when a capability in it can be no tag. */
 export function parseTargetFilter(query: URLSearchParams): TargetFilter | null {
   const capabilities = query.getAll('capability').map(normalizeTag);
@@ -285,13 +324,25 @@ export function makeTargetRouteLayer(directory: TargetDirectory) {
       const credential = resolveRequestCredential(request);
       return yield* Effect.promise(async () => {
         try {
-          const { target, ...match } = await directory.match(credential, { tags: requiredTags(query.getAll('capability')), taskType, refuses: refusesAtWorkerDoor() });
+          const tags = requiredTags(query.getAll('capability'));
+          const policy = await applyPolicy({ issueId: null, scope: policyScopeOf(credential, query), task: taskType }, { directory: directory.policyTargets });
+          const { target, ...match } = await directory.match(credential, { tags: [...new Set([...tags, ...policy.requires])].sort(), taskType, refuses: refusesAtWorkerDoor() }, policy.match);
           return answer({ ...match, target: target && { id: target.id, kind: target.kind, name: target.name, hostLabel: target.hostLabel } });
         } catch (error) {
           if (error instanceof TagError) return answer({ code: error.code, error: error.message }, 400);
+          const refusal = policyRefusalResponse(error);
+          if (refusal) return answer(refusal.body, refusal.status);
           throw error;
         }
       });
+    }))),
+    HttpRouter.add('GET', '/api/agent-directory/policy', httpHandler(Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const authError = rejectUnauthorizedDashboardRequest(request);
+      if (authError) return noStore(authError);
+      const query = queryOf(request);
+      const credential = resolveRequestCredential(request);
+      return yield* Effect.promise(async () => answer(await policyView(directory, credential, policyScopeOf(credential, query))));
     }))),
     curate(directory, 'POST', '/api/agent-directory/log/:id/allow', (editor, { reason }, _query, id) => {
       const exception = allowException(editor, id, reason);
@@ -301,7 +352,10 @@ export function makeTargetRouteLayer(directory: TargetDirectory) {
       requireEditor(editor);
       if (tags !== undefined && !Array.isArray(tags)) throw new TagError('invalid-tag', 'The tags must be a list.');
       const target = (await directory.candidates()).find((candidate) => candidate.id === id);
-      return target === undefined ? null : { revision: catalogTags.edit(editor, target, Number(revision), { tags, description }) };
+      if (target === undefined) return null;
+      const edited = catalogTags.edit(editor, target, Number(revision), { tags, description });
+      await refreshPolicyText(directory);
+      return { revision: edited };
     }),
     curate(directory, 'GET', `${path}/history`, (editor, _body, query) => {
       requireEditor(editor);
@@ -318,10 +372,19 @@ export function makeRegistryRouteLayer(directory: TargetDirectory, deps: ImportD
       return { registry: importTags.view() };
     }),
     curate(directory, 'POST', `${path}/preview`, (editor, { url }) => importTags.preview(editor, url, deps)),
-    curate(directory, 'POST', `${path}/import`, async (editor, { url, digest, version }) => ({ registry: await importTags.approve(editor, { url, digest, version }, deps) })),
-    curate(directory, 'POST', `${path}/refresh`, async (editor) => ({ registry: await importTags.refresh(editor, deps) })),
-    curate(directory, 'DELETE', path, (editor) => {
+    curate(directory, 'POST', `${path}/import`, async (editor, { url, digest, version }) => {
+      const registry = await importTags.approve(editor, { url, digest, version }, deps);
+      await refreshPolicyText(directory);
+      return { registry };
+    }),
+    curate(directory, 'POST', `${path}/refresh`, async (editor) => {
+      const registry = await importTags.refresh(editor, deps);
+      await refreshPolicyText(directory);
+      return { registry };
+    }),
+    curate(directory, 'DELETE', path, async (editor) => {
       importTags.remove(editor);
+      await refreshPolicyText(directory);
       return { registry: null };
     }),
   );
@@ -331,7 +394,7 @@ const targetDirectory = buildTargetDirectory();
 let stopRefresh = (): void => {};
 /** `main.ts` starts it on the one server that may write for this home. */
 export const capabilityRegistryRefresh = {
-  start: (): void => { stopRefresh = startRegistryRefresh({ candidates: targetDirectory.candidates }); },
+  start: (): void => { stopRefresh = startRegistryRefresh({ candidates: targetDirectory.candidates }, () => refreshPolicyText(targetDirectory)); },
   stop: (): void => stopRefresh(),
 };
 
