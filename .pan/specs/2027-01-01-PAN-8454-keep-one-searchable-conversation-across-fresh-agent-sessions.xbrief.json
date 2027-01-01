@@ -1,0 +1,306 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:54:00Z",
+    "author": "Overdeck",
+    "description": "Plan for PAN-8454 — Keep one searchable conversation across fresh agent sessions"
+  },
+  "plan": {
+    "id": "pan-8454",
+    "title": "Keep one searchable conversation across fresh agent sessions",
+    "status": "draft",
+    "author": "agent:codex",
+    "sequence": 1,
+    "created": "2027-01-01T21:54:00Z",
+    "updated": "2027-01-01T21:54:00Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8454",
+        "label": "PAN-8454",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "context"
+    ],
+    "narratives": {
+      "Problem": "A recurring task needs a clean provider session without creating a new sidebar row or losing access to earlier work.",
+      "Proposal": "Keep the conversation ID stable. Persist ordered run IDs with workspace identity, harness, provider session, transcript reference, trigger key and state. For fresh turns acquire a per-conversation lease and start a resumable session without the previous resume ID. Preserve model, permissions and worktree. Rotate only after a terminal turn with no pending input. Coalesce duplicate triggers and recover incomplete claims without replaying a sent prompt. Merge historical session readers with a run-aware cursor and stable composite message IDs. Preserve the normal size bound, lazy tool bodies, search hits, deep links and live tail. Show run dividers with time, outcome and cost. Map preexisting conversations to one implicit run and retain current archive, clear and deletion semantics.",
+      "NonGoals": "- No new sidebar row per run, transcript rewrites or automatic changes to existing histories."
+    },
+    "autoDecisions": [],
+    "metadata": {
+      "canonicalFilename": "2027-01-01-PAN-8454-keep-one-searchable-conversation-across-fresh-agent-sessions.xbrief.json",
+      "expectedBehaviors": [
+        {
+          "id": "wi-1-case-1",
+          "expected": "Two fresh runs produce distinct provider session IDs under one conversation and neither launch sends the earlier transcript.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Two fresh runs produce distinct provider session IDs under one conversation and neither launch sends the earlier transcript."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac1"
+          }
+        },
+        {
+          "id": "wi-1-case-2",
+          "expected": "When an approval is open or a launch fails, the previous session remains addressable and no duplicate turn starts after recovery.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When an approval is open or a launch fails, the previous session remains addressable and no duplicate turn starts after recovery."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac2"
+          }
+        },
+        {
+          "id": "wi-2-case-1",
+          "expected": "Paging over 100 runs returns each message exactly once, including repeated provider message IDs and a searchable first-run tool result.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Paging over 100 runs returns each message exactly once, including repeated provider message IDs and a searchable first-run tool result."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac1"
+          }
+        },
+        {
+          "id": "wi-2-case-2",
+          "expected": "After restart the sidebar shows one row and a deep link opens the requested older run without submitting its history.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "After restart the sidebar shows one row and a deep link opens the requested older run without submitting its history."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac2"
+          }
+        },
+        {
+          "id": "wi-3-case-1",
+          "expected": "features/conversations.mdx contains a worked example covering the difference between a visible thread and a provider session, including search and clear behavior.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "features/conversations.mdx contains a worked example covering the difference between a visible thread and a provider session, including search and clear behavior."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac1"
+          }
+        },
+        {
+          "id": "wi-3-case-2",
+          "expected": "docs/DASHBOARD-ARCHITECTURE.md records the failure behavior and npm run lint:docs exits successfully.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "docs/DASHBOARD-ARCHITECTURE.md records the failure behavior and npm run lint:docs exits successfully."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac2"
+          }
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "wi-1",
+        "title": "Separate a conversation from its provider sessions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8454",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-2"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/conversation-message.ts",
+            "src/lib/overdeck/conversation-clear-chain.ts",
+            "src/lib/overdeck/conversation-runs.ts",
+            "src/lib/overdeck/conversation-runs.test.ts",
+            "packages/contracts/src/conversation-runs.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/conversation-runs.test.ts"
+          ],
+          "expected_outputs": [
+            "src/lib/overdeck/conversation-runs.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Keep the conversation ID stable. Persist ordered run IDs with workspace identity, harness, provider session, transcript reference, trigger key and state. For fresh turns acquire a per-conversation lease and start a resumable session without the previous resume ID. Preserve model, permissions and worktree. Rotate only after a terminal turn with no pending input. Coalesce duplicate triggers and recover incomplete claims without replaying a sent prompt. Add src/lib/overdeck/conversation-runs.ts and cover the scenarios in src/lib/overdeck/conversation-runs.test.ts. Follow item 1 of .pan/drafts/pan-8454.md."
+        },
+        "items": [
+          {
+            "id": "wi-1.ac1",
+            "title": "Two fresh runs produce distinct provider session IDs under one conversation and neither launch sends the earlier transcript.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1.ac2",
+            "title": "When an approval is open or a launch fails, the previous session remains addressable and no duplicate turn starts after recovery.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-2",
+        "title": "Read and display the combined history",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8454",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-reads.ts",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx",
+            "src/lib/overdeck/conversation-turn-index.ts",
+            "src/lib/overdeck/conversation-run-history.ts",
+            "src/lib/overdeck/conversation-run-history.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/conversation-run-history.test.ts"
+          ],
+          "expected_outputs": [
+            "src/lib/overdeck/conversation-run-history.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Merge historical session readers with a run-aware cursor and stable composite message IDs. Preserve the normal size bound, lazy tool bodies, search hits, deep links and live tail. Show run dividers with time, outcome and cost. Map preexisting conversations to one implicit run and retain current archive, clear and deletion semantics. Add src/lib/overdeck/conversation-run-history.ts and cover the scenarios in src/lib/overdeck/conversation-run-history.test.ts. Follow item 2 of .pan/drafts/pan-8454.md."
+        },
+        "items": [
+          {
+            "id": "wi-2.ac1",
+            "title": "Paging over 100 runs returns each message exactly once, including repeated provider message IDs and a searchable first-run tool result.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2.ac2",
+            "title": "After restart the sidebar shows one row and a deep link opens the requested older run without submitting its history.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-3",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8454",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-8454.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Update `features/conversations.mdx` and the relevant section of `docs/DASHBOARD-ARCHITECTURE.md`. Explain the difference between a visible thread and a provider session, including search and clear behavior. Update the affected module headers and add a user-facing changelog entry. Follow item 3 of .pan/drafts/pan-8454.md."
+        },
+        "items": [
+          {
+            "id": "wi-3.ac1",
+            "title": "features/conversations.mdx contains a worked example covering the difference between a visible thread and a provider session, including search and clear behavior.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md records the failure behavior and npm run lint:docs exits successfully.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi-1",
+        "to": "wi-2",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2",
+        "to": "wi-3",
+        "type": "blocks"
+      }
+    ],
+    "uid": "c1fb5919-dcb6-4a80-ae57-366a2deb85f5"
+  }
+}
