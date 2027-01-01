@@ -1,0 +1,310 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:54:00Z",
+    "author": "Overdeck",
+    "description": "Plan for PAN-8459 — Connect T3 Code to Overdeck through scoped MCP tools"
+  },
+  "plan": {
+    "id": "pan-8459",
+    "title": "Connect T3 Code to Overdeck through scoped MCP tools",
+    "status": "draft",
+    "author": "agent:codex",
+    "sequence": 1,
+    "created": "2027-01-01T21:54:00Z",
+    "updated": "2027-01-01T21:54:00Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8459",
+        "label": "PAN-8459",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "t3-code"
+    ],
+    "narratives": {
+      "Problem": "T3 Code users should be able to use Overdeck without migrating their conversations. Verify the actual tool connection before building a custom interface.",
+      "Proposal": "Provide an Overdeck-managed setup that registers pan mcp serve with the T3 stdio client using a scoped token file outside the repo. Inspect capabilities on connect, default to read-only, list projects, machines, agents and authorized conversations. Show missing grants and offline states. Disconnect only this pairing. Verify T3 on a clean disposable profile at the pinned revision, record any mismatch and disable unsupported actions. Bind the T3 environment, project and thread to an explicit Overdeck project, machine and conversation ID with access rechecked per request. Expose supported action names, model and harness, progress, usage and deep links through the scoped tool inventory. Keep conversation content opt-in. Test with a stdio fixture and a live read-only smoke check. If the client cannot load the entry, return diagnostics and leave the existing configuration intact.",
+      "NonGoals": "- No fork of Overdeck, direct T3 database writes or transcript transfer. Session portability belongs to PAN-4332."
+    },
+    "autoDecisions": [],
+    "metadata": {
+      "canonicalFilename": "2027-01-01-PAN-8459-connect-t3-code-to-overdeck-through-scoped-mcp-tools.xbrief.json",
+      "sizeJustification": "The proof covers both ends of one scoped connection. The client setup, permission filter and user guide must agree on token scope and revocation.",
+      "expectedBehaviors": [
+        {
+          "id": "wi-1-case-1",
+          "expected": "The server returns authorized agents to a read-only client, refuses a manual write and denies further access after revocation.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A read-only client lists authorized agents and cannot invoke a write tool by hand. A revoked token stops access immediately."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac1"
+          }
+        },
+        {
+          "id": "wi-1-case-2",
+          "expected": "Repeating setup creates one connection and disconnecting leaves other MCP servers and credentials intact.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Repeating setup creates one connection and disconnecting leaves other MCP servers and credentials intact."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac2"
+          }
+        },
+        {
+          "id": "wi-2-case-1",
+          "expected": "Two machines with the same project name return distinct bindings. A project switch invalidates the prior context.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Two machines with the same project name return distinct bindings. A project switch invalidates the prior context."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac1"
+          }
+        },
+        {
+          "id": "wi-2-case-2",
+          "expected": "An offline peer returns a recoverable state, and neither logs nor exported configuration contain the token or transcript text.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An offline peer returns a recoverable state, and neither logs nor exported configuration contain the token or transcript text."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac2"
+          }
+        },
+        {
+          "id": "wi-3-case-1",
+          "expected": "configuration/mcp.mdx contains a worked example covering pairing, permission scopes, supported T3 revision, revocation and the read-only smoke check.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "configuration/mcp.mdx contains a worked example covering pairing, permission scopes, supported T3 revision, revocation and the read-only smoke check."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac1"
+          }
+        },
+        {
+          "id": "wi-3-case-2",
+          "expected": "docs/T3-CODE-INTEGRATION.md records the failure behavior and npm run lint:docs exits successfully.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "docs/T3-CODE-INTEGRATION.md records the failure behavior and npm run lint:docs exits successfully."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac2"
+          }
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "wi-1",
+        "title": "Prove the connection on a pinned T3 client",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8459",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-2"
+          ],
+          "files_scope": [
+            "src/cli/commands/mcp.ts",
+            "src/lib/mcp/server.ts",
+            "src/dashboard/server/routes/mcp.ts",
+            "integrations/t3-code/connection.ts",
+            "integrations/t3-code/connection.test.ts",
+            "integrations/t3-code/README.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run integrations/t3-code/connection.test.ts"
+          ],
+          "expected_outputs": [
+            "integrations/t3-code/connection.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Provide an Overdeck-managed setup that registers pan mcp serve with the T3 stdio client using a scoped token file outside the repo. Inspect capabilities on connect, default to read-only, list projects, machines, agents and authorized conversations. Show missing grants and offline states. Disconnect only this pairing. Verify T3 on a clean disposable profile at the pinned revision, record any mismatch and disable unsupported actions. Add integrations/t3-code/connection.ts and cover the scenarios in integrations/t3-code/connection.test.ts. Follow item 1 of .pan/drafts/pan-8459.md."
+        },
+        "items": [
+          {
+            "id": "wi-1.ac1",
+            "title": "The server returns authorized agents to a read-only client, refuses a manual write and denies further access after revocation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1.ac2",
+            "title": "Repeating setup creates one connection and disconnecting leaves other MCP servers and credentials intact.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-2",
+        "title": "Define safe thread and project bindings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8459",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-3"
+          ],
+          "files_scope": [
+            "src/lib/mcp/tools-read.ts",
+            "src/lib/mcp/tools-agents.ts",
+            "src/lib/mcp/tools-write.ts",
+            "src/lib/mcp/t3-bindings.ts",
+            "src/lib/mcp/t3-bindings.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/mcp/t3-bindings.test.ts"
+          ],
+          "expected_outputs": [
+            "src/lib/mcp/t3-bindings.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Bind the T3 environment, project and thread to an explicit Overdeck project, machine and conversation ID with access rechecked per request. Expose supported action names, model and harness, progress, usage and deep links through the scoped tool inventory. Keep conversation content opt-in. Test with a stdio fixture and a live read-only smoke check. If the client cannot load the entry, return diagnostics and leave the existing configuration intact. Add src/lib/mcp/t3-bindings.ts and cover the scenarios in src/lib/mcp/t3-bindings.test.ts. Follow item 2 of .pan/drafts/pan-8459.md."
+        },
+        "items": [
+          {
+            "id": "wi-2.ac1",
+            "title": "Two machines with the same project name return distinct bindings. A project switch invalidates the prior context.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2.ac2",
+            "title": "An offline peer returns a recoverable state, and neither logs nor exported configuration contain the token or transcript text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-3",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8459",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/mcp.mdx",
+            "docs/T3-CODE-INTEGRATION.md",
+            "changelog.d/pan-8459.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Update `configuration/mcp.mdx` and the dedicated guide `docs/T3-CODE-INTEGRATION.md`. Explain pairing, permission scopes, supported T3 revision, revocation and the read-only smoke check. Update the affected module headers and add a user-facing changelog entry. Follow item 3 of .pan/drafts/pan-8459.md."
+        },
+        "items": [
+          {
+            "id": "wi-3.ac1",
+            "title": "configuration/mcp.mdx contains a worked example covering pairing, permission scopes, supported T3 revision, revocation and the read-only smoke check.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3.ac2",
+            "title": "docs/T3-CODE-INTEGRATION.md records the failure behavior and npm run lint:docs exits successfully.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi-1",
+        "to": "wi-2",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2",
+        "to": "wi-3",
+        "type": "blocks"
+      }
+    ],
+    "uid": "81b3ac61-4a43-4663-8db2-39e2e9329cc9"
+  }
+}
