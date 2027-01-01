@@ -1,5 +1,5 @@
-/** PAN-8422: a deleted post leaves no word of it, on this computer and on a linked one. Two computers as in `rooms-two-computers.ts`. */
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+/** PAN-8422: a deleted post or room leaves no word of it, on this computer and on a linked one. Two computers as in `rooms-two-computers.ts`. */
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -419,5 +419,68 @@ describe('linked-copies: what linked computers do', () => {
     await later();
     expect([await traces('laptop'), await traces('desk')]).toEqual([[], []]);
     expect((await inboxOf('desk', DOCS))[0]).toMatchObject({ status: 'cancelled' });
+  });
+});
+
+describe('delete-room: a closed room with everything in it', () => {
+  const removeRoom = (room: string, who: DashboardCredential | null = OWNER, fields: Record<string, unknown> = {}) => desk.rooms.remove(who, room, { what: 'room', ...fields });
+  const close = async (room: ManagedBotRoomView) => expect((await desk.rooms.change(OWNER, room.id, { action: 'close', revision: room.revision, operationId: op() })).status).toBe(200);
+  const addFile = async (room: string) =>
+    ((await desk.rooms.addFile(OWNER, room, { name: `${MARKER}.txt`, type: 'text/plain', contentBase64: Buffer.from(MARKER).toString('base64') })).body as { file: { id: string } }).file.id;
+  const roomsOf = async (who: DashboardCredential) => ((await desk.rooms.list(who)).body as { rooms: { id: string }[] }).rooms.map(({ id }) => id);
+
+  it('leaves nothing of the room, its files, its direct and planned posts and its open work, and another room as it was', async () => {
+    const other = await makeRoom();
+    await post(other.id, 'Stay here');
+    const before = await look(other.id);
+    const room = await makeRoom();
+    const { post: sent } = await post(room.id, `The ${MARKER}`, { files: [await addFile(room.id)] });
+    await addFile(room.id);
+    await post(room.id, `@docs only us and the ${MARKER}`, { direct: true }, ADA);
+    await post(room.id, `The ${MARKER} tomorrow`, { at: new Date(world.now + 86_400_000).toISOString() });
+    await post(room.id, `@ops/laptop look at the ${MARKER}`);
+    const { post: gone } = await post(room.id, 'Nothing');
+    await remove(room.id, gone.id);
+    await later(0);
+    // Told to stop, and nobody has confirmed it.
+    world.isOnline = false;
+    await desk.rooms.stopWork(OWNER, room.id, { what: 'waiting' });
+    await settle();
+    await later(0);
+    expect((await look(room.id)).open).toMatchObject([{ computer: 'laptop', isStopping: true }]);
+    await close(room);
+
+    const seen = await look(room.id);
+    expect([seen.postCount, seen.posts.filter(({ state }) => state !== 'deleted').length, (await look(room.id, ADA)).postCount]).toEqual([4, 3, null]);
+    expect(await removeRoom(room.id)).toEqual({ status: 200, body: { deleted: 4, asked: ['laptop'] } });
+    const db = getOverdeckDatabase();
+    const left = (table: string, column: string) => db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = ?`).get<{ n: number }>(room.id)!.n;
+    expect([left('managed_bot_rooms', 'id'), left('managed_bot_room_members', 'room_id'), left('managed_bot_room_posts', 'room_id'), left('managed_bot_chat_files', 'chat_id')]).toEqual([0, 0, 0, 0]);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM managed_bot_room_runs WHERE post_id NOT IN (SELECT id FROM managed_bot_room_posts)').get()).toEqual({ n: 0 });
+    expect(existsSync(join(HOMES.desk, 'managed-bot-files', room.id))).toBe(false);
+    expect([await roomsOf(OWNER), await roomsOf(ADA), await roomsOf(machine('laptop'))]).toEqual([[other.id], [other.id], [other.id]]);
+    expect([(await desk.rooms.read(OWNER, room.id, new URLSearchParams())).status, (await desk.rooms.file(OWNER, sent.files[0]!.id, new URLSearchParams()))]).toEqual([404, null]);
+    expect(await look(other.id)).toEqual(before);
+
+    // The ask goes on without the room, until the computer is back.
+    for (const ms of [0, 5_000, 15_000]) await later(ms);
+    expect(await traces('laptop')).not.toEqual([]);
+    world.isOnline = true;
+    await later(60_000);
+    expect([await traces('laptop'), await traces('desk')]).toEqual([[], []]);
+    expect(getOverdeckDatabase().prepare('SELECT state FROM managed_bot_deletions WHERE peer_host = ?').all(IDS.laptop)).toEqual([{ state: 'done' }]);
+    expect((await removeRoom(room.id)).status).toBe(404);
+  });
+
+  it('is only for the operator in person, at the computer of the room, and only when the room is closed', async () => {
+    const room = await makeRoom();
+    await post(room.id, 'Hello');
+    expect(await removeRoom(room.id)).toMatchObject({ status: 409, body: { code: 'room-open' } });
+    await close(room);
+    const agent: DashboardCredential = { kind: 'token', tokenId: 't-agent', scopes: ['operate', 'tell'], agentId: 'agent-pan-1', agentKind: 'agent' };
+    for (const who of [ADA, machine('laptop'), { kind: 'internal-token' } as const, agent, null]) expect([who?.kind, (await removeRoom(room.id, who)).status]).toEqual([who?.kind, 403]);
+    await on('laptop', async () => expect((await laptop.rooms.remove(OWNER, room.id, { what: 'room', host: IDS.desk })).status).toBe(403));
+    expect((await look(room.id)).posts).toMatchObject([{ text: 'Hello', state: 'posted' }]);
+    expect(await removeRoom(room.id)).toEqual({ status: 200, body: { deleted: 1, asked: [] } });
   });
 });

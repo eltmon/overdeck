@@ -81,7 +81,7 @@ import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { type ManagedBotAdmission, type ManagedBotCaller, managedBotRefusals as refusals, objectWith } from './authority-admission.js';
 import { defaultManagedBotHostRequest, type ManagedBotHostRequest } from './chats-away.js';
 import { chatAnswer, isSamePrincipal, MANAGED_BOT_OPERATOR_LABEL } from './chats-binding.js';
-import { keepManagedBotChatFile, readManagedBotChatFile } from './chats-files.js';
+import { forgetManagedBotChatFile, keepManagedBotChatFile, readManagedBotChatFile } from './chats-files.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
 import { deletingManagedBotRooms, type ManagedBotDeletions } from './rooms-delete.js';
 import type { ManagedBotHandoffs } from './rooms-handoff.js';
@@ -106,7 +106,7 @@ export interface ManagedBotRooms {
   addFile(credential: DashboardCredential | null, roomId: string, body: unknown): Promise<ManagedBotAnswer>;
   file(credential: DashboardCredential | null, fileId: string, query: URLSearchParams): Promise<{ name: string; type: string; bytes: Buffer } | null>;
   stopWork(credential: DashboardCredential | null, roomId: string, body: unknown): Promise<ManagedBotAnswer>;
-  /** Deletes one post with the answers to it. The copies at bots follow. */
+  /** Deletes one post with the answers to it, or a closed room with everything in it. The copies at bots follow. */
   remove(credential: DashboardCredential | null, roomId: string, body: unknown): Promise<ManagedBotAnswer>;
   /** The door for linked computers: a request they sent is deleted here, with its chat and its session. */
   deleteRequest: ManagedBotDeletions['deleteRequest'];
@@ -206,10 +206,15 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
     return new Map(listManagedBotHandoffs({ roomId }).filter(({ direction }) => direction === 'out').map((handoff) => [handoff.id, handoff]));
   }
 
+  const countOf = (posts: readonly ManagedBotRoomPostRecord[]): number => posts.filter(({ state }) => state !== 'deleted').length;
+
   async function summaryOf({ room, role, me }: Access, posts = listManagedBotRoomPosts(room.id)): Promise<ManagedBotRoomSummary> {
     const { id, label } = await deps.self();
     const last = posts.filter((post) => post.state === 'posted' && mayRead(me, post)).at(-1);
-    return { id: room.id, hostId: id, hostLabel: label, name: room.name, projectKey: room.projectKey, isClosed: room.closedAtMs !== null, role, lastPostAt: last ? iso(last.dueAtMs) : null };
+    return {
+      id: room.id, hostId: id, hostLabel: label, name: room.name, projectKey: room.projectKey, isClosed: room.closedAtMs !== null, role, lastPostAt: last ? iso(last.dueAtMs) : null,
+      postCount: role === 'owner' ? countOf(posts) : null,
+    };
   }
 
   async function viewOf(access: Access, before: number | null): Promise<ManagedBotRoomView> {
@@ -428,6 +433,18 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
     ]);
   }
 
+  async function removeRoom(credential: DashboardCredential | null, roomId: string): Promise<ManagedBotAnswer> {
+    if (!await mayAdminister(credential)) return refusals.operatorInPerson;
+    const room = getManagedBotRoom(roomId);
+    if (!room) return UNKNOWN_ROOM;
+    if (room.closedAtMs === null) return chatAnswer(409, 'room-open', 'Close the room first.');
+    const deleted = countOf(listManagedBotRoomPosts(roomId));
+    const hosts = await deletions.deleteRoom(roomId);
+    wake();
+    const asked = (await liveLinks()).filter(({ environmentId }) => hosts.includes(environmentId)).map(({ label }) => label);
+    return { status: 200, body: { deleted, asked } };
+  }
+
   let timer: NodeJS.Timeout | null = null;
   const passNow = (): void => void pass().catch((error: unknown) => console.error(`[managed-bot-rooms] ${error instanceof Error ? error.message : String(error)}`));
   /** A second dashboard asks no bots. The one that does takes it over within one tick. */
@@ -571,7 +588,11 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
       if (!mayWrite(access.me)) return refusals.notAllowed;
       if (access.room.closedAtMs !== null) return CLOSED;
       const kept = await keepManagedBotChatFile(roomId, access.me.principal!, { name, type, contentBase64 }, deps.now());
-      return 'error' in kept ? chatAnswer(400, 'file-refused', kept.error) : { status: 201, body: kept };
+      if ('error' in kept) return chatAnswer(400, 'file-refused', kept.error);
+      if (getManagedBotRoom(roomId)) return { status: 201, body: kept };
+      // The room was closed and deleted while the file was stored.
+      await forgetManagedBotChatFile(kept.file.id);
+      return UNKNOWN_ROOM;
     },
 
     async file(credential, fileId, query) {
@@ -620,8 +641,13 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
       if (!mayDeleteSomething(credential)) return refusals.notAllowed;
       const input = objectWith(body, ['what', 'post', 'host']);
       const { what, post: postId, host } = input ?? {};
-      if (what !== 'post' || typeof postId !== 'string') return refusals.badRequest('what must be post, and post must name it');
       const isHere = host === undefined || host === null || host === (await deps.self()).id;
+      if (what === 'room' && postId === undefined) {
+        // Only at its own computer, so this is never passed on.
+        if (!isHere) return refusals.notAllowed;
+        return removeRoom(credential, roomId);
+      }
+      if (what !== 'post' || typeof postId !== 'string') return refusals.badRequest('what must be post, and post must name it, or what must be room');
       if (!isHere && !await mayAdminister(credential)) return refusals.notAllowed;
       const there = await away(credential, host, 'POST', `/api/managed-bots/rooms/${encodeURIComponent(roomId)}/delete`, { what, post: postId });
       if (there) return there;

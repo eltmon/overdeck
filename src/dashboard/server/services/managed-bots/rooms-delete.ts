@@ -1,5 +1,5 @@
 /**
- * PAN-8422: deletes a post of a room with every copy of it. See docs/managed-bots/rooms.md for the list of copies.
+ * PAN-8422: deletes a post of a room, or a closed room, with every copy of it. See docs/managed-bots/rooms.md for the list of copies.
  *
  * `rooms-posts.ts` decides who may. Files go off the disk first and then the words out of the rows, so a deletion that was cut
  * short is done again with the same result. What is left is one ask for each copy at a bot (`managed_bot_deletions`): the work
@@ -16,6 +16,7 @@
 import { listManagedBotHostStops } from '../../../../lib/overdeck/managed-bot-chat-records.js';
 import {
   closeManagedBotChatForDeletion,
+  deleteManagedBotRoom,
   deleteManagedBotRoomPost,
   emptyManagedBotChat,
   emptyManagedBotRequest,
@@ -23,6 +24,7 @@ import {
   managedBotChatOfDeletedJob,
   managedBotChatOfRequest,
   managedBotChatSessions,
+  managedBotRoomDeletionHosts,
   type ManagedBotDeletionCause,
   type ManagedBotDeletionRecord,
   moveManagedBotDeletion,
@@ -39,6 +41,8 @@ import { codeFrom, type ManagedBotHandoffs } from './rooms-handoff.js';
 
 export interface ManagedBotDeletions {
   deletePost(post: ManagedBotRoomPostRecord): Promise<void>;
+  /** Answers the other computers that are asked to delete their copies. */
+  deleteRoom(roomId: string): Promise<string[]>;
   /** The door for linked computers. */
   deleteRequest(credential: DashboardCredential | null, id: string, body: unknown): Promise<ManagedBotAnswer>;
   /** Looks once at every ask that is due. */
@@ -139,6 +143,13 @@ export function deletingManagedBotRooms(
     async deletePost(post) {
       await eraseManagedBotChatFiles(post.roomId, post.files);
       deleteManagedBotRoomPost(post.id, deps.now());
+    },
+
+    async deleteRoom(roomId) {
+      const { id } = await deps.self();
+      await eraseManagedBotChatFiles(roomId);
+      deleteManagedBotRoom(roomId, deps.now());
+      return managedBotRoomDeletionHosts(roomId, id);
     },
 
     async deleteRequest(credential, id, body) {

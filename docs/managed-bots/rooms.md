@@ -68,7 +68,7 @@ Rules the stores and drivers keep:
 
 | Who | Membership | Handoff | Room |
 | --- | --- | --- | --- |
-| The operator in person | Invite, change, pause, take out. | Connect bots, ask, stop. | Make, change and close. Write, and stop everything in it. Delete a post they can read. |
+| The operator in person | Invite, change, pause, take out. | Connect bots, ask, stop. | Make, change and close. Write, and stop everything in it. Delete a post they can read, and a closed room. |
 | `pan` in the operator's shell, the internal token | Use as the operator. | Ask and stop as the operator. | Write and stop as the operator. Not change who is in, and delete nothing. |
 | A member with a live grant | Read shared work, start it, answer, stop. | Ask through that bot, when its operator connected it. Read and stop their own requests. | With `member`: write, and stop what their posts started. Delete their own posts. |
 | A viewer | Read shared work. | Nothing. | Read. Delete their own earlier posts. |
@@ -81,14 +81,14 @@ No row approves a step. Being in a room is asked for by the room, and the grant 
 The access is asked again when a request arrives, before the work starts, at each step of the bot, before the reply goes back, and when a later post is due. Taking a person out of a bot, taking
 one out of a room, unlinking a computer and archiving a bot therefore hold at once, also for a computer that was away meanwhile.
 
-Who deletes a post is decided by the credential, before anything goes to another computer (`mayDelete` in `rooms-posts.ts`):
+Who deletes something is decided by the credential, before anything goes to another computer (`mayDelete` and `removeRoom` in `rooms-posts.ts`):
 
-| Credential | One post |
-| --- | --- |
-| `root-session`, `device`, `phone` with `administer`, on the computer of the room | Each post they can read. A direct post of others is not one of them. |
-| `member` in the room, also as a viewer, also in a closed room | Their own. |
-| `machine` of the operator of a linked computer, in the room | Their own. That operator asks in person at their own computer. |
-| `internal-token` (`pan`), `token`, `connector`, `machine` of an agent, the session of a bot | None. There is no MCP tool and no `pan` verb for it. |
+| Credential | One post | A closed room |
+| --- | --- | --- |
+| `root-session`, `device`, `phone` with `administer`, on the computer of the room | Each post they can read. A direct post of others is not one of them. | Yes, with everything in it, also direct posts they cannot read. |
+| `member` in the room, also as a viewer, also in a closed room | Their own. | No |
+| `machine` of the operator of a linked computer, in the room | Their own. That operator asks in person at their own computer. | No. It is never passed on to the computer of a room. |
+| `internal-token` (`pan`), `token`, `connector`, `machine` of an agent, the session of a bot | None. There is no MCP tool and no `pan` verb for it. | No |
 
 Who sees what in a room:
 
@@ -114,6 +114,8 @@ Where the words of a post are, and what a deletion does with each copy. The rows
 | Their titles and AI summaries | `conversations.title`, `discovered_sessions` with its tags, files and embeddings | `Deleted post`, emptied |
 | The previews of their messages | `transcript_outline`, `transcript_facts`, `transcript_index` | deleted |
 
+- **A closed room** goes as a whole (`deleteManagedBotRoom`): first its folder, then in one transaction its posts, runs, members, files and the room itself. Its requests stay as empty rows, and there is one ask for
+  each of them, which goes on without the room. An open room gives 409 `room-open`. The answer names the linked computers that were asked, also those where only the agent of a bot of this computer works.
 - **The order.** Files go first, then the rows in one transaction. Then `rooms-delete.ts` works off `managed_bot_deletions`, one ask for each copy at a bot: it ends the work, deletes the files and empties the
   chat. Each step can be done again. An agent that cannot be stopped keeps the ask open (`stop-failed`), and the next tries are after 5 s, 15 s, 60 s and then every 15 minutes.
 - **A linked computer** is asked through one of two doors, which only the operator of a linked computer reaches, not an agent there:
@@ -149,7 +151,7 @@ Where the words of a post are, and what a deletion does with each copy. The rows
 - **The dashboard stopped.** Everything due is in the tables. The drivers look every 2 seconds and go on. A request of a room that was kept and not yet noted at its post is found again by the post and the bot. A second dashboard on the same home (`isPeerDashboard`) runs none.
 - **Unlinked by mistake.** Linking again brings nothing back, on purpose. Invite the person again and take the members in again.
 - **A code was lost.** Inviting the same person again gives a new code, and the old one stops to count.
-- **A deletion is not confirmed.** The thread names the computer. The ask is kept and tried again until that computer confirms it or is unlinked, also after a restart. Nobody has to do anything.
+- **A deletion is not confirmed.** The thread names the computer; for a deleted room the rows of `managed_bot_deletions` are all there is. The ask is kept and tried again until that computer confirms it or is unlinked, also after a restart. Nobody has to do anything.
 - **A stop is never confirmed.** The work may go on there. Its operator stops it on that computer.
 
 To stop everything: close the room, take the person out, or pause or archive the bot.
@@ -182,9 +184,9 @@ Run from the repository root, except where noted. All of them use temporary home
 | handoff | `src/dashboard/server/services/managed-bots/__tests__/upkeep-limits.test.ts` | The ceiling of a request holds beside the budget of the bot, and over two turns; nothing starts once it is used up. |
 | handoff | `tests/unit/lib/mcp/visibility.test.ts`, `tool-annotations.test.ts` | Who sees the two tools. |
 | room | `src/dashboard/server/services/managed-bots/__tests__/rooms-posts.test.ts` | An unclear name keeps nothing; only named bots work; somebody who was taken out gets no later post, also after coming back; a later post is the newest when it goes out, also for who came in meanwhile, and its bot reads the thread until then; a request kept before the server went down is found again; the grant of each person; remote work stays open until the stop is confirmed; waiting and running work stop separately; threads, direct posts and codes for each reader; a person of a linked computer; files, a repeated operation, a closed room. |
-| delete | `src/dashboard/server/services/managed-bots/__tests__/rooms-delete.test.ts` | A marker word is in each place of the table under Deleting, and after the deletion in no text column and no file but the transcripts, which are unchanged; each credential; nothing is sent for an agent; an agent that cannot be stopped; a request made during the deletion; a late answer; threads, quotes and planned posts; no project memory. The same on a linked computer, also after its access ended; one that is off, older or unlinked; a request that arrives after its deletion; a computer that did not send the request; a third bot. |
+| delete | `src/dashboard/server/services/managed-bots/__tests__/rooms-delete.test.ts` | A marker word is in each place of the table under Deleting, and after the deletion in no text column and no file but the transcripts, which are unchanged; each credential; nothing is sent for an agent; an agent that cannot be stopped; a request made during the deletion; a late answer; threads, quotes and planned posts; no project memory. The same on a linked computer, also after its access ended; one that is off, older or unlinked; a request that arrives after its deletion; a computer that did not send the request; a third bot. A closed room with a file, a loose file, direct and planned posts and a stop that nobody confirmed, while another room stays as it was; who may delete it; the ask goes on after it is gone. |
 | delete | `src/dashboard/server/services/managed-bots/__tests__/chats-away.test.ts` | An agent on another computer: the stop goes first, then its copy is deleted. |
 | delete | `tests/unit/lib/overdeck/discovered-sessions.test.ts`, `sessions-feed.test.ts`, `src/dashboard/server/services/conversation/__tests__/transcript-index.test.ts` | The hidden session is in no list, search or count, its cost stays, and nothing writes its words again. |
-| room | `src/dashboard/frontend/src/components/bots/__tests__/rooms-room.test.tsx` (from `src/dashboard/frontend`) | The page asks which bot is meant before it sends; a stop that is not confirmed stays in view; answers in their thread; viewers, a room that is away, members, invitations and connections; the question before a deletion, and the line after it. |
+| room | `src/dashboard/frontend/src/components/bots/__tests__/rooms-room.test.tsx` (from `src/dashboard/frontend`) | The page asks which bot is meant before it sends; a stop that is not confirmed stays in view; answers in their thread; viewers, a room that is away, members, invitations and connections; the question before a post or a room is deleted, and what the page says after it. |
 | room | `src/dashboard/frontend/tests/pan-8198-bot-rooms.spec.ts` (Playwright, after `npm run build`) | The same in a browser against an isolated dashboard at 1280 and 390 px, from the keyboard, and offline. |
 | all | `src/dashboard/server/__tests__/team-member-fence.test.ts`, `link-fence.test.ts`, `isolated-agent-fence.test.ts` | Which routes a teammate, an agent of a linked computer and an isolated agent reach at all. |

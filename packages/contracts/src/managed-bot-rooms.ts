@@ -265,6 +265,8 @@ export interface ManagedBotRoomSummary {
   readonly isClosed: boolean
   readonly role: ManagedBotRole
   readonly lastPostAt: string | null
+  /** The posts that are not deleted, also direct and planned ones. Only for the operator who runs the room, else null. */
+  readonly postCount: number | null
 }
 
 export interface ManagedBotRoomView extends ManagedBotRoomSummary {

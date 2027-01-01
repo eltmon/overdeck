@@ -1,5 +1,5 @@
 /**
- * PAN-8422: takes the words of a deleted post out of `overdeck.db`, and remembers which computer still has to delete its copy
+ * PAN-8422: takes the words of a deleted post or room out of `overdeck.db`, and remembers which computer still has to delete its copy
  * (`managed_bot_deletions`, which only this module writes). See docs/managed-bots/rooms.md.
  *
  * - The rows stay without words: a thread needs its first post, and a late delivery of the same request has to find its row, so
@@ -148,6 +148,18 @@ export function deleteManagedBotRoomPost(postId: string, nowMs: number): boolean
   })();
 }
 
+/** Deletes a room with everything in it. The work on its posts is called off, and the asks outlive the room. */
+export function deleteManagedBotRoom(roomId: string, nowMs: number): void {
+  const db = database();
+  db.transaction(() => {
+    for (const handoff of listManagedBotHandoffs({ roomId })) deleteManagedBotRequest(handoff, { roomId, postId: handoff.postId }, nowMs);
+    db.prepare('DELETE FROM managed_bot_room_runs WHERE post_id IN (SELECT id FROM managed_bot_room_posts WHERE room_id = ?)').run(roomId);
+    for (const table of ['managed_bot_room_posts', 'managed_bot_room_members']) db.prepare(`DELETE FROM ${table} WHERE room_id = ?`).run(roomId);
+    db.prepare('DELETE FROM managed_bot_chat_files WHERE chat_id = ?').run(roomId);
+    db.prepare('DELETE FROM managed_bot_rooms WHERE id = ?').run(roomId);
+  })();
+}
+
 // The copy at the bot.
 
 /** The chat in which a bot of this computer works on a request. It is there before the request is kept (`take` in `rooms-handoff.ts`). */
@@ -189,6 +201,17 @@ export function managedBotChatSessions(chatId: string): { readonly id: string; r
   `).all<{ id: string; name: string }>(chatId);
 }
 
+/** The jobs of this chat whose agent works on another computer, as `@<computer>/<job>`. */
+const jobsAway = (chatId: string): { readonly ref: string; readonly peerHost: string }[] =>
+  database().prepare(`SELECT id, runner_id AS runner FROM managed_bot_jobs WHERE runner_id LIKE '@%' AND id IN (${JOBS_OF_CHAT})`).all<{ id: string; runner: string }>(chatId)
+    .map(({ id, runner }) => ({ ref: id, peerHost: runner.slice(1, runner.indexOf('/')) }));
+
+/** The other computers that hear of the deletions in this room: those with the bot, and those where the agent of a bot of this computer works. */
+export function managedBotRoomDeletionHosts(roomId: string, here: string): string[] {
+  return [...new Set(listOpenManagedBotRoomDeletions(roomId).filter(({ state }) => state === 'asked').flatMap(({ kind, ref, peerHost }) =>
+    (peerHost !== here ? [peerHost] : kind === 'turn' ? [] : jobsAway(managedBotChatOfRequest(ref, here) ?? '').map((job) => job.peerHost))))];
+}
+
 /** Hides a session from every list and search, and empties what was read out of its transcript. */
 function emptySession(db: SqliteDatabase, { id, name }: { readonly id: string; readonly name: string }, nowMs: number): void {
   for (const table of ['conversation_scheduled_messages', 'conversation_bookmarks']) db.prepare(`DELETE FROM ${table} WHERE conversation_id = ?`).run(id);
@@ -214,9 +237,7 @@ export function emptyManagedBotChat(chatId: string, cause: ManagedBotDeletionCau
   const db = database();
   db.transaction(() => {
     for (const session of managedBotChatSessions(chatId)) emptySession(db, session, nowMs);
-    for (const { id, runner } of db.prepare(`SELECT id, runner_id AS runner FROM managed_bot_jobs WHERE runner_id LIKE '@%' AND id IN (${JOBS_OF_CHAT})`).all<{ id: string; runner: string }>(chatId)) {
-      ask({ peerHost: runner.slice(1, runner.indexOf('/')), kind: 'turn', ref: id }, cause, nowMs);
-    }
+    for (const { ref, peerHost } of jobsAway(chatId)) ask({ peerHost, kind: 'turn', ref }, cause, nowMs);
     db.prepare(`DELETE FROM managed_bot_notes WHERE job_id IN (${JOBS_OF_CHAT})`).run(chatId);
     db.prepare(`UPDATE managed_bot_jobs SET text = '', fingerprint = '' WHERE id IN (${JOBS_OF_CHAT})`).run(chatId);
     db.prepare("UPDATE managed_bot_chat_messages SET text = '', files = '[]', fingerprint = '', status = CASE WHEN status IN ('waiting', 'sending', 'running', 'unknown') THEN 'cancelled' ELSE status END WHERE chat_id = ?").run(chatId);

@@ -7,6 +7,7 @@ import { type ManagedBotMembers, type ManagedBotRoomMember, type ManagedBotRoomP
 vi.mock('../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })) }));
 
 import { DialogProvider } from '../../DialogProvider';
+import { deleteRoomQuestion } from '../rooms-delete';
 import { ListManagedBotRooms } from '../rooms-list';
 import { PeopleManagedBotRooms } from '../rooms-people';
 import { RoomManagedBotRooms, runText, threadsOf } from '../rooms-room';
@@ -18,7 +19,7 @@ const ADA = member('ada', { kind: 'person', name: 'ada', handle: 'ada', address:
 const run = (over: Partial<ManagedBotRoomRun> = {}): ManagedBotRoomRun => ({ id: 'run1', member: 'laptop', name: 'Ops', computer: 'laptop', isRemote: true, status: 'running', code: null, cancel: null, reply: null, correlationId: 'c1', updatedAt: AT, ...over });
 const post = (id: string, over: Partial<ManagedBotRoomPost> = {}): ManagedBotRoomPost => ({ id, seq: Number(id.slice(1)), thread: null, author: 'ada', mine: false, text: `Text ${id}`, files: [], kind: 'question', direct: false, to: [], state: 'posted', code: null, at: AT, runs: [], mayDelete: false, copies: [], ...over });
 const ROOM: ManagedBotRoomView = {
-  id: 'room1', hostId: 'desk', hostLabel: 'desk', name: 'Launch', projectKey: null, isClosed: false, role: 'owner', lastPostAt: AT, revision: 3, members: [OWNER, member('desk'), member('laptop'), ADA], posts: [], hasMore: false, open: [],
+  id: 'room1', hostId: 'desk', hostLabel: 'desk', name: 'Launch', projectKey: null, isClosed: false, role: 'owner', lastPostAt: AT, revision: 3, members: [OWNER, member('desk'), member('laptop'), ADA], posts: [], hasMore: false, open: [], postCount: 0,
 };
 const CANDIDATES = {
   bots: [{ ref: 'desk/mb_ops', name: 'Ops', computer: 'desk', isRemote: false }, { ref: 'laptop/mb_ops2', name: 'Ops', computer: 'laptop', isRemote: true }],
@@ -50,6 +51,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   posts.push({ path: pathname, body });
   if (pathname.endsWith('/posts')) return json({ post: post('p9', { mine: true, text: body.text, state: body.at === null ? 'posted' : 'scheduled' }), unknown: [] }, 201);
   if (pathname.endsWith('/stop')) room = { ...room, open: room.open.map((open) => (open.state === body.what ? { ...open, isStopping: true } : open)) };
+  if (pathname.endsWith('/delete') && body.what === 'room') return json({ deleted: 12, asked: ['laptop'] });
   if (pathname.endsWith('/delete')) room = { ...room, posts: room.posts.map((old) => (old.id === body.post ? { ...old, text: '', runs: [], state: 'deleted', mayDelete: false, copies: [{ computer: 'laptop', state: 'asked', code: null }, { computer: 'attic', state: 'gone', code: null }] } : old)) };
   if (pathname.endsWith('/invites')) return json({ invite: { id: 'mbi_1' }, code: 'the-code' }, 201);
   if (pathname.endsWith('/peers')) return json({ peer: body });
@@ -199,6 +201,36 @@ it('the operator takes somebody out after a question, and makes a room from a li
   fireEvent.click(within(form).getByRole('button', { name: 'Make the room' }));
   await waitFor(() => expect(window.location.search).toBe('?view=rooms&room=room1'));
   expect(posts).toMatchObject([{ body: { name: 'Launch', project: null, members: [{ bot: 'laptop/mb_ops2' }] } }]);
+});
+
+it('delete-room.ac2: asks once before a closed room is deleted, with the number of the server, and says then who was asked', async () => {
+  const closed = { ...ROOM, isClosed: true, postCount: 12, posts: [post('p1')] };
+  for (const [host, view] of [[null, { ...closed, isClosed: false }], ['laptop', closed], [null, { ...closed, role: 'member', postCount: null }]] as const) {
+    room = view as ManagedBotRoomView;
+    showRoom(host);
+    await screen.findByText('Text p1');
+    expect(screen.queryByRole('button', { name: 'Delete the room' })).toBeNull();
+    cleanup();
+  }
+  room = closed;
+  showRoom();
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete the room' }));
+  const card = await screen.findByRole('alertdialog');
+  expect(within(card).getByText('Delete the room "Launch" and its 12 posts?')).toBeTruthy();
+  expect(card.textContent).toContain(`12 posts are deleted from desk, with their files and the answers of bots, also direct posts that you cannot read here. ${LIMITS}`);
+  expect(document.activeElement).toBe(within(card).getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(within(card).getByRole('button', { name: 'Delete the room' }));
+  await waitFor(() => expect(window.location.search).toBe('?view=rooms'));
+  expect(posts).toEqual([{ path: '/api/managed-bots/rooms/room1/delete', body: { what: 'room' } }]);
+  cleanup();
+  const notice = 'The room is deleted. laptop was asked to delete its copies too.';
+  show(<ListManagedBotRooms />);
+  expect((await screen.findByRole('status')).textContent).toBe(notice);
+  cleanup();
+  show(<ListManagedBotRooms />);
+  await screen.findByRole('heading', { name: 'Rooms' });
+  expect(screen.queryByText(notice)).toBeNull();
+  expect([deleteRoomQuestion({ ...closed, postCount: 1 }).title, deleteRoomQuestion({ ...closed, postCount: 0 }).title]).toEqual(['Delete the room "Launch" and its 1 post?', 'Delete the room "Launch"?']);
 });
 
 it('a bot is shared by a code that is shown once, and may ask another bot only after a yes', async () => {

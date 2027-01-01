@@ -168,6 +168,25 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await shot('offline');
     await context.setOffline(false);
 
+    // The closed room goes with everything in it, and the page Rooms says who was asked.
+    await expect(room.getByRole('alert')).toHaveCount(0, { timeout: 20_000 });
+    await room.getByRole('button', { name: 'Close the room' }).press('Enter');
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Close the room' }).press('Enter');
+    await expect(room).toContainText('This room is closed.');
+    await shot('closed');
+    await fits();
+    await room.getByRole('button', { name: 'Delete the room' }).press('Enter');
+    await expect(card).toContainText(`Delete the room "Launch ${name}" and its 1 post?`);
+    await expect(card.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await shot('delete-room');
+    await card.getByRole('button', { name: 'Delete the room' }).press('Enter');
+    const rooms = page.getByTestId('bot-rooms');
+    await expect(rooms.getByRole('status')).toHaveText('The room is deleted.');
+    await expect(rooms.getByRole('heading', { name: 'Rooms', level: 1 })).toBeFocused();
+    await expect(rooms).not.toContainText(`Launch ${name}`);
+    await shot('room-deleted');
+    await fits();
+
     // The people of a bot, and which bots it may ask.
     await page.goto(`${dashboard!.baseUrl}/bots`, { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: `People and other bots of ${name}`, exact: true }).press('Enter');

@@ -7,6 +7,7 @@
  * - Under each post stands what became of every bot it asked. Work that was told to stop stays in view as open until the computer
  *   of the bot has confirmed it.
  * - What waits and what runs is stopped separately, because what runs may have done something already.
+ * - Whoever runs a closed room can delete it with everything in it, on the computer that keeps it.
  * - A deleted post is one line without its words (`rooms-delete.ts`), and the answers of people stay under it.
  *
  * What bots write is text of a machine, so it is shown as a chat message (`toChatMessage` takes only the fields of one). A step that
@@ -35,8 +36,8 @@ import { plain } from './authority-review';
 import { touchable } from './chats-thread';
 import { goToBots, ManagedBotChatError } from './managedBotChatsApi';
 import type { ManagedBotAnswer } from './managedBotsApi';
-import { addRoomFile, deleteRoomPost, loadRoom, MANAGED_BOT_ROOMS_QUERY_KEY, type NewRoomPost, postToRoom, type RoomAddress, roomFileUrl, roomKey, stopRoomWork } from './managedBotRoomsApi';
-import { deletedPostLines, deletePostQuestion } from './rooms-delete';
+import { addRoomFile, deleteRoom, deleteRoomPost, loadRoom, MANAGED_BOT_ROOMS_QUERY_KEY, type NewRoomPost, postToRoom, type RoomAddress, roomFileUrl, type RoomList, roomKey, stopRoomWork } from './managedBotRoomsApi';
+import { deletedPostLines, deletedRoomNotice, deletePostQuestion, deleteRoomQuestion, useRoomsNotice } from './rooms-delete';
 import { RoomMembers } from './rooms-members';
 import { type RoomDraft, useRoomDrafts } from './surfaces-drafts';
 
@@ -359,6 +360,19 @@ export function RoomManagedBotRooms({ room }: { room: RoomAddress }) {
     headingRef.current?.focus();
   }
 
+  async function removeRoom(view: ManagedBotRoomView) {
+    if (!await confirm(deleteRoomQuestion(view))) return;
+    setError(null);
+    setNotice('');
+    const answer = await deleteRoom(view.id);
+    if (!answer.ok) return setError(answer.failure.error);
+    useRoomsNotice.setState({ text: deletedRoomNotice(answer.value) });
+    queryClient.setQueryData<RoomList>(MANAGED_BOT_ROOMS_QUERY_KEY, (list) => list && { ...list, rooms: list.rooms.filter(({ id }) => id !== view.id) });
+    // Back does not lead to a room that is not there.
+    goToBots({ view: 'rooms' }, { replace: true });
+    await queryClient.invalidateQueries({ queryKey: MANAGED_BOT_ROOMS_QUERY_KEY, exact: true });
+  }
+
   const back = <button type="button" className={BUTTON} onClick={() => goToBots({ view: 'rooms' })}>Back to rooms</button>;
   const frame = (title: string, children: ReactNode) => (
     <main data-testid="bot-room" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
@@ -397,6 +411,7 @@ export function RoomManagedBotRooms({ room }: { room: RoomAddress }) {
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
       {view.isError && <p role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-destructive">This room may be old. {view.error.message} {retry}</p>}
       {isClosed && <p className="mt-2 text-sm text-foreground">This room is closed. You can read it, and nobody can post.</p>}
+      {isClosed && role === 'owner' && room.host === null && <button type="button" className={`${BUTTON} mt-2`} onClick={() => void removeRoom(now)}>Delete the room</button>}
       {role === 'viewer' && !isClosed && <p className="mt-2 text-sm text-foreground">You can read this room. The operator of {plain(now.hostLabel)} decides who may write.</p>}
       {outstanding.length > 0 && (
         <p data-testid="room-outstanding" className={`${NOTE} mt-3 break-words`}>{outstanding.length} still open: {listed(outstanding.map(placed))}. Until the stop is confirmed, the work may go on.</p>
