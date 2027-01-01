@@ -648,6 +648,21 @@ describe('the notification of "To approve" (PAN-7881)', () => {
     expect(view.filter(({ state }) => state === 'answered')).toEqual([]);
     expect(JSON.stringify(view)).not.toMatch(/Mia|login page|Launch room|the project is gone/);
   });
+
+  it('a countdown of an answer notifies again, and so does one that did not go out (PAN-8410)', () => {
+    const rule = { id: 'o-1', seconds: 30 };
+    const answer = { kind: 'answer', files: 1, outgoing: { person: { id: 'users/2', name: 'Mia' }, waits: null } } as const;
+    const counting = { rule, countdown: { endsAt: new Date(NOW + 30_000).toISOString(), seconds: 30 }, stopped: null } as const;
+    pushToApprove([waiting({ ...answer, automatic: { rule: null, countdown: null, stopped: null } })]);
+    pushToApprove([waiting({ ...answer, automatic: counting })]);
+    pushToApprove([waiting({ ...answer, automatic: counting })]);
+    pushToApprove([waiting({ ...answer, lastError: 'Not sent: budget.csv changed.', automatic: { rule, countdown: null, stopped: 'failed' } })]);
+    expect(provider.sent.map(({ tag, body }) => [tag, body])).toEqual([
+      ['msg:m-1', 'An answer waits for your approval.'],
+      ['msg:m-1', 'An answer goes out in 30 seconds unless you stop it.'],
+      ['msg:m-1', 'An answer did not go out. It waits for your approval.'],
+    ]);
+  });
 });
 
 describe('needs-you push routing to a task owner (PAN-6520 D-7a)', () => {
