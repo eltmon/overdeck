@@ -30,7 +30,7 @@ import { GOOGLE_CHAT_ROUTE_SCHEMA, GOOGLE_CHAT_SCHEMA } from '../../../services/
 import { SHARED_FILE_KEPT_MS, SHARED_FILE_SCHEMA } from '../../../services/connect/src/integrations/google-chat-shared-file.ts';
 import { INSTALL_SCHEMA } from '../../../services/connect/src/integrations/install-base.ts';
 import { JIRA_META_SCHEMA } from '../../../services/connect/src/integrations/jira-install.ts';
-import { SLACK_THREAD_TTL_MS } from '../../../services/connect/src/integrations/install-expiry.ts';
+import { RECONNECT_TTL_MS, SLACK_THREAD_TTL_MS } from '../../../services/connect/src/integrations/install-expiry.ts';
 import { SLACK_THREADS_MAX, SLACK_THREADS_SCHEMA } from '../../../services/connect/src/integrations/slack-install.ts';
 import { TURN_MINT_WINDOW_MS } from '../../../services/connect/src/turn-mints.ts';
 import { FLOW_TTL_MS } from '../../../services/mcp-relay/src/gateway/flows.ts';
@@ -129,6 +129,10 @@ describe('docs/legal', () => {
       INBOX_HOLD_MS: `Webhook events for a machine that is offline are deleted after ${hours(INBOX_HOLD_MS)} at the latest.`,
       'INTEGRATION_HOLD_MS (Linear)': `A waiting request is deleted after ${hours(INTEGRATION_HOLD_MS)} at the latest.`,
       'INTEGRATION_HOLD_MS (Slack)': `A waiting message is deleted after ${hours(INTEGRATION_HOLD_MS)} at the latest.`,
+      'RECONNECT_TTL_MS (Linear)': `When Linear refuses our access, the connection needs a new sign-in. If nobody signs in again, we delete the record after ${days(RECONNECT_TTL_MS)}.`,
+      'RECONNECT_TTL_MS (Linear, removed there)': `If Linear had already refused our access, the record goes after the ${days(RECONNECT_TTL_MS)} above.`,
+      'RECONNECT_TTL_MS (Slack)': `When Slack refuses our access, the connection needs a new sign-in. If nobody signs in again, we delete the record after ${days(RECONNECT_TTL_MS)}.`,
+      'RECONNECT_TTL_MS (Jira)': `When Atlassian refuses to renew the sign-in and nobody signs in again, we delete the record after ${days(RECONNECT_TTL_MS)}.`,
       INTEGRATION_STATE_TTL_MS: `did not finish is valid for ${minutes(INTEGRATION_STATE_TTL_MS)}`,
       INTEGRATION_ALLOWLIST_MAX: `(at most ${INTEGRATION_ALLOWLIST_MAX})`,
       SLACK_THREAD_TTL_MS: `A thread counts for ${days(SLACK_THREAD_TTL_MS)}`,

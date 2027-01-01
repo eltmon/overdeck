@@ -49,7 +49,7 @@ function setup() {
   async function fire(at: number): Promise<void> {
     clock.now = at;
     alarm.at = null;
-    await installAlarm(ctx, deps);
+    await installAlarm(ctx, deps, () => host);
   }
   async function install(): Promise<void> {
     await post(INSTALL_PATHS.install, {
@@ -131,7 +131,7 @@ describe('expired ids of an installation (PAN-7696)', () => {
     const db = new DatabaseSync(':memory:');
     const { ctx, alarm } = storageShim(db);
     const deps: Deps = { now: () => NOW, fetch: (async () => jsonAnswer({ ok: true })) as typeof fetch, randomBytes: (n) => new Uint8Array(n) };
-    new IntegrationInstallHost(ctx, {} as Env, deps);
+    const host = new IntegrationInstallHost(ctx, {} as Env, deps);
     db.prepare('INSERT INTO seen_deliveries (key, at) VALUES (?, ?), (?, ?)').run('old', NOW - DAY, 'new', NOW - HOUR);
     db.prepare(`INSERT INTO install (id, provider, workspace_id, workspace_name, account_do_id, environment_id, app_user_id,
       installer_id, installer_name, status, installed_at, updated_at) VALUES (1, 'linear', 'org-1', 'Acme', ?, 'env', 'app', 'u-1', 'Ada', 'active', ?, ?)`)
@@ -140,7 +140,7 @@ describe('expired ids of an installation (PAN-7696)', () => {
     const connection = () => ['install', 'allowlist'].map((table) => db.prepare(`SELECT * FROM ${table}`).all());
     const before = connection();
 
-    await installAlarm(ctx, deps);
+    await installAlarm(ctx, deps, () => host);
     expect(connection()).toEqual(before);
     expect(db.prepare('SELECT key FROM seen_deliveries').all()).toEqual([{ key: 'new' }]);
     expect(alarm.at).toBe(NOW + DAY - HOUR);

@@ -32,7 +32,7 @@
 import type { DelegationEnvelopeV2, SlackInbound } from '../../../../packages/contracts/src/factory-bridge.ts';
 import { parseSlackThreadKey, readSlackEvent, slackThreadKey } from '../../../../packages/contracts/src/factory-bridge.ts';
 import type { Deps, Env, SlackConfig } from '../env.ts';
-import { HDR_ACCOUNT_DO, HDR_PROVIDER, INSTALL_PATHS, INTERNAL, parseSlackConfig } from '../env.ts';
+import { HDR_ACCOUNT_DO, INSTALL_PATHS, INTERNAL, parseSlackConfig } from '../env.ts';
 import { json } from '../http.ts';
 import { bytesToBase64 } from '../inbox.ts';
 import { logFrame } from '../log.ts';
@@ -51,7 +51,7 @@ import {
   secret,
   user,
 } from './install-base.ts';
-import { SLACK_THREAD_TTL_MS } from './install-expiry.ts';
+import { expireRows, SLACK_THREAD_TTL_MS } from './install-expiry.ts';
 import type { IntegrationInstallHost } from './install.ts';
 import type { JiraInstallHost } from './jira-install.ts';
 import type { SlackApiContext } from './slack-api.ts';
@@ -102,14 +102,13 @@ interface Slack {
   readonly api: SlackApiContext;
 }
 
-/** Slack's or Jira's host for a request that names it, created on first use; Linear's host for everything else. */
+/** Slack's or Jira's host for a request or a record that names it, created on first use; Linear's host for everything else. */
 export function installHostFor(
-  req: Request,
+  provider: string | null,
   linear: IntegrationInstallHost,
   slack: () => SlackInstallHost,
   jira: () => JiraInstallHost,
 ): IntegrationInstallHost | SlackInstallHost | JiraInstallHost {
-  const provider = req.headers.get(HDR_PROVIDER);
   if (provider === 'jira') return jira();
   return provider === 'slack' ? slack() : linear;
 }
@@ -238,16 +237,18 @@ export class SlackInstallHost extends InstallHostBase {
   }
 
   /**
-   * Slack calls the bot token dead: keep the record and allowlist, clear the ciphertext and tell the
-   * account's machines. A row replaced since `row` was read is left alone.
+   * Slack calls the bot token dead: keep the record and allowlist for 30 days (PAN-7697), clear the
+   * ciphertext and tell the account's machines. A row replaced since `row` was read is left alone.
    */
   protected async markReconnect(row: InstallRow): Promise<void> {
+    const now = this.deps.now();
     this.ctx.storage.sql.exec(
       `UPDATE install SET status = 'reconnect', access_ct = NULL, updated_at = ? WHERE id = 1 AND account_do_id = ? AND installed_at = ?`,
-      this.deps.now(),
+      now,
       row.account_do_id,
       row.installed_at,
     );
+    void expireRows(this.ctx, now);
     logFrame('slack-token', row.environment_id, 'reconnect');
     try {
       await this.callAccount(row.account_do_id, INTERNAL.integrationNotify, {});

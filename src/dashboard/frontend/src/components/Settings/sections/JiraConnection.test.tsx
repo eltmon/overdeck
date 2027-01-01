@@ -171,16 +171,18 @@ describe('JiraConnection (PAN-6924 WI-6)', () => {
   });
 
   it('renews the same account without a question', async () => {
-    server = { ...server, installs: [grant('ada', { status: 'reconnect' })] };
+    server = { ...server, installs: [grant('ada', { status: 'reconnect', deletesAt: Date.UTC(2027, 0, 31, 12) })] };
     bind(A, 'ada');
     renderPanel({ hasToken: true });
     const site = await row(A);
     expect(site.getByText('Needs reconnect')).toBeInTheDocument();
+    expect(site.getByText('Reconnect by Jan 31, 2027. After that, overdeck.ai deletes this sign-in.')).toBeInTheDocument();
     await userEvent.click(site.getByRole('button', { name: 'Reconnect' }));
     await screen.findByRole('button', { name: 'Check connection' });
     approve(grant('ada'));
     await comeBack();
     expect(await (await row(A)).findByText('Connected')).toBeInTheDocument();
+    expect(screen.queryByText(/overdeck\.ai deletes/)).toBeNull();
     expect(mutations().at(-1)?.body).toEqual({ workspaceId: 'ada', expectedPreviousId: 'ada' });
   });
 
@@ -270,9 +272,9 @@ describe('JiraConnection (PAN-6924 WI-6)', () => {
   });
 
   it('lists a dead sign-in no site uses, to remove and not to use', async () => {
-    server = { ...server, installs: [grant('ada', { status: 'reconnect' })] };
+    server = { ...server, installs: [grant('ada', { status: 'reconnect', deletesAt: Date.UTC(2027, 0, 31, 12) })] };
     renderPanel();
-    const dead = within((await screen.findByText(/no longer works/)).closest('li') as HTMLElement);
+    const dead = within((await screen.findByText(/no longer works, deleted on Jan 31, 2027$/)).closest('li') as HTMLElement);
     expect(dead.getAllByRole('button').map((button) => button.textContent)).toEqual(['Remove']);
     await userEvent.click(dead.getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(screen.queryByText(/no longer works/)).toBeNull());
