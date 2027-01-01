@@ -386,3 +386,25 @@ describe('`lint` runs every step of `npm run lint`', () => {
     expect(spawnSync('bash', ['scripts/check-prompt-change-trailer.sh'], { cwd: root, env: { ...process.env, PROMPT_CHANGE_BASE_REF: 'origin/no-such-branch' } }).status).toBe(1);
   });
 });
+
+describe('the Mac job starts the app that it packed (PAN-8390)', () => {
+  const desktop = parse(readFileSync(join(root, '.github/workflows/desktop-build.yml'), 'utf8')) as { jobs: { desktop: Job } };
+  const { steps } = desktop.jobs.desktop;
+  const at = (name: string) => steps.findIndex((step) => step.name === name);
+
+  it('between packing and upload, so that an app that does not start is never uploaded', () => {
+    const start = at('Start the packaged app');
+    expect(start).toBeGreaterThan(at('Build desktop app (${{ matrix.target }})'));
+    expect(start).toBeLessThan(at('Upload artifact'));
+    expect(steps[start]!.if).toBe("matrix.target == 'mac'");
+    expect(steps[start]!.run).toContain('apps/desktop/scripts/check-app-starts.mjs');
+  });
+
+  it('keeps the log and the pictures under a name that no release publishes', () => {
+    const release = parse(readFileSync(join(root, '.github/workflows/release.yml'), 'utf8')) as { jobs: Record<string, { steps?: Step[] }> };
+    const published = Object.values(release.jobs).flatMap((job) => job.steps ?? []).flatMap((step) => (step.uses?.startsWith('actions/download-artifact@') && step.with?.pattern ? [String(step.with.pattern)] : []));
+    const name = String(steps[at('Keep the log and the pictures of the start')]!.with!.name).replace('${{ github.run_attempt }}', '1');
+    expect(published).toContain('desktop-*');
+    expect(published.filter((pattern) => matchesGlob(name, pattern))).toEqual([]);
+  });
+});
