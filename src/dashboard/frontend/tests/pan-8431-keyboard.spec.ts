@@ -63,7 +63,10 @@ test('the arrow keys resize the lists', async ({ browser }) => {
     const lists = page.getByTestId('left-column-lists');
     const width = async () => (await lists.boundingBox())!.width;
     const before = await width();
-    await tabTo(page, page.getByRole('separator', { name: 'Resize lists' }));
+    const edge = page.getByRole('separator', { name: 'Resize lists' });
+    await tabTo(page, edge);
+    await expect(edge).toHaveCSS('outline-style', 'solid');
+    await expect(edge).toHaveCSS('outline-width', '2px');
     await page.keyboard.press('ArrowRight');
     await expect.poll(width).toBe(before + 16);
     await page.keyboard.press('Home');

@@ -14,9 +14,12 @@ const OPPOSITE: Record<Arrow, Arrow> = {
   ArrowDown: 'ArrowUp',
 };
 
-/** The visible focus of a handle. Inside its own box, because many of them sit in a box that clips. */
+/**
+ * The visible focus of a handle. Inside its own box, because many of them sit in a box that clips.
+ * `outline-none` would also set a transparent outline color, which the recorded looks of the themes do not have.
+ */
 export const RESIZE_HANDLE_FOCUS =
-  'outline-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary';
+  '[outline:none] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary';
 
 export interface ResizeHandleOptions {
   label: string;

@@ -123,7 +123,7 @@ export function IssueDrawer() {
         aria-label={issue ? `Issue ${issue.identifier}` : `Issue ${drawer.issueId}`}
         data-testid="issue-drawer"
         data-issue-scroller=""
-        className={cn(DRAWER_PANEL_CLASS, 'outline-none origin-right whole-scroll:[overflow-anchor:none] animate-[issue-drawer-slide-in_200ms_ease-in-out]')}
+        className={cn(DRAWER_PANEL_CLASS, '[outline:none] origin-right whole-scroll:[overflow-anchor:none] animate-[issue-drawer-slide-in_200ms_ease-in-out]')}
         onClick={(event) => event.stopPropagation()}
         onKeyDown={onPanelKeyDown}
       >
