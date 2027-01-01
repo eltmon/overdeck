@@ -81,8 +81,8 @@ The history of a note is read by whoever may change it. A note that the caller m
    the operator read it ends the step.
 5. Overdeck makes the call (`src/lib/mcp/remote-tools.ts`). It follows no redirect. The credential is taken out of the answer, and the answer is quoted.
 
-A change of a grant goes to the Activity feed with the bot, operation, vendor, account and project. A grant alone never writes, and who is the only writer
-at a vendor is the subject of PAN-8213.
+A change of a grant goes to the Activity feed with the bot, operation, vendor, account and project. A grant alone never writes. When the vendor has
+one writer, `clearWrite` refuses every other bot, and each call of the owner waits for the operator ([One writer for a vendor](../agent-fleets/owner.md)).
 
 ## Rules of the page
 

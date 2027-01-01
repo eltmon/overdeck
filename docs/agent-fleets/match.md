@@ -21,7 +21,7 @@ The shapes are in `packages/contracts/src/delegation-log.ts`.
 
 ## How it chooses
 
-1. `requiredTags` gives each tag one spelling and refuses `write` and `write:<vendor>`.
+1. `requiredTags` gives each tag one spelling and refuses `write` and `write:<vendor>`. `startMatchedWorker` has taken one `write:<vendor>` out before that: such a request goes to the [owner of the vendor](./owner.md) and to nobody else.
 2. Only targets that the caller may see come in. A tag that only a hidden target has is answered like one that nobody has.
 3. Of the targets with all tags that take work, and that the policy does not forbid, the lowest rank in the policy wins, then the earlier tag of `tie_break`, then the lowest id. The order of the list never counts.
 4. A named target is checked for access first and for tags second, so an exception for a tag never looks like a way around a grant.
