@@ -21,7 +21,7 @@ const OPS = {
 } as ManagedBotEntry;
 const TELEGRAM: ManagedBotMessengerView = {
   provider: 'telegram', installationId: '42', username: '@helper_bot', name: 'Helper', link: 'https://t.me/helper_bot', checks: [{ label: 'Read direct messages and answer them', isOk: true, hint: null }],
-  state: 'active', version: 1, health: 'receiving', hostLabel: 'Desk', owner: null, people: [], places: [], roles: [], lastReceivedAt: null, skipped: 0, connectedAt: AT,
+  binding: null, state: 'active', version: 1, health: 'receiving', hostLabel: 'Desk', owner: null, people: [], places: [], roles: [], lastReceivedAt: null, skipped: 0, connectedAt: AT,
 };
 const DISCORD: ManagedBotMessengerView = {
   ...TELEGRAM, provider: 'discord', installationId: '900000000000000001', username: '@lab', name: 'Lab helper', link: 'https://discord.com/oauth2/authorize?client_id=1',
@@ -64,7 +64,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   }
   const messenger = messengers.find((known) => pathname.includes(`/${keyOf(known)}/`))!;
   if (pathname.endsWith('/code')) return json({ code: 'c0de', link: messenger.provider === 'telegram' ? 'https://t.me/helper_bot?start=c0de' : 'https://discord.com/users/1', expiresAt: AT }, 201);
-  if (pathname.endsWith('/test')) return json({ sentTo: messenger.owner!.label, as: keyOf(messenger) });
+  if (pathname.endsWith('/test')) return json({ test: { sentTo: messenger.owner!.label, as: keyOf(messenger), from: 'Desk' } });
   if (body.version !== messenger.version) return json({ error: 'Somebody changed this since you opened it. Look at it again.', code: 'stale-version' }, 409);
   if (body.action === 'disconnect') {
     messengers = messengers.filter((known) => known !== messenger);
@@ -122,7 +122,7 @@ describe('manage.ac1', () => {
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Disconnect' }));
     await waitFor(() => expect(screen.queryByTestId('bot-messenger-facts')).toBeNull());
     expect(posts).toEqual([{ path: `/api/managed-bots/messengers/${keyOf(DISCORD)}/change`, body: { action: 'disconnect', version: 1, operationId: expect.any(String) } }]);
-    expect(screen.getByRole('status').textContent).toContain('its token was deleted here. To make it useless everywhere, reset it in the Discord Developer Portal.');
+    expect(screen.getByRole('status').textContent).toContain('Its token was deleted here. To make it useless everywhere, reset it in the Discord Developer Portal.');
     await click('Back to Connected accounts');
     await screen.findByTestId('bot-messengers');
     expect(screen.queryByTestId('bot-messenger-row')).toBeNull();
@@ -159,7 +159,7 @@ describe('the setup', () => {
   it('shows whose token it is before anything changes, and lets another program go only after a yes', async () => {
     webhook = { host: 'bots.example.com', pending: 3 };
     show('/bots?view=accounts');
-    await click('Connect a Telegram or Discord bot');
+    await click('Connect a chat app');
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Service' })));
     await giveToken();
     await click('Check the token');
@@ -174,6 +174,15 @@ describe('the setup', () => {
     expect(posts[1]!.body).toEqual({ provider: 'telegram', token: TOKEN, replaceWebhook: 'bots.example.com', version: null, operationId: expect.any(String) });
     expect(window.location.search).toBe('?view=accounts&messenger=telegram%3A42');
     expect(JSON.stringify(client.getQueryCache().getAll().map(({ state }) => state.data)) + window.location.href + document.body.innerHTML).not.toContain(TOKEN);
+  });
+
+  it('moves the keyboard to the result also when the browser draws before the result is there', async () => {
+    show('/bots?view=accounts&messenger=new');
+    await giveToken();
+    vi.stubGlobal('requestAnimationFrame', (draw: FrameRequestCallback) => { draw(0); return 0; });
+    await click('Check the token');
+    const found = await screen.findByRole('group', { name: 'Whose token this is' });
+    await waitFor(() => expect(document.activeElement).toBe(found));
   });
 
   it('keeps the operation when an answer got lost, and begins a new one for another token', async () => {
@@ -208,7 +217,7 @@ describe('the setup', () => {
     await act(async () => { await client.refetchQueries(); });
     await waitFor(() => expect(screen.queryByTestId('bot-messenger-code')).toBeNull());
     await click('Send me a test');
-    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('The test was sent to Ada, and to nobody else.'));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('The test was sent to Ada from Desk, and to nobody else.'));
     await click('Invite somebody');
     expect((await screen.findByRole('group', { name: 'Link for somebody else' })).textContent).toContain('It works once');
     expect(posts.map(({ body }) => body.for)).toEqual(['owner', undefined, 'person']);
@@ -237,7 +246,7 @@ describe('the setup', () => {
 
   it('lists the bots with what they need, and keeps them when Overdeck does not answer', async () => {
     const first = show('/bots?view=accounts');
-    await screen.findByRole('button', { name: 'Connect a Telegram or Discord bot' });
+    await screen.findByRole('button', { name: 'Connect a chat app' });
     expect(screen.queryByTestId('bot-messenger-row')).toBeNull();
     first.unmount();
     messengers = [TELEGRAM, { ...DISCORD, health: 'other-receiver' }];

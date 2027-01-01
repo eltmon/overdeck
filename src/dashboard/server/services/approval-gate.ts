@@ -87,6 +87,7 @@ import {
   keepForeignComments,
   listEndedForeignMessages,
   listForeignMessagePeople,
+  purgeForeignMessage,
   listForeignMessagesWaitingSince,
   listLiveForeignMessages,
   putForeignMessagePerson,
@@ -124,7 +125,7 @@ const answerFirstKey = (door: string, placeKey: string): string => `answer_first
 
 const SERVICE_NAMES: Record<MessageService, string> = {
   slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear', github: 'GitHub', jira: 'Jira', rally: 'Rally',
-  telegram: 'Telegram', discord: 'Discord',
+  telegram: 'Telegram', discord: 'Discord', feishu: 'Feishu', lark: 'Lark', imessage: 'Messages',
 };
 
 declare const passed: unique symbol;
@@ -875,6 +876,20 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     }
   }
 
+  /**
+   * The operator disconnected this account. What waits from there loses its words and files, and nobody of it is approved automatically
+   * any more, so that a later connection of the same account begins with nothing. Nobody is told: there is no way back to the writer.
+   */
+  function forgetAccount(door: MessageService, account: string): void {
+    for (const person of listForeignMessagePeople()) if (person.door === door && person.account === account) deleteForeignMessagePerson(person.id);
+    for (const record of listLiveForeignMessages()) {
+      if (record.door !== door || accountOf(record) !== account || !purgeForeignMessage(record.id, deps.now())) continue;
+      forgetFiles(record);
+      log(record.id, 'disconnected');
+    }
+    changed();
+  }
+
   /** Ends what waited too long, deletes what ended long ago, and loads the files that are missing. */
   function sweep(): void {
     reopenCutOff();
@@ -924,6 +939,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     setAnswerFirst,
     changePeople,
     noticeSeen,
+    forgetAccount,
     sweep,
     /** Starts, stops and ends the countdowns. The primary dashboard calls it every second. */
     tick: countdown.tick,

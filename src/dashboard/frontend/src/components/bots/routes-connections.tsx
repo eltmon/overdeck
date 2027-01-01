@@ -128,7 +128,7 @@ function RouteRow({ route, bots, isUnread, onRun }: { route: ManagedBotRouteView
   );
 }
 
-const NO_ACCOUNT = <p className="mt-4 text-sm text-muted-foreground">No account is connected to this Overdeck yet. Connect Slack, Google Chat or Linear in <SettingsPath to="anywhere-integrations" />, and GitHub with <SettingsPath to="tracker-keys" />. Telegram and Discord are connected here.</p>;
+const NO_ACCOUNT = <p className="mt-4 text-sm text-muted-foreground">No account is connected to this Overdeck yet. Connect Slack, Google Chat or Linear in <SettingsPath to="anywhere-integrations" />, and GitHub with <SettingsPath to="tracker-keys" />. Telegram, Discord, Feishu, Lark and Messages are connected here.</p>;
 
 function RoutePage({ routeId, account, overview, problem, bots, onSaved }: { routeId: string; account: string | null; overview: ManagedBotRoutesOverview | undefined; problem: Error | null; bots: readonly ManagedBotEntry[] | null; onSaved: (route: ManagedBotRouteView) => void }) {
   const close = () => goToBots({ view: 'accounts' });
@@ -196,7 +196,7 @@ export function ConnectionsManagedBotRoutes() {
     <main data-testid="bot-routes" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
       <button type="button" className={BUTTON} onClick={() => goToBots({})}>Back to Bots</button>
       <h1 ref={headingRef} tabIndex={-1} className="mt-4 text-xl font-medium text-foreground">Connected accounts</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Which bot gets the messages of your Slack, Google Chat, GitHub, Linear, Telegram and Discord. Only people you choose can ask it.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Which bot gets the messages of your Slack, Google Chat, GitHub, Linear, Telegram, Discord, Feishu, Lark and Messages. Only people you choose can ask it.</p>
       {/* The row that was changed can be far down the page, so this stays at the edge of the screen. */}
       <div className="sticky top-0 z-10 bg-background">
         <p role="status" className="py-2 text-sm text-foreground empty:hidden">{notice}</p>
@@ -232,7 +232,7 @@ export function ManagedBotRoutesEntry() {
       <h2 id="bot-routes-heading" className="text-base font-medium text-foreground">Connected accounts</h2>
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className="min-w-0 flex-1 basis-64 text-sm text-muted-foreground">
-          Let people ask your bots from Slack, Google Chat, GitHub, Linear, Telegram and Discord.{data ? ` ${data.routes.length === 0 ? 'None is' : data.routes.length === 1 ? 'One is' : `${data.routes.length} are`} connected.` : ''}
+          Let people ask your bots from Slack, Google Chat, GitHub, Linear, Telegram, Discord, Feishu, Lark and Messages.{data ? ` ${data.routes.length === 0 ? 'None is' : data.routes.length === 1 ? 'One is' : `${data.routes.length} are`} connected.` : ''}
         </p>
         <button type="button" className={BUTTON} onClick={() => goToBots({ view: 'accounts' })}>Show accounts</button>
       </div>

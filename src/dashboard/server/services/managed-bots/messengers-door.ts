@@ -1,5 +1,5 @@
 /**
- * PAN-8195: what Telegram and Discord share between the service and the named bots. See docs/managed-bots/messengers.md.
+ * PAN-8195: what Telegram, Discord, Feishu, Lark and Messages share between the service and the named bots. See docs/managed-bots/messengers.md.
  *
  * An adapter reads its service and hands each message to `receive`. From there on a message goes the way of every other chat:
  *
@@ -12,7 +12,10 @@
  * `receive` resolves when the message is stored, and rejects when it has to come again. Files and texts follow on a chain for each
  * thread.
  *
- * Going out, neither service can be asked whether a post arrived. So each part is stored as `sending` before it goes, and a part
+ * A message belongs to the connection that it came through (`connectedAtMs`). One that waited for the operator while the bot was
+ * disconnected and connected again is over, also when the same person is on the list again.
+ *
+ * Going out, no service can be asked whether a post arrived. So each part is stored as `sending` before it goes, and a part
  * without an answer is never sent again by itself: a post with the same id is never made twice, and the delivery says `unknown`.
  *
  * A log line has the service, the id of an event and a fixed word.
@@ -20,7 +23,7 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
-import { type ChatFileFacts, type ChatFileRef, type ChatQuoteFacts, MANAGED_BOT_CHAT_MAX_FILES, type ManagedBotMessengerProvider, type MessageTarget } from '@overdeck/contracts';
+import { type ChatFileFacts, type ChatFileRef, type ChatQuoteFacts, MANAGED_BOT_CHAT_MAX_FILES, type ManagedBotMac, type ManagedBotMessengerProvider, type MessageTarget } from '@overdeck/contracts';
 
 import {
   beginManagedBotMessengerPost,
@@ -77,15 +80,24 @@ export interface MessengerMessage extends MessengerRoom, ChatFileFacts, ChatQuot
   readonly words: string;
   /** A reply in a thread that does not mention the bot. */
   readonly isReply: boolean;
+  /** When the bot was connected that brought it. The door writes it down. */
+  readonly connectedAtMs?: number;
 }
 
-/** - `offline`, `rate_limited`, `unauthorized`, `too-large` and `refused`: nothing was taken. - `unsure`: it may have been. Fixed messages only, and never a cause: a request has the token in it. */
-export type MessengerErrorCode = 'offline' | 'rate_limited' | 'unsure' | 'unauthorized' | 'other-receiver' | 'webhook-set' | 'too-large' | 'refused';
+/** - `unsure`: it may have been taken. All the others: nothing was. Fixed messages only, and never a cause: a request has the token in it. */
+export type MessengerErrorCode = 'offline' | 'rate_limited' | 'unsure' | 'unauthorized' | 'other-receiver' | 'webhook-set' | 'account-changed' | 'missing-permission' | 'unsupported-host' | 'too-large' | 'refused';
 
 export class MessengerError extends Error {
   constructor(readonly code: MessengerErrorCode, message: string, readonly retryAfterMs: number | null = null) {
     super(message);
     this.name = 'MessengerError';
+  }
+}
+
+/** It works only on a Mac. `macs`: the linked machines that are one. */
+export class MessengerHostError extends MessengerError {
+  constructor(message: string, readonly macs: readonly ManagedBotMac[]) {
+    super('unsupported-host', message);
   }
 }
 
@@ -153,6 +165,8 @@ export interface MessengerDoor {
   idle(): Promise<void>;
 }
 
+/** Nothing goes out until the operator did something, or the service is back. */
+const NOT_REACHED: readonly (MessengerErrorCode | null)[] = ['offline', 'unauthorized', 'missing-permission', 'account-changed', 'unsupported-host'];
 const NO_BOT = 'Nothing started: no bot takes messages here. Begin with the name of one, or ask the person who runs this Overdeck.';
 const EMPTY_TARGET: MessageTarget = { issueId: null, conversation: null, projectKey: null, projects: [] };
 const hashOf = (value: string): string => createHash('sha256').update(value).digest('hex').slice(0, 16);
@@ -228,7 +242,7 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
     post: (record, { what, ...words }) => post(record.installationId, record, what, 'markdown' in words ? words.markdown : words.text),
     postFile: (record, { id, ...file }, signal) => postFile(record.installationId, record, id, file, signal),
     isUnsure: (error) => codeOf(error) === 'unsure',
-    notReached: (error) => codeOf(error) === 'offline' || codeOf(error) === 'unauthorized',
+    notReached: (error) => NOT_REACHED.includes(codeOf(error)),
     isTransient: (error) => codeOf(error) === 'rate_limited',
     isTooLarge: (error) => codeOf(error) === 'too-large',
     safeAnswer: api.safe,
@@ -293,11 +307,21 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
     tellLater(message, wasRunning ? CHAT_TEXT.botStopped(match.botName) : CHAT_TEXT.botIdle(match.botName), 'bot_stop');
   }
 
+  /** What was stored before PAN-8196 does not say, and waits for a week at most. */
+  const isOfThisConnection = ({ installationId, connectedAtMs }: MessengerMessage): boolean => {
+    const messenger = getManagedBotMessenger(refOf(installationId));
+    return messenger?.state === 'active' && (connectedAtMs === undefined || connectedAtMs === messenger.createdAtMs);
+  };
+
+  const mustBeOfThisConnection = (message: MessengerMessage): void => {
+    if (!isOfThisConnection(message)) throw new MessengerError('unauthorized', `${name.label} was disconnected since`);
+  };
+
   const door: GateDoor<MessengerMessage> = {
     name: provider,
     account: ({ installationId }) => installationId,
     tell,
-    allowed: (message) => deps.mayWrite(message),
+    allowed: async (message) => isOfThisConnection(message) && deps.mayWrite(message),
     current: async () => 'unknown',
     async run(kept, as, passed): Promise<RunResult> {
       // Only what the card showed goes along.
@@ -312,8 +336,12 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
         return { ok: true };
       });
     },
-    postAnswer: (message, text) => post(message.installationId, message, `${message.eventId}:answer:${hashOf(text)}`, api.safe(text), true),
+    async postAnswer(message, text) {
+      mustBeOfThisConnection(message);
+      await post(message.installationId, message, `${message.eventId}:answer:${hashOf(text)}`, api.safe(text), true);
+    },
     async postFiles(message, files, { arrived, signal }) {
+      mustBeOfThisConnection(message);
       for (const { name: file, bytes } of files) {
         const id = `${message.eventId}:file:${hashOf(`${file}\n${createHash('sha256').update(bytes).digest('hex')}`)}`;
         await postFile(message.installationId, message, id, { name: file, bytes, words: '' }, signal, true);
@@ -339,7 +367,7 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
         const admission = await deps.gate.admit({
           door: provider,
           eventKey: `${provider}:${message.installationId}:${message.eventId}`,
-          payload: message,
+          payload: { ...message, connectedAtMs: messenger.createdAtMs },
           writer: { id: message.person.id, name: message.person.label },
           owner: { id: messenger.owner?.id ?? null, name: messenger.owner?.label ?? null },
           async read(): Promise<WrittenMessage> {

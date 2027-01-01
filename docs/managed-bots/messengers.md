@@ -2,7 +2,8 @@
 
 How the operator connects a Telegram or Discord bot with a token of its own, and how its chats, topics, threads and roles reach the named bots (PAN-8195). Which named bot gets a message, and when
 an answer goes out, is the same as for Slack: [Managed bot routes](routes.md). Who may ask and who may approve is in [Managed bot authority](authority.md). User page:
-[Let people ask it from Telegram or Discord](../../configuration/bots.mdx#let-people-ask-it-from-telegram-or-discord).
+[Let people ask it from Telegram or Discord](../../configuration/bots.mdx#let-people-ask-it-from-telegram-or-discord). Feishu, Lark and Messages use the same parts; what is special there is in
+[Feishu, Lark and Messages for managed bots](localchat.md).
 
 **A requester is not an approver.** Somebody on the list of a connection, or with a role, can ask, read and get an answer, once the operator gave them a bot. Only the operator, with their own sign-in to
 the dashboard and the `approve` right, allows a sensitive step. Nothing that is written in Telegram or Discord settles one. No grant is derived from a text, the owner of a task, a schedule, a relay or
@@ -97,7 +98,8 @@ whom the operator also names keeps their access without the role.
 | `skipped` in the log | The message was too old, the bot may not look at its channel, or Overdeck failed on it 10 times. | Its writer sends it again. |
 | Nothing arrives at all | A second dashboard on the home (`isPeerDashboard`) receives nothing. | Start the primary one. |
 
-**To stop it,** disconnect the bot on its page. That ends the receiver, the routes behind it, every grant that came from there and what waits to be sent, stops the work, and deletes the token. To stop one named bot only,
+**To stop it,** disconnect the bot on its page. That ends the receiver, the routes behind it, every grant that came from there and what waits to be sent, stops the work, and deletes the token. What waits in "To approve" from there loses its words and files
+([the order](localchat.md#disconnect)). To stop one named bot only,
 disconnect its route.
 
 ## Code

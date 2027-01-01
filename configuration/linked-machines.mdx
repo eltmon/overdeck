@@ -759,6 +759,34 @@ Anywhere → Machines also has **Add a project** (operator-level links only), wh
 this machine's project to that machine; **Compare settings** and **Add a project** show
 only on Online rows.
 
+## Chat apps and the machine they run on
+
+A [Telegram, Discord, Feishu, Lark or Messages connection](/configuration/bots#let-people-ask-it-from-feishu-lark-or-messages) of your
+managed bots runs on one machine: the one whose dashboard you connected it in. A link to another machine does not share it, and Overdeck
+never moves it by itself. While that machine is off, nobody else answers.
+
+**Before you start:** each machine runs Overdeck. The managed bot lives on the machine that receives. For Messages, that machine is a Mac.
+
+**Use a linked Mac for Messages.** For example, you work on `desk`, a Linux computer, and `studio-mac` is linked:
+
+1. On `desk`, open **Bots → Show accounts → Connect a chat app**, choose **Messages** and press **Check this Mac**. Overdeck refuses,
+   because `desk` is no Mac, and names the linked Macs that answer now, such as `studio-mac`. Nothing was connected.
+2. Open the dashboard of `studio-mac`, and connect Messages there.
+3. Press **Send me a test**. The page says who got it, and that `studio-mac` sent it.
+
+**Move Feishu or Lark to another machine.** Disconnect the app on the old machine first, then connect it on the new one with the same app
+ID and app secret. Link your account and invite the people again. Messages that waited on the old machine are deleted there. If both
+machines stay connected with one app, the service gives each message to only one of them, and you cannot say which.
+
+**If the old machine is gone** and you brought its Overdeck database to a new one, the page of the app says **On another computer**. Press
+**Reconnect on this computer** and enter the app secret again. Do not run two machines with copies of the same `~/.overdeck` folder: both
+count as the same machine then, and both receive.
+
+**Who may approve.** Only you, in the dashboard of the machine that runs the bot. A linked machine cannot connect, test or disconnect a chat
+app, and a link gives nobody in a chat the right to approve.
+
+**Stop it.** Press **Disconnect** on the page of the app, on the machine that receives. Unlinking a machine does not stop its chat apps.
+
 ## Fleet Needs-You and search
 
 **Needs you** lists questions and permission prompts waiting on every online linked

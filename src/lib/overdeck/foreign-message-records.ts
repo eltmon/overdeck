@@ -396,6 +396,17 @@ export function endForeignMessage(
   ).run(end.status, end.reason ?? null, end.nowMs, id, from, revision).changes === 1;
 }
 
+/**
+ * Ends a waiting entry of an account that was disconnected, and deletes what its writer sent: the words, the message as the service
+ * brought it, and what stood around it. Who wrote, where and when stays. False: it was decided meanwhile.
+ */
+export function purgeForeignMessage(id: string, nowMs: number): boolean {
+  return database().prepare(`
+    UPDATE foreign_messages SET status = 'disconnected', text = '', edited_text = NULL, payload = '{}', context = NULL, passed_on = NULL, last_error = NULL, auto_at = NULL, auto_seconds = NULL, ended_at = ?, revision = revision + 1
+    WHERE id = ? AND status = 'waiting'
+  `).run(nowMs, id).changes === 1;
+}
+
 /** What became of the files, whatever the status of the entry is. */
 export function setForeignMessageFiles(id: string, files: ForeignMessageFiles): void {
   database().prepare('UPDATE foreign_messages SET passed_on = ? WHERE id = ?').run(JSON.stringify(files), id);

@@ -149,6 +149,13 @@ export function moveManagedBotRouteDelivery(id: string, from: ManagedBotRouteDel
   `).run(to.state, to.code ?? null, to.tries ?? null, next, isOver ? 1 : 0, to.content ?? null, id, from).changes === 1;
 }
 
+/** Lets go of what this connection of a bot has not begun to send, with the words. What is on its way keeps its own end. */
+export function blockManagedBotRouteDeliveries(routeId: string, nowMs: number): void {
+  for (const { id, state } of listOpenManagedBotRouteDeliveries().filter((delivery) => delivery.routeId === routeId)) {
+    if (state === 'later' || state === 'pending') moveManagedBotRouteDelivery(id, state, { state: 'blocked', code: 'route-off' }, nowMs);
+  }
+}
+
 /** The messages that are in the chat of their bot and have no result yet. */
 export function listAskedManagedBotRouteTurns(): ManagedBotRouteTurnRecord[] {
   return database().prepare("SELECT id FROM managed_bot_route_turns WHERE state = 'asked' ORDER BY created_at, id").all<{ id: string }>().flatMap(({ id }) => getManagedBotRouteTurn(id) ?? []);

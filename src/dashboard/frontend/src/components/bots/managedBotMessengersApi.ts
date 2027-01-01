@@ -1,11 +1,12 @@
 /**
- * PAN-8195 WI-3: the client for the Telegram and Discord bots that the operator connects with a token, `/api/managed-bots/messengers`.
+ * PAN-8195 WI-3: the client for the chat apps that the operator connects on this computer, `/api/managed-bots/messengers`: Telegram and
+ * Discord with a token, Feishu and Lark with an app, and Messages with a yes (PAN-8196).
  * Only the operator, signed in here, reads and changes them. A token goes to the server once and is kept in no cache here.
  */
 import { useQuery } from '@tanstack/react-query';
 import {
-  MANAGED_BOT_MESSENGER_PROVIDERS, type ManagedBotMessengerChange, type ManagedBotMessengerCheck, type ManagedBotMessengerCode, type ManagedBotMessengerCodeInput, type ManagedBotMessengerInput,
-  managedBotMessengerKey, type ManagedBotMessengerProvider, type ManagedBotMessengersOverview, type ManagedBotMessengerView,
+  MANAGED_BOT_MESSENGER_PROVIDERS, type ManagedBotMac, type ManagedBotMessengerChange, type ManagedBotMessengerCheck, type ManagedBotMessengerCode, type ManagedBotMessengerCodeInput, type ManagedBotMessengerInput,
+  managedBotMessengerKey, type ManagedBotMessengerProvider, type ManagedBotMessengersOverview, type ManagedBotMessengerTest, type ManagedBotMessengerView,
 } from '@overdeck/contracts';
 
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
@@ -14,13 +15,13 @@ import { type ManagedBotAnswer, unreachable } from './managedBotsApi';
 
 export const MANAGED_BOT_MESSENGERS_QUERY_KEY = ['managed-bot-messengers'] as const;
 const MESSENGERS = '/api/managed-bots/messengers';
-export const SERVICE_NAMES: Record<ManagedBotMessengerProvider, string> = { telegram: 'Telegram', discord: 'Discord' };
+export const SERVICE_NAMES: Record<ManagedBotMessengerProvider, string> = { telegram: 'Telegram', discord: 'Discord', feishu: 'Feishu', lark: 'Lark', imessage: 'Messages' };
 
 export const isMessenger = (provider: string): provider is ManagedBotMessengerProvider => (MANAGED_BOT_MESSENGER_PROVIDERS as readonly string[]).includes(provider);
 
 async function loadMessengers(): Promise<readonly ManagedBotMessengerView[]> {
   const { messengers } = await read<Partial<ManagedBotMessengersOverview>>(MESSENGERS);
-  if (!Array.isArray(messengers)) throw new ManagedBotChatError('Overdeck gave no list of Telegram and Discord bots.', null);
+  if (!Array.isArray(messengers)) throw new ManagedBotChatError('Overdeck gave no list of chat apps.', null);
   return messengers as readonly ManagedBotMessengerView[];
 }
 
@@ -39,10 +40,16 @@ async function ask<T>(path: string, body: object): Promise<ManagedBotAnswer<T>> 
     const response = await fetch(path, { method: 'POST', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify(body) });
     const value = (await response.json().catch(() => null)) as (T & { error?: string; code?: string }) | null;
     if (response.ok && value) return { ok: true, value };
-    return { ok: false, failure: { code: value?.code ?? 'request-failed', error: value?.error ?? `Request failed (${response.status})` } };
+    return { ok: false, failure: { ...value, code: value?.code ?? 'request-failed', error: value?.error ?? `Request failed (${response.status})` } };
   } catch {
     return unreachable;
   }
+}
+
+/** The linked Macs that came with a refusal, because this computer is none. Null: it was refused for something else. */
+export function macsOf(failure: object): readonly ManagedBotMac[] | null {
+  const { code, macs } = failure as { code?: unknown; macs?: unknown };
+  return code === 'unsupported-host' && Array.isArray(macs) ? (macs as readonly ManagedBotMac[]) : null;
 }
 
 /** Whose token it is. Changes nothing, here or at the service. */
@@ -57,5 +64,5 @@ export const changeMessenger = (messenger: ManagedBotMessengerView, change: Unse
 
 export const makeMessengerCode = (messenger: ManagedBotMessengerView, input: ManagedBotMessengerCodeInput) => ask<ManagedBotMessengerCode>(`${pathOf(messenger)}/code`, input);
 
-/** One fixed sentence, to the operator alone. */
-export const testMessenger = (messenger: ManagedBotMessengerView) => postOnce<string>(`${pathOf(messenger)}/test`, 'sentTo', {});
+/** One fixed sentence, to the operator alone. Says who got it, and from which computer. */
+export const testMessenger = (messenger: ManagedBotMessengerView) => postOnce<ManagedBotMessengerTest>(`${pathOf(messenger)}/test`, 'test', {});

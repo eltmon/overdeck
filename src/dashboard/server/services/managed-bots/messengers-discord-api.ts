@@ -96,7 +96,7 @@ export function createDiscordApi(fetchFn: typeof fetch = fetch): DiscordApi {
       const isPublic = app['bot_public'] === true;
       return {
         provider: 'discord', installationId: id, username: `@${username}`, name: discordLine(app['name']) || username,
-        link: `https://discord.com/oauth2/authorize?client_id=${appId}&scope=bot&permissions=${PERMISSIONS}`,
+        link: `https://discord.com/oauth2/authorize?client_id=${appId}&scope=bot&permissions=${PERMISSIONS}`, binding: null,
         checks: [
           { label: 'Read direct messages and answer them', isOk: true, hint: null },
           { label: 'In servers it reads only messages that mention it', isOk: true, hint: null },
