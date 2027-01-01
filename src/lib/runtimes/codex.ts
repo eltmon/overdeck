@@ -41,6 +41,7 @@ import type {
 import { CODEX_BEHAVIOR } from './behavior.js'
 import { syncCodexAuthCopy } from '../codex/auth-sync.js'
 import { syncCodexSkillsIntoHome } from './codex-skills.js'
+import { parse as parseToml } from '@iarna/toml'
 import { codexHookStateToml, mergeCodexHookState, readCodexHookState } from '../codex/hook-trust.js'
 import { tmuxCreateSession, tmuxKillSession, tmuxSessionExists } from './tmux-cli.js'
 import { hostEndpoint } from './host-transport.js'
@@ -59,6 +60,19 @@ function shellQuote(value: string): string {
 
 function escapeTomlBasicString(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+}
+
+/**
+ * PAN-8476: with a file that it cannot read, an older Codex ends and a newer one (0.180.0) goes on with its own
+ * defaults, so without the sandbox and the permissions chosen here. Such a file is never written, and the launch fails.
+ */
+function readableToml(text: string): string {
+  try {
+    parseToml(text)
+    return text
+  } catch (error) {
+    throw new Error(`Overdeck made a config.toml that Codex cannot read: ${error instanceof Error ? error.message : String(error)}`)
+  }
 }
 
 function hasImmutableNpxPackageSelector(args: string[] | undefined): boolean {
@@ -395,7 +409,7 @@ export function initCodexHome(codexHomeDir: string, opts: InitCodexHomeOpts): vo
       }
     }
     lines.push('')
-    writeFileSync(configPath, lines.join('\n'), { mode: 0o600 })
+    writeFileSync(configPath, readableToml(lines.join('\n')), { mode: 0o600 })
   }
 
   // Seed auth so Codex skips its blocking sign-in onboarding on a fresh home.

@@ -466,6 +466,27 @@ describe('initCodexHome', () => {
       expect(config()).not.toHaveProperty('windows')
     })
 
+    it('writes paths with a space, an umlaut, quotes and backslashes that the parser reads back (PAN-8476)', () => {
+      const folder = 'C:\\Users\\Jörg "J" Test\\new'
+      initCodexHome(agentHome(), {
+        effort: 'high', platform: 'win32', trustedDir: folder,
+        sandboxWorkspaceWrite: { networkAccess: true, writableRoots: [folder] },
+        mcpServers: { o: { type: 'stdio', command: `${folder}\\node.exe`, args: [folder], env: { HOME: folder } } },
+      })
+      expect(config()).toMatchObject({
+        projects: { [folder]: { trust_level: 'trusted' } },
+        sandbox_workspace_write: { writable_roots: [folder] },
+        mcp_servers: { o: { command: `${folder}\\node.exe`, args: [folder], env: { HOME: folder } } },
+      })
+    })
+
+    it('writes no file that the parser cannot read', () => {
+      initCodexHome(agentHome(), { effort: 'high' })
+      const before = readFileSync(join(agentHome(), 'config.toml'), 'utf-8')
+      expect(() => initCodexHome(agentHome(), { effort: 'high', trustedDir: '/a\nb' })).toThrow('config.toml that Codex cannot read')
+      expect(readFileSync(join(agentHome(), 'config.toml'), 'utf-8')).toBe(before)
+    })
+
     it('leaves the sandbox out when the folder is the whole profile', () => {
       const windowsIn = (trustedDir: string) => {
         initCodexHome(agentHome(), { effort: 'high', sandboxMode: 'workspace-write', trustedDir, platform: 'win32' })
