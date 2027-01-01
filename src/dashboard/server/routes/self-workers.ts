@@ -143,7 +143,7 @@ async function startChromeHelper(body: Record<string, unknown>, parentId: string
   const parsed = parseStartWorkerBody(body);
   if (!parsed.ok) return { status: 400, body: { error: parsed.error } };
   try {
-    const { id, queue } = await (deps.startChromeHelper ?? startWorker)({ ...parsed.value, parentId, chrome: true, delegationId, recheck: { grant } });
+    const { id, queue }: { id: string; queue?: DelegationQueueTicket } = await (deps.startChromeHelper ?? startWorker)({ ...parsed.value, parentId, chrome: true, delegationId, recheck: { grant } });
     return { status: 200, body: { workerId: id, remote: false, reason: null, ...(queue ? { queue } : {}), next: { tool: 'task_wait', arguments: { workerId: id } } } };
   } catch (error) {
     const refusal = budgetRefusalResponse(error) ?? policyRefusalResponse(error);

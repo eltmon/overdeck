@@ -298,7 +298,7 @@ export async function startMatchedWorker(
       return sent.status === 200 ? { status: 200, body: { ...sent.body as Record<string, unknown>, ...matched } } : { status: sent.status, body: { ...sent.body as Record<string, unknown>, delegationId } };
     }
     try {
-      const { id, queue } = await (deps.start ?? startWorker)({ ...worker, parentId: parentId as string | null, delegationId, confirm, policy, recheck });
+      const { id, queue }: { id: string; queue?: DelegationQueueTicket } = await (deps.start ?? startWorker)({ ...worker, parentId: parentId as string | null, delegationId, confirm, policy, recheck });
       emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'timeline', message: startedMessage(id, worker.issueId, queue), issueId: worker.issueId, details: JSON.stringify({ workerId: id }) });
       return { status: 200, body: { id, remote: false, message: queue ? ticketText(queue) : 'started on this computer', ...(queue ? { queue } : {}), ...matched } };
     } catch (error) {
