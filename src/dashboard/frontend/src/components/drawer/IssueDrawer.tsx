@@ -10,6 +10,7 @@ import { TrackerButton } from '../issue-link/TrackerButton';
 import { useOpenFullPage } from '../issue-link/useOpenFullPage';
 import { IssueDetail, type IssueDetailTabId } from '../issue-detail/IssueDetail';
 import { useDrawerData } from './useDrawerData';
+import { useDrawerFocus } from './useDrawerFocus';
 import { useDrawerKeys } from './useDrawerKeys';
 import { IssueView } from '../issue-view/IssueView';
 import { IssueTitleRow } from '../issue-view/IssueTitleRow';
@@ -38,6 +39,7 @@ export function IssueDrawer() {
   const { issue, issueStatus, agents, derived, tasks } = useDrawerData();
   const openFullPage = useOpenFullPage(drawer.issueId);
   const panelRef = useRef<HTMLElement>(null);
+  const onPanelKeyDown = useDrawerFocus(panelRef, drawer.issueId);
   useDrawerKeys(panelRef, drawer.issueId);
   const [closeSlot, setCloseSlot] = useState<HTMLDivElement | null>(null);
   const { state: projectState } = useIssueProject(drawer.issueId);
@@ -118,11 +120,13 @@ export function IssueDrawer() {
         ref={panelRef}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-label={issue ? `Issue ${issue.identifier}` : `Issue ${drawer.issueId}`}
         data-testid="issue-drawer"
         data-issue-scroller=""
-        className={cn(DRAWER_PANEL_CLASS, 'origin-right whole-scroll:[overflow-anchor:none] animate-[issue-drawer-slide-in_200ms_ease-in-out]')}
+        className={cn(DRAWER_PANEL_CLASS, 'outline-none origin-right whole-scroll:[overflow-anchor:none] animate-[issue-drawer-slide-in_200ms_ease-in-out]')}
         onClick={(event) => event.stopPropagation()}
+        onKeyDown={onPanelKeyDown}
       >
         {/* PAN-8265: the ✕ stands here between the header and the row of tabs. Sticky, not fixed: over a fixed button the wheel
             does not scroll the drawer. */}
