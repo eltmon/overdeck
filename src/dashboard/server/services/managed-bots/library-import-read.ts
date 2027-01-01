@@ -348,6 +348,15 @@ interface Source {
   readonly purpose: string;
   readonly avatar?: unknown;
 }
+/** The `Name:` of an IDENTITY.md. Each line alone and with no two parts that match the same signs, so a file made for it takes no longer than another. */
+function namedIn(identity: string): string {
+  for (const line of identity.split(/[\r\n\u2028\u2029]+/)) {
+    const name = /^[^\w:]*name[^\w:]*:\W*(\w.*)$/i.exec(line)?.[1];
+    if (name) return name.replace(/[*_`]/g, '');
+  }
+  return '';
+}
+
 const ONE: Pick<Source, 'agents' | 'agent'> = { agents: [], agent: null };
 
 async function readOpenClaw(collect: Collector, files: ManagedBotImportFiles): Promise<Source> {
@@ -362,7 +371,7 @@ async function readOpenClaw(collect: Collector, files: ManagedBotImportFiles): P
   }
   await readSkills(collect, files, base, new Set());
   await readJobs(collect, 'cron/jobs.json');
-  return { ...ONE, name: /^\W*name\W*:\W*(\w.*)$/im.exec(identity ?? '')?.[1]?.replace(/[*_`]/g, '') ?? '', purpose: '' };
+  return { ...ONE, name: namedIn(identity ?? ''), purpose: '' };
 }
 
 async function readHermes(collect: Collector, files: ManagedBotImportFiles): Promise<Source> {

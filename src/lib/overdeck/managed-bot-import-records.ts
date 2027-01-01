@@ -5,7 +5,8 @@
  *   after it, so an import that stopped in the middle can be undone.
  * - `managed_bot_import_parts`: what each part of a source became at a bot, with the hash of the text as the source had it. The next import
  *   from the same place compares with it, so it finds what a person changed and never makes the same thing twice.
- * - `managed_bot_imported_skills`: the text of skills that were imported for one bot. `waiting` text is read by people only.
+ * - `managed_bot_imported_skills`: the text of skills that were imported for one bot. `waiting` text is read by people only. An accepted
+ *   text keeps the accepted one that it replaced (`previous`), and the step of an import keeps the waiting one, so an undo finds both.
  *
  * Instructions, notes and rules are not here: the services of the bot store them. Nothing here is a credential.
  */
@@ -24,6 +25,21 @@ export interface ManagedBotImportPartRecord {
   readonly hash: string;
 }
 
+export interface ManagedBotSkillText {
+  readonly description: string;
+  readonly text: string;
+  readonly hash: string;
+  /** The accepted text that this one replaced when it was accepted. */
+  readonly previous: ManagedBotSkillText | null;
+}
+
+/** What a bot had of a skill right before an import. */
+export interface ManagedBotSkillBefore {
+  readonly waiting: ManagedBotSkillText | null;
+  /** The hash of the accepted text. */
+  readonly accepted: string | null;
+}
+
 export interface ManagedBotImportStep {
   readonly key: string;
   readonly kind: ManagedBotImportKind;
@@ -31,8 +47,8 @@ export interface ManagedBotImportStep {
   /** Null until the change is there. */
   readonly ref: string | null;
   readonly hash: string;
-  /** The revision or the rule that a person gets back; null for a part that was added. */
-  readonly before: { readonly revision: number } | { readonly rule: { readonly name: string; readonly task: string; readonly trigger: ManagedBotRuleTrigger } } | null;
+  /** The revision, the rule or the skill that a person gets back; null for a part that was added. */
+  readonly before: { readonly revision: number } | { readonly skill: ManagedBotSkillBefore } | { readonly rule: { readonly name: string; readonly task: string; readonly trigger: ManagedBotRuleTrigger } } | null;
   /** What was known about the part before. */
   readonly known: ManagedBotImportPartRecord | null;
 }
@@ -62,7 +78,7 @@ interface ImportRow {
 const CREATE_TABLES = [
   'CREATE TABLE IF NOT EXISTS `managed_bot_imports` (`id` text PRIMARY KEY NOT NULL, `host_id` text NOT NULL, `bot_id` text, `is_new` integer NOT NULL, `source` text NOT NULL, `label` text NOT NULL, `origin` text NOT NULL, `fingerprint` text NOT NULL, `state` text NOT NULL, `steps` text NOT NULL, `operation_id` text NOT NULL, `request` text NOT NULL, `created_at` integer NOT NULL, UNIQUE (`host_id`, `operation_id`))',
   'CREATE TABLE IF NOT EXISTS `managed_bot_import_parts` (`bot_id` text NOT NULL, `origin` text NOT NULL, `key` text NOT NULL, `kind` text NOT NULL, `ref` text NOT NULL, `hash` text NOT NULL, PRIMARY KEY (`bot_id`, `origin`, `key`))',
-  'CREATE TABLE IF NOT EXISTS `managed_bot_imported_skills` (`bot_id` text NOT NULL, `name` text NOT NULL, `state` text NOT NULL, `description` text NOT NULL, `text` text NOT NULL, `hash` text NOT NULL, `at` integer NOT NULL, PRIMARY KEY (`bot_id`, `name`, `state`))',
+  'CREATE TABLE IF NOT EXISTS `managed_bot_imported_skills` (`bot_id` text NOT NULL, `name` text NOT NULL, `state` text NOT NULL, `description` text NOT NULL, `text` text NOT NULL, `hash` text NOT NULL, `previous` text, `at` integer NOT NULL, PRIMARY KEY (`bot_id`, `name`, `state`))',
 ].join(';\n');
 
 const tableReady = new WeakSet<SqliteDatabase>();
@@ -145,35 +161,71 @@ export const managedBotsOfImport = (origin: string): string[] =>
 export const listManagedBotImportParts = (botId: string, origin: string): ManagedBotImportPartRecord[] =>
   database().prepare('SELECT key, kind, ref, hash FROM managed_bot_import_parts WHERE bot_id = ? AND origin = ?').all<{ key: string; kind: ManagedBotImportKind; ref: string; hash: string }>(botId, origin);
 
-export interface ManagedBotImportedSkillRecord {
+export interface ManagedBotImportedSkillRecord extends ManagedBotSkillText {
   readonly name: string;
   readonly state: 'waiting' | 'accepted';
-  readonly description: string;
-  readonly text: string;
-  readonly hash: string;
 }
 
+type SkillRow = Omit<ManagedBotImportedSkillRecord, 'previous'> & { readonly previous: string | null };
+
 export const listManagedBotImportedSkills = (botId: string): ManagedBotImportedSkillRecord[] =>
-  database().prepare('SELECT name, state, description, text, hash FROM managed_bot_imported_skills WHERE bot_id = ? ORDER BY name, state').all<{ name: string; state: 'waiting' | 'accepted'; description: string; text: string; hash: string }>(botId);
+  database().prepare('SELECT name, state, description, text, hash, previous FROM managed_bot_imported_skills WHERE bot_id = ? ORDER BY name, state').all<SkillRow>(botId)
+    .map((row) => ({ ...row, previous: row.previous === null ? null : JSON.parse(row.previous) as ManagedBotSkillText }));
 
 /** The text that the bot may read. */
-export const managedBotImportedSkill = (botId: string, name: string): ManagedBotImportedSkillRecord | null =>
-  listManagedBotImportedSkills(botId).find((skill) => skill.name === name && skill.state === 'accepted') ?? null;
+export const managedBotImportedSkill = (botId: string, name: string): ManagedBotImportedSkillRecord | null => skillIn(botId, name, 'accepted');
 
-/** Another text of a skill that the bot has already waits beside it. */
-export function holdManagedBotImportedSkill(botId: string, { name, description, text, hash }: Omit<ManagedBotImportedSkillRecord, 'state'>, nowMs: number): void {
-  database().prepare("INSERT INTO managed_bot_imported_skills (bot_id, name, state, description, text, hash, at) VALUES (?, ?, 'waiting', ?, ?, ?, ?) ON CONFLICT (bot_id, name, state) DO UPDATE SET description = excluded.description, text = excluded.text, hash = excluded.hash, at = excluded.at")
-    .run(botId, name, description, text, hash, nowMs);
+const skillIn = (botId: string, name: string, state: ManagedBotImportedSkillRecord['state']): ManagedBotImportedSkillRecord | null =>
+  listManagedBotImportedSkills(botId).find((skill) => skill.name === name && skill.state === state) ?? null;
+
+const textOf = ({ description, text, hash, previous }: ManagedBotSkillText): ManagedBotSkillText => ({ description, text, hash, previous });
+
+/** Puts a text in its place, or empties the place. */
+function putSkill(db: SqliteDatabase, botId: string, name: string, state: ManagedBotImportedSkillRecord['state'], skill: ManagedBotSkillText | null, nowMs: number): void {
+  db.prepare('DELETE FROM managed_bot_imported_skills WHERE bot_id = ? AND name = ? AND state = ?').run(botId, name, state);
+  if (!skill) return;
+  db.prepare('INSERT INTO managed_bot_imported_skills (bot_id, name, state, description, text, hash, previous, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(botId, name, state, skill.description, skill.text, skill.hash, skill.previous && JSON.stringify(skill.previous), nowMs);
+}
+
+/** For the step of an import, right before `holdManagedBotImportedSkill`. */
+export function managedBotSkillBefore(botId: string, name: string): ManagedBotSkillBefore {
+  const waiting = skillIn(botId, name, 'waiting');
+  return { waiting: waiting && textOf(waiting), accepted: skillIn(botId, name, 'accepted')?.hash ?? null };
+}
+
+/** Another text of a skill that the bot has already waits beside it. The text that was accepted before does not wait again. */
+export function holdManagedBotImportedSkill(botId: string, { name, ...skill }: Pick<ManagedBotImportedSkillRecord, 'name' | 'description' | 'text' | 'hash'>, nowMs: number): void {
+  const db = database();
+  db.transaction(() => putSkill(db, botId, name, 'waiting', skillIn(botId, name, 'accepted')?.hash === skill.hash ? null : { ...skill, previous: null }, nowMs))();
 }
 
 /** Only the text with this hash, so that nobody accepts another one than they read. False when it is not there. */
-export function acceptManagedBotImportedSkill(botId: string, name: string, hash: string): boolean {
+export function acceptManagedBotImportedSkill(botId: string, name: string, hash: string, nowMs: number): boolean {
   const db = database();
   return db.transaction(() => {
-    if (!db.prepare("SELECT 1 FROM managed_bot_imported_skills WHERE bot_id = ? AND name = ? AND state = 'waiting' AND hash = ?").get(botId, name, hash)) return false;
-    db.prepare("DELETE FROM managed_bot_imported_skills WHERE bot_id = ? AND name = ? AND state = 'accepted'").run(botId, name);
-    db.prepare("UPDATE managed_bot_imported_skills SET state = 'accepted' WHERE bot_id = ? AND name = ? AND state = 'waiting'").run(botId, name);
+    const waiting = skillIn(botId, name, 'waiting');
+    if (waiting?.hash !== hash) return false;
+    const replaced = skillIn(botId, name, 'accepted');
+    putSkill(db, botId, name, 'accepted', { ...textOf(waiting), previous: replaced && textOf(replaced) }, nowMs);
+    putSkill(db, botId, name, 'waiting', null, nowMs);
     return true;
+  })();
+}
+
+/**
+ * Gives a bot back what it had of a skill before an import wrote the text with this hash. When that text is not there any more, a person
+ * took it away, and what is there stays.
+ */
+export function takeBackManagedBotImportedSkill(botId: string, name: string, hash: string, before: ManagedBotSkillBefore, nowMs: number): void {
+  const db = database();
+  db.transaction(() => {
+    const accepted = skillIn(botId, name, 'accepted');
+    const wasAccepted = before.accepted === hash;
+    if (accepted?.hash === hash) {
+      if (!wasAccepted) putSkill(db, botId, name, 'accepted', accepted.previous, nowMs);
+    } else if (wasAccepted || skillIn(botId, name, 'waiting')?.hash !== hash) return;
+    putSkill(db, botId, name, 'waiting', before.waiting, nowMs);
   })();
 }
 

@@ -130,7 +130,7 @@ const why = (preview: Pick<ManagedBotImportPreview, 'skipped'>, text: string): s
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  doors.rules.save = rules.save;
+  Object.assign(doors.rules, rules);
   closeOverdeckDatabase();
   for (const file of ['overdeck.db', 'overdeck.db-wal', 'overdeck.db-shm']) rmSync(join(TEST_HOME, file), { force: true });
   rmSync(join(TEST_HOME, 'old'), { recursive: true, force: true });
@@ -391,6 +391,112 @@ describe('import.ac2', () => {
     expect((await read()).json).toMatchObject({ text: 'Read the table, then say when it is high.' });
     await decide('remove', waiting!.digest);
     expect([(await read()).status, getManagedBot(bot.id)!.skills]).toEqual([403, []]);
+  });
+
+  describe('a skill that an import replaced', () => {
+    const KEY = 'skill:tides';
+    const write = (text: string): void => put({ 'workspace/skills/tides/SKILL.md': skill('tides', text) });
+    const listOf = async (botId: string) => (await call<ManagedBotImports>(OWNER, 'GET', `${botId}/imports`)).json;
+    const shown = async (botId: string) => (await listOf(botId)).skills.map(({ text, state }) => [text, state]);
+    const undo = async (botId: string) => {
+      const last = (await listOf(botId)).imports.find(({ state }) => state !== 'undone')!;
+      const { status, json } = await call(OWNER, 'POST', `imports/${last.id}/undo`);
+      expect([status, json]).toEqual([200, { kept: [], archived: false }]);
+    };
+    const decide = async (botId: string, decision: string, text: string): Promise<void> => {
+      const { digest } = (await listOf(botId)).skills.find((one) => one.text === text)!;
+      expect((await call(OWNER, 'POST', `${botId}/imported-skills`, { name: 'tides', decision, digest, operationId: op() })).status).toBe(200);
+    };
+    const stateNow = async () => states(await look('openclaw'))[KEY];
+    async function first(): Promise<string> {
+      put(openClaw());
+      write('One.');
+      return (await imported(await look('openclaw'))).bot.id;
+    }
+    async function next(text: string): Promise<void> {
+      write(text);
+      await imported(await look('openclaw'), { take: [KEY] });
+    }
+
+    it('comes back accepted after each undo, and the bot can read it again', async () => {
+      const id = await first();
+      await decide(id, 'accept', 'One.');
+      for (const text of ['Two.', 'Three.']) {
+        await next(text);
+        await decide(id, 'accept', text);
+      }
+      expect(await shown(id)).toEqual([['Three.', 'accepted']]);
+      await undo(id);
+      expect(await shown(id)).toEqual([['Two.', 'accepted']]);
+      await undo(id);
+      expect([await shown(id), getManagedBot(id)!.skills]).toEqual([[['One.', 'accepted']], ['imported/tides']]);
+      write('One.');
+      expect(await stateNow()).toBe('same');
+      write('Two.');
+      expect(await stateNow()).toBe('changed');
+    });
+
+    it('waits again when it was waiting', async () => {
+      const id = await first();
+      await next('Two.');
+      await undo(id);
+      expect([await shown(id), getManagedBot(id)!.skills]).toEqual([[['One.', 'waiting']], []]);
+      // Also when the new text was accepted in between.
+      await next('Two.');
+      await decide(id, 'accept', 'Two.');
+      await undo(id);
+      expect([await shown(id), getManagedBot(id)!.skills]).toEqual([[['One.', 'waiting']], []]);
+      write('One.');
+      expect(await stateNow()).toBe('same');
+    });
+
+    it('is as it was when a later part of the import is refused or Overdeck stops there', async () => {
+      const id = await first();
+      write('Two.');
+      put(Object.fromEntries(Object.entries(openClaw({ payload: { kind: 'agentTurn', message: 'Write a short list.' } })).filter(([path]) => path === 'cron/jobs.json')));
+      doors.rules.change = async () => ({ status: 409, body: { code: 'stale-version', error: 'The rule has changed.' } });
+      expect(await accept(await look('openclaw'))).toMatchObject({ status: 409, json: { error: 'Nothing was imported. The rule has changed.' } });
+      expect(await shown(id)).toEqual([['One.', 'waiting']]);
+
+      doors.rules.change = async () => { throw new Error('stopped'); };
+      const preview = await look('openclaw');
+      await expect(service.accept(OWNER, { source: 'openclaw', path: OLD, digest: preview.digest, take: open(preview), operationId: op() })).rejects.toThrow('stopped');
+      expect(await shown(id)).toEqual([['Two.', 'waiting']]);
+      const { json } = await call(OWNER, 'POST', `imports/${(await listOf(id)).imports[0]!.id}/undo`);
+      expect(json).toEqual({ kept: ['Morning list (look whether it was saved)'], archived: false });
+      expect(await shown(id)).toEqual([['One.', 'waiting']]);
+    });
+
+    it('does not come back when a person removed it', async () => {
+      const id = await first();
+      await decide(id, 'accept', 'One.');
+      await next('Two.');
+      await decide(id, 'remove', 'One.');
+      await decide(id, 'accept', 'Two.');
+      await undo(id);
+      expect([await shown(id), getManagedBot(id)!.skills]).toEqual([[], []]);
+    });
+
+    it('does not wait beside the same accepted text', async () => {
+      const id = await first();
+      await decide(id, 'accept', 'One.');
+      await next('Two.');
+      await next('One.');
+      expect(await shown(id)).toEqual([['One.', 'accepted']]);
+      await undo(id);
+      expect(await shown(id)).toEqual([['One.', 'accepted'], ['Two.', 'waiting']]);
+    });
+  });
+
+  it('reads the name of a bot also from a file that was made to take long', async () => {
+    for (const [identity, name] of [['\n'.repeat(250_000), 'Bot from OpenClaw'], [`name${':'.repeat(200_000)}`, 'Bot from OpenClaw'], [`${'*'.repeat(200_000)}\n**Name:** Pier\n`, 'Pier']] as const) {
+      put({ 'workspace/SOUL.md': 'You answer briefly.', 'workspace/IDENTITY.md': identity });
+      const startedAt = performance.now();
+      const { status, json } = await call(OWNER, 'POST', 'imports/preview', { source: 'openclaw', path: OLD });
+      expect([status, json['bot']?.name]).toEqual([200, name]);
+      // It took more than 20 seconds before. The margin is for a busy computer.
+      expect(performance.now() - startedAt).toBeLessThan(4_000);
+    }
   });
 
   it('puts what it remembers only into the notes of the operator', async () => {

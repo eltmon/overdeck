@@ -203,7 +203,7 @@ function Export({ botId }: { botId: string }) {
     URL.revokeObjectURL(url);
   }
   return (
-    <LibrarySection title="Take it to another computer" hint="A file with its instructions, your private notes for it, its schedules and its accepted skills. “Take over a bot” on the other computer reads it.">
+    <LibrarySection title="Take it to another computer" hint="A file with its instructions, the notes that you can read, its schedules and its accepted skills. “Take over a bot” on the other computer reads it.">
       {!wanted && <button type="button" className={`${BUTTON} mt-2`} onClick={() => setWanted(true)}>See what the file holds</button>}
       {wanted && exported.isPending && <p className="mt-2 text-sm text-muted-foreground">Collecting it…</p>}
       {exported.error && <p role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-destructive">{exported.error.message}<button type="button" className={BUTTON} onClick={() => void exported.refetch()}>Try again</button></p>}

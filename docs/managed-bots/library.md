@@ -27,6 +27,7 @@ any of them. The specialists ask for a sensitive step through the same approval 
 - The reports of the specialists are made from records each time and are stored nowhere. The Flywheel bot only asks for the start of a released issue. It is not the
   [Flywheel](../FLYWHEEL.md) loop, and it does not replace it.
 - An import reads OpenClaw, Hermes, OpenBot and the export of Overdeck. It takes instructions, memory, the texts of skills and the times of schedules, and nothing else.
+- A note without a heading has only its text as its name. When the source changes it, for example an entry in the memory of Hermes, the next import offers it as a new note, and the old one stays. Delete the old one yourself.
 - **Unverified live:** the layouts of OpenClaw, Hermes and OpenBot come from their public documentation, read at the end of 2026. The tests use folders that were made up after it. No real installation, account or provider took
   part. What is not as expected is listed as left out.
 
@@ -37,10 +38,10 @@ The tables are in `overdeck.db`. Each has one file that writes it.
 | State | Written by | Notes |
 | --- | --- | --- |
 | The jobs | `src/lib/managed-bots/starter-jobs.ts`, `specialist-jobs.ts` | They ship with Overdeck. An `id` never changes. Who changes a text or a need raises `version`. |
-| `managed_bot_library` | `src/lib/overdeck/managed-bot-library-records.ts` | Which job and version a bot was made from, the answers, and a hash of each text as it was made. The hashes tell later what a person changed. |
+| `managed_bot_library` | `src/lib/overdeck/managed-bot-library-records.ts` | Which job and version a bot was made from, the answers, and a hash of each text as it was made. The hashes tell later what a person changed. The row is written right after the bot, because the limits of the Flywheel specialist hold for a bot with this row. |
 | `managed_bot_imports` | `src/lib/overdeck/managed-bot-import-records.ts` | One row for each accepted import, with its steps. A step is written before its change and again after it. |
 | `managed_bot_import_parts` | the same | What each part of a source became, with the hash of the text as the source had it. |
-| `managed_bot_imported_skills` | the same | The text of imported skills: `waiting` or `accepted`. |
+| `managed_bot_imported_skills` | the same | The text of imported skills: `waiting` or `accepted`. An accepted one holds the text that it replaced in `previous`. |
 | The bot, its notes, its rules | `identity-directory.ts`, `memory-storage.ts`, `automation-rules.ts` | The library and the import write only through these services, so every check of theirs holds. |
 
 Rules that the services keep:
@@ -49,7 +50,9 @@ Rules that the services keep:
 - **What was shown is what is saved.** An update of a job, an import, the yes to a skill and the sending of a finding each carry the digest of what was shown. Anything else answers 409 `stale-version` and changes nothing.
 - **What a person changed stays.** An update replaces a text only while it is the one that the job wrote. An import says `kept` or `conflict` and waits for a choice.
 - **A rule starts as a draft.** Only `enable` by the operator in person, with the digest of the preview of the rule, starts it. An imported schedule has no actions either.
-- **All or nothing.** When one part of an import is refused, what was saved before it is taken back. An import that Overdeck did not finish is `interrupted` and can be undone.
+- **An undo gives back what was there.** The step of an import keeps the waiting text of a skill, and an accepted text keeps the accepted one that it replaced. So a skill comes back as it was, waiting or accepted. What a
+  person removed in the meantime stays away.
+- **All or nothing.** When one part of an import is refused, what was saved before it is taken back, in the same way as an undo. An import that Overdeck did not finish is `interrupted` and can be undone.
 - **No credential.** Files with logins and keys are not read. A line that looks like a secret is left out and named without its text. Errors, logs and telemetry hold codes and the names of routes only.
 
 ## Authorization
@@ -121,8 +124,8 @@ Run from the repository root, except where noted. All of them use temporary home
 
 | Item | Test | Proves |
 | --- | --- | --- |
-| catalog | `src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts` | 24 jobs with a preview each; a preview names what is missing and writes nothing; one save makes one bot with its instructions and a draft, also when it is sent twice; only the operator in person; an update keeps what a person changed, and adds no account and no tool. |
+| catalog | `src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts` | 24 jobs with a preview each; a preview names what is missing and writes nothing; one save makes one bot with its instructions and a draft, also when it is sent twice; its job is known from the start; only the operator in person; an update keeps what a person changed, and adds no account and no tool. |
 | specialists | `src/dashboard/server/services/managed-bots/__tests__/library-specialists.test.ts` | Each report only from records, with its evidence and what could not be read; no project that the reader may not see; the Flywheel asks only for released issues, and the start is refused when the release was taken back; a finding that changed is not sent. |
-| import | `src/dashboard/server/services/managed-bots/__tests__/library-import.test.ts` | The layouts; secrets, logins, hooks, servers and people left out with a reason; links, paths that leave the folder and archives that grow refused; a second import that finds edits; undo, also after an interruption; an export and its import. |
+| import | `src/dashboard/server/services/managed-bots/__tests__/library-import.test.ts` | The layouts; secrets, logins, hooks, servers and people left out with a reason; links, paths that leave the folder and archives that grow refused; a second import that finds edits; undo, also after an interruption; a replaced skill that comes back as it was after an undo, a refusal or a stop; a name file made to take long; an export and its import. |
 | gallery | `src/dashboard/frontend/src/components/bots/__tests__/library-gallery.test.tsx` (from `src/dashboard/frontend`) | CI Doctor shown without a right to write, then one bot and its Home; only missing inputs asked; an import as text without a link, and nothing saved before the yes; a schedule that stays a draft; refusals, old answers and no answer. |
 | all | `src/dashboard/frontend/tests/pan-8199-bot-library.spec.ts` (Playwright, after `npm run build`) | The same in a browser against an isolated dashboard at 1280 and 390 px, from the keyboard, and offline. |

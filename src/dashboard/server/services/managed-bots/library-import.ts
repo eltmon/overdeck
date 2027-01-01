@@ -53,11 +53,14 @@ import {
   listManagedBotImports,
   type ManagedBotImportPartRecord,
   type ManagedBotImportRecord,
+  managedBotImportedSkill,
   managedBotImportReplay,
   type ManagedBotImportStep,
+  managedBotSkillBefore,
   managedBotsOfImport,
   removeManagedBotImportedSkill,
   saveManagedBotImportProgress,
+  takeBackManagedBotImportedSkill,
   undoneManagedBotImport,
 } from '../../../../lib/overdeck/managed-bot-import-records.js';
 import { managedBotTextHash } from '../../../../lib/overdeck/managed-bot-library-records.js';
@@ -301,9 +304,11 @@ export function importManagedBotLibrary(admission: Pick<ManagedBotAdmission, 'id
       }
       let reply: ManagedBotAnswer | null = null;
       if (kind === 'skill') {
-        const isAccepted = listManagedBotImportedSkills(bot.id).some((skill) => skill.name === ref && skill.state === 'accepted' && skill.hash === hash);
-        if (isAccepted) reply = await dropSkill(credential, bot.id, ref, undoId(key));
-        if (reply === null || reply.status < 300) removeManagedBotImportedSkill(bot.id, ref, hash);
+        const had = before && 'skill' in before ? before.skill : { waiting: null, accepted: null };
+        const accepted = managedBotImportedSkill(bot.id, ref);
+        // The name stays in the profile when an accepted text comes back.
+        if (accepted?.hash === hash && had.accepted !== hash && !accepted.previous) reply = await dropSkill(credential, bot.id, ref, undoId(key));
+        if (reply === null || reply.status < 300) takeBackManagedBotImportedSkill(bot.id, ref, hash, had, deps.now());
       } else if (kind === 'rule') {
         const rule = await ruleOf(credential, ref);
         if (!rule) continue;
@@ -386,7 +391,9 @@ export function importManagedBotLibrary(admission: Pick<ManagedBotAdmission, 'id
         }
         for (const one of chosen) {
           const { key, title, content } = one.part;
-          const step: ManagedBotImportStep = { key, kind: content.kind, title, ref: null, hash: hashOf(content), before: one.now?.before ?? null, known: known.get(key) ?? null };
+          // The place of a skill is its name, so an undo finds it also when Overdeck stops right after this.
+          const place = content.kind === 'skill' ? { ref: content.name, before: { skill: managedBotSkillBefore(bot.id, content.name) } } : { ref: null, before: one.now?.before ?? null };
+          const step: ManagedBotImportStep = { key, kind: content.kind, title, ...place, hash: hashOf(content), known: known.get(key) ?? null };
           saveManagedBotImportProgress(id, bot.id, [...steps, step]);
           const saved = await save(credential, bot, target === null, one, operationId);
           if (isAnswer(saved)) {
@@ -455,7 +462,7 @@ export function importManagedBotLibrary(admission: Pick<ManagedBotAdmission, 'id
         // The name alone gives the bot nothing, because it reads only an accepted text.
         const named = bot.skills.includes(id) ? null : await doors.directory.edit(credential, botId, { changes: { skills: [...bot.skills, id] }, revision: bot.revision, operationId: own });
         if (named && named.status >= 300) return named;
-        if (!acceptManagedBotImportedSkill(botId, name, digest)) return STALE;
+        if (!acceptManagedBotImportedSkill(botId, name, digest, deps.now())) return STALE;
       }
       return this.list(credential, botId);
     },
