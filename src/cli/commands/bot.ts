@@ -11,6 +11,7 @@
 import type { Command } from 'commander';
 
 import type { BotCreateOptions, BotEditOptions, BotStateAction } from './bot-managed.js';
+import type { BotRuleAction, BotRuleOptions } from './bot-rules.js';
 import type { BotCliDeps } from './bot-shared.js';
 import type { BotTellOptions } from './bot-tell.js';
 
@@ -30,6 +31,33 @@ function withFields(command: Command): Command {
     .option('--project <key>', 'A project it may work in; repeat for more', collect, [])
     .option('--skill <name>', 'A skill it may use; repeat for more', collect, [])
     .option('--json', 'Print the bot as JSON');
+}
+
+/** The options `rule add` and `rule edit` share. */
+function withRuleFields(command: Command): Command {
+  return command
+    .option('--name <name>', 'A short name')
+    .option('--task <text>', 'What the bot does in each run')
+    .option('--once <time>', 'One time, such as 2027-01-31T09:00:00-05:00')
+    .option('--every <time>', 'An interval from 60m to 7d, such as 6h')
+    .option('--hourly', 'Every hour')
+    .option('--daily <time>', 'Every day at this time, such as 09:00')
+    .option('--weekdays <time>', 'Monday to Friday at this time')
+    .option('--weekly <day-and-time>', 'Once a week, such as "fri 16:00"')
+    .option('--cron <expression>', 'Five fields, such as "0 9 * * 1-5"')
+    .option('--on <source>', 'Run for the events of github, webhook or chat instead of at a time')
+    .option('--event <name>', 'With --on github: what starts it, such as review.approved; repeat for more', collect, [])
+    .option('--actor <name>', 'With --on: who can start it, a GitHub login or slack:<id>; repeat for more', collect, [])
+    .option('--branch <name>', 'With --on: only this head branch, and feature/* for all that begin so; repeat for more', collect, [])
+    .option('--time-zone <zone>', 'The zone of the time, such as America/New_York (default: this computer)')
+    .option('--project <key>', 'The project it works on (default: that of the chat)')
+    .option('--precheck <json>', 'What has to hold before a run, or none')
+    .option('--allow <action>', 'What a run may do beside answering: items, tool.call, issue.start or workers.start; repeat for more', collect, [])
+    .option('--home', 'Answer in the Home chat (the default)')
+    .option('--new-chat', 'Answer in a new chat for each run')
+    .option('--chat <id>', 'Answer in this chat')
+    .option('--room <room>', 'Answer in this thread of a connected chat, as `pan bot rule rooms` lists it')
+    .option('--json', 'Print the rule as JSON');
 }
 
 async function runWith(run: (deps: BotCliDeps) => Promise<number>): Promise<void> {
@@ -94,6 +122,60 @@ export function registerBotCommands(program: Command): void {
     .option('--clear-skills', 'Take away every skill')
     .action((name: string, options: BotEditOptions) =>
       runWith(async (deps) => (await import('./bot-managed.js')).runBotEdit(deps, name, options)));
+  const rule = bot.command('rule').description('Give a managed bot work at a time or for an event; a rule runs after you confirm it on the Bots page');
+  rule
+    .command('list')
+    .description('List the rules with their state, next time and last run')
+    .option('--bot <bot>', 'Only the rules of this bot')
+    .option('--json', 'Print the rules as JSON')
+    .action((options: { bot?: string; json?: boolean }) =>
+      runWith(async (deps) => (await import('./bot-rules.js')).runBotRuleList(deps, options)));
+  rule
+    .command('show <rule>')
+    .description('Show one rule with its next times, limits, cost and last runs')
+    .option('--json', 'Print the rule as JSON')
+    .action((id: string, options: { json?: boolean }) =>
+      runWith(async (deps) => (await import('./bot-rules.js')).runBotRuleShow(deps, id, options)));
+  withRuleFields(rule.command('add <bot>').description('Save a rule as a draft'))
+    .option('--preview', 'Show what it would do and save nothing')
+    .action((name: string, options: BotRuleOptions) =>
+      runWith(async (deps) => (await import('./bot-rules.js')).runBotRuleAdd(deps, name, options)));
+  withRuleFields(rule.command('edit <rule>').description('Change a rule; it stands still until you confirm it again'))
+    .option('--clear-allow', 'Let a run only read and answer')
+    .action((id: string, options: BotRuleOptions) =>
+      runWith(async (deps) => (await import('./bot-rules.js')).runBotRuleEdit(deps, id, options)));
+  const ruleActions: [BotRuleAction, string][] = [
+    ['enable', 'Show what there is to confirm, and where'],
+    ['pause', 'Stop a rule until you confirm it again'],
+    ['run', 'Run a confirmed rule once now'],
+    ['remove', 'Remove a rule; the record of its runs stays'],
+  ];
+  for (const [action, description] of ruleActions) {
+    rule
+      .command(`${action} <rule>`)
+      .description(description)
+      .option('--json', 'Print the rule as JSON')
+      .action((id: string, options: { json?: boolean }) =>
+        runWith(async (deps) => (await import('./bot-rules.js')).runBotRuleAction(deps, id, action, options)));
+  }
+  const runActions: [BotRuleAction, string][] = [
+    ['cancel', 'Stop one run, or what it still has to send'],
+    ['rerun', 'Do a run that is over once more'],
+  ];
+  for (const [action, description] of runActions) {
+    rule
+      .command(`${action} <rule> <run>`)
+      .description(description)
+      .option('--json', 'Print the rule as JSON')
+      .action((id: string, run: string, options: { json?: boolean }) =>
+        runWith(async (deps) => (await import('./bot-rules.js')).runBotRuleAction(deps, id, action, options, run)));
+  }
+  rule
+    .command('rooms')
+    .description('List the threads of connected chats a rule can answer in')
+    .option('--json', 'Print the threads as JSON')
+    .action((options: { json?: boolean }) =>
+      runWith(async (deps) => (await import('./bot-rules.js')).runBotRuleRooms(deps, options)));
   const states: [BotStateAction, string][] = [
     ['pause', 'Stop handing work to a managed bot'],
     ['resume', 'Let a paused managed bot take work again'],

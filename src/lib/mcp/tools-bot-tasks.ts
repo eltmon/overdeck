@@ -12,7 +12,7 @@
  * sign-in can list its tasks but needs the "Can message" level to claim or
  * report them.
  *
- * PAN-8189, PAN-8190, PAN-8191: the last ten tools are for the session of a managed bot, and it lists no others. Their routes ask at each
+ * PAN-8189, PAN-8190, PAN-8191: the last ten tools are for the session of a managed bot, which lists only these and three in `tools-bot-rules.ts`. Their routes ask at each
  * call what the job of that session may do (`services/managed-bots/memory-abilities.ts`, `items-commitments.ts`,
  * `work-supervise.ts`).
  */
@@ -39,7 +39,7 @@ function botTaskErrorResult(response: DashboardApiResponse): CallToolResult {
   return errorResult(`${text}\n${JSON.stringify(extra, null, 2)}`);
 }
 
-function botTaskResult(response: DashboardApiResponse): CallToolResult {
+export function botTaskResult(response: DashboardApiResponse): CallToolResult {
   return isOk(response) ? jsonResult(response.json) : botTaskErrorResult(response);
 }
 

@@ -100,6 +100,8 @@ export interface ManagedBotChatResume {
   wake(chatId: string): void;
   /** Sends a waiting message into the turn that runs. False when it still waits. */
   steer(chatId: string, messageId: string): Promise<boolean>;
+  /** Takes back a message that waits, or ends the turn that works on it. Who may do so is for the caller to check. */
+  stopMessage(messageId: string): Promise<'stopped' | 'too-late' | 'failed'>;
   /** Ends the turn, and `over` also takes the session from behind the chat (`chats-host.ts`). */
   halt(chatId: string, over: boolean): Promise<void>;
   /** Looks once at every chat that is due. */
@@ -646,6 +648,13 @@ export function resumeManagedBotChats(
     wake,
     pass,
     steer: async (chatId, messageId) => await steer(chatId, messageId) === 'given',
+    async stopMessage(messageId) {
+      if (moveManagedBotChatMessage(messageId, ['waiting', 'unknown'], 'cancelled', null)) return 'stopped';
+      const message = getManagedBotChatMessage(messageId);
+      if (message?.status === 'cancelled') return 'stopped';
+      if (message?.status !== 'sending' && message?.status !== 'running') return 'too-late';
+      return await interrupt(getManagedBotChat(message.chatId)!) ? 'stopped' : 'failed';
+    },
     async halt(chatId, over) {
       const chat = getManagedBotChat(chatId);
       if (!chat) return;
