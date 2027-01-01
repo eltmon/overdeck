@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8447",
   "created": "2027-01-01T21:16:37.652Z",
-  "updated": "2027-01-01T21:30:10.025Z",
+  "updated": "2027-01-01T21:30:11.740Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "link-and-field.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T21:30:10.024Z"
+    },
+    "journeys": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8447",
+      "claimedAt": "2027-01-01T21:30:11.740Z"
     }
   }
 }
