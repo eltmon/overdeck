@@ -1,0 +1,134 @@
+# Managed bot rooms
+
+How named people use a managed bot, how bots ask each other, and how both meet in a room, on one computer or over linked ones
+(PAN-8198). The profile of a bot is in [Managed bot identity](identity.md), its chats are in [Managed bot chats](chats.md), and who may ask
+and who may approve is in [Managed bot authority](authority.md). User pages:
+[Share a bot with named people](../../configuration/shared-sessions.mdx#share-a-bot-with-named-people) and
+[Rooms across machines](../../configuration/linked-machines.mdx#rooms-across-machines).
+
+**A requester is not an approver.** A requester is whoever wrote the post, the question or the shared work. Their text is input. An approver is the
+operator of the computer that keeps the bot, in person. A role, a room, a linked computer, a connection, a bot on the way, a parent job and the time of a
+post give nobody that right.
+
+**The grant is the one authority.** `authority-admission.ts` asks for the live grant of the caller at each step. A membership makes and ends such a
+grant. A connection and a room only carry a request or make it narrower.
+
+## What exists and what does not
+
+- Three parts: **membership** (who uses a bot), **handoff** (one bot, or a room, asks a bot) and **room** (people and bots in one conversation).
+- Linked computers talk over the encrypted channel between them (`linkFetch`), not over the share service of `configuration/shared-sessions.mdx`.
+  A share relay carries nothing of a room, and a relay identity gives no right.
+- An external A2A agent cannot be in a room, read one or list the bots of a computer. A published bot answers its caller only ([Serving agents](../agent-fleets/serve.md)).
+- A connected client (OAuth) keeps its file tasks and sees no room.
+- A teammate has the routes and no page. The page is for the operator of a computer, also for rooms and bots of linked computers.
+- Shared work (`/api/managed-bots/:id/shared`) has routes and no page of its own. A room is the page for working together.
+- A post goes out later once. A repeated one is a rule of the bot ([Managed bot automation](automation.md)).
+- A bot of a linked computer is asked with the access of the operator who runs the room, whoever wrote the post. That computer hears the name of the writer, as a name only.
+- Whoever runs the computer of a room can read its database, also direct posts. The page does not show them.
+- No live pair of computers, no real person of a team and no live Claude Code took part in a test. That a running bot uses `ask_bot` at the right moment is unverified.
+
+## State ownership
+
+All tables are in `overdeck.db` and cannot be derived. Each store module is the only one that writes its tables.
+
+| State | Owner | Kept on |
+| --- | --- | --- |
+| `managed_bot_invites`, `managed_bot_members`, `managed_bot_shared_chats` | `src/lib/overdeck/managed-bot-member-records.ts` | the computer of the bot. Of a code only its SHA-256. |
+| `managed_bot_handoffs`, `managed_bot_handoff_events` (append-only) | `src/lib/overdeck/managed-bot-handoff-records.ts` | both computers, `out` at the one that asks and `in` at the one that works |
+| `managed_bot_peers` | the same | the computer of each bot, its own side only |
+| `managed_bot_rooms`, `managed_bot_room_members`, `managed_bot_room_posts`, `managed_bot_room_runs` | `src/lib/overdeck/managed-bot-room-records.ts` | the computer where the room was made |
+| The grant behind a membership | `managed_bot_grants` ([authority](authority.md)) | the computer of the bot |
+| The chat in which a bot works on a request | `managed_bot_chats` ([chats](chats.md)) | the computer of the bot |
+| Files of a room | the files of the chats | the computer of the room; a request takes a copy along |
+| What became of a post | nobody; derived | from its runs and their requests, at each look |
+| The bots that linked computers share | a cache in `rooms-membership.ts` | replaced by the next answer of that computer |
+
+Rules the stores and drivers keep:
+
+- **Stored before the answer.** A repeated operation id gives the first result. With other content it fails with `operation-reused`. A change names the revision it was made from, and an old one fails with `stale-revision`.
+- **Nothing leaves before a yes.** The other computer first hears who asks whom, with which limits and through which bots, and no word of the text. A circle, a fifth step, another
+  `MANAGED_BOT_HANDOFF_VERSION` and a file that nobody allowed end there.
+- **The smaller limit counts.** Projects, skills, files and money of a request are what every computer on its way allows.
+- **`unknown` is not sent again blindly.** A request goes out again, with the same id and at most three times, only after the other computer said that it does not have it. One that never left is given up after 24 hours.
+- **The first asker stays.** The correlation id and the origin go through every step and every reply, for people to read. They give no right.
+- **A name never becomes a guess.** `managedBotRoomMentions` runs in the composer and on the server. A name of two members is refused with `ambiguous-name`, and nothing is kept. An unknown name asks nobody. A reply of a bot names nobody.
+- **A time does not freeze a right.** A later post keeps the ids of its members. When it is due, each of them must still be in the room, and the writer too. Somebody who was taken out and came back has a new id.
+- **A stop is open until it is confirmed.** `cancel` is `asked` and then `confirmed`. A stop that arrives before its request holds as well.
+- **Nothing that looks like a credential crosses.** Such a text or reply is not sent (`holds-a-secret`). Events, errors and telemetry hold no text of a post.
+
+## Authorization
+
+| Who | Membership | Handoff | Room |
+| --- | --- | --- | --- |
+| The operator in person | Invite, change, pause, take out. | Connect bots, ask, stop. | Make, change and close. Write, and stop everything in it. |
+| `pan` in the operator's shell, the internal token | Use as the operator. | Ask and stop as the operator. | Write and stop as the operator. Not change who is in. |
+| A member with a live grant | Read shared work, start it, answer, stop. | Ask through that bot, when its operator connected it. Read and stop their own requests. | With `member`: write, and stop what their posts started. |
+| A viewer | Read shared work. | Nothing. | Read. |
+| The operator of a linked computer | The same as a member or viewer, after an invitation. | Its computer hands requests over and hears their state. | The same as a member or viewer, through their own computer. |
+| The session of a bot | Nothing. | `ask_bot`, to bots its operator connected, with the rights of its job. | Nothing. It answers a post, and posts none. |
+| Everybody else | The answer for what does not exist. | The same. | The same. |
+
+No row approves a step. Being in a room is asked for by the room, and the grant at the bot by its computer, for every post.
+
+The access is asked again when a request arrives, before the work starts, at each step of the bot, before the reply goes back, and when a later post is due. Taking a person out of a bot, taking
+one out of a room, unlinking a computer and archiving a bot therefore hold at once, also for a computer that was away meanwhile.
+
+Who sees what in a room:
+
+- People read what was posted after they came in.
+- A direct post is for its writer and the members it names, and so are its answers. The operator of the room can stop its work without reading it.
+- A bot gets the post and the posts before it in that thread that it could read, at most 8,000 characters.
+- Only the operator of the room sees a code such as `needs-you`. Others see that the bot works (`OPEN_CODES`). Nobody reads in a room which step waits or how it was decided.
+
+## Limits
+
+| What | Limit |
+| --- | --- |
+| Invitation | 72 hours, at most 7 days; one person, used once |
+| Steps from bot to bot | 4 |
+| Files of a request | 4 |
+| Name of a room / one post | 80 / 16,000 characters |
+| Members of a room | 40 |
+| Bots one post asks | 8 |
+| A later post | within a year; given up when it is more than 24 hours late (`missed`) |
+
+## Recovery
+
+- **A computer was away.** Requests that had not left go out. For one that may have arrived, the driver asks for its state. Nobody has to do anything.
+- **The dashboard stopped.** Everything due is in the tables. The drivers look every 2 seconds and go on. A second dashboard on the same home (`isPeerDashboard`) runs none.
+- **Unlinked by mistake.** Linking again brings nothing back, on purpose. Invite the person again and take the members in again.
+- **A code was lost.** Inviting the same person again gives a new code, and the old one stops to count.
+- **A stop is never confirmed.** The work may go on there. Its operator stops it on that computer.
+
+To stop everything: close the room, take the person out, or pause or archive the bot.
+
+## Code
+
+| Part | File |
+| --- | --- |
+| Shapes, limits, `managedBotRoomMentions` | `packages/contracts/src/managed-bot-rooms.ts` |
+| `membership` | `src/dashboard/server/services/managed-bots/rooms-membership.ts`; `endManagedBotSharingWith` is called when a link ends (`routes/machines.ts`) |
+| `handoff`: both ends, the driver | `src/dashboard/server/services/managed-bots/rooms-handoff.ts` |
+| `room`: posts, threads, later posts, stops | `src/dashboard/server/services/managed-bots/rooms-posts.ts` |
+| Threads | `displayRootOf` in `src/lib/overdeck/conversation-groups.ts` |
+| Routes | `src/dashboard/server/routes/managed-bots.ts`; the fences are `team-member-fence.ts`, `link-fence.ts` and `isolated-agent-fence.ts` in `src/dashboard/server/` |
+| Drivers | started in `src/dashboard/server/main.ts` |
+| MCP tools of a bot's session | `ask_bot`, `read_bot_questions` in `src/lib/mcp/tools-bot-tasks.ts` |
+| Pages | `rooms-list.tsx`, `rooms-room.tsx`, `rooms-members.tsx`, `rooms-people.tsx` and `managedBotRoomsApi.ts` in `src/dashboard/frontend/src/components/bots/` |
+
+The clickable mockup is [managed-bots-rooms-mockup.html](../design/managed-bots-rooms-mockup.html).
+
+## Test evidence
+
+Run from the repository root, except where noted. All of them use temporary homes and made-up people. Two computers are two databases in one test, and the link between them is a fake.
+
+| Item | Test | Proves |
+| --- | --- | --- |
+| membership | `src/dashboard/server/services/managed-bots/__tests__/rooms-membership.test.ts` | Two people read one piece of shared work and no private chat; a code counts once, for its person, until it ends; a revoke ends the stream and refuses messages, steps and downloads; a pause, an unlink and a computer that was away during the revoke. |
+| handoff | `src/dashboard/server/services/managed-bots/__tests__/rooms-handoff.test.ts` | A lost link delivers once and the answer comes back; three tries with one id; a third bot answers and the first asker stays; circles, other versions, files and the smaller limits; a credential does not cross; a lost grant stops the work and keeps the answer back; a stop is open until it is confirmed, also when it comes first. |
+| handoff | `src/dashboard/server/services/managed-bots/__tests__/upkeep-limits.test.ts` | The ceiling of a request holds beside the budget of the bot. |
+| handoff | `tests/unit/lib/mcp/visibility.test.ts`, `tool-annotations.test.ts` | Who sees the two tools. |
+| room | `src/dashboard/server/services/managed-bots/__tests__/rooms-posts.test.ts` | An unclear name keeps nothing; only named bots work; somebody who was taken out gets no later post, also after coming back; the grant of each person; remote work stays open until the stop is confirmed; waiting and running work stop separately; threads, direct posts and codes for each reader; a person of a linked computer; files, a repeated operation, a closed room. |
+| room | `src/dashboard/frontend/src/components/bots/__tests__/rooms-room.test.tsx` (from `src/dashboard/frontend`) | The page asks which bot is meant before it sends; a stop that is not confirmed stays in view; answers in their thread; viewers, a room that is away, members, invitations and connections. |
+| room | `src/dashboard/frontend/tests/pan-8198-bot-rooms.spec.ts` (Playwright, after `npm run build`) | The same in a browser against an isolated dashboard at 1280 and 390 px, from the keyboard, and offline. |
+| all | `src/dashboard/server/__tests__/team-member-fence.test.ts`, `link-fence.test.ts`, `isolated-agent-fence.test.ts` | Which routes a teammate, an agent of a linked computer and an isolated agent reach at all. |

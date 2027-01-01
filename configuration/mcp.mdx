@@ -86,10 +86,10 @@ There is no second path to any operation.
 | `answer_agent_plan` | Approves or rejects a plan an agent on this machine is waiting on: `agentId`, `action`, optional `feedback`. | `approve` |
 | `answer_agent_permission` | Allows or denies a tool-permission request from an agent on this machine: `agentId`, `requestId`, `behavior` (`allow`/`deny`). | `approve` |
 
-The session of a [managed bot](/configuration/bots#managed-bots) sees 14 other tools and none of these:
+The session of a [managed bot](/configuration/bots#managed-bots) sees 16 other tools and none of these:
 `list_bot_abilities`, `read_bot_skill`, `use_connected_tool`, `send_bot_file`, `suggest_bot_note`,
 `list_bot_items`, `add_bot_item`, `update_bot_item`, `start_bot_issue`,
-`start_bot_workers`, `read_bot_work`, `list_my_rules`, `propose_rule` and `pause_my_rule`
+`start_bot_workers`, `read_bot_work`, `ask_bot`, `read_bot_questions`, `list_my_rules`, `propose_rule` and `pause_my_rule`
 ([What a bot knows and can use](/features/conversations#what-a-bot-knows-and-can-use)).
 
 No tool pairs devices, creates or revokes tokens, reads or writes settings, or

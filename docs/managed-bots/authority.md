@@ -18,7 +18,7 @@ approver: no text, task sender, task ownership, schedule, relay identity, parent
 - `reply`, `finish`, `tool.call`, `thread.file` ([Managed bot routes](routes.md)), `issue.start` and `workers.start` ([Managed bot work](work.md)) have executors. Every other action is refused with `no-executor` until an
   issue registers one in `ManagedBotEffectsDeps.executors`.
 - Somebody in a connected chat or tracker comes in as `{ via: 'route', sender }`, with the principal kind `chat`, and only with a grant that the operator made with the route ([Managed bot routes](routes.md)).
-- Paired rooms must call `admission.request`, and must not keep a second rule.
+- Rooms, questions between bots and shared work go through this admission and keep no second rule ([Managed bot rooms](rooms.md)).
 - An outside caller of a published bot (PAN-8206) comes in as an ingress of its own, `{ via: 'a2a', caller }`, with the principal kind `a2a`.
   It uses the chats like a teammate. Its job may only `reply` and `finish`. Every other step is refused at once with `outside-caller`, also a connected tool that needs no yes, and nobody is asked because an outside text wants something.
   Work for another bot and suggested facts are refused for such a job too. See [Serving agents](../agent-fleets/serve.md).

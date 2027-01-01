@@ -496,6 +496,68 @@ A linked conversation with no title, or a title that is only a file path (such a
 attachment path), shows as "New conversation" rather than that path or its owner's list
 name.
 
+## Rooms across machines
+
+A room is one conversation of several people and [managed bots](/configuration/bots#managed-bots), also of linked machines. Each bot works on
+its own machine, with the files and the sign-ins of that machine. The room is kept on the machine where you made it.
+
+**Not tried between two real machines.** This part is tested with two made-up computers. If something does not work, please
+[tell us](https://github.com/eltmon/overdeck/issues).
+
+**Before you start:** both machines run the same Overdeck version, they are [linked both ways](#link-a-machine), and the operator of the other machine has
+[shared the bot with you](/configuration/shared-sessions#share-a-bot-with-named-people). For a bot that is not shared with you, the other machine refuses every request.
+
+### Example: two bots with the same name
+
+You are on `desk`. Both `desk` and `laptop` have a bot called **Ops**, and the one on `laptop` is shared with you.
+
+1. Open **Bots** → **Show rooms** → **New room**. Name it `Launch`.
+2. Choose **Ops, bot on desk**, **Ops, bot on laptop** and **The operator of laptop**. Click **Make the room**.
+3. Write `@ops Is the build green?`. The page asks which one you mean, and nothing is sent before you choose. Click **Ops on laptop**. The text now
+   says `@ops/laptop`.
+4. Click **Post**. Only the bot on `laptop` works. Its answer appears under your post, and everybody in the room reads it.
+
+A bot works only when a post names it with `@`. There is no name for all bots, and a name that a bot writes asks nobody.
+
+| You want to | Do this |
+| --- | --- |
+| Answer in the same thread | Click **Reply**. The bot you name also gets the posts before it in that thread. |
+| Write to some people only | Tick **Only for the people and bots I name**. Nobody else reads the post or its answers, not even the person who runs the room. |
+| Hand over a task, send files or post later | Open **Files, a later time, or hand over a task**. |
+| Take somebody in or out | Open **Members**. Only the person who made the room can do this. New people read what is posted from then on. |
+
+For a post that goes out later, Overdeck checks at that time who is in the room. A bot that was taken out gets nothing, and the post of a person who was taken
+out is not posted.
+
+### Who may ask and who may approve
+
+Being in a room gives nobody a right at a bot. For each post the machine of the bot checks whether that person may ask it. For a bot of another machine, it
+checks whether **you**, the person who runs the room, may ask it. So everybody who may write in your room can ask that bot in your name. Take in only people you trust with that, or let
+them only read.
+
+Only the operator of the machine that keeps the bot approves its steps, on that machine.
+
+Files and a limit for each request need one more yes on the machine of the bot: **Bots** → **People and other bots** → **Files and limits for rooms**. Without it you
+see "Files from rooms are not allowed for this bot". On the same page, **Other bots** says which bots may ask each other by themselves. Both
+machines must allow that.
+
+### Stop the work
+
+Click **Stop work** in the room. **Stop what waits** ends what has not started, and **Stop what runs** ends what is at work. What a bot did before stays done.
+Until the other machine confirms the stop, the room shows the work as still open, because it may go on there. To end everything, open **Members** and click
+**Close the room**.
+
+### When a room does not go on
+
+| What you see | What to do |
+| --- | --- |
+| "laptop cannot be reached" | Start Overdeck there, or repair the link. Work that was not sent goes out for up to 24 hours. |
+| "laptop runs another version of Overdeck" | [Update both](#fleet-versions-and-update-all). Nothing was sent. |
+| "laptop is not linked" | The link was removed. Link the machines again, ask for the bot to be shared again, and take it into the room again. |
+| "laptop does not let this person ask the bot" | Ask the operator of `laptop` for access. |
+| A stop that is not confirmed | It is confirmed when the machine is back. If you need it now, stop the work on that machine. |
+| "Cannot be reached now, so its rooms are missing" on the page Rooms | Rooms of that machine come back with it. Nothing is lost. |
+
 ## Title-bar states
 
 The conversation title bar shows which machine runs the conversation. These are surface
@@ -840,7 +902,7 @@ Settings.
 other machine to drop its access token for this machine. If the other machine is
 unreachable, it sees the link as **Revoked** when it next connects. The **Inbound** list
 shows machines that hold access to this one; **Remove** revokes one and closes its open
-connections.
+connections. Its operator also loses the bots you shared, and its people and bots leave your rooms.
 
 ## Troubleshooting
 
