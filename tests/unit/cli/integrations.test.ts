@@ -111,6 +111,19 @@ describe('pan integrations list (PAN-6528 WI-10)', () => {
     expect(await runIntegrationsList({}, h.deps)).toBe(0);
     expect(h.stdout()).toContain('Needs reconnect');
     expect(h.stdout()).toContain('events go to laptop');
+    // A directory older than PAN-7697 names no day.
+    expect(h.stdout()).not.toContain('overdeck.ai deletes');
+  });
+
+  it('says on which day a connection that needs a new sign-in is deleted (PAN-7697)', async () => {
+    const waiting = { status: 'reconnect' as const, deletesAt: Date.UTC(2027, 0, 31, 12) };
+    const jira = install({ ...waiting, provider: 'jira', workspaceId: 'ab'.repeat(32), workspaceName: 'https://acme.atlassian.net', allowlist: [] });
+    const h = fakeDeps(() => listAnswer({ installs: [install(waiting), jira, install({ workspaceName: 'Works' })] }));
+    expect(await runIntegrationsList({}, h.deps)).toBe(0);
+    expect(h.stdout().split('\n').filter((line) => line.includes('overdeck.ai deletes'))).toEqual([
+      '  Reconnect by Jan 31, 2027. After that, overdeck.ai deletes this installation and its allowlist.',
+      '  Reconnect by Jan 31, 2027. After that, overdeck.ai deletes this sign-in.',
+    ]);
   });
 
   it('prints a Jira sign-in without events, an allowlist or Linear advice (PAN-6924)', async () => {
