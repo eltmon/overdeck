@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8432",
   "created": "2027-01-01T21:07:38.998Z",
-  "updated": "2027-01-01T21:07:38.998Z",
+  "updated": "2027-01-01T21:10:09.767Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "spoken-permission": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8432",
-      "claimedAt": "2027-01-01T21:07:38.998Z"
+      "claimedAt": "2027-01-01T21:07:38.998Z",
+      "doneAt": "2027-01-01T21:10:09.766Z"
+    },
+    "spoken-permission.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:10:09.766Z"
+    },
+    "spoken-permission.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:10:09.766Z"
+    },
+    "spoken-permission.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:10:09.766Z"
+    },
+    "spoken-permission.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:10:09.766Z"
+    },
+    "spoken-permission.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:10:09.766Z"
     }
   }
 }
