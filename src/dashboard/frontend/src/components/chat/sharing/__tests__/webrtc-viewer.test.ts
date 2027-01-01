@@ -510,6 +510,17 @@ describe('WebRtcViewer drafts and submits (PAN-4476 WI-10)', () => {
     expect(h.events).toEqual(['ready', 'draft-sent']);
   });
 
+  it('reads what became of a prompt, and drops a state or a text that it does not know (PAN-7885)', async () => {
+    const h = harness();
+    const onPromptStatus = vi.fn();
+    h.callbacks.onPromptStatus = onPromptStatus;
+    const { control } = await helloDone(h);
+    const good = { clientId: 'c1', state: 'waits', text: 'It waits.', excerpt: 'Do it' };
+    const sent = [{ ...good, extra: 'x' }, { ...good, state: 'maybe' }, { ...good, text: 1 }, { ...good, excerpt: undefined }, { ...good, clientId: null }, { ...good, state: 'approved' }, { ...good, state: 'ended' }];
+    sent.forEach((payload, index) => control.receive(envelope('control', index + 2, { kind: 'prompt-status', ...payload })));
+    expect(onPromptStatus.mock.calls).toEqual([[good], [{ ...good, state: 'approved' }], [{ ...good, state: 'ended' }]]);
+  });
+
   it('keeps an author with an https avatar and drops a javascript: one', () => {
     const alice = { login: 'alice', avatarUrl: 'https://avatars.githubusercontent.com/u/1' };
     expect(readSharedMessage(message('m1', 'hi', { role: 'user', author: { ...alice, extra: 1 } }))?.author).toEqual(alice);

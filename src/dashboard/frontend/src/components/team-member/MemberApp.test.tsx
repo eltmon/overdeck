@@ -82,7 +82,7 @@ describe('MemberApp (PAN-630)', () => {
       '/api/team/inbox?project=alpha': () => ({ status: 200, body: EMPTY_INBOX }),
       '/api/team/projects/alpha/queue': () => ({ status: 200, body: {
         projectKey: 'alpha', principal: { kind: 'member', userId: 'u-vee', login: 'vee' }, role: 'viewer', canAnswer: false,
-        generatedAt: '2026-12-14T00:00:00.000Z', assignees: [],
+        generatedAt: '2026-12-14T00:00:00.000Z', messages: [], assignees: [],
         tasks: [
           { issueId: 'ALP-1', title: 'Fix the login', state: 'In Progress', owner: { kind: 'member', userId: 'u-mate', login: 'mate' }, ownerRevision: 0, ownerStatus: 'active', agents: [{ agentId: 'agent-alp-1', role: 'work', status: 'running' }], decisions: [] },
           { issueId: 'ALP-2', title: 'Tidy the docs', state: 'Todo', owner: { kind: 'operator', login: 'octo-host' }, ownerRevision: 2, ownerStatus: 'active', agents: [], decisions: [] },
@@ -136,7 +136,7 @@ describe('MemberApp (PAN-630)', () => {
 describe('MemberApp team notes (PAN-6521)', () => {
   const QUEUE = (projectKey: string) => ({
     projectKey, principal: { kind: 'member', userId: 'u-mate', login: 'mate' }, role: 'editor', canAnswer: true,
-    generatedAt: '2026-12-14T00:00:00.000Z', assignees: [],
+    generatedAt: '2026-12-14T00:00:00.000Z', messages: [], assignees: [],
     tasks: [{ issueId: `${projectKey.slice(0, 3).toUpperCase()}-1`, title: `Task of ${projectKey}`, state: 'Todo', owner: null, ownerRevision: 0, ownerStatus: null, agents: [], decisions: [] }],
   });
   const ME = { principal: { kind: 'member', login: 'mate', orgId: 'o1' }, projects: [{ projectKey: 'alpha', name: 'Alpha', role: 'editor' }, { projectKey: 'beta', name: 'Beta', role: 'editor' }] };

@@ -19,6 +19,9 @@
  * - `POST …/agents/:agentId/message` (`act`): plain text only. A message starting with `/` answers 403
  *   `composer-command`, and the delivery refuses every composer command (D-10, a UX guard, not a boundary: D-24).
  * - `POST …/agents/:agentId/stop` (`own`): the operator stop door (D-10).
+ * A member's start and message wait in "To approve" (PAN-7885, `services/team-door.ts`): after the checks above the
+ * route answers 202 `{ waiting: true, id, message }`, or 429 `{ error, code }` when too many wait, and the door acts in
+ * the member's name once the owner approved. A peer dashboard has no gate and answers a member 503 `team-primary-only`.
  * Mutations pass the dashboard mutation guard (JSON content type; CSRF for a cookie, none for a Bearer). For a member,
  * each allowed mutation first awaits an intent audit line (`pending`, a fresh `requestId`); if it cannot be written the
  * route answers 503 `audit-unavailable` and acts on nothing. After the door it appends the outcome line (`allowed` or
@@ -34,14 +37,17 @@ import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import { listAgentStatesSync, type AgentState } from '../../../lib/agents/agent-state-read.js';
-import { memberOfStartedBy, memberStartedBy } from '../../../lib/agents/provenance.js';
+import { memberOfStartedBy } from '../../../lib/agents/provenance.js';
 import { readAccount } from '../../../lib/account/store.js';
+import { hostsMachineLinks } from '../../../lib/boot-gates.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { appendTeamAudit, type TeamAuditEntry } from '../../../lib/teams/team-audit.js';
 import { readTeamLinks, type TeamLink } from '../../../lib/teams/team-links.js';
 import { jsonResponse } from '../http-helpers.js';
 import { gatePathnameCased } from '../route-scopes.js';
+import { TEAM_PRIMARY_ONLY_BODY } from '../services/factory-queue.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
+import { admitTeamRequest, startText, teamAdmissionAnswer, type TeamRequest } from '../services/team-door.js';
 import { teamMembership, type TeamMembership } from '../services/team-membership.js';
 import { authorizeWorkspace, type Principal, type TeamAccessDeps, type TeamAction, type TeamDecision, type TeamResource } from '../team-access.js';
 import { liveTeamAccessDeps } from '../team-access-live.js';
@@ -69,9 +75,13 @@ export interface TeamMemberRouteDeps {
   openIssues(): Array<{ identifier?: string; title?: string; status?: string; state?: string; labels?: string[] }>;
   issueProject(issueId: string, labels?: string[]): string | null;
   listAgents(): AgentState[];
-  /** The spawn door (`spawnIssueAgentForRoute`). */
+  /** The approval gate, for what a member asks. */
+  admit: typeof admitTeamRequest;
+  /** False in a peer dashboard, where no door of the gate is registered. */
+  hasGate(): boolean;
+  /** The spawn door (`spawnIssueAgentForRoute`), for the operator. */
   spawn(input: { body: { issueId: string }; internalRequest: false; startedBy: string }): ReturnType<typeof spawnIssueAgentForRoute>;
-  /** The message door (`handleAgentMessage`) with every composer command refused. */
+  /** The message door (`handleAgentMessage`) with every composer command refused, for the operator. */
   message(agentId: string, message: string, from: MessageCaller): Promise<HttpServerResponse.HttpServerResponse>;
   /** The operator stop door. */
   stop(agentId: string): ReturnType<typeof operatorStopAgentProgram>;
@@ -95,6 +105,8 @@ function liveDeps(): TeamMemberRouteDeps {
     openIssues: () => getSharedIssueService().getIssues({ includeCompleted: false }) as ReturnType<TeamMemberRouteDeps['openIssues']>,
     issueProject: (issueId, labels) => resolveProjectFromIssueSync(issueId, labels ?? [])?.projectKey ?? null,
     listAgents: listAgentStatesSync,
+    admit: admitTeamRequest,
+    hasGate: () => hostsMachineLinks(),
     spawn: (input) => spawnIssueAgentForRoute(input),
     message: (agentId, message, from) => handleAgentMessage(agentId, message, undefined, { from, authorizeComposerCommand: () => false }),
     stop: (agentId) => operatorStopAgentProgram(agentId, { lifecycleEvent: 'agent.stop_requested', stopDocker: true }),
@@ -339,6 +351,15 @@ function memberMutation<R>(opts: {
   );
 }
 
+/** Inside `act`: the audit has the intent before anything is stored, and 202 as the outcome. */
+const waitForOwner = (request: TeamRequest, text: string) =>
+  Effect.promise(async () => {
+    if (!deps.hasGate()) return answer(TEAM_PRIMARY_ONLY_BODY, 503);
+    const owner = await deps.hostLogin();
+    const { status, body } = teamAdmissionAnswer(await deps.admit(request, text, owner), owner);
+    return answer(body, status);
+  });
+
 const startRoute = HttpRouter.add(
   'POST',
   '/api/team/projects/:projectKey/issues/:issueId/start',
@@ -347,11 +368,12 @@ const startRoute = HttpRouter.add(
     teamAction: 'act',
     resource: (params) => ({ kind: 'issue', projectKey: params['projectKey'] ?? '', issueId: params['issueId'] ?? '' }),
     // D-9: the body is never read; the server builds it, and the start is stamped with the teammate as its owner.
-    run: ({ params, principal, act }) => act(() => deps.spawn({
-      body: { issueId: params['issueId'] ?? '' },
-      internalRequest: false,
-      startedBy: principal.kind === 'member' ? memberStartedBy(principal.userId) : 'operator:dashboard',
-    })),
+    run: ({ request, params, principal, act }) => act(() => {
+      const issueId = params['issueId'] ?? '';
+      if (principal.kind === 'operator') return deps.spawn({ body: { issueId }, internalRequest: false, startedBy: 'operator:dashboard' });
+      const { kind: _, ...member } = principal;
+      return waitForOwner({ kind: 'start', member, projectKey: params['projectKey'] ?? '', issueId, agentId: null, requestPath: gatePathnameCased(request.url) ?? '' }, startText(issueId));
+    }),
   }),
 );
 
@@ -362,7 +384,7 @@ const messageRoute = HttpRouter.add(
     action: 'team.message',
     teamAction: 'act',
     resource: (params) => ({ kind: 'agent', projectKey: params['projectKey'] ?? '', agentId: params['agentId'] ?? '' }),
-    run: ({ request, params, refuse, act }) =>
+    run: ({ request, params, refuse, principal, act }) =>
       Effect.gen(function* () {
         const text = yield* request.text.pipe(Effect.orElseSucceed(() => ''));
         let message: unknown;
@@ -374,9 +396,15 @@ const messageRoute = HttpRouter.add(
         if (typeof message !== 'string' || message.trim() === '') return answer({ error: 'body must be { message: string }' }, 400);
         // D-10: plain text only; a slash command never reaches the composer router.
         if (message.trim().startsWith('/')) return refuse('composer-command');
+        const agentId = params['agentId'] ?? '';
+        if (principal.kind === 'member') {
+          const { kind: _, ...member } = principal;
+          const issueId = deps.accessDeps().agentIssue(agentId) ?? '';
+          return yield* act(() => waitForOwner({ kind: 'message', member, projectKey: params['projectKey'] ?? '', issueId, agentId, requestPath: gatePathnameCased(request.url) ?? '' }, message));
+        }
         const from = messageCallerFromCredential(deps.credential(request));
         if (!from.ok) return answer(from.body, from.status);
-        return yield* act(() => Effect.promise(() => deps.message(params['agentId'] ?? '', message, from.caller)));
+        return yield* act(() => Effect.promise(() => deps.message(agentId, message, from.caller)));
       }),
   }),
 );

@@ -7,8 +7,10 @@
  *
  * - `GET /api/team/projects/:projectKey/queue` (`read`): `buildQueue`, the shared queue.
  * - `POST …/issues/:issueId/answer` (`act`): body `{ agentId, decisionId, ownerRevision, answers }`. A member answer
- *   that starts with `/` answers 403 `composer-command` (PAN-630 D-10 guard). Otherwise `submitDecisionAnswer`,
- *   which delivers through the answer door with `exactToolUseId: true` (D-11).
+ *   that starts with `/` answers 403 `composer-command` (PAN-630 D-10 guard). Any other one that may be given now
+ *   (`checkDecisionAnswer`) waits in "To approve": 202 `{ waiting: true, id, message }`, or 429 `{ error, code }`; the
+ *   door of `services/team-door.ts` gives it after the yes, and only then is the task claimed (PAN-7885). The operator's
+ *   goes at once through `submitDecisionAnswer`, which delivers with `exactToolUseId: true` (D-11).
  * - `POST …/issues/:issueId/owner` (`act`): body `{ expectedRevision, owner }`; `transferOwnership`.
  *
  * In a peer dashboard process each route answers 503 `team-primary-only` before any other work (D-19, NFR-4).
@@ -20,17 +22,20 @@
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
+import type { TeamAuditEntry } from '../../../lib/teams/team-audit.js';
 import type { WorkOwner } from '../../../lib/teams/work-ownership.js';
 import { jsonResponse } from '../http-helpers.js';
 import { gatePathnameCased } from '../route-scopes.js';
 import {
   buildQueue,
+  checkDecisionAnswer,
   liveFactoryQueueDeps,
   submitDecisionAnswer,
   TEAM_PRIMARY_ONLY_BODY,
   transferOwnership,
   type FactoryQueueDeps,
 } from '../services/factory-queue.js';
+import { admitTeamRequest, answerText, teamAdmissionAnswer } from '../services/team-door.js';
 import { handlePostAgentAnswerQuestion } from './agents/permissions.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -40,7 +45,9 @@ const NO_STORE = { 'Cache-Control': 'no-store' };
 
 export interface TeamQueueRouteDeps {
   queueDeps(): FactoryQueueDeps;
-  /** The answer door (`handlePostAgentAnswerQuestion`). */
+  /** The approval gate, for the answer of a member. */
+  admit: typeof admitTeamRequest;
+  /** The answer door (`handlePostAgentAnswerQuestion`), for the operator. */
   answerDoor(agentId: string, body: Record<string, unknown>, opts: { exactToolUseId: true }): Promise<{ status?: number; body: Record<string, unknown> }>;
   buildQueue: typeof buildQueue;
   submitDecisionAnswer: typeof submitDecisionAnswer;
@@ -50,6 +57,7 @@ export interface TeamQueueRouteDeps {
 function liveDeps(): TeamQueueRouteDeps {
   return {
     queueDeps: liveFactoryQueueDeps,
+    admit: admitTeamRequest,
     answerDoor: (agentId, body, opts) => handlePostAgentAnswerQuestion(agentId, body, opts),
     buildQueue,
     submitDecisionAnswer,
@@ -153,27 +161,38 @@ const answerRoute = HttpRouter.add(
         return refusalResponse(decision);
       }
       const requestPath = gatePathnameCased(request.url) ?? '';
-      // PAN-630 D-10: an answer is plain text; a slash command never reaches the composer router.
-      if (principal.kind === 'member' && body.answers.some((item) => item.trim().startsWith('/'))) {
-        yield* Effect.promise(() => queueDeps.appendTeamAudit({
-          actor: { kind: 'member', userId: principal.userId, login: principal.login },
+      const ref = { projectKey, issueId: issueId.toUpperCase(), agentId: body.agentId, decisionId: body.decisionId };
+      if (principal.kind === 'member') {
+        const { kind: _, ...member } = principal;
+        const audit = (line: Pick<TeamAuditEntry, 'outcome' | 'status' | 'reason'>) => queueDeps.appendTeamAudit({
+          actor: { kind: 'member', userId: member.userId, login: member.login },
           action: 'queue.answer',
           method: request.method,
           path: requestPath,
-          projectKey,
-          issueId,
-          agentId: body.agentId,
-          decisionId: body.decisionId,
-          tokenId: principal.tokenId,
-          outcome: 'denied',
-          status: 403,
-          reason: 'composer-command',
-        }).catch((error: unknown) => console.error(`[team-queue] team audit write failed: ${error instanceof Error ? error.message : String(error)}`)));
-        return answer({ error: 'team-forbidden', reason: 'composer-command' }, 403);
+          ...ref,
+          tokenId: member.tokenId,
+          ...line,
+        }).catch((error: unknown) => console.error(`[team-queue] team audit write failed: ${error instanceof Error ? error.message : String(error)}`));
+        // PAN-630 D-10: an answer is plain text; a slash command never reaches the composer router.
+        if (body.answers.some((item) => item.trim().startsWith('/'))) {
+          yield* Effect.promise(() => audit({ outcome: 'denied', status: 403, reason: 'composer-command' }));
+          return answer({ error: 'team-forbidden', reason: 'composer-command' }, 403);
+        }
+        const kept = yield* Effect.promise(async () => {
+          const checked = await checkDecisionAnswer(principal, ref, { ownerRevision: body.ownerRevision, requestPath, answerCount: body.answers.length }, queueDeps);
+          if ('refused' in checked) return checked.refused;
+          const questions = checked.questions.map(({ question, context }) => ({ question, ...(context === undefined ? {} : { context }) }));
+          const owner = await queueDeps.hostLogin();
+          const asked = { kind: 'answer', member, ...ref, requestPath, questions, answers: body.answers } as const;
+          const reply = teamAdmissionAnswer(await deps.admit(asked, answerText(asked), owner), owner);
+          await audit(reply.status < 400 ? { outcome: 'allowed', status: reply.status } : { outcome: 'denied', status: reply.status, reason: String(reply.body['code']) });
+          return reply;
+        });
+        return answer(kept.body, kept.status);
       }
       const result = yield* Effect.promise(() => deps.submitDecisionAnswer(
         principal,
-        { projectKey, issueId: issueId.toUpperCase(), agentId: body.agentId, decisionId: body.decisionId },
+        ref,
         {
           ownerRevision: body.ownerRevision,
           requestPath,

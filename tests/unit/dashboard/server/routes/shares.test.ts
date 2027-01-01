@@ -87,6 +87,7 @@ function fakeManager(createHub?: (ctx: PeerHubContext) => HostHub): ShareManager
     },
     now: () => new Date('2026-11-02T00:00:00.000Z'),
     isBotConversation: () => false,
+    prompts: { end: () => undefined, endExcept: () => undefined },
     ...(createHub ? { createHub } : {}),
   };
   return new ShareManager(deps);

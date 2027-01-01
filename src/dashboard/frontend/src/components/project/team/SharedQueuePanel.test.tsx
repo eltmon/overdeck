@@ -24,6 +24,7 @@ function queue(tasks: QueueTask[]): QueueBody {
     role: 'operator',
     canAnswer: true,
     generatedAt: '2026-12-14T09:00:00.000Z',
+    messages: [],
     assignees: [{ userId: 'u-mate', login: 'octo-teammate' }, { userId: 'u-second', login: 'octo-second' }],
     tasks,
   };
