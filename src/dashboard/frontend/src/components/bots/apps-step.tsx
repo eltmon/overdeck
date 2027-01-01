@@ -57,7 +57,7 @@ const rowsOf = (cells: unknown): string => (Array.isArray(cells) ? cells.map((ro
 /** What is there now and what comes instead, and the arguments that this shows. */
 function changeOf({ before, after, change, values, find, replace, textBefore, textAfter, text }: Args, operation: string): { readonly before: string; readonly after: string; readonly shows: readonly string[] } | null {
   if (operation === 'docs_edit' && typeof find === 'string' && typeof replace === 'string') {
-    const [head, tail] = [words(textBefore ?? '') === 'None' ? '' : String(textBefore), words(textAfter ?? '') === 'None' ? '' : String(textAfter)];
+    const [head, tail] = [textBefore, textAfter].map((around) => (typeof around === 'string' ? around : ''));
     return { before: `${head}${find}${tail}`, after: `${head}${replace}${tail}`, shows: ['find', 'replace', 'textBefore', 'textAfter'] };
   }
   if (operation === 'docs_append' && typeof before === 'string' && typeof text === 'string') return { before, after: `${before}${text}`, shows: ['before', 'text'] };

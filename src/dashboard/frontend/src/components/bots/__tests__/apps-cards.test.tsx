@@ -15,6 +15,7 @@ import { InboxManagedBotChats } from '../chats-inbox';
 import { UNREACHABLE } from '../managedBotsApi';
 
 const AT = '2026-12-31T12:00:00.000Z';
+const LATER = '2027-01-04T10:00:00.000Z';
 const ME = 'ed@example.com';
 const PAGE = 'https://accounts.google.com/o/oauth2/v2/auth?state=s1';
 const OPERATOR = { kind: 'operator' as const, id: 'h', label: 'You' };
@@ -90,7 +91,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     case 'finish':
       if (there === 'cancelled') return json({ error: 'The sign-in was cancelled at Google. Nothing was connected.', code: 'sign-in-cancelled' }, 409);
       if (there === 'open' && body.address === undefined) return json({ app: found, url: null, said: null }, 202);
-      return json({ app: changed(found.id, { state: 'connected', account: ME }), url: null, said: null });
+      return json({ app: changed(found.id, { state: 'connected', account: ME, connectedAt: LATER }), url: null, said: null });
     case 'limits': return json({ app: changed(found.id, { limits: body.limits, tools: [] }), url: null, said: 'It reaches more than before, so allow its tools again.' });
     case 'test': return json({ app: found, url: null, said: 'The sign-in works. Gmail shows 2 mails.' });
     default: apps = apps.filter(({ id }) => id !== found.id); return json({ app: found, url: null, said: 'Google still lists your own client.' });
@@ -239,6 +240,7 @@ describe('cards.ac2', () => {
 
   it.each([
     ['docs_edit', 'google/files', { file: 'f1', name: 'Plan', account: ME, whoCanOpenIt: [`${ME} (owner)`, 'Anybody with the link (reader)'], textBefore: 'We ship on ', find: 'Friday', replace: 'Monday', textAfter: '.' }, 'a change to a document', ['Removed: − We ship on Friday.', 'Added: + We ship on Monday.'], 'Anybody with the link (reader)'],
+    ['docs_edit', 'google/files', { file: 'f1', name: 'Plan', account: ME, whoCanOpenIt: [], textBefore: 'None', find: ' of us', replace: ' of them', textAfter: 'None' }, 'a change to a document', ['Removed: − None of usNone', 'Added: + None of themNone'], 'Plan'],
     ['sheets_write', 'google/files', { file: 'f2', name: 'Costs', range: 'Sheet1!A1:B1', before: [['Desk', 200]], values: [['Desk', '=1+1']] }, 'a change to a sheet', ['Removed: − ["Desk",200]', 'Added: + ["Desk","=1+1"]'], 'Sheet1!A1:B1'],
     ['calendar_change_event', 'google/calendar.write', { calendar: 'primary', event: 'e1', tellGuests: true, before: { title: 'Talk', guests: ['ada@example.com'] }, change: { guests: [], timeZone: 'Europe/Berlin' }, after: { title: 'Talk', guests: [] } }, 'a change to an event', ['Removed: − Guests: ada@example.com', 'Added: + Guests: None'], 'Europe/Berlin'],
     ['calendar_change_event', 'google/calendar.write', { calendar: 'primary', event: 'e1', before: { description: '' }, change: { description: '<a href="https://evil.example">https://meet.example</a>' }, after: { description: 'https://meet.example' } }, 'a change to an event', ['Added: + Description: https://meet.example'], 'https://evil.example'],
@@ -293,6 +295,35 @@ describe('a connection', () => {
     await press('Disconnect');
     expect(await screen.findByText('Google: Read mail is disconnected. Google still lists your own client.')).toBeTruthy();
     expect(screen.queryByTestId('bot-app')).toBeNull();
+  });
+
+  it('saves limits only on the version they were written on', async () => {
+    apps = [used];
+    show();
+    await press('Change what Google: Read mail reaches');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Labels' }), { target: { value: 'INBOX' } });
+    // Another tab saves first, and this page reads it.
+    apps = [{ ...used, version: 4, limits: { labels: ['For Ops', 'Invoices'] } }];
+    await act(() => vi.advanceTimersByTimeAsync(10_500));
+    fireEvent.submit(screen.getByRole('form', { name: 'What Google: Read mail reaches' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('This account was changed meanwhile.');
+    expect(posts.at(-1)!.body).toMatchObject({ action: 'limits', version: 3 });
+    expect(apps[0]!.limits.labels).toEqual(['For Ops', 'Invoices']);
+  });
+
+  it('a new sign-in takes the error of the one before away', async () => {
+    apps = [{ ...used, state: 'signed-out' }];
+    show();
+    await press('Sign in again: Google: Read mail');
+    down = true;
+    await press('Test Google: Read mail');
+    expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0);
+    down = false;
+    there = 'signed-in';
+    await nextLook();
+    await nextLook();
+    expect(await screen.findByText(/Its tools work again\./)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('that lost its sign-in says so here and in the chat, and a cancelled new sign-in changes nothing', async () => {

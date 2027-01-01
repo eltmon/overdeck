@@ -128,14 +128,13 @@ function SignInPanel({ signIn: { app, url, isNew }, onDone, onCancel, onAgain }:
   const [problem, setProblem] = useState<{ readonly text: string; readonly isOver: boolean } | null>(null);
   const [address, setAddress] = useState('');
   const [isSending, setIsSending] = useState(false);
-  const { id, version } = app;
+  const { id, version, connectedAt } = app;
   const isOver = problem?.isOver === true;
   useEffect(() => linkRef.current?.focus(), []);
   /** True when nothing is left to ask. */
   function take(answer: ManagedBotAnswer<ManagedBotAppAnswer>): boolean {
-    // The server keeps the version until the sign-in is done.
     if (answer.ok) {
-      const isDone = answer.value.app.version > version;
+      const isDone = answer.value.app.connectedAt !== connectedAt;
       if (isDone) onDone(answer.value);
       return isDone;
     }
@@ -150,7 +149,7 @@ function SignInPanel({ signIn: { app, url, isNew }, onDone, onCancel, onAgain }:
     let isGone = false;
     let timer: ReturnType<typeof setTimeout>;
     const look = async () => {
-      const answer = await changeApp(id, { action: 'finish', version });
+      const answer = await changeApp(id, { action: 'finish', version, connectedAt });
       if (!isGone && !takeRef.current(answer)) timer = setTimeout(() => void look(), LOOK_MS);
     };
     timer = setTimeout(() => void look(), LOOK_MS);
@@ -158,12 +157,12 @@ function SignInPanel({ signIn: { app, url, isNew }, onDone, onCancel, onAgain }:
       isGone = true;
       clearTimeout(timer);
     };
-  }, [id, version, isOver]);
+  }, [id, version, connectedAt, isOver]);
 
   async function send() {
     if (isSending) return;
     setIsSending(true);
-    take(await changeApp(id, { action: 'finish', version, address }));
+    take(await changeApp(id, { action: 'finish', version, connectedAt, address }));
     setIsSending(false);
   }
   return (
@@ -260,8 +259,10 @@ function ConnectForm({ view, ask, onRun, onConnect, onClose }: { view: ManagedBo
 
 const linesIn = (text: string): string[] => [...new Set(text.split('\n').map((line) => line.trim()).filter(Boolean))];
 
-function LimitsForm({ app, onSave, onClose }: { app: ManagedBotApp; onSave: (limits: ManagedBotAppLimits) => void; onClose: () => void }) {
+function LimitsForm({ app, onSave, onClose }: { app: ManagedBotApp; onSave: (limits: ManagedBotAppLimits, version: number) => void; onClose: () => void }) {
   const { kind, access, limits } = app;
+  // What is written here was made on this version, and not on one that another tab has saved since.
+  const [version] = useState(app.version);
   const field = kind === 'composio' ? 'events' : access === 'mail.read' ? 'labels' : 'calendars';
   const [text, setText] = useState(() => (limits[field] ?? []).join('\n'));
   const [lead, setLead] = useState(String(limits.leadMinutes ?? MANAGED_BOT_APP_LEAD_MINUTES.usual));
@@ -271,10 +272,10 @@ function LimitsForm({ app, onSave, onClose }: { app: ManagedBotApp; onSave: (lim
   const words = {
     labels: ['Labels', 'One on each line, as Gmail shows them, such as INBOX or For Ops. The bot can read only mail that has one of them.'],
     calendars: ['Calendars', 'One on each line: primary, or the id from the settings of a calendar that you own.'],
-    events: ['Events', 'One on each line, as Composio writes them, such as GITHUB_COMMIT_EVENT. They start the rules of this bot for connected apps.'],
+    events: ['Events', 'One on each line, as Composio writes them, each with the settings it needs, such as GITHUB_COMMIT_EVENT owner=acme repo=site. They start the rules of this bot for connected apps.'],
   }[field] as [string, string];
   return (
-    <form aria-label={`What ${plain(app.title)} reaches`} className={PANEL} onSubmit={(event) => { event.preventDefault(); onSave(isFiles ? { files } : { [field]: linesIn(text), ...(hasLead ? { leadMinutes: Number(lead) } : {}) }); }}>
+    <form aria-label={`What ${plain(app.title)} reaches`} className={PANEL} onSubmit={(event) => { event.preventDefault(); onSave(isFiles ? { files } : { [field]: linesIn(text), ...(hasLead ? { leadMinutes: Number(lead) } : {}) }, version); }}>
       {isFiles ? (
         <fieldset>
           <legend className={formStyles.label}>Files the bot reaches</legend>
@@ -355,7 +356,7 @@ function AppCard({ app, botName, onRun, onSignIn, isOpen, onOpen }: { app: Manag
         ...(state === 'pending' ? [] : [{ label: 'Test', name: `Test ${title}`, run: () => void onRun(() => changeApp(id, { action: 'test', version }), ({ said }) => said ?? 'It works.') }]),
         { label: 'Disconnect', name: `Disconnect ${title}`, run: () => void disconnect() },
       ]} />
-      {isOpen === 'limits' && canChoose && <LimitsForm app={app} onClose={() => onOpen(null)} onSave={(limits) => void onRun(() => changeApp(id, { action: 'limits', version, limits }), ({ said }) => ['Saved.', said].filter(Boolean).join(' ')).then((saved) => { if (saved) onOpen(null); })} />}
+      {isOpen === 'limits' && canChoose && <LimitsForm app={app} onClose={() => onOpen(null)} onSave={(limits, seen) => void onRun(() => changeApp(id, { action: 'limits', version: seen, limits }), ({ said }) => ['Saved.', said].filter(Boolean).join(' ')).then((saved) => { if (saved) onOpen(null); })} />}
       {isOpen === 'tools' && isLive && (abilities.data
         ? <ToolChoice botId={botId} abilities={abilities.data} again={null} app={{ id, title }} busy={false} onAllow={allow} onClose={() => onOpen(null)} />
         : <p role={abilities.isError ? 'alert' : undefined} className="mt-3 text-sm text-muted-foreground">{abilities.isError ? `Could not load the tools. ${abilities.error.message}` : 'Loading its tools…'}</p>)}
@@ -428,25 +429,31 @@ export function CardsManagedBotApps({ botId, chatId }: { botId: string; chatId: 
   }
   async function cancel({ app, isNew }: SignIn) {
     if (isNew && await onRun(() => changeApp(app.id, { action: 'disconnect', version: app.version }), 'The sign-in was cancelled. Nothing was connected.') === null) return;
-    if (!isNew) setNotice('The sign-in was cancelled. Nothing has changed.');
+    if (!isNew) {
+      setError(null);
+      setNotice('The sign-in was cancelled. Nothing has changed.');
+    }
     setSignIn(null);
     requestAnimationFrame(() => headingRef.current?.focus());
   }
   function done(answer: ManagedBotAppAnswer) {
     setSignIn(null);
     void queryClient.invalidateQueries({ queryKey: appsKey(botId) });
+    setError(null);
     setNotice(connectedText(answer));
     requestAnimationFrame(() => headingRef.current?.focus());
   }
   async function tellBot(entry: ManagedBotWaitingEffect) {
     const answer = await decideEffect(entry.effect, 'approve');
     await queryClient.invalidateQueries({ queryKey: MANAGED_BOT_AUTHORITY_QUERY_KEY });
+    setError(null);
     if (answer.ok) setNotice(`${botName} can go on. It can use only the tools that you allowed.`);
     else setError(sentence(answer.failure.error));
     headingRef.current?.focus();
   }
   async function no(entry: ManagedBotWaitingEffect) {
     if (!await sayNo(entry)) return setError('This request is over, or Overdeck did not take your answer. Look at it again.');
+    setError(null);
     setNotice(`You said no to ${askTitle(entry)}. Nothing was connected.`);
     headingRef.current?.focus();
   }
