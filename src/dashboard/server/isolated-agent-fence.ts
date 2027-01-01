@@ -118,8 +118,8 @@ export function managedBotCallerOf(credential: DashboardCredential | null, deps:
   return job === null ? null : caller;
 }
 
-/** Its own job, the broker, its skills and tools, a suggestion for its notes (PAN-8189), its items (PAN-8190), the work of its chat (PAN-8191), its rules (PAN-8192), what it asks other bots (PAN-8198), and what its harness reports about its own turns. */
-const MANAGED_BOT_CALLS = /^(?:GET \/api\/managed-bots\/(?:jobs\/[^/]+|abilities|abilities\/skill|items|items\/[^/]+|work|rules|rules\/[^/]+|handoffs|handoffs\/[^/]+)|POST \/api\/managed-bots\/(?:effects|suggestions|handoffs|handoffs\/[^/]+\/cancel|jobs\/[^/]+\/stop|items\/[^/]+\/(?:change|state)|rules\/[^/]+\/change|[^/]+\/(?:requests|items|rules|rules\/preview))|POST \/api\/hooks\/(?:turn-complete|user-prompt-submit|permission-event))$/;
+/** Its own job, the broker, its skills and tools, a suggestion for its notes (PAN-8189), its items (PAN-8190), the work of its chat (PAN-8191), its rules (PAN-8192), what it asks other bots (PAN-8198), the records of its specialist job (PAN-8199), and what its harness reports about its own turns. */
+const MANAGED_BOT_CALLS = /^(?:GET \/api\/managed-bots\/(?:jobs\/[^/]+|abilities|abilities\/skill|specialist|items|items\/[^/]+|work|rules|rules\/[^/]+|handoffs|handoffs\/[^/]+)|POST \/api\/managed-bots\/(?:effects|suggestions|handoffs|handoffs\/[^/]+\/cancel|jobs\/[^/]+\/stop|items\/[^/]+\/(?:change|state)|rules\/[^/]+\/change|[^/]+\/(?:requests|items|rules|rules\/preview))|POST \/api\/hooks\/(?:turn-complete|user-prompt-submit|permission-event))$/;
 
 function managedBotMayCall(caller: IsolatedCaller, method: string, lower: string): boolean {
   if (MANAGED_BOT_CALLS.test(`${method} ${lower}`)) return true;
@@ -282,6 +282,7 @@ const FENCED_ROUTES: ReadonlySet<string> = new Set([
   'DELETE /api/versions/self/update',
   'POST /api/ui/open',
   'POST /api/notifications/pause', // PAN-6264: a machine-wide pause is operator-wide state
+  'PUT /api/home-view', // PAN-8315: what every page of this Overdeck shows is the operator's choice
   'POST /api/machines/dev-servers/stop', // PAN-6047: a linked machine's operator stops a dev server here
   'POST /api/bot-tasks', // PAN-6363 D-4: a bot task is an outbound data channel
   'POST /api/issue-homes', // PAN-7807: the home of a ticket decides where its work runs

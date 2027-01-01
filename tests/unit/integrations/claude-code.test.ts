@@ -3,16 +3,16 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { registrationFor } from '../../../src/lib/mcp/connector/connect-output.js';
+import { CORE_PIN } from './core-pin.js';
 
 // PAN-6235 WI-3 (FR-1, FR-5, FR-7): the Claude Code plugin manifest, .mcp.json, LICENSE,
 // README, the shared copies, and a package-wide secret scan.
 const pkg = (path: string) => new URL(`../../../integrations/claude-code/${path}`, import.meta.url);
 const packageDir = fileURLToPath(pkg(''));
-// PAN-5486 / PAN-6235 D-4: the release flow stamps the pin and the manifest version from the root version.
-const ROOT_VERSION = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf-8')).version as string;
+// PAN-5486 / PAN-6235 D-4 / PAN-8413: the pin and the manifest version name one published core version.
 
 describe('integrations/claude-code manifest', () => {
-  it('plugin.json carries the expected keys and follows the root version', () => {
+  it('plugin.json carries the expected keys and follows the core version', () => {
     const plugin = JSON.parse(readFileSync(pkg('.claude-plugin/plugin.json'), 'utf-8'));
 
     expect(plugin.name).toBe('overdeck');
@@ -21,17 +21,17 @@ describe('integrations/claude-code manifest', () => {
     expect(plugin.author?.name).toBe('Overdeck');
     expect(typeof plugin.description).toBe('string');
     expect(plugin.description.length).toBeGreaterThan(0);
-    expect(plugin.version).toBe(ROOT_VERSION);
+    expect(plugin.version).toBe(CORE_PIN);
     expect(typeof plugin.icon).toBe('string');
     expect(existsSync(pkg(plugin.icon))).toBe(true);
   });
 
-  it('.mcp.json declares exactly the connector registration at the root version', () => {
+  it('.mcp.json declares exactly the connector registration at the core version', () => {
     const mcp = JSON.parse(readFileSync(pkg('.mcp.json'), 'utf-8'));
 
     expect(Object.keys(mcp.mcpServers)).toEqual(['overdeck']);
     expect(mcp.mcpServers.overdeck.command).toBe('npx');
-    expect(mcp.mcpServers.overdeck.args).toEqual(registrationFor({ version: ROOT_VERSION, env: {} }).args);
+    expect(mcp.mcpServers.overdeck.args).toEqual(registrationFor({ version: CORE_PIN, env: {} }).args);
   });
 
   it('LICENSE is a byte copy and the shared copies exist', () => {
@@ -47,7 +47,7 @@ describe('integrations/claude-code README', () => {
 
     expect(readme).toContain('claude plugin marketplace add eltmon/overdeck');
     expect(readme).toContain('claude plugin install overdeck@overdeck');
-    expect(readme).toContain(`npx -y @overdeck/core@${ROOT_VERSION} mcp connector connect --name "Claude Code"`);
+    expect(readme).toContain(`npx -y @overdeck/core@${CORE_PIN} mcp connector connect --name "Claude Code"`);
   });
 });
 

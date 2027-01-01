@@ -1,11 +1,15 @@
 /**
  * The entries of "To approve" that Overdeck wants to post: answers the owner sees first, answers of a tied conversation
- * that need a look, and messages that a conversation prepared by itself. `approval-gate.ts` sends and ends them.
+ * that need a look, and messages that a conversation prepared by itself. `approval-gate.ts` sends and ends them, and
+ * `approval-outgoing.ts` says which of them a countdown may send.
  *
  * A prepared message (PAN-8348) is an entry of kind `answer` with the mark `prepared`. Its place hears nothing before the
- * owner presses Send, so nothing here tells it. One waits for each tie: a newer one ends the one that waits, in one
+ * it is sent, so nothing here tells it. One waits for each tie: a newer one ends the one that waits, in one
  * transaction, and is an entry of its own, because the owner may have read or edited the old text. While the old one is
  * being sent, the newer one is refused.
+ *
+ * An answer with files and a prepared message keep whom they are for, when that is certain, and whether a secret was found
+ * in them (PAN-8410). The answer to a question of the owner is for nobody else.
  *
  * The log carries ids and outcomes only, never a text or a name.
  */
@@ -19,6 +23,7 @@ import {
   insertForeignMessage,
   insertPreparedMessage,
   livePreparedMessage,
+  oweForeignCountdownText,
 } from '../../../lib/overdeck/foreign-message-records.js';
 import type { AnswerSource, KeptAnswer } from './approval-answer-files.js';
 
@@ -33,6 +38,8 @@ export interface KeptAnswersPort {
   forgetFiles(record: ForeignMessageRecord): void;
   reopenCutOff(): void;
   changed(): void;
+  /** A countdown will send the entry by itself (PAN-8410), so the thread hears that it waits only when that ends. */
+  willCount(id: string): boolean;
   /** Tells the thread that the answer waits: for a look the owner asked for, or because it has files. */
   tellWaits(entry: Pick<ForeignMessageRecord, 'id' | 'door' | 'payload'>, ownerName: string | null, why: 'first' | 'files'): void;
 }
@@ -51,8 +58,16 @@ export interface PreparedMessage {
   readonly conversation: string;
   readonly text: string;
   readonly to: ToApprovePrepared['to'];
+  /** The writer of the message that it answers; null when nobody can be sure whom it is for (PAN-8410). */
+  readonly person: { readonly id: string; readonly name: string | null } | null;
+  /** As in `KeptAnswer`. */
+  readonly secret?: true;
   readonly files?: KeptAnswer['files'];
 }
+
+type Outgoing = NonNullable<ForeignMessageRecord['context']['outgoing']>;
+
+const outgoingOf = (person: Outgoing['person'], secret: true | undefined): Outgoing => ({ person, ...(secret === undefined ? {} : { secret }) });
 
 export function makeKeptAnswers(port: KeptAnswersPort) {
   /**
@@ -86,11 +101,11 @@ export function makeKeptAnswers(port: KeptAnswersPort) {
   }
 
   /**
-   * Keeps the answer of a turn in which something else spoke, because it may be private, or one with files: only the
-   * owner can send it. `answer` names it, as in `holdAnswer`. Of a mixed one the caller tells the thread. False when it
+   * Keeps the answer of a turn in which something else spoke, because it may be private, or one with files: the
+   * owner sends it, or a countdown of theirs the one with files. `answer` names it, as in `holdAnswer`. Of a mixed one the caller tells the thread. False when it
    * could never be posted.
    */
-  function keepAnswer(from: AnswerSource, answer: string, text: string, { mixed, files }: KeptAnswer): boolean {
+  function keepAnswer(from: AnswerSource, answer: string, text: string, { mixed, files, secret }: KeptAnswer): boolean {
     const eventKey = files === undefined ? `answer:mixed:${answer}` : answerWithFilesKey(answer);
     if (getForeignMessageByEvent(eventKey) !== null) return true;
     const parent = 'entryId' in from ? getForeignMessage(from.entryId) : null;
@@ -105,7 +120,7 @@ export function makeKeptAnswers(port: KeptAnswersPort) {
     insertForeignMessage({
       id, eventKey, kind: 'answer', parentId: parent?.id ?? null, door, payload, writerId, writerName, placeKey, placeLabel, threadKey, text,
       target: { ...target, projects: [] },
-      context: { ownerName: context.ownerName, quoted: null, thread: null, files: files?.names.length ?? 0, ...(mixed ? { mixed } : {}), ...(files === undefined ? {} : { answerFiles: files }) },
+      context: { ownerName: context.ownerName, quoted: null, thread: null, files: files?.names.length ?? 0, ...(mixed ? { mixed } : {}), ...(files === undefined ? {} : { answerFiles: files, outgoing: outgoingOf(parent === null ? null : { id: parent.writerId, name: parent.writerName }, secret) }) },
       answerFirst: false,
       arrivedAtMs: port.now(),
     });
@@ -113,7 +128,9 @@ export function makeKeptAnswers(port: KeptAnswersPort) {
     const kept = getForeignMessage(id);
     if (kept !== null) port.loadFiles(kept);
     port.changed();
-    if (!mixed) port.tellWaits({ id, door, payload }, context.ownerName, 'files');
+    if (mixed) return true;
+    if (port.willCount(id)) oweForeignCountdownText(id);
+    else port.tellWaits({ id, door, payload }, context.ownerName, 'files');
     return true;
   }
 
@@ -122,7 +139,7 @@ export function makeKeptAnswers(port: KeptAnswersPort) {
    * is not connected now. After anything but `waits` and `replaced` nothing is kept, and the caller deletes the files.
    */
   function keepPrepared(message: PreparedMessage): 'waits' | 'replaced' | 'being-sent' | 'off' | 'empty' {
-    const { tieId, door, payload, owner, place, threadKey, conversation, text, to, files } = message;
+    const { tieId, door, payload, owner, place, threadKey, conversation, text, to, person, secret, files } = message;
     if (text.trim() === '') return 'empty';
     if (!port.takesAnswers(door)) return 'off';
     // Else an entry that a restart left half sent would stand in the way for ever.
@@ -134,7 +151,7 @@ export function makeKeptAnswers(port: KeptAnswersPort) {
     const isKept = insertPreparedMessage({
       id, eventKey: `prepared:${message.id}`, kind: 'answer', parentId: null, door, payload, writerId: owner.id, writerName: owner.name, placeKey: place.key, placeLabel: place.label, threadKey, text,
       target: { issueId: null, conversation, projectKey: null, projects: [] },
-      context: { ownerName: owner.name, quoted: null, thread: null, files: files?.names.length ?? 0, prepared: { tieId, to, ...replaced }, ...(files === undefined ? {} : { answerFiles: files }) },
+      context: { ownerName: owner.name, quoted: null, thread: null, files: files?.names.length ?? 0, prepared: { tieId, to, ...replaced }, outgoing: outgoingOf(person, secret), ...(files === undefined ? {} : { answerFiles: files }) },
       answerFirst: false,
       arrivedAtMs: port.now(),
     }, before, port.now());

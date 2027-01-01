@@ -33,6 +33,8 @@
  *   in the channel, and Slack would show them twice. `comment` stands above them, and `hasPosted` finds it (PAN-8194).
  * - `listSlackMembers` (PAN-6603) is `users.list` for the allowlist's member picker, and
  *   `listSlackChannelMembers` (PAN-7895) keeps those that `conversations.members` names for one channel.
+ *   `listSlackChannelMemberIds` (PAN-8410) gives every id of a channel, also those of people from other workspaces, whom
+ *   `users.list` does not name, and `isOutsideSlackWorkspace` asks `users.info` about one of them.
  *   `listSlackChannels` is `users.conversations` for the channel defaults. They stand apart from
  *   `SlackWebApi`, which is what the request handler needs.
  *
@@ -55,8 +57,7 @@ import { RequestTimeLimitError, unlessAborted, withRequestLimit } from '../../..
 import { keepLineBreaks } from './answer-line-breaks.js';
 import { ChatFileTryLater, type ChatFileLoader } from './chat-files.js';
 import { ProviderUnauthorizedError, type IntegrationTokens } from './integration-tokens.js';
-import { INTEGRATION_USER_ID_RE, memberText, type LinearMember } from './linear-agent-api.js';
-import { isTransient } from './linear-command-run.js';
+import { INTEGRATION_USER_ID_RE, isTransient, memberText, type LinearMember } from './linear-agent-api.js';
 
 const SLACK_API_BASE = 'https://slack.com/api/';
 /** The host the network door knows Slack by. */
@@ -576,6 +577,26 @@ export async function listSlackChannelMembers(
   const ids = new Set(inChannel.entries);
   const people = await listSlackMembers(deps, teamId);
   return { members: people.members.filter(({ id }) => ids.has(id)), truncated: inChannel.truncated || people.truncated };
+}
+
+/** Everybody in one channel, by id only, also people from other workspaces and bots. `truncated` above 2,000 (PAN-8410). */
+export async function listSlackChannelMemberIds(
+  deps: SlackWebApiDeps,
+  teamId: string,
+  channel: string,
+): Promise<{ readonly ids: readonly string[]; readonly truncated: boolean }> {
+  const { entries, truncated } = await listPages(deps, teamId, 'conversations.members', { channel }, 'members');
+  const ids = entries.filter((id) => typeof id === 'string');
+  // Overdeck itself is in the channel, so an empty list is no answer either.
+  if (ids.length === 0 || ids.length !== entries.length) throw new SlackApiError('unavailable', 'Slack answered a malformed list');
+  return { ids, truncated };
+}
+
+/** A stranger of a shared channel, a guest, or somebody of another workspace (PAN-8410). */
+export async function isOutsideSlackWorkspace(deps: SlackWebApiDeps, teamId: string, user: string): Promise<boolean> {
+  const { user: info } = await deps.tokens.withToken('slack', teamId, (token) => callSlack(deps.fetch ?? fetch, token.accessToken, 'users.info', { write: false, form: { user } }));
+  if (!isRecord(info)) throw new SlackApiError('unavailable', 'Slack left out the user');
+  return info['is_stranger'] === true || info['is_restricted'] === true || info['is_ultra_restricted'] === true || info['team_id'] !== teamId;
 }
 
 export interface SlackChannel {

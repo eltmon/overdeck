@@ -105,6 +105,10 @@ export async function ensureDurableRuntime(
   } catch (error) {
     const { stderr, message } = error as { stderr?: unknown; message?: string };
     const detail = typeof stderr === 'string' && stderr.trim() ? lastLines(stderr, NPM_STDERR_LINES) : (message ?? String(error));
+    // PAN-8413: right after a release, npm does not have the running version yet.
+    if (/ETARGET|No matching version found/.test(`${String(stderr ?? '')}\n${message ?? ''}`)) {
+      throw new Error(`Overdeck ${version} is not on npm yet, so it could not be installed into ${prefix}. Run pan connect again after the release.`);
+    }
     throw new Error(
       `Could not install @overdeck/core@${version} into ${prefix}: ${detail}. Run that npm command yourself, then run pan connect again.`,
     );

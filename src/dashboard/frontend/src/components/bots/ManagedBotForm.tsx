@@ -79,7 +79,7 @@ const runtimeKey = (choice: { hostId?: string } & Partial<ManagedBotRuntime>): s
   JSON.stringify([choice.hostId ?? '', choice.model ?? null, choice.harness ?? null, choice.effort ?? null]);
 
 /** `value` once it has stayed the same for `ms`. */
-function useSettled<T>(value: T, ms: number): T {
+export function useSettled<T>(value: T, ms: number): T {
   const [settled, setSettled] = useState(value);
   const key = JSON.stringify(value);
   const latest = useRef(value);

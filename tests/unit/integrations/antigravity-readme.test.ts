@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { CORE_PIN } from './core-pin.js';
 
 // PAN-6238 WI-4 (FR-3, FR-5): the Antigravity CLI package README, CHANGELOG and PUBLISHING.
 const pkg = (path: string) => new URL(`../../../integrations/antigravity/${path}`, import.meta.url);
-// PAN-5486: the release flow stamps the README pins from the root version.
-const ROOT_VERSION = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf-8')).version as string;
+// PAN-5486 / PAN-8413: the README pins name the published core version all plugins pin.
 
 describe('integrations/antigravity README', () => {
   const readme = readFileSync(pkg('README.md'), 'utf-8');
@@ -16,7 +16,7 @@ describe('integrations/antigravity README', () => {
   });
 
   it('gives the pinned connect command once, in the Connect section', () => {
-    const connect = `npx -y @overdeck/core@${ROOT_VERSION} mcp connector connect --name "Antigravity CLI"`;
+    const connect = `npx -y @overdeck/core@${CORE_PIN} mcp connector connect --name "Antigravity CLI"`;
     const section = readme.slice(readme.indexOf('## Connect'), readme.indexOf('## Use'));
 
     expect(readme.split(connect)).toHaveLength(2);

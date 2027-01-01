@@ -155,7 +155,7 @@ function LookForm({ botId, look, onRun, onClose }: { botId: string; look: Manage
   );
 }
 
-function SourceLink({ step }: { step: ManagedBotNextStep }) {
+export function SourceLink({ step }: { step: Pick<ManagedBotNextStep, 'url' | 'title'> }) {
   const { url, title } = step;
   const issueId = /^\/issues\/([A-Z][A-Z0-9]*-\d+)$/.exec(url)?.[1];
   if (issueId) return <IssueAnchor issueId={issueId} className={LINK} />;

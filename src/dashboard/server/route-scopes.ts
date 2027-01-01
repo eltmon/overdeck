@@ -459,6 +459,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/managed-bots/work', scope: 'read:state' },
   { method: 'GET', path: '/api/managed-bots/work/:id', scope: 'read:state' },
   { method: 'POST', path: '/api/managed-bots/work/:id/stop', scope: 'operate' },
+  // PAN-8199: the report of a specialist, with the projects that the caller may use. The service decides; sending a finding approves nothing.
+  { method: 'GET', path: '/api/managed-bots/specialist', scope: 'read:state' },
+  { method: 'GET', path: '/api/managed-bots/:id/specialist', scope: 'read:state' },
+  { method: 'POST', path: '/api/managed-bots/:id/specialist', scope: 'tell' },
   // PAN-8192: `services/managed-bots/automation-rules.ts` decides who reads and changes a rule. Only the operator in person confirms one.
   { method: 'GET', path: '/api/managed-bots/rules', scope: 'read:state' },
   { method: 'GET', path: '/api/managed-bots/rules/rooms', scope: 'read:state' },
@@ -545,6 +549,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-6264: the machine-wide notification pause; phones read and change it.
   { method: 'GET', path: '/api/notifications/pause', scope: 'read:state' },
   { method: 'POST', path: '/api/notifications/pause', scope: 'operate' },
+  // PAN-8315: whether Home is simple or shows everything, for the whole Overdeck.
+  { method: 'GET', path: '/api/home-view', scope: 'read:state' },
+  { method: 'PUT', path: '/api/home-view', scope: 'operate' },
   { method: 'POST', path: '/api/plan-usage/refresh', scope: 'operate' },
   // PAN-6058: the tightest limit, for /m and the desktop tray (passive: records no interest).
   { method: 'GET', path: '/api/plan-usage/tightest', scope: 'read:state' },

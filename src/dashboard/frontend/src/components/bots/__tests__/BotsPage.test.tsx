@@ -54,7 +54,7 @@ const RELAY_OFF: McpRelayStatus = {
   sharedUrl: 'https://mcp.overdeck.ai/mcp',
   sharedAutoApprove: null,
 };
-const ENVIRONMENT = { descriptorVersion: 1, environmentId: 'env', label: 'desk', serverVersion: '0.70.0', platform: { os: 'linux', arch: 'x64' }, protocolVersion: 1, capabilities: {} };
+const ENVIRONMENT = { descriptorVersion: 1, environmentId: 'env', label: 'desk', serverVersion: '0.104.1', npmVersion: '0.104.0', platform: { os: 'linux', arch: 'x64' }, protocolVersion: 1, capabilities: {} };
 
 interface Machine {
   account?: AccountView | Promise<AccountView>;
@@ -161,6 +161,20 @@ describe('BotsPage', () => {
     expect(within(row).getByRole('region', { name: 'Prompt for Hermes' })).toHaveTextContent("mcp connector connect --name 'Hermes bot' --platform hermes");
     expect(window.location.search).not.toContain('connect');
     expect(window.location.search).toBe('?tab=x');
+  });
+
+  it('copies the published version, not the server version, into the prompt (PAN-8413)', async () => {
+    stubFetch();
+    const writeText = vi.fn((_text: string) => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    arriveWith('?connect=hermes');
+    renderPage();
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const copied = writeText.mock.calls[0]![0];
+    expect(copied).toContain('npx -y @overdeck/core@0.104.0 mcp connector connect');
+    expect(copied).not.toContain('0.104.1');
+    expect(copied).not.toContain('ETARGET');
   });
 
   it('?connect=claude with the address off opens the consent dialog and turns nothing on', async () => {

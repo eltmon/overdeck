@@ -7,6 +7,7 @@
  * PAN-8192: and the rules that give them work by themselves (`automation-history.tsx`), at `/bots?view=rules`.
  * PAN-8194: and the accounts people can ask them from (`routes-connections.tsx`), at `/bots?view=accounts`.
  * PAN-8198: and the rooms in which several of them talk with people (`rooms-list.tsx`), at `/bots?view=rooms`.
+ * PAN-8199: and the ready-made jobs, and taking over bots from other tools (`library-gallery.tsx`), at `/bots?view=library`.
  * PAN-8191: and the way to send them an issue or a pull request (`work-send.tsx`), at `/bots?send=<address>`.
  *
  * Every query uses the same key and query function Settings → Anywhere and Needs you use
@@ -65,6 +66,7 @@ import { SaveConversationAsBot } from './chats-save';
 import { CreateManagedBotIdentity } from './identity-create';
 import { BoardManagedBotItems, ManagedBotItemsEntry } from './items-board';
 import { CardsManagedBotApps } from './apps-cards';
+import { GalleryManagedBotLibrary } from './library-gallery';
 import { useBotsAddress } from './managedBotChatsApi';
 import { EditorManagedBotMemory } from './memory-editor';
 import { ConnectionsManagedBotRoutes, ManagedBotRoutesEntry } from './routes-connections';
@@ -109,7 +111,7 @@ const DOT_CLASS: Record<StatusItem['tone'], string> = {
   ok: 'bg-success',
 };
 
-/** `/bots?bot=<id>` are the chats with that bot, `&view=memory` is what the bot knows and can use (PAN-8189), `&view=apps` the accounts connected for it (PAN-8197), `&view=upkeep` what it may spend (PAN-8193), and `/bots?save=<conversation>` makes a bot of a conversation (PAN-8188). */
+/** `/bots?bot=<id>` are the chats with that bot, `&view=memory` is what the bot knows and can use (PAN-8189), `&view=apps` the accounts connected for it (PAN-8197), `&view=upkeep` what it may spend (PAN-8193), `&view=job` where it comes from (PAN-8199), and `/bots?save=<conversation>` makes a bot of a conversation (PAN-8188). */
 export function BotsPage() {
   const { bot, chat, host, room, save, send, view } = useBotsAddress();
   if (save !== null) return <SaveConversationAsBot key={save} name={save} />;
@@ -118,6 +120,7 @@ export function BotsPage() {
   if (view === 'rooms') return room === null ? <ListManagedBotRooms /> : <RoomManagedBotRooms key={room} room={{ id: room, host }} />;
   if (view === 'rules') return <HistoryManagedBotAutomation />;
   if (view === 'accounts') return <ConnectionsManagedBotRoutes />;
+  if (view === 'library' || view === 'import' || (bot !== null && view === 'job')) return <GalleryManagedBotLibrary />;
   if (bot !== null && view === 'memory') return <EditorManagedBotMemory key={bot} botId={bot} />;
   if (bot !== null && view === 'apps') return <CardsManagedBotApps key={bot} botId={bot} chatId={chat} />;
   if (bot !== null && view === 'upkeep') return <ManagedBotUpkeepPage key={bot} botId={bot} />;
@@ -166,7 +169,7 @@ function ManageBots({ isAtApprovals }: { isAtApprovals: boolean }) {
   // Settled: loaded, or failed for good. Connect and a link wait for this.
   const ready = account.isFetched && status.isFetched && publicMcp.isFetched && relay.isFetched && environment.isFetched;
   const forbidden = connectors.error instanceof BotsForbiddenError;
-  const env = environment.data ? { label: environment.data.label, serverVersion: environment.data.serverVersion } : null;
+  const env = environment.data ? { label: environment.data.label, serverVersion: environment.data.serverVersion, npmVersion: environment.data.npmVersion } : null;
 
   const addressPhaseHostedRows = (Object.keys(flows) as BotPlatform[]).filter(
     (platform) => flows[platform]?.phase === 'address' && BOT_ROW_KIND[platform] === 'hosted',

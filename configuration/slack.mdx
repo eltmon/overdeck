@@ -162,7 +162,7 @@ After you connect a channel, and after you allow a person, Overdeck shows a "How
 
 While the channel is connected:
 
-- **Everyone in the channel can read the answers.** An answer goes out by itself when the conversation's turn ends. Only the last message of that turn is posted. Nothing else that is said in the conversation goes out, except [a message that it prepares](#messages-that-the-conversation-prepares) and you send.
+- **Everyone in the channel can read the answers.** An answer goes out by itself when the conversation's turn ends. Only the last message of that turn is posted. Nothing else that is said in the conversation goes out, except [a message that it prepares](#messages-that-the-conversation-prepares), when you send it or let it go out.
 - **Your own messages that mention Overdeck go on at once. Those of other people wait for you.** You are the installer, the person who installed the app. Everybody else on the allowlist waits in [To approve](/configuration/to-approve), and the conversation reads nothing of theirs before your yes. The card names the conversation. After your approval the message goes into it, and the answer comes back into the same thread. Tick **Show me the answer first** to read that answer before the channel does.
 - **An issue or a project that you name still comes first.** `@Overdeck fix PAN-123` starts the issue, `@Overdeck krux: why is CI red?` opens a new conversation in `krux`, and a thread that already has work keeps it. Everything else goes to the connected conversation, and the channel's default project is not used.
 - **Earlier messages of the thread stay out**, because other people may have written them. The card in To approve shows none of them either.
@@ -187,7 +187,7 @@ While the channel is connected:
 
 ### Files with an answer
 
-The conversation can attach files to its answer, for example a finished patch or a picture. Ask for it in your message: "@Overdeck send me the patch as a file". Nothing goes out by itself: **an answer with files always waits in [To approve](/configuration/to-approve#an-answer-with-files), also when the question was yours.** You see each file there and press **Send with 2 files** or **Send without the files**. The thread reads "The answer has files, so it waits for Ed."
+The conversation can attach files to its answer, for example a finished patch or a picture. Ask for it in your message: "@Overdeck send me the patch as a file". **An answer with files waits in [To approve](/configuration/to-approve#an-answer-with-files), also when the question was yours.** You see each file there and press **Send with 2 files** or **Send without the files**. The thread reads "The answer has files, so it waits for Ed."
 
 | | What the conversation can attach |
 | --- | --- |
@@ -199,13 +199,15 @@ The conversation can attach files to its answer, for example a finished patch or
 
 Everybody in the channel can open the files. Overdeck copies each file when the conversation attaches it, so you send what the card shows, also when the file on the disk changes later. The check for keys and passwords finds the usual forms and not every one, so look at each file yourself.
 
+For one person in this channel, you can let such answers [go out after a countdown](/configuration/to-approve#let-messages-of-overdeck-go-out-after-a-countdown) unless you stop them. It is off until you switch it on. Overdeck then sends nothing by itself when somebody from outside your organization joined the channel after you switched it on.
+
 **It needs one more right.** If Overdeck was installed in Slack before it could send files, the card says: "Overdeck may not send files in this Slack workspace yet. Press Install Slack again in Settings → Anywhere → Integrations." Do that as [described below](#if-overdeck-was-installed-in-slack-before-it-could-read-or-send-files), then press **Send** again. Until then you can send the answer without the files.
 
 Your machine uploads the files directly to Slack. Only a conversation that is connected to the channel can attach files, not one that Overdeck opened for a request.
 
 ### Messages that the conversation prepares
 
-Sometimes a result comes later than the answer. The conversation can then prepare a message for the channel by itself, with text, files or both. Nobody has to ask again. **It is never sent by itself:** it waits in [To approve](/configuration/to-approve#a-message-that-a-conversation-prepared) until you press **Send**. The channel reads nothing about it before that.
+Sometimes a result comes later than the answer. The conversation can then prepare a message for the channel by itself, with text, files or both. Nobody has to ask again. It waits in [To approve](/configuration/to-approve#a-message-that-a-conversation-prepared) until you press **Send**, and the channel reads nothing about it before that. Only a reply to a person for whom you switched on [a countdown](/configuration/to-approve#let-messages-of-overdeck-go-out-after-a-countdown) can go out by itself. A message that starts a new one in the channel always waits.
 
 The message starts a new one in the channel, or it goes into the thread of an earlier message. The card says which. Its files follow the same rules as [files with an answer](#files-with-an-answer).
 

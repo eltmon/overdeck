@@ -42,6 +42,8 @@ interface SetupInstallsData {
 export interface SetupInstalls {
   /** Null until the server answered, and when it cannot (an older server). */
   targets: SetupInstallTargets | null;
+  /** The dashboard has not decided yet what it installs by itself. */
+  starting: boolean;
   ranThisVisit: boolean;
   /** Why the last request to start a target's install was refused or failed. */
   requestErrors: Partial<Record<SetupInstallTarget, string>>;
@@ -55,7 +57,7 @@ const runningTargets = (targets: SetupInstallTargets) =>
   (Object.keys(targets) as SetupInstallTarget[]).filter((target) => targets[target].job.state === 'running');
 
 /** A job that installs something, or will. The start of the dashboard also checks tools that are all there. */
-const isAtWork = ({ job }: SetupInstallStatus): boolean =>
+export const isAtWork = ({ job }: SetupInstallStatus): boolean =>
   job.state === 'waiting' || (job.state === 'running' && (job.trigger === 'button' || job.missing !== null));
 
 const needsPolling = ({ starting, targets }: SetupInstallsData): boolean =>
@@ -116,5 +118,5 @@ export function useSetupInstalls(): SetupInstalls {
       .then(() => queryClient.invalidateQueries({ queryKey: QUERY_KEY }));
   };
 
-  return { targets: data?.targets ?? null, ranThisVisit: data?.ranThisVisit ?? false, requestErrors, install };
+  return { targets: data?.targets ?? null, starting: data?.starting ?? false, ranThisVisit: data?.ranThisVisit ?? false, requestErrors, install };
 }

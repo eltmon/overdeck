@@ -23,6 +23,7 @@ import {
   xaiExample,
   type BotPlatform,
 } from './botSnippets';
+import { connectVersion } from './connectMessage';
 import { BotTasksSetup } from './BotTasksSetup';
 import { HostedAppSetup } from './HostedAppSetup';
 import { CopyField } from './McpUrlDialog';
@@ -70,7 +71,7 @@ function tokenConfigFor(platform: BotPlatform, origin: string): string {
 
 export function ConnectBotOutput({ platform, result, onDone }: ConnectBotOutputProps) {
   const { data: environment } = useQuery({ queryKey: ANYWHERE_ENVIRONMENT_QUERY_KEY, queryFn: loadEnvironment });
-  const version = environment?.serverVersion ?? 'latest'; // D-11
+  const versionToName = connectVersion(environment); // D-11, PAN-8413
   const label = configLabelFor(platform);
   const connectorConfig = connectorConfigFor(platform);
 
@@ -92,7 +93,7 @@ export function ConnectBotOutput({ platform, result, onDone }: ConnectBotOutputP
               <CopyField label="Pairing string" value={result.pairingString} />
               <CopyField
                 label="Connector commands"
-                value={connectorCommands({ version, pairingString: result.pairingString, serve: platform !== 'grok-build' })}
+                value={connectorCommands({ ...versionToName, pairingString: result.pairingString, serve: platform !== 'grok-build' })}
                 multiline
               />
               {connectorConfig !== null && (

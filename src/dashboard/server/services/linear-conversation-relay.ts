@@ -42,8 +42,8 @@ import {
 } from './delegation-conversations.js';
 import { CONVERSATION_ENDED_RESPONSE } from './factory-linearReply.js';
 import type { IntegrationTokens } from './integration-tokens.js';
-import { createLinearAgentApi, type LinearAgentApi } from './linear-agent-api.js';
-import { gaveNoAnswer, isTransient } from './linear-command-run.js';
+import { createLinearAgentApi, isTransient, type LinearAgentApi } from './linear-agent-api.js';
+import { gaveNoAnswer } from './linear-command-run.js';
 import { readConversationActivity, type ConversationActivity } from './linear-conversation-activity.js';
 import type { LinearPendingTurn, LinearSessionRecord, LinearSessionStore } from './linear-sessions.js';
 import { hostOf, isHostResting } from '../../../lib/network/outbound.js';

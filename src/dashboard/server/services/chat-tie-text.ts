@@ -104,7 +104,7 @@ const FROM_OTHERS_AUTOMATIC =
 /** Whether the answer can bring files, and what the conversation must not claim about them (PAN-8250). */
 function filesOfAnswer(id: string, noFiles: string | null, asText: boolean): string {
   const call = `before your turn ends, call the tool attach_chat_files with message "${id}" and the paths.`;
-  const check = 'A path in your text sends nothing. Your operator looks at the files first, so do not write that they arrived.';
+  const check = 'A path in your text sends nothing. Your operator decides whether they go out, so do not write that they arrived.';
   const instead =
     'say that you cannot send it here, name the file, and say where they find it: a link if it is online already, else its path inside the project on the computer of your operator, never a full path. ' +
     'Do not put a file online for this unless your operator agreed.';
@@ -121,7 +121,7 @@ function filesOfAnswer(id: string, noFiles: string | null, asText: boolean): str
 function laterMessage(id: string, place: string): string {
   return (
     'If something comes later than this answer, do not ask them to write again. When it is ready, call the tool prepare_chat_message ' +
-    `with reply_to "${id}", or without reply_to for a new message in the ${place}. Your operator reads it first and may not send it, so promise no time.`
+    `with reply_to "${id}", or without reply_to for a new message in the ${place}. Your operator decides whether it goes out, so promise no time.`
   );
 }
 

@@ -143,6 +143,9 @@ function settingsFrom(value: unknown): ManagedBotLookSettings | string {
 
 // What is there.
 
+/** Whose items count, and where it looks. */
+export type ManagedBotLooker = { readonly id: string; readonly projects: readonly string[] };
+
 interface Found {
   readonly findings: ManagedBotFinding[];
   /** The lists that were read. */
@@ -153,19 +156,20 @@ interface Found {
   isPartial: boolean;
 }
 
-const shorten = (text: string, max: number): string => {
+/** One line without credentials. */
+export const shortManagedBotText = (text: string, max: number): string => {
   const clean = redactSensitiveText(text).replace(/\s+/g, ' ').trim();
   return clean.length <= max ? clean : `${clean.slice(0, max - 1)}…`;
 };
 const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
-function readOwn(bot: ManagedBotProfile, wanted: ReadonlySet<ManagedBotLookSource>, found: Found, nowMs: number): void {
+function readOwn(bot: ManagedBotLooker, wanted: ReadonlySet<ManagedBotLookSource>, found: Found, nowMs: number): void {
   const isAllowed = (projectKey: string | null): boolean => projectKey === null || bot.projects.includes(projectKey);
   found.scopes.add('items').add('steps');
   for (const item of listManagedBotItems(null, ITEMS_READ)) {
     if ((item.assigneeBotId ?? item.botId) !== bot.id || !isAllowed(item.projectKey) || item.state === 'done' || item.state === 'canceled') continue;
     const isLate = item.dueAtMs !== null && item.dueAtMs <= nowMs;
-    const about = { scope: 'items', revision: `${item.version}`, projectKey: item.projectKey, title: shorten(item.title, TITLE_MAX), url: '/bots?view=items' };
+    const about = { scope: 'items', revision: `${item.version}`, projectKey: item.projectKey, title: shortManagedBotText(item.title, TITLE_MAX), url: '/bots?view=items' };
     if (item.state === 'needs-you' || isLate) {
       if (wanted.has('requests')) {
         found.findings.push({
@@ -182,7 +186,7 @@ function readOwn(bot: ManagedBotProfile, wanted: ReadonlySet<ManagedBotLookSourc
     if (effect.botId !== bot.id) continue;
     // Its arguments stay where they are.
     found.findings.push({
-      key: `requests:step:${effect.id}`, scope: 'steps', revision: effect.digest, source: 'requests', projectKey: null, title: shorten(`${effect.action}: ${effect.resource}`, TITLE_MAX),
+      key: `requests:step:${effect.id}`, scope: 'steps', revision: effect.digest, source: 'requests', projectKey: null, title: shortManagedBotText(`${effect.action}: ${effect.resource}`, TITLE_MAX),
       evidence: `This step waits for your decision since ${dayOf(Date.parse(effect.createdAt))}.`, url: '/bots?view=approvals',
     });
   }
@@ -197,13 +201,13 @@ function readPullRequest(repository: string, projectKey: string, pullRequest: Lo
   const url = canonicalPullRequestUrl(pullRequest.key, 'github');
   const head = pullRequest.headSha ?? '';
   const add = (source: ManagedBotLookSource, revision: string, evidence: string) =>
-    void found.findings.push({ key: `${source}:${ref}`, scope: `github:${repository}`, revision, source, projectKey, title: shorten(`${ref} ${pullRequest.title}`, TITLE_MAX), evidence, url });
+    void found.findings.push({ key: `${source}:${ref}`, scope: `github:${repository}`, revision, source, projectKey, title: shortManagedBotText(`${ref} ${pullRequest.title}`, TITLE_MAX), evidence, url });
   const areChecksKnown = pullRequest.checksRead && pullRequest.statusUnknown !== true;
   // One pull request is one thing to do, and the first of these that holds is what it needs first.
   if (wanted.has('checks')) {
     if (areChecksKnown && pullRequest.checks === 'red') {
       const names = failedNames(pullRequest);
-      return add('checks', head, `${names.length === 0 ? 'Its checks fail' : `Failed: ${shorten(names.slice(0, 5).join(', '), TITLE_MAX)}${names.length > 5 ? ` and ${names.length - 5} more` : ''}`} at commit ${head.slice(0, 7)}.`);
+      return add('checks', head, `${names.length === 0 ? 'Its checks fail' : `Failed: ${shortManagedBotText(names.slice(0, 5).join(', '), TITLE_MAX)}${names.length > 5 ? ` and ${names.length - 5} more` : ''}`} at commit ${head.slice(0, 7)}.`);
     }
     if (!areChecksKnown || pullRequest.checks === 'pending') found.unsure.add(`checks:${ref}`);
   }
@@ -218,7 +222,7 @@ function readPullRequest(repository: string, projectKey: string, pullRequest: Lo
 }
 
 /** Everything the sources say now, the most urgent kind first. It writes nothing and asks nobody on the web. */
-export async function readManagedBotLookSources(bot: ManagedBotProfile, chosen: readonly ManagedBotLookSource[], sources: ManagedBotLookSources, nowMs: number): Promise<Found> {
+export async function readManagedBotLookSources(bot: ManagedBotLooker, chosen: readonly ManagedBotLookSource[], sources: ManagedBotLookSources, nowMs: number): Promise<Found> {
   const wanted = new Set(chosen);
   const found: Found = { findings: [], scopes: new Set(), unsure: new Set(), isPartial: false };
   if (wanted.has('requests') || wanted.has('stale')) readOwn(bot, wanted, found, nowMs);
@@ -244,7 +248,7 @@ export async function readManagedBotLookSources(bot: ManagedBotProfile, chosen: 
         if (main.checks === 'pending') found.unsure.add(key);
         if (main.checks !== 'failure') continue;
         found.findings.unshift({
-          key, scope: key, revision: main.sha, source: 'checks', projectKey, title: shorten(`The checks of ${main.name ?? 'the main branch'} in ${repository} fail`, TITLE_MAX),
+          key, scope: key, revision: main.sha, source: 'checks', projectKey, title: shortManagedBotText(`The checks of ${main.name ?? 'the main branch'} in ${repository} fail`, TITLE_MAX),
           evidence: `They failed at commit ${main.sha.slice(0, 7)}.`, url: `https://github.com/${repository}/commit/${main.sha}`,
         });
       }
@@ -261,7 +265,7 @@ export async function readManagedBotLookSources(bot: ManagedBotProfile, chosen: 
         const changedAtMs = changedAt === null ? NaN : Date.parse(changedAt);
         if (projectKey === null || !bot.projects.includes(projectKey) || !(nowMs - changedAtMs >= WEEK_MS)) continue;
         found.findings.push({
-          key: `stale:issue:${id}`, scope: 'issues', revision: changedAt!, source: 'stale', projectKey, title: shorten(`${id}${title === null ? '' : ` ${title}`}`, TITLE_MAX),
+          key: `stale:issue:${id}`, scope: 'issues', revision: changedAt!, source: 'stale', projectKey, title: shortManagedBotText(`${id}${title === null ? '' : ` ${title}`}`, TITLE_MAX),
           evidence: `Somebody began it, no agent works on it, and nothing has changed since ${dayOf(changedAtMs)}.`, url: `/issues/${id}`,
         });
       }
@@ -291,7 +295,7 @@ function ranked(findings: readonly ManagedBotFinding[], reply: unknown): { findi
   const reasons = new Map<ManagedBotFinding, string | null>();
   for (const entry of order as { number?: unknown; why?: unknown }[]) {
     const finding = typeof entry?.number === 'number' ? findings[entry.number - 1] : undefined;
-    if (finding && !reasons.has(finding)) reasons.set(finding, typeof entry.why === 'string' && entry.why.trim() !== '' ? shorten(entry.why, WHY_MAX) : null);
+    if (finding && !reasons.has(finding)) reasons.set(finding, typeof entry.why === 'string' && entry.why.trim() !== '' ? shortManagedBotText(entry.why, WHY_MAX) : null);
   }
   for (const finding of findings) if (!reasons.has(finding)) reasons.set(finding, null);
   return [...reasons].map(([finding, why]) => ({ finding, why }));
@@ -435,7 +439,7 @@ export function suggestManagedBotUpkeep(
       }
       // The chat and the message have names of their own, so a second try after a crash, or from a second window, sends nothing twice.
       const once = `next-step-${stepId}-${version as number}`;
-      const opened = await chats.open(credential, bot.id, { kind: 'side', thread: once, title: shorten(step.title, 80), project: step.projectKey });
+      const opened = await chats.open(credential, bot.id, { kind: 'side', thread: once, title: shortManagedBotText(step.title, 80), project: step.projectKey });
       if (opened.status >= 300) return opened;
       const { chat } = opened.body as { chat: ManagedBotChatView };
       const sent = await chats.send(credential, chat.id, { text: `${ASKS[step.source]}\n\n${step.url}`, operationId: once });

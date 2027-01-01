@@ -11,6 +11,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { writeGzipCopies } from '../../frontend/compressAssets.js';
 import { acceptsGzip, keepFirstPageFiles, keptFileResponse, staticFileResponse } from '../static-file.js';
 
+const home = vi.hoisted(() => ({ view: 'everything' }));
+vi.mock('../../../lib/overdeck/home-view.js', () => ({ readHomeViewState: async () => ({ view: home.view, choice: null, answered: false }) }));
+
 const SCRIPT = 'export const value = 1;\n'.repeat(200);
 let root = '';
 
@@ -65,6 +68,34 @@ describe('staticFileResponse', () => {
   it('never lets a browser keep index.html, and sets nothing on files with a fixed name', async () => {
     expect((await get('index.html', 'gzip')).headers.get('cache-control')).toBe('no-cache, no-store, must-revalidate');
     expect((await get('sw.js', 'gzip')).headers.get('cache-control')).toBeNull();
+  });
+});
+
+describe('index.html and the view of Home (PAN-8315)', () => {
+  const PAGE = '<!DOCTYPE html>\n<html lang="en">\n  <head></head><body>&lt;html <html ></body>\n</html>\n';
+  let site = '';
+  const page = async () => HttpServerResponse.toWeb(await Effect.runPromise(
+    staticFileResponse(join(site, 'index.html'), 'index.html', 'gzip').pipe(Effect.provide(Layer.mergeAll(httpPlatformLayer, nodeServicesLayer))),
+  ));
+  beforeEach(() => {
+    site = mkdtempSync(join(tmpdir(), 'overdeck-home-view-'));
+    writeFileSync(join(site, 'index.html'), PAGE);
+  });
+  afterEach(() => {
+    home.view = 'everything';
+    rmSync(site, { recursive: true, force: true });
+  });
+
+  it('is sent as it is while Home shows everything', async () => {
+    expect(await (await page()).text()).toBe(PAGE);
+  });
+
+  it('says on its first html tag that Home is simple, with the same headers', async () => {
+    const full = await page();
+    home.view = 'simple';
+    const simple = await page();
+    expect(await simple.text()).toBe(PAGE.replace('<html lang="en">', '<html data-home-view="simple" lang="en">'));
+    for (const name of ['content-type', 'cache-control']) expect(simple.headers.get(name), name).toBe(full.headers.get(name));
   });
 });
 

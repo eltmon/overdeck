@@ -71,6 +71,7 @@ function harness(respond: Responder = () => undefined): Harness {
         files.set(path, content);
       }),
       localVersion: async () => HOME_VERSION,
+      askNpm: vi.fn(async () => ({ state: 'published' as const })),
       newId: () => ENV_ID,
       machineSuffix: () => '1a2b3c4d',
       log: () => undefined,
@@ -87,6 +88,42 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('a version npm does not have (PAN-8413)', () => {
+  const missing = () => vi.fn(async () => ({ state: 'missing' as const, newest: '0.71.0', answeredAt: Date.now() - 5 * 60_000 }));
+
+  it('refuses before the app or a machine is created', async () => {
+    const h = harness();
+    const askNpm = missing();
+
+    const error = await provisionFlyMachine({}, { ...h.deps, askNpm }).catch((e: unknown) => e);
+
+    expect(askNpm).toHaveBeenCalledWith(HOME_VERSION, 'foreground');
+    expect(error).toMatchObject({ code: 'version-mismatch', detail: { home: HOME_VERSION } });
+    expect((error as Error).message).toBe(
+      `Overdeck ${HOME_VERSION} is not on npm yet; try again after the release. A Fly machine needs the same version as this machine. `
+      + 'npm was asked 5 minutes ago and is asked at most once an hour.',
+    );
+    expect(h.deps.api!.ensureApp).not.toHaveBeenCalled();
+    expect(h.deps.api!.createMachine).not.toHaveBeenCalled();
+  });
+
+  it('goes on when npm does not answer', async () => {
+    const h = harness();
+    await provisionFlyMachine({}, { ...h.deps, askNpm: async () => ({ state: 'unknown' }) });
+    expect(h.deps.api!.createMachine).toHaveBeenCalled();
+  });
+
+  it('creates the machine from an image given with the call, without asking npm', async () => {
+    const h = harness();
+    const askNpm = missing();
+
+    await provisionFlyMachine({ image: 'registry.fly.io/overdeck-ws:branch' }, { ...h.deps, askNpm });
+
+    expect(askNpm).not.toHaveBeenCalled();
+    expect(h.deps.api!.createMachine).toHaveBeenCalled();
+  });
 });
 
 describe('provisionFlyMachine (PAN-4652 WI-7)', () => {

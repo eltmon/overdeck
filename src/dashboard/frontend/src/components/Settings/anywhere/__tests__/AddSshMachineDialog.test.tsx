@@ -84,6 +84,20 @@ describe('AddSshMachineDialog (PAN-4404 WI-11)', () => {
     expect(JSON.parse(String((callsTo('/api/machines/ssh/test')[0]![1] as RequestInit).body))).toEqual({ host: 'desk' });
   });
 
+  it('Test shows the server message for a version mismatch (PAN-8413)', async () => {
+    const message = 'desk has pan 0.71.0 and this machine has 0.72.0. Overdeck 0.72.0 is not on npm yet; try again after the release.';
+    routes['POST /api/machines/ssh/test'] = () => ({
+      status: 200,
+      body: { reachable: true, panVersion: '0.71.0', localVersion: '0.72.0', versionMatches: false, error: 'version-mismatch', message },
+    });
+    renderWithProviders(<AddSshMachineDialog open onClose={() => undefined} />);
+    await userEvent.type(screen.getByLabelText('SSH host'), 'desk');
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }));
+    const result = await screen.findByTestId('add-ssh-test-result');
+    expect(result).toHaveTextContent(message);
+    expect(result).not.toHaveTextContent('npm install');
+  });
+
   it('Add posts { host, bothWays: true } and closes on 200', async () => {
     routes['POST /api/machines/ssh'] = () => ({ status: 200, body: DESK });
     const onClose = vi.fn();

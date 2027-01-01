@@ -34,7 +34,7 @@ const BAD_BODY = { error: `body must be { text, files, replyTo, place }, with a 
 const TOO_LONG = { error: `The text is longer than ${ANSWER_POST_MAX_CHARS} characters. Shorten it, or send a part of it as a file.`, code: 'too-long' } as const;
 const NOT_A_CONVERSATION = { error: 'only a conversation can prepare a message for a connected chat', code: 'not-a-conversation' } as const;
 const NO_CHATS = { error: 'No chat is connected on this machine now.', code: 'no-connected-chats' } as const;
-const NOTE = 'Your operator reads this message first and may not send it. Do not write that it was sent. You do not hear what they decide.';
+const NOTE = 'Your operator decides whether this message goes out. Do not write that it was sent. You do not hear what they decide.';
 
 const isName = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '' && value.length <= NAME_MAX_CHARS;
 

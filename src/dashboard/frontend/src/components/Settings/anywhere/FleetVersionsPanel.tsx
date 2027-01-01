@@ -11,7 +11,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { compareFleetBinaries, FLEET_UPDATE_STILL_WAITING_MS } from '@overdeck/contracts';
+import { compareFleetBinaries, ETARGET_LINE, FLEET_UPDATE_STILL_WAITING_MS } from '@overdeck/contracts';
 
 import { useConfirm } from '../../DialogProvider';
 import { apiError, isOk } from './anywhereApi';
@@ -87,6 +87,7 @@ function FleetRow({ row, binaries, labels, onUpdate, busy }: {
       <>
         Install Overdeck {row.install.version} on {row.install.on === 'this-machine' ? 'this machine' : row.label}:{' '}
         <CopyCommand command={row.install.command} />
+        {row.install.mayBeMissing && <span className="block">{ETARGET_LINE}</span>}
       </>
     )
     : row.error;

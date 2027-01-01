@@ -78,6 +78,68 @@ another bot on this computer has this handle (handle-taken)
 
 Choose another handle, or restore the archived bot that holds it.
 
+### Start from a ready-made job
+
+Overdeck has 24 starter jobs, such as **Pull request review**, **Release notes** and **Email digest**, and five specialists that work with
+your issues, checks and releases: **Flywheel**, **CI Doctor**, **Release Manager**, **Product Manager** and **Chief of Staff**.
+
+**Before you start:** open Overdeck in a browser on this machine, and [add a project](/configuration/projects). Every job names what it reads.
+Some need nothing but the files of the project. Others need an account, for example Gmail or Sentry, and the page says so before you make the bot.
+
+1. Open **Bots** and click **Start from a ready-made job**. Search by words, or choose a role or a source.
+2. Click **Look at it**. You see what Overdeck finds for this job now, or an example with made-up facts. This asks no model and changes nothing.
+3. Read **What it reads**, the model, the cost and the rule. Fill in what is asked, and click **Make the bot**.
+4. The private chat with the bot opens, with a first message in it. It costs nothing until you click **Send**.
+
+For example, **CI Doctor** shows which checks fail in your projects, with a link to each one. You click **Make the bot**, send the first message,
+and the bot says what broke and who should repair it. It cannot run a check again and it cannot change a file.
+
+**What the bot does not get:** an account, a tool, or a right to approve. You connect an account under **Accounts and apps** and allow each operation under
+**Memory and tools**. Only you, signed in to this dashboard, can do that, and only you approve what needs a yes. Who asks the bot for
+work never approves it by asking.
+
+**Its rule is off.** The job comes with a draft of a rule, for example "every hour". Open **Rules**, read the next times and the cost, and switch it on
+there. See [Rules for managed bots](/configuration/triggers#rules-for-managed-bots).
+
+When something is missing, nothing is made, and the form says what it needs:
+
+```
+Still missing: a project, “Whose pull requests should it read?”.
+```
+
+Fill the marked field and click **Make the bot** again. To send it twice still makes one bot.
+
+**Later:** **Job and imports** of a bot shows its job, what is connected for it, and a newer version of the job when there is one. An update keeps what you
+changed yourself. For a specialist it also shows the report. To stop a bot, switch off its rule, pause it, or [archive it](#stop-it-and-bring-it-back).
+
+Three jobs can also run in several steps with an agent for each. The page shows the text of that playbook and who would get each step. You save it and start it
+yourself on the [Playbooks page](/configuration/fleet-playbooks).
+
+### Take over a bot from another tool
+
+You can bring a bot from OpenClaw, Hermes or OpenBot, or from Overdeck on another computer.
+
+1. Open **Bots** and click **Take over a bot**.
+2. Choose the tool, and name its folder or a `.zip` archive on the computer that Overdeck runs on. For a bot of another Overdeck, choose the file that
+   **Job and imports** → **Save the file** made there.
+3. Read all of what would be saved. Somebody else may have written it, and a bot follows its instructions. Take away the check of what you do not want.
+4. Read **What is left out**, with the reason for each entry. Then click **Save**.
+
+**Nothing is saved before that, and nothing in the import is run or opened.** A link in it is shown as text.
+
+| From the other tool | In Overdeck |
+| --- | --- |
+| Instructions and memory | Instructions, and private notes that only you can read |
+| The text of a skill | Waits until you have read it once more under **Job and imports** and clicked **Accept** |
+| A schedule | A draft that is off. You switch it on under **Rules**, after you saw its next times and cost |
+| Logins, keys, servers, accounts, people, projects, approvals, programs, hooks, chats | Left out. Connect accounts again, and choose projects and people yourself |
+
+Import from the same place again to bring later changes. Overdeck shows what is new, and where both sides changed it keeps your text until you choose the other one.
+
+**Undo:** **Job and imports** → **Undo** takes an import back. A bot that the import made goes to the archive. What you changed after the import stays.
+
+An archive with a link that leads out of it, or with a program as a hook, is refused. Unpack it yourself, look at it, and import the folder.
+
 ### Chat with it
 
 Click **Chat with** and the name of the bot on the Bots page. You have one private Home with each bot, and a side
@@ -395,6 +457,8 @@ or its sign-in.
 | `You may not do this. Ask the person who runs this Overdeck.` (`not-allowed`) | The owner lets the person ask on the Bots page. Then ask again. |
 | `This list may be old` or `These requests may be old` | Overdeck does not answer. The page tries again by itself; do not decide from an old list. |
 | A message to the bot waits or fails | See [When something goes wrong](/features/conversations#when-something-goes-wrong) in Conversations. |
+| `The source or the bot has changed since you looked` (`stale-version`) | Nothing was saved. Click **Show it as it is now** and decide again. |
+| An import is `not finished` | Overdeck stopped in the middle. Undo it under **Job and imports**, then import again. |
 | Overdeck does not answer | Start it with `pan up` and save again. A save that did get through is not done twice. |
 
 See [`pan bot`](/cli/bot#create) for every flag.
@@ -414,6 +478,18 @@ it is refused or expires before the bot finishes, click **Copy again** (or
 
 The copied message runs [`pan mcp connector connect`](/cli/mcp#connect), the
 one-command path a bot can run again after any result.
+
+### Which version the message names
+
+The command names a version of `@overdeck/core` that npm has: this machine's
+version, or, for about two hours after a release, the newest published version
+that is not newer. If Overdeck has no answer from npm, for example offline or
+in low-data mode since its start, the message names this machine's version and
+adds one line:
+
+```text
+If npm stops with ETARGET, npm does not have this version yet: run it again with @overdeck/core@latest.
+```
 
 ### Waiting requests
 
