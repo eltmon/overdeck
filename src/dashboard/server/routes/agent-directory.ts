@@ -64,6 +64,7 @@ import { allowException, ExceptionError, exceptionOf, refusesAtWorkerDoor } from
 import { requiredTags } from '../../../lib/fleet/match-resolve.js';
 import { type AccountCredential, accountOfServer, assignOwner, listOwnerships, OwnerError, releaseOwner, transferOwner } from '../../../lib/fleet/owner-assign.js';
 import { canonicalVendor, vendorsOfServer } from '../../../lib/fleet/owner-vendors.js';
+import { type ConnectedServer, connectedServers } from '../../../lib/mcp/connected-servers.js';
 import { applyPolicy, policyRefusalResponse } from '../../../lib/fleet/policy-apply.js';
 import { OPERATOR_SCOPE, type PolicyScope, scopeOfIssue, scopeOfProject } from '../../../lib/fleet/policy-load.js';
 import { readPolicyTable, writePolicyTables } from '../../../lib/fleet/policy-table.js';
@@ -80,7 +81,6 @@ import {
   getLiveAgentDirectory,
 } from '../services/agent-directory.js';
 import { buildTargetDirectory, type TargetDirectory } from '../services/agent-directory-targets.js';
-import { connectedServers, type ManagedBotConnectedServer } from '../services/managed-bots/memory-abilities.js';
 import { credentialScopes, type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { selfCallerFromCredential } from '../self-caller.js';
 import { httpHandler } from './http-handler.js';
@@ -405,7 +405,7 @@ export function makeRegistryRouteLayer(directory: TargetDirectory, deps: ImportD
 
 export interface VendorRouteDeps {
   /** Every project with its connected servers, as they are now. The answer never holds a key or a header. */
-  readonly connections: () => Promise<ReadonlyArray<{ readonly projectKey: string } & ManagedBotConnectedServer>>;
+  readonly connections: () => Promise<ReadonlyArray<{ readonly projectKey: string } & ConnectedServer>>;
 }
 
 async function everyConnection(): ReturnType<VendorRouteDeps['connections']> {

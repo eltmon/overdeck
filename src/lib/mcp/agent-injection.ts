@@ -11,6 +11,8 @@
  * The file is Claude Code's `--mcp-config` format; the ACP host reads the same file and converts it (PAN-4934).
  * PAN-5061: the same file also carries the launch project's `mcp_servers`, so it is written whenever at least one
  * server resolves, even when `mcp.agents` is off or the mint failed (D-3). Codex gets those servers in its server map.
+ * PAN-8213: a server that can write at a vendor with an owner reaches no agent (`fleet/owner-restrict.ts`). An agent that
+ * works on its own then gets no server of the user either (`--strict-mcp-config`).
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, rename, unlink, writeFile } from 'node:fs/promises';
@@ -27,6 +29,8 @@ import { normalizeAgentId } from '../agents/identity.js';
 import { FLYWHEEL_CONVERSATION_SESSION } from '../flywheel/constants.js';
 import { ensureAgentMcpToken, type AgentTokenRole } from './agent-token.js';
 import { overdeckMcpEnabledFor } from './overdeck-mcp-gate.js';
+import { type LaunchRestriction, restrictOwner } from '../fleet/owner-restrict.js';
+import { isIsolatedTokenRole } from '../agent-isolation/config.js';
 import { resolveProjectMcpServers, type ProjectMcpServer } from '../projects/project-mcp.js';
 import { atlassianNeedsInteractiveAuth } from '../skill-packs/atlassian.js';
 import type { PackMcpServer } from '../skill-packs/adapters.js';
@@ -120,21 +124,32 @@ async function roleServerNames(role: AgentTokenRole): Promise<string[]> {
   }
 }
 
+/** Leaves out the servers that only the owner of a vendor may use, with one warning that names them. */
+function withoutOwned<Server extends ProjectMcpServer | PackMcpServer>(servers: Record<string, Server>, restriction: LaunchRestriction | null, owner: OverdeckMcpLaunchOwner): Record<string, Server> {
+  if (!restriction) return servers;
+  const kept = Object.entries(servers).filter(([name, server]) => restriction.allows(name, server));
+  const left = Object.keys(servers).filter((name) => !kept.some(([other]) => other === name));
+  if (left.length > 0) console.warn(`[agent-injection] ${owner.agentId}: servers left out, because another agent alone writes there: ${left.join(', ')}`);
+  return Object.fromEntries(kept);
+}
+
 /** The launch project's resolved servers, with `overdeck`, the role's server names and `extraReserved` reserved. */
 async function launchProjectServers(owner: OverdeckMcpLaunchOwner, extraReserved: readonly string[] = []) {
   const reservedNames = [OVERDECK_MCP_SERVER_NAME, ...(await roleServerNames(owner.role)), ...extraReserved];
-  return resolveProjectMcpServers({ issueId: owner.issueId, cwd: owner.cwd, reservedNames });
+  const [project, restriction] = await Promise.all([resolveProjectMcpServers({ issueId: owner.issueId, cwd: owner.cwd, reservedNames }), restrictOwner()]);
+  return { ...project, servers: withoutOwned(project.servers, restriction, owner) };
 }
 
 /** PAN-5165: the launch's pack MCP servers; names used by overdeck, the role or the project are reserved. */
 async function launchPackServers(owner: OverdeckMcpLaunchOwner, takenNames: readonly string[]): Promise<Record<string, PackMcpServer>> {
   const { resolveLaunchPackMcpServers } = await import('../skill-overrides/launch-pack-mcp.js');
-  return resolveLaunchPackMcpServers({
+  const servers = await resolveLaunchPackMcpServers({
     cwd: owner.cwd,
     issueId: owner.issueId,
     conversation: owner.skillConversation,
     reservedNames: takenNames,
   });
+  return withoutOwned(servers, await restrictOwner(), owner);
 }
 
 /** The owner's dir for the launch MCP file: `owner.dir`, else an agent's agent dir. */
@@ -166,6 +181,8 @@ export async function prepareClaudeOverdeckMcp(
     if (!behavior.usesCodexHome) await warnUnprovisionedProjectServers(owner);
     return {};
   }
+  // Outside every `try`: a launch that cannot learn who writes where fails.
+  const ownServersOnly = isIsolatedTokenRole(owner.role) && await restrictOwner() !== null;
   const semgrep = await launchSemgrepServer(owner);
   const servers: Record<string, unknown> = {};
   let dir: string | undefined;
@@ -198,7 +215,8 @@ export async function prepareClaudeOverdeckMcp(
     console.warn(`[agent-injection] pack MCP skipped for ${owner.agentId}: ${(error as Error).message}`);
   }
   Object.assign(servers, pack);
-  if (Object.keys(servers).length === 0) return {};
+  const strict = project.strict || ownServersOnly ? { mcpStrict: true } : {};
+  if (Object.keys(servers).length === 0) return ownServersOnly ? strict : {};
   try {
     dir ??= launchDir(owner);
     if (dir === undefined) throw new Error('a conversation launch needs its state dir');
@@ -206,12 +224,12 @@ export async function prepareClaudeOverdeckMcp(
       overdeckMcpConfig: await writeLaunchMcpConfig(dir, servers),
       // An overdeck-only file keeps the pre-PAN-5061 result; the launcher defaults to mcp__overdeck (NFR-1).
       ...(Object.keys(project.servers).length + Object.keys(pack).length + (semgrep ? 1 : 0) > 0 ? { overdeckMcpServerNames: Object.keys(servers) } : {}),
-      ...(project.strict ? { mcpStrict: true } : {}),
+      ...strict,
       ...(semgrep ? { overdeckMcpForceAllow: [SEMGREP_MCP_SERVER_NAME] } : {}),
     };
   } catch (error) {
     console.warn(`[agent-injection] overdeck MCP skipped for ${owner.agentId}: ${(error as Error).message}`);
-    return {};
+    return ownServersOnly ? strict : {};
   }
 }
 

@@ -44,6 +44,12 @@ const BY_DOMAIN = new Map(Object.entries(KNOWN).flatMap(([id, { domains }]) => d
 
 export const vendorLabel = (vendor: string): string => (Object.hasOwn(KNOWN, vendor) ? KNOWN[vendor]!.label : vendor);
 
+/** Every word that stands for a vendor in the name of a variable, a server or a tool. */
+export function vendorWords(vendor: string): string[] {
+  const words = Object.hasOwn(KNOWN, vendor) ? [vendor, ...KNOWN[vendor]!.aliases] : [vendor.split('.')[0]!];
+  return [...new Set(words.map((word) => word.toUpperCase().replace(/[^A-Z0-9]+/g, '_')))];
+}
+
 /** The vendor behind a host name, or null for one without a domain, such as `localhost`. */
 function vendorOfHost(host: string): string | null {
   const domain = getDomain(host);
@@ -78,14 +84,20 @@ export function vendorsNamedIn(text: string): string[] {
   return [...new Set(names.map((name) => canonicalVendor(name)).filter((vendor): vendor is string => vendor !== null))].sort();
 }
 
-const HOLDS_CREDENTIAL = /auth|key|token|secret|cookie|pass|session|signature/i;
+/** What a header, a parameter or a variable that holds a credential has in its name. */
+export const CREDENTIAL_WORDS = ['AUTH', 'KEY', 'TOKEN', 'SECRET', 'COOKIE', 'PASS', 'SESSION', 'SIGNATURE', 'CREDENTIAL', 'WEBHOOK'] as const;
+const HOLDS_CREDENTIAL = new RegExp(CREDENTIAL_WORDS.join('|'), 'i');
+
+/** The credentials themselves, without the word of their scheme: `Bearer x` and `token x` are one key. */
+export function credentialsOfServer({ url, headers }: { readonly url: string; readonly headers: Readonly<Record<string, string>> }): string[] {
+  const values = [...Object.entries(headers), ...(URL.canParse(url) ? new URL(url).searchParams : [])]
+    .filter(([name, value]) => HOLDS_CREDENTIAL.test(name) && value.trim() !== '')
+    .map(([, value]) => value.trim().split(/\s+/).at(-1)!);
+  return [...new Set(values)].sort();
+}
 
 /** Names the credential of a server without saying it: the same key behind two names or addresses gives the same answer. Null without a credential. */
-export function credentialDigest({ url, headers }: { readonly url: string; readonly headers: Readonly<Record<string, string>> }, salt: string): string | null {
-  const secrets = [...Object.entries(headers), ...(URL.canParse(url) ? new URL(url).searchParams : [])]
-    .filter(([name, value]) => HOLDS_CREDENTIAL.test(name) && value.trim() !== '')
-    // `Bearer x` and `token x` are one key.
-    .map(([, value]) => value.trim().split(/\s+/).at(-1)!)
-    .sort();
-  return secrets.length === 0 ? null : createHash('sha256').update(JSON.stringify([salt, ...new Set(secrets)])).digest('hex');
+export function credentialDigest(server: { readonly url: string; readonly headers: Readonly<Record<string, string>> }, salt: string): string | null {
+  const secrets = credentialsOfServer(server);
+  return secrets.length === 0 ? null : createHash('sha256').update(JSON.stringify([salt, ...secrets])).digest('hex');
 }

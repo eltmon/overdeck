@@ -66,6 +66,11 @@ export function getManagedBotEffect(id: string): ManagedBotEffect | null {
   return row ? effectFromRow(row) : null;
 }
 
+/** Who decided about it, as their key. Null for a step that nobody had to decide about. */
+export function managedBotEffectApprover(id: string): string | null {
+  return managedBotAuthorityDatabase().prepare('SELECT approver FROM managed_bot_effects WHERE id = ?').get<{ approver: string | null }>(id)?.approver ?? null;
+}
+
 /** What waits for a decision now, oldest first. */
 export function listWaitingManagedBotEffects(nowMs: number): ManagedBotEffect[] {
   return managedBotAuthorityDatabase().prepare("SELECT * FROM managed_bot_effects WHERE status = 'waiting' AND expires_at > ? ORDER BY created_at, id").all<EffectRow>(nowMs).map(effectFromRow);

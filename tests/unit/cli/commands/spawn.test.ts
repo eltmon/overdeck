@@ -43,6 +43,7 @@ const WORKER_SETTINGS = '{"skillOverrides":{"docx":"name-only"}}';
 /** Isolation off, harness binaries under /bin and fixed role settings, so no test reads the host's config or PATH. */
 const spawnCommand = (options: SpawnOptions, deps: SpawnDeps): Promise<void> => runSpawn(options, {
   isolationActive: () => false,
+  boundary: () => {},
   prepareHarness: async (harness) => ({ binaryPath: harness === 'codex' ? '/bin/codex' : '/bin/claude' }),
   workerSettings: async () => WORKER_SETTINGS,
   ...deps,
@@ -133,6 +134,21 @@ describe('pan spawn', () => {
     expect(started[0].workspace.cwd).toBe('/tmp/proj/workspaces/feature-pan-1');
     expect(started[0].spec.cwd).toBe('/tmp/proj/workspaces/feature-pan-1/.swarm/item-a');
     expect(printed).toEqual(['w1:p2']);
+  });
+
+  it('starts nothing while one agent alone writes at a vendor, because its pane has no boundary (PAN-8213)', async () => {
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    const boundary = vi.fn(() => { throw new Error('One agent alone writes at GitHub.'); });
+    await spawnCommand(
+      { issue: 'PAN-1', item: 'item-a', model: 'opus', harness: 'claude-code' },
+      { resolveBackend: async () => fakeBackend(started), createWorktree: itemWorktree, boundary },
+    );
+    expect(boundary).toHaveBeenCalledWith('claude-code', false);
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(vi.mocked(console.error).mock.calls.flat().join('\n')).toContain('pan worker run');
+    expect(itemWorktree).not.toHaveBeenCalled();
+    expect(started).toHaveLength(0);
+    exit.mockRestore();
   });
 
   it('prints the conflicts of its item on stderr before it creates the worktree, and only those (PAN-7864)', async () => {

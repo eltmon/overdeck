@@ -9,6 +9,7 @@ import { validateProviderHealth } from '../provider-health.js';
 import { getProviderEnv, getProviderForModel } from '../providers.js';
 import { GEMINI_ANTIGRAVITY_ONLY_REASON } from '../antigravity-models.js';
 import { GeminiHarnessError, googleHarnessRefusal } from '../harness-policy.js';
+import { restrictOwner } from '../fleet/owner-restrict.js';
 import { launchGateway } from '../fleet/gateway-launch.js';
 import { isGatewayModel } from '../fleet/gateway-model-id.js';
 import { getOllamaLaunchEnv } from './ollama-launch-env.js';
@@ -216,11 +217,16 @@ export function providerExportLine(key: string, value: string): string {
   return `export ${key}='${value.replace(/'/g, `'\\''`)}'`;
 }
 
+/** PAN-8213: launcher lines that drop the credentials of vendors with one writer. Before the exports: a model key set there stays. */
+export async function vendorUnsetLines(): Promise<string[]> {
+  return (await restrictOwner())?.launcherLines() ?? [];
+}
+
 export async function getProviderExportsForModel(model: string, harness?: RuntimeName): Promise<string> {
   const envVars = await getProviderEnvForModel(model, harness);
   const gatewayEnv = isGatewayModel(model) ? (await launchGateway(model, harness ?? 'claude-code')).env : {};
   // PAN-8204: a gateway key of the dashboard's own environment reaches no agent that did not choose that gateway.
-  const unsetLines = [...PROVIDER_ENV_KEYS.map(key => `unset ${key}`), 'unset "${!GATEWAY_@}"'];
+  const unsetLines = [...PROVIDER_ENV_KEYS.map(key => `unset ${key}`), 'unset "${!GATEWAY_@}"', ...await vendorUnsetLines()];
   const contextPolicy = getClaudeCodeContextPolicyForModel(model);
   const exportLines = Object.entries({ ...envVars, ...gatewayEnv }).map(([k, v]) => providerExportLine(k, v));
   if (contextPolicy.maxContextTokens !== undefined) {
@@ -254,10 +260,11 @@ export async function buildSpawnEnvForModel(
     if ((PROVIDER_ENV_KEYS as readonly string[]).includes(k)) continue;
     sanitized[k] = v;
   }
+  const allowed = (await restrictOwner())?.withoutCredentials(sanitized) ?? sanitized;
   const providerEnv = await getProviderEnvForModel(model);
   const contextPolicy = getClaudeCodeContextPolicyForModel(model);
   return {
-    ...sanitized,
+    ...allowed,
     ...providerEnv,
     ...(contextPolicy.maxContextTokens !== undefined ? { CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(contextPolicy.maxContextTokens) } : {}),
     ...(contextPolicy.autoCompactWindow !== undefined ? { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(contextPolicy.autoCompactWindow) } : {}),

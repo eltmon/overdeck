@@ -23,6 +23,9 @@
  *
  * Every brief gets the house rules of the fleet policy (PAN-8209, `fleet/policy-apply.ts`), and the row says which version.
  *
+ * While a vendor has one writer (PAN-8213, `fleet/owner-restrict.ts`), only a worker behind the sandbox of Claude Code starts, and no
+ * brief with a key for that vendor does. Who the owner is changes nothing here: the owner is a managed bot and never a worker.
+ *
  * `chrome` starts a Chrome helper (PAN-7838, `./chrome.ts`): always read-only, so no worktree.
  */
 import { access, realpath, writeFile } from 'node:fs/promises';
@@ -32,6 +35,7 @@ import type { EffortLevel, EffortSource } from '@overdeck/contracts';
 import { DelegationCanceledError, ledgerLog, type LedgerLog } from '../../fleet/log-ledger.js';
 import { openDelegation } from '../../fleet/log-open.js';
 import { applyPolicy, briefFor, type PolicySnapshot, receiptOf, requireAllowed } from '../../fleet/policy-apply.js';
+import { requireBoundary, requireNoCredential } from '../../fleet/owner-restrict.js';
 import type { RuntimeName } from '../../runtimes/types.js';
 import type { PrimaryCheckoutMatch } from '../../projects/primary-checkout.js';
 import { createItemWorktree, worktreeBranch } from '../../workspaces/item-worktree.js';
@@ -240,6 +244,9 @@ async function launchWorker(options: StartWorkerOptions & { policy: PolicySnapsh
       }
     }
   }
+
+  requireBoundary(options.chrome ? 'claude-code' : options.harness);
+  await requireNoCredential(options.prompt);
 
   // PAN-6595: a named harness must be able to run the model. Refuse here, before an id or a worktree exists.
   let { harness, model } = options;

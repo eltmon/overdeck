@@ -13,12 +13,17 @@
  * PAN-8187: a session that works on a job of a managed bot is isolated whatever its role and the switch
  * say, with the stricter `buildDelegatedIsolationPolicy`. A harness without an OS sandbox cannot hold it,
  * so that launch is refused. Its job stays `read-only` until the settings are written.
- * It gets the instructions and notes of its bot here (PAN-8189), at every launch again.
+ *
+ * PAN-8213: while a vendor has one writer, a worker without an OS sandbox is refused here too, and an isolated
+ * launch cannot read the files that hold a sign-in there (`fleet/owner-restrict.ts`).
+ *
+ * A managed bot gets the instructions and notes of its bot here (PAN-8189), at every launch again.
  */
 import { join } from 'node:path';
 
 import type { YamlConfig } from '../config-yaml/schema.js';
 import type { AgentTokenRole } from '../mcp/agent-token.js';
+import { type LaunchRestriction, requireBoundary, restrictOwner } from '../fleet/owner-restrict.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { normalizeAgentId } from '../agents/identity.js';
 import { ensureIsolationToken } from '../mcp/agent-token.js';
@@ -73,6 +78,8 @@ export interface CheckedIsolatedLaunch {
   platform: NodeJS.Platform;
   /** PAN-8187: it works on a job of a managed bot. */
   managedBot: boolean;
+  /** PAN-8213: what it goes without, because other agents own it; null while no vendor has an owner. */
+  restriction: LaunchRestriction | null;
 }
 
 /**
@@ -86,7 +93,9 @@ export async function checkIsolatedLaunch(
 ): Promise<CheckedIsolatedLaunch | null> {
   const id = owner.agentKind === 'agent' ? normalizeAgentId(owner.agentId) : owner.agentId;
   const managedBot = managedBotJobOfSession(owner.agentKind, id) !== null;
-  if (!managedBot && !isAgentIsolationActive(owner.role, deps.config)) return null;
+  const isolated = managedBot || isAgentIsolationActive(owner.role, deps.config);
+  if (owner.role === 'worker') requireBoundary(owner.harness, isolated);
+  if (!isolated) return null;
 
   const behavior = getHarnessBehavior(owner.harness);
   const isClaudeCode = behavior.launchCommandKind === 'claude-code';
@@ -96,9 +105,11 @@ export async function checkIsolatedLaunch(
   const platform = deps.platform ?? process.platform;
   // A commondir that is not Overdeck's placeholder fails closed, before any token is minted.
   await assertSharedGitDirsSafe(owner.cwd);
-  const input = await resolveIsolationPolicyInput({ kind: owner.agentKind, id }, owner.cwd, deps.config);
+  const restriction = await restrictOwner();
+  const found = await resolveIsolationPolicyInput({ kind: owner.agentKind, id }, owner.cwd, deps.config);
+  const input = restriction ? { ...found, homeSecretPaths: [...found.homeSecretPaths, ...await restriction.files(owner.cwd)] } : found;
   const policy = managedBot ? buildDelegatedIsolationPolicy(input) : buildIsolationPolicy(input);
-  if (!isClaudeCode) return { owner, id, isClaudeCode, policy, guardNode: '', pathPrepend: [], pathFilterRoots: [], platform, managedBot };
+  if (!isClaudeCode) return { owner, id, isClaudeCode, policy, guardNode: '', pathPrepend: [], pathFilterRoots: [], platform, managedBot, restriction };
 
   // The sandbox binaries, and the directories that put them first on PATH, come only from where
   // the agent cannot write; any failure here refuses the launch before a token exists.
@@ -108,20 +119,21 @@ export async function checkIsolatedLaunch(
   if ('refused' in binaries.guardNode) {
     throw new Error(`agent isolation: no usable Node.js for the write guard (${binaries.guardNode.refused}); launch refused, ${ISOLATION_ESCAPE_HATCH}`);
   }
-  return { owner, id, isClaudeCode, policy, guardNode: binaries.guardNode.path, pathPrepend, pathFilterRoots: await realWritableRoots(policy.allowWrite), platform, managedBot };
+  return { owner, id, isClaudeCode, policy, guardNode: binaries.guardNode.path, pathPrepend, pathFilterRoots: await realWritableRoots(policy.allowWrite), platform, managedBot, restriction };
 }
 
 /** Mint the isolation token and write the settings for a launch `checkIsolatedLaunch` accepted. */
 export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Promise<{ isolation: LaunchIsolation }> {
-  const { owner, id, isClaudeCode, policy, guardNode, pathPrepend, pathFilterRoots, platform, managedBot } = checked;
+  const { owner, id, isClaudeCode, policy, guardNode, pathPrepend, pathFilterRoots, platform, managedBot, restriction } = checked;
   const { tokenFile } = await ensureIsolationToken({ agentId: id, agentKind: owner.agentKind, role: owner.role });
 
   // The private cache variables reach only sandboxed Bash (CLAUDE_ENV_FILE): an MCP server or hook
   // runs outside the sandbox and must keep using the shared caches the agent cannot write. So does
   // the opted-in workspace .env, which the agent can write: the launcher never exports it here.
+  const workspaceEnv = workspaceEnvForLaunch(owner.cwd);
   const written = isClaudeCode
     ? await writeIsolationFiles({ kind: owner.agentKind, id }, policy, guardNode, {
-      ...workspaceEnvForLaunch(owner.cwd),
+      ...(restriction?.withoutCredentials(workspaceEnv) ?? workspaceEnv),
       ...agentCacheEnv(agentCacheDir(owner.agentKind, id)),
     }, await overdeckClaudeSettings(owner.cwd), await overdeckEnvSettings())
     : undefined;

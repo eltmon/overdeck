@@ -63,6 +63,7 @@ import type { ConversationStartOrigin } from '../../../lib/overdeck/conversation
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { DelegationCanceledError, ledgerLog } from '../../../lib/fleet/log-ledger.js';
 import { openDelegation, recordAnswer } from '../../../lib/fleet/log-open.js';
+import { requireNoCredential, VendorBoundaryError } from '../../../lib/fleet/owner-restrict.js';
 import { applyPolicy, briefFor, FleetPolicyError, policyRefusalResponse, type PolicySnapshot, receiptOf, requireAllowed } from '../../../lib/fleet/policy-apply.js';
 import { getProjectSync, resolveProjectFromIssue } from '../../../lib/projects.js';
 import { channelOfRequest } from '../channel-peer.js';
@@ -365,8 +366,9 @@ async function placeWorker(
   try {
     policy = await applyPolicy({ issueId });
     requireAllowed(policy, `${target.environmentId}/role:worker`);
+    await requireNoCredential(worker.prompt);
   } catch (error) {
-    if (!(error instanceof FleetPolicyError)) throw error;
+    if (!(error instanceof FleetPolicyError || error instanceof VendorBoundaryError)) throw error;
     return jsonResponse({ code: error.code, error: error.message }, { status: 409 });
   }
   const localId = await deps.allocate(issueId);

@@ -46,6 +46,7 @@ import { readWorkspacePlanSync } from '../../lib/xbrief/io.js';
 import { createItemWorktree } from '../../lib/workspaces/item-worktree.js';
 import { resolveEffort, InvalidEffortError, type EffortConfigSlice } from '../../lib/agents/resolve-effort.js';
 import { isAgentIsolationActive } from '../../lib/agent-isolation/config.js';
+import { requireBoundary } from '../../lib/fleet/owner-restrict.js';
 import { prepareHarnessLaunch } from '../../lib/harness-binary.js';
 // launch.js registers both adapters at import time and owns the one backend
 // resolution (policy + Herdr availability probe, PAN-3956).
@@ -79,6 +80,8 @@ export interface SpawnDeps {
   readonly effortConfig?: EffortConfigSlice;
   /** Whether a `worker` launch must be isolated. Injected by the test. */
   readonly isolationActive?: () => boolean;
+  /** Refuses while a vendor has one writer (PAN-8213). Injected by the test. */
+  readonly boundary?: typeof requireBoundary;
   /** Resolve the harness binary and run its launch preflight. Injected by the test. */
   readonly prepareHarness?: (harness: SpawnHarness, options: { model: string }) => Promise<{ binaryPath: string }>;
   /** The `--settings` JSON of a Claude Code worker. Injected by the test. */
@@ -188,6 +191,13 @@ export async function spawnCommand(options: SpawnOptions, deps: SpawnDeps = {}):
     console.error(chalk.red(
       'pan spawn cannot isolate its pane, and agents.isolation is on. Use `pan worker run`, which starts an isolated worker.',
     ));
+    return exitCli(1);
+  }
+
+  try {
+    (deps.boundary ?? requireBoundary)('claude-code', false);
+  } catch (error) {
+    console.error(chalk.red(`${(error as Error).message} pan spawn cannot isolate its pane; use \`pan worker run\`.`));
     return exitCli(1);
   }
 

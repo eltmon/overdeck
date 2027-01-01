@@ -1,0 +1,252 @@
+/**
+ * What an agent can do at a vendor whose write access has an owner (PAN-8213, `owner-assign.ts`).
+ *
+ * The owner never holds the key. It is a managed bot, and Overdeck makes each of its calls after the operator has decided
+ * about that call (`clearWrite`, asked by `services/managed-bots/memory-abilities.ts`). To own an account allows nothing by itself.
+ *
+ * Everybody else gets nothing that can write there. `restrictOwner` says what a launch has to leave out:
+ *
+ * - MCP servers that stand for the vendor, by their address, their name or their key. One with a key that the operator
+ *   registered as read-only stays, because the vendor itself refuses every write with it. A project without such a server
+ *   gives its agents no access at all.
+ * - The MCP servers of the user, for agents that work on their own (`--strict-mcp-config`).
+ * - Variables with a credential of the vendor, by their name or by their value.
+ * - Files on this computer with such a credential, for a sandboxed agent: sign-ins of command line tools, the secrets file
+ *   of a project, `projects.yaml` when somebody wrote the key into it, and launch files of agents from before.
+ *
+ * A worker that no sandbox holds could read those files, so it does not start (`requireBoundary`). The agents of the
+ * pipeline and the conversations of the operator are not stopped for that; docs/agent-fleets/owner.md says what stays open there.
+ *
+ * While nobody owns a vendor, `restrictOwner` answers null and nothing here changes a launch.
+ */
+import { access, readdir, readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+import { getHarnessBehavior } from '@overdeck/contracts';
+
+import { isAgentIsolationActive } from '../agent-isolation/config.js';
+import { GLOBAL_CONFIG_PATH } from '../config-yaml/defaults.js';
+import { loadConfigNoMigration } from '../config-yaml/load.js';
+import { parseEnvFile } from '../env-loader.js';
+import { CLAUDE_OVERDECK_MCP_CONFIG_FILE } from '../mcp/overdeck-mcp-args.js';
+import { getOverdeckHome } from '../paths.js';
+import { listProjectsSync, PROJECTS_CONFIG_FILE } from '../projects.js';
+import { type ProjectMcpServer, resolveProjectMcpServers } from '../projects/project-mcp.js';
+import { codexAgentHome } from '../runtimes/storage/codex.js';
+import type { RuntimeName } from '../runtimes/types.js';
+import { listPackCatalog } from '../skill-overrides/catalog.js';
+import { withAtlassianAuth } from '../skill-packs/atlassian.js';
+import { readPackApiKeys, withPackApiKey } from '../skill-packs/pack-api-key.js';
+import { accountOfServer, grantsCountFrom, listOwnerships, OwnerError, type WriteGrant, writeGrantFor } from './owner-assign.js';
+import { CREDENTIAL_WORDS, credentialsOfServer, vendorLabel, vendorsNamedIn, vendorsOfServer, vendorWords } from './owner-vendors.js';
+
+/** An agent cannot be kept from a credential, or a brief holds one. The text names no value. */
+export class VendorBoundaryError extends Error {
+  override readonly name = 'VendorBoundaryError';
+  constructor(readonly code: 'vendor-boundary' | 'holds-a-credential', message: string) {
+    super(message);
+  }
+}
+
+interface NamedServer {
+  readonly name: string;
+  readonly url: string;
+  readonly headers: Readonly<Record<string, string>>;
+}
+
+type Access = { readonly kind: 'open' | 'read' } | { readonly kind: 'write'; readonly accounts: ReadonlyArray<{ readonly vendor: string; readonly account: string }> };
+
+/**
+ * What a server can do at the vendors that have an owner. A key that nobody registered counts as a key that can write, at
+ * every account the vendor has here, because Overdeck cannot know whose it is.
+ */
+function accessOf(server: NamedServer, nowMs: number): Access {
+  const known = accountOfServer(server, nowMs);
+  if (known) return known.access === 'read' ? { kind: 'read' } : { kind: 'write', accounts: [known] };
+  const vendors = vendorsOfServer(server);
+  const accounts = listOwnerships(nowMs).filter(({ vendor }) => vendors.includes(vendor));
+  return accounts.length === 0 ? { kind: 'open' } : { kind: 'write', accounts };
+}
+
+export type WriteClearance =
+  /** Empty when the call cannot write at a vendor that has an owner. Otherwise each call needs the operator. */
+  | { readonly grants: readonly WriteGrant[] }
+  | { readonly refused: 'vendor-owned' | 'owner-changed' | 'owner-draining'; readonly message: string };
+
+/**
+ * Whether `agentId` may call this server now. `saidAtMs`: when the operator allowed the tool, and when the agent asked for
+ * the call. What is older than the last change of the owner does not count.
+ */
+export function clearWrite(agentId: string, server: NamedServer, saidAtMs: readonly number[], nowMs: number): WriteClearance {
+  const access = accessOf(server, nowMs);
+  if (access.kind !== 'write') return { grants: [] };
+  try {
+    const grants = access.accounts.map((account) => writeGrantFor(agentId, account, nowMs));
+    const from = Math.max(...access.accounts.map((account) => grantsCountFrom(account, nowMs)));
+    if (from > 0 && saidAtMs.some((at) => at <= from)) return { refused: 'owner-changed', message: 'The agent that writes there was changed since this was allowed. Take this tool away and allow it again.' };
+    return { grants };
+  } catch (error) {
+    if (!(error instanceof OwnerError)) throw error;
+    return { refused: error.code === 'draining' ? 'owner-draining' : 'vendor-owned', message: error.message };
+  }
+}
+
+/** Sign-ins of command line tools that `HOME_SECRET_ENTRIES` leaves readable, under the home folder. */
+const PROFILES: Readonly<Record<string, readonly string[]>> = {
+  atlassian: ['.config/acli', '.config/.jira', '.jira.d'],
+  github: ['.config/gh', '.git-credentials', '.config/git/credentials'],
+  gitlab: ['.git-credentials', '.config/git/credentials'],
+  google: ['.config/gws', '.config/gogcli'],
+  linear: ['.config/linear', '.linear.toml'],
+  notion: ['.config/notion'],
+  slack: ['.slack', '.config/slack'],
+  vercel: ['.vercel', '.config/vercel'],
+};
+/** The same under the Overdeck home that is not the user's (`user-access.ts`). */
+const HOME_PROFILES: Readonly<Record<string, readonly string[]>> = { github: ['gh'], gitlab: ['glab'] };
+
+const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** A shorter value is in too many texts by chance. */
+const VALUE_MIN = 8;
+
+const textOf = (path: string): Promise<string | null> => readFile(path, 'utf8').catch(() => null);
+
+/** `case` patterns for the name of a variable between two underscores. A short word, such as `gh`, has to stand alone. */
+const wordPattern = (word: string): string => (word.length < 4 ? `*_${word}_*` : `*${word}*`);
+const CREDENTIAL_PATTERN = `${CREDENTIAL_WORDS.map((word) => `*${word}*`).join('|')}|*_PAT_*`;
+
+const matches = (pattern: string, name: string): boolean => new RegExp(`^${pattern.replaceAll('*', '.*')}$`).test(name);
+
+export class LaunchRestriction {
+  constructor(
+    readonly vendors: readonly string[],
+    /** Every credential that can write there, as far as a project or a pack connects it. */
+    private readonly values: readonly string[],
+    private readonly connected: readonly NamedServer[],
+    private readonly nowMs: number,
+  ) {}
+
+  /** Whether an agent that is not the owner may have this server. */
+  allows(name: string, server: ProjectMcpServer): boolean {
+    if (server.type === 'http') return accessOf({ name, url: server.url, headers: server.headers }, this.nowMs).kind !== 'write';
+    // Overdeck cannot see what a program does with its key, so there is no read-only one.
+    const words = [name, server.command, ...server.args, ...Object.keys(server.env)];
+    return !words.some((word) => vendorsNamedIn(word).some((vendor) => this.vendors.includes(vendor))) && !this.holds(JSON.stringify(server));
+  }
+
+  /** Whether the text has one of the credentials in it. */
+  holds(text: string): boolean {
+    return this.values.some((value) => text.includes(value));
+  }
+
+  private isCredential(name: string, value: string): boolean {
+    if (name.startsWith('OVERDECK_')) return false;
+    const padded = `_${name.toUpperCase()}_`;
+    const named = this.vendors.flatMap(vendorWords).some((word) => matches(wordPattern(word), padded)) && CREDENTIAL_PATTERN.split('|').some((pattern) => matches(pattern, padded));
+    return named || this.holds(value);
+  }
+
+  withoutCredentials(env: Readonly<Record<string, string>>): Record<string, string> {
+    return Object.fromEntries(Object.entries(env).filter(([name, value]) => !this.isCredential(name, value)));
+  }
+
+  /**
+   * Lines for a launcher. They look at the variables when it runs, because a terminal has others than the dashboard.
+   * `known` adds names whose value gives them away.
+   */
+  launcherLines(known: Readonly<Record<string, string | undefined>> = process.env): string[] {
+    const words = [...new Set(this.vendors.flatMap(vendorWords))].map(wordPattern).join('|');
+    const byValue = Object.entries(known).filter(([name, value]) => value !== undefined && VARIABLE.test(name) && !name.startsWith('OVERDECK_') && this.holds(value)).map(([name]) => name);
+    return [
+      'shopt -s nocasematch',
+      `while IFS= read -r _od_name; do case "$_od_name" in OVERDECK_*) ;; *) case "_\${_od_name}_" in ${words}) case "_\${_od_name}_" in ${CREDENTIAL_PATTERN}) unset "$_od_name" ;; esac ;; esac ;; esac; done < <(compgen -e)`,
+      'shopt -u nocasematch; unset _od_name',
+      ...byValue.map((name) => `unset ${name}`),
+    ];
+  }
+
+  /** Whether a tool of this name, as Claude Code writes it, belongs to a server that can write there. */
+  coversTool(toolName: string): boolean {
+    const name = /^mcp__(.+?)__/.exec(toolName)?.[1];
+    if (name === undefined) return false;
+    const servers = this.connected.filter((server) => server.name === name);
+    if (servers.length > 0) return servers.some((server) => accessOf(server, this.nowMs).kind === 'write');
+    return vendorsNamedIn(name).some((vendor) => this.vendors.includes(vendor));
+  }
+
+  /** The files of this computer that hold a sign-in or a credential for there. */
+  async files(workspace: string): Promise<string[]> {
+    const home = getOverdeckHome();
+    const launchFiles = (await Promise.all(['agents', 'conversations'].map(async (kind) =>
+      (await readdir(join(home, kind)).catch(() => [] as string[])).flatMap((id) => [join(home, kind, id, CLAUDE_OVERDECK_MCP_CONFIG_FILE), join(codexAgentHome(join(home, kind, id)), 'config.toml')])))).flat();
+    const envFiles = [join(workspace, '.env'), ...listProjectsSync().flatMap(({ config }) => {
+      const file = config.workspace?.env?.secrets_file;
+      return file === undefined ? [] : [file.startsWith('~/') ? join(homedir(), file.slice(2)) : file];
+    })];
+    const holding: string[] = [];
+    // One after another: there can be thousands of agents, and the dashboard waits for this.
+    for (const path of [PROJECTS_CONFIG_FILE, GLOBAL_CONFIG_PATH, ...launchFiles]) {
+      const text = await textOf(path);
+      if (text !== null && this.holds(text)) holding.push(path);
+    }
+    for (const path of envFiles) {
+      const text = await textOf(path);
+      if (text !== null && (this.holds(text) || Object.entries(parseEnvFile(text)).some(([name, value]) => this.isCredential(name, value)))) holding.push(path);
+    }
+    const profiles = this.vendors.flatMap((vendor) => [...(PROFILES[vendor] ?? []).map((entry) => join(homedir(), entry)), ...(HOME_PROFILES[vendor] ?? []).map((entry) => join(home, entry))]);
+    for (const path of profiles) if (await access(path).then(() => true, () => false)) holding.push(path);
+    return [...new Set(holding)];
+  }
+}
+
+/**
+ * Every server with an address that an agent here could get, of each project and of each skill pack, with its key. Packs count
+ * whether or not they are on, because that can differ for each issue. `connectedServers` asks for one project what is on there;
+ * it cannot be used here, because it needs the launch of the packs, which needs this module.
+ */
+async function everyServer(): Promise<NamedServer[]> {
+  const warn = (): void => {};
+  const [projects, packs, keys, config] = await Promise.all([
+    Promise.all(listProjectsSync().map(({ config: { path } }) => resolveProjectMcpServers({ cwd: path, reservedNames: [], warn }))),
+    listPackCatalog({}),
+    readPackApiKeys(),
+    loadConfigNoMigration(),
+  ]);
+  return [
+    ...projects.map(({ servers }) => servers),
+    ...packs.map(({ id, manifest }) => withAtlassianAuth(withPackApiKey(id, { ...manifest?.mcpServers }, keys).servers, config.config.trackerKeys)),
+  ].flatMap((servers) => Object.entries<ProjectMcpServer>(servers)).flatMap(([name, server]) => (server.type === 'http' ? [{ name, url: server.url, headers: server.headers }] : []));
+}
+
+/** What agents other than the owners have to go without now. Null while no vendor has an owner. */
+export async function restrictOwner(nowMs: number = Date.now()): Promise<LaunchRestriction | null> {
+  const vendors = [...new Set(listOwnerships(nowMs).map(({ vendor }) => vendor))];
+  if (vendors.length === 0) return null;
+  const connected = await everyServer();
+  const values = connected.filter((server) => accessOf(server, nowMs).kind === 'write').flatMap(credentialsOfServer);
+  return new LaunchRestriction(vendors, [...new Set(values)].filter((value) => value.length >= VALUE_MIN), connected, nowMs);
+}
+
+/** Refuses a worker that could read the files of this computer while a vendor has an owner. `harness` left out: it is not chosen yet. */
+export function requireBoundary(harness: RuntimeName | undefined, isolated: boolean = isAgentIsolationActive('worker'), nowMs: number = Date.now()): void {
+  const [owned] = listOwnerships(nowMs);
+  if (!owned) return;
+  const behavior = harness === undefined ? null : getHarnessBehavior(harness);
+  if (isolated && (behavior === null || (behavior.launchCommandKind === 'claude-code' && behavior.capabilities.agentIsolation === 'os-sandbox'))) return;
+  const why = `One agent alone writes at ${vendorLabel(owned.vendor)}, and this worker could read its key on this computer, so it was not started.`;
+  throw new VendorBoundaryError('vendor-boundary', isolated
+    ? `${why} Use Claude Code for it: ${harness} has no sandbox that Overdeck can set up.`
+    : `${why} The operator can turn on agent isolation (Settings → Agent isolation), or end the rule on the Agents page.`);
+}
+
+/** Refuses a brief with a credential in it. It would go into a prompt, to another computer or to an external agent. */
+export async function requireNoCredential(brief: string): Promise<void> {
+  if ((await restrictOwner())?.holds(brief)) throw new VendorBoundaryError('holds-a-credential', 'This brief holds a key for a vendor that has one writer, so nothing was started or sent. Leave the key out.');
+}
+
+/** Why nobody can allow this tool call in a session: its server can write at a vendor, and only the broker asks the operator for the owner. */
+export async function ownedToolRefusal(toolName: string | null | undefined): Promise<{ error: string; code: 'vendor-owned' } | null> {
+  if (!toolName?.startsWith('mcp__') || !(await restrictOwner())?.coversTool(toolName)) return null;
+  return { error: 'One agent alone writes at this vendor, and this is another one. Deny the call, and give the work to the owner.', code: 'vendor-owned' };
+}
