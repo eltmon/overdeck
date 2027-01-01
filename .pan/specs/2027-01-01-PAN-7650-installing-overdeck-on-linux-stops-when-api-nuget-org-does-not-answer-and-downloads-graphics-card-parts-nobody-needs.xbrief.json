@@ -1,0 +1,530 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T16:14:27Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7650: Installing Overdeck on Linux stops when api.nuget.org does not answer, and downloads graphics card parts nobody needs",
+    "updated": "2027-01-01T16:19:58.744Z"
+  },
+  "plan": {
+    "id": "pan-7650",
+    "title": "Installing Overdeck on Linux stops when api.nuget.org does not answer, and downloads graphics card parts nobody needs",
+    "status": "proposed",
+    "uid": "189d5252-8d52-414a-8ad1-6b3b9b5e611b",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-01T16:14:27Z",
+    "updated": "2027-01-01T16:19:58.744Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7650",
+        "label": "PAN-7650",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "install",
+      "linux",
+      "ci",
+      "dependencies"
+    ],
+    "narratives": {
+      "Problem": "A dependency that only embeddings need downloads CUDA parts from api.nuget.org during every installation on Linux x64, and ends the installation when that server does not answer.",
+      "Proposal": "Fetch that package on first use without its install scripts, prove the installation in CI with the server blocked, and make a network failure of npx-replace-linux a setup failure.",
+      "NonGoals": "- bare-host-smoke.sh keeps its two tries: the issue names npx-replace-linux, and the host that failed is no longer asked.\n- No GPU support for embeddings, and no setting for it.\n- No environment variable, .npmrc entry or install flag that a user has to set.\n- No removal of unneeded files from the fetched package (onnxruntime-web, binaries of other platforms).\n- No check for a metered connection before the fetch; the download of the model has none today either.\n- No change to the relay (ci-setup-failure.ts) or to red-main.ts.\n- No change to the embedding model, the docs index, its format or its queries."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fetch @huggingface/transformers on first use, not as an optional dependency",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Install it with --ignore-scripts, pinned by a constant that a test compares with the devDependency",
+        "rationale": "PRD D-2 and D-3"
+      },
+      {
+        "summary": "Keep it in <OVERDECK_HOME>/tools/transformers/<version>",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The 30 s limit of pan memory add, edit and sync stays and includes the fetch",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Move the package download of npx-replace-linux into a setup step with a shared npm cache",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "Extend the clean-machine smoke instead of adding a new CI job for the blocked server",
+        "rationale": "It already installs the packed package with install scripts in a container on every pull request, so blocking one host costs no runner."
+      },
+      {
+        "summary": "One plan instead of a sibling issue for npx-replace-network-failure",
+        "rationale": "It is the only part that could be cut off, but the issue asks for it in its first two points, and it is small and independent."
+      },
+      {
+        "summary": "The desktop app no longer ships the embedding package in cli/; its first embedding downloads about 180 MB",
+        "rationale": "The app stages the packages that the built CLI imports, so this follows from PRD D-1 and D-6. It makes the installers smaller and keeps one way to get the package."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "install-without-nuget",
+          "expected": "npm install and npx of @overdeck/core finish on Linux when api.nuget.org does not answer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "finish on Linux when api.nuget.org does not answer"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "install-with-nuget-blocked",
+            "criterion": "install-with-nuget-blocked.ac1"
+          }
+        },
+        {
+          "id": "only-docs-search-affected",
+          "expected": "Without the package only what needs embeddings is missing; nothing else fails",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The docs search may then be missing or work without the graphics card; nothing else may fail."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "fetch-embedding-package",
+            "criterion": "fetch-embedding-package.ac3"
+          }
+        },
+        {
+          "id": "no-cuda-for-everybody",
+          "expected": "An installation downloads no CUDA parts",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Overdeck does not download the CUDA parts for everybody."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "fetch-embedding-package",
+            "criterion": "fetch-embedding-package.ac1"
+          }
+        },
+        {
+          "id": "blocked-nuget-test",
+          "expected": "A test installs the packed Overdeck with api.nuget.org blocked",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A test that installs the packed Overdeck with api.nuget.org blocked."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "install-with-nuget-blocked",
+            "criterion": "install-with-nuget-blocked.ac1"
+          }
+        },
+        {
+          "id": "measured-in-pr",
+          "expected": "The pull request names time and size of a fresh installation before and after",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Measure the time and size of a fresh installation before and after, and put both in the pull request."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "install-with-nuget-blocked",
+            "criterion": "install-with-nuget-blocked.ac4"
+          }
+        },
+        {
+          "id": "three-tries-with-pause",
+          "expected": "The smoke installs up to three times with a pause before each new try",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The second try comes after a pause, and there is a third one."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "npx-replace-network-failure",
+            "criterion": "npx-replace-network-failure.ac1"
+          }
+        },
+        {
+          "id": "network-failure-named",
+          "expected": "A network failure of npx-replace-linux says \"setup failed: network\" and the relay wakes no agent",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The relay then wakes no agent."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "npx-replace-network-failure",
+            "criterion": "npx-replace-network-failure.ac3"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "dependencies of @overdeck/core",
+          "owner": "install-with-nuget-blocked",
+          "check": "Install the packed branch with api.nuget.org blocked: the install exits 0, node_modules has no onnxruntime-node, and the dashboard starts"
+        }
+      ],
+      "sizeJustification": "The issue asks for both halves: an installation that does not need api.nuget.org, and a smoke job that names a network failure. Together they are about 600 lines. 17 of the 33 files are docs and tests, and most of the others change by a few lines.",
+      "canonicalFilename": "2027-01-01-PAN-7650-installing-overdeck-on-linux-stops-when-api-nuget-org-does-not-answer-and-downloads-graphics-card-parts-nobody-needs.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "fetch-embedding-package",
+        "title": "Fetch the embedding package on first use instead of installing it with Overdeck",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T16:14:27Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7650",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "src/lib/managed-tools/npm.ts",
+            "src/lib/managed-tools/install.ts",
+            "src/lib/coding-agent-install.ts",
+            "src/lib/docs/transformers-package.ts",
+            "src/lib/docs/index-builder.ts",
+            "src/lib/docs/__tests__/transformers-package.test.ts",
+            "src/lib/docs/__tests__/index-builder.test.ts",
+            "tests/lib/memory/injection.test.ts",
+            "docs/DOCS-RAG.md",
+            "configuration/docs-rag.mdx",
+            "configuration/memory.mdx",
+            "docs/MANAGED-TOOLS.md",
+            "docs/DEPENDENCIES.md",
+            "changelog.d/pan-7650.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/docs/__tests__/transformers-package.test.ts src/lib/docs/__tests__/index-builder.test.ts src/lib/__tests__/coding-agent-install.test.ts tests/lib/memory/injection.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The four test files pass, coding-agent-install.test.ts without a change",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ],
+          "interfaces": [
+            {
+              "name": "dependencies of @overdeck/core",
+              "expects": "package.json of @overdeck/core has @huggingface/transformers only in devDependencies, and no built file imports it by a literal name"
+            }
+          ],
+          "foundationFor": [
+            "desktop-without-package",
+            "install-with-nuget-blocked"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7650.md: move @huggingface/transformers to devDependencies and load it through a new module that gets it into the tools folder without install scripts."
+        },
+        "items": [
+          {
+            "id": "fetch-embedding-package.ac1",
+            "title": "Given the packed @overdeck/core, its package.json contains @huggingface/transformers in no runtime dependency field, and a fresh npm install of it produces no onnxruntime-node folder in node_modules",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fetch-embedding-package.ac2",
+            "title": "When neither Overdeck's own node_modules nor the tools folder has the package, the first local embedding creates <OVERDECK_HOME>/tools/transformers/4.3.2 by one npm install with --ignore-scripts of the exact version, and the next embedding loads it without npm",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fetch-embedding-package.ac3",
+            "title": "When that npm install fails, loadTransformers rejects with an error that names the package, its version and the npm reason, leaves no staging folder, and pan memory add still saves the fact and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fetch-embedding-package.ac4",
+            "title": "After npm run build, neither dist nor dist/dashboard contains a transformers.node-* chunk, and npm run lint:dist-externals passes without a new allowlist row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fetch-embedding-package.ac5",
+            "title": "configuration/docs-rag.mdx and configuration/memory.mdx say when the package and the model are downloaded, how large they are and that pan memory reindex has no time limit, and docs/DEPENDENCIES.md names the two places to raise together; a test fails when those two versions differ",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-without-package",
+        "title": "The desktop app ships none of the embedding packages",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T16:14:27Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7650",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/scripts/prepare-server-resources.mjs",
+            "apps/desktop/scripts/package-policy.mjs",
+            "apps/desktop/scripts/prune-packages.mjs",
+            "tests/unit/scripts/desktop-package-policy.test.ts",
+            "docs/DESKTOP-APP.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/desktop-package-policy.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "desktop-package-policy.test.ts passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ],
+          "interfaces": [
+            {
+              "name": "dependencies of @overdeck/core",
+              "expects": "package.json of @overdeck/core has @huggingface/transformers only in devDependencies, and no built file imports it by a literal name"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7650.md: check cli/node_modules with the forbidden-package guard and remove the onnxruntime prune rules that nothing needs any more."
+        },
+        "items": [
+          {
+            "id": "desktop-without-package.ac1",
+            "title": "Given a cli/node_modules that contains onnxruntime-node at any depth, prepare-server-resources.mjs prints its path and exits 1, as it does for server/node_modules",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-without-package.ac2",
+            "title": "The desktop-build.yml jobs for Linux, macOS and Windows pass on the pull request, and their log shows that cli/ has no onnxruntime and no @huggingface/transformers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-without-package.ac3",
+            "title": "isUnreadPackageFile returns the same answer as before for every path that is not of onnxruntime, and docs/DESKTOP-APP.md says that the CLI fetches the package on first use",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "install-with-nuget-blocked",
+        "title": "CI installs the packed package while api.nuget.org is blocked",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T16:14:27Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7650",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/clean-machine-smoke.sh",
+            "scripts/clean-machine-smoke/in-container.mjs",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash -n scripts/clean-machine-smoke.sh",
+            "node --check scripts/clean-machine-smoke/in-container.mjs",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "All three commands exit 0",
+            "The CI jobs clean-machine-linux (npx) and (desktop) pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5"
+          ],
+          "interfaces": [
+            {
+              "name": "dependencies of @overdeck/core",
+              "expects": "package.json of @overdeck/core has @huggingface/transformers only in devDependencies, and no built file imports it by a literal name"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7650.md: block api.nuget.org in both containers of the clean-machine smoke, and measure an installation before and after."
+        },
+        "items": [
+          {
+            "id": "install-with-nuget-blocked.ac1",
+            "title": "Given api.nuget.org resolves to 127.0.0.1 in the container, both cases of clean-machine-linux install the packed package with its install scripts, start the dashboard and exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-with-nuget-blocked.ac2",
+            "title": "Given @overdeck/core@0.104.1 as the tarball, the npx case fails because its npm install cannot reach api.nuget.org; the pull request shows that output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-with-nuget-blocked.ac3",
+            "title": "When api.nuget.org resolves to another address in the container, or the installed node_modules contains onnxruntime-node, the smoke fails with a message that says which",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-with-nuget-blocked.ac4",
+            "title": "The pull request shows a table with the time and the size of a fresh installation with an empty npm cache, before (0.104.1) and after (the packed branch)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "npx-replace-network-failure",
+        "title": "A network failure in npx-replace-linux is tried three times and named as a setup failure",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T16:14:27Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7650",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/ci/install-deps.mjs",
+            "scripts/npx-replace-smoke.mjs",
+            "scripts/lib/npx-replace-install.mjs",
+            ".github/workflows/ci.yml",
+            "tests/unit/scripts/install-deps.test.ts",
+            "tests/unit/scripts/npx-replace-install.test.ts",
+            "tests/unit/ci-workflow.test.ts",
+            "src/lib/cloister/__tests__/ci-setup-failure.test.ts",
+            "docs/BUILD.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/install-deps.test.ts tests/unit/scripts/npx-replace-install.test.ts tests/unit/ci-workflow.test.ts src/lib/cloister/__tests__/ci-setup-failure.test.ts",
+            "npx vitest run tests/unit/scripts/workflow-installs.test.ts tests/unit/scripts/workflow-downloads.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The six test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7650.md: download the packages of the subject in a setup step into a cache of the job, and give the installs of the smoke three tries with pauses."
+        },
+        "items": [
+          {
+            "id": "npx-replace-network-failure.ac1",
+            "title": "When an install of the smoke fails, installSubject waits 10 s before the second try and 30 s before the third, and returns false after the third failure; a test with fake timers covers it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "npx-replace-network-failure.ac2",
+            "title": "When the download step of npx-replace-linux fails with a network error such as ETIMEDOUT, it writes no SETUP_FAULT, so the step \"setup failed: network\" prints its error line; when it fails for another reason, such as a 404, it writes SETUP_FAULT=install and that step is skipped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "npx-replace-network-failure.ac3",
+            "title": "Given a failed download step with the npm output of the incident and the step \"setup failed: network\", readSetupVerdict returns kind \"setup\", so on a pull request the relay runs the job again once instead of waking the agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "npx-replace-network-failure.ac4",
+            "title": "In ci.yml the download step stands before the \"setup failed: network\" step, and the smoke step installs offline from the npm cache folder that the download step filled; ci-workflow.test.ts fails when either is not so",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "fetch-embedding-package",
+        "to": "desktop-without-package",
+        "type": "blocks"
+      },
+      {
+        "from": "fetch-embedding-package",
+        "to": "install-with-nuget-blocked",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
