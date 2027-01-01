@@ -248,7 +248,7 @@ const logRoutes = Layer.mergeAll(
     const body = yield* request.json.pipe(Effect.orElseSucceed(() => null));
     const revision = (body as { revision?: unknown } | null)?.revision;
     if (typeof revision !== 'number' || !Number.isInteger(revision)) return answer({ error: 'revision must be the revision of the delegation you looked at' }, 400);
-    const canceled = queryLog.cancel(access, id, revision);
+    const canceled = yield* Effect.promise(() => queryLog.cancel(access, id, revision));
     if (canceled === null) return answer(UNKNOWN_DELEGATION, 404);
     return answer(canceled, canceled.code === 'canceled' ? 200 : 409);
   }))),

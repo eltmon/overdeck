@@ -362,7 +362,7 @@ async function launchWorker(options: StartWorkerOptions & { policy: PolicySnapsh
       // It keeps its place until somebody sees that it is gone.
       startedQueue(id);
     } else {
-      abandonQueue(id);
+      abandonQueue(id, error instanceof Error ? error.message : String(error));
       // Nothing was launched: drop the claim so `pan worker list` shows no phantom. Somebody may wait for one that stood in line.
       if (deps.turnOf === undefined) await removeAgentStateDir(workerDir(id), agentsRoot()).catch(() => {});
     }

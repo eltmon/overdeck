@@ -171,7 +171,7 @@ export async function sendClient(request: SendClientRequest, deps: SendClientDep
     };
     return { id, agentId: agent.id, done: start(id, agent, receipt, a2a, message, deps) };
   } catch (error) {
-    abandonQueue(id);
+    abandonQueue(id, error instanceof Error ? error.message : String(error));
     // Somebody may wait for one that stood in line, and reads there why it did not start.
     if (deps.turnOf === undefined) await removeAgentStateDir(workerDir(id), agentsRoot()).catch(() => undefined);
     await (deps.releaseBudget ?? releaseUnlaunched)(id).catch(() => undefined);

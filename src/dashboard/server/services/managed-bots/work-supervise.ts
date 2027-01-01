@@ -50,6 +50,7 @@ import { isAlive } from '../../../../lib/agents/liveness.js';
 import { readWorkerFacts, type WorkerWork } from '../../../../lib/agents/worker/facts.js';
 import { listWorkers } from '../../../../lib/agents/worker/list.js';
 import { stillQueued } from '../../../../lib/agents/worker/queued.js';
+import { cancelWaiting } from '../../../../lib/fleet/queue-drain.js';
 import { latestWorkerReport, type WorkerReport } from '../../../../lib/agents/worker/report.js';
 import { endWithoutReport, WAIT_STARTUP_GRACE_MS, workerTranscriptPath } from '../../../../lib/agents/worker/wait.js';
 import { MatchRefusedError } from '../../../../lib/fleet/match-guard.js';
@@ -145,6 +146,8 @@ export interface ManagedBotWorkSuperviseDeps {
 }
 
 export interface ManagedBotWorkSupervision {
+  /** For a worker that waited for a place (PAN-8212), just before it starts. Throws when its work does not go on, or has no money. */
+  confirmWaiting(work: WorkerWork): Promise<void>;
   readonly executors: Readonly<Record<string, ManagedBotEffectExecutor>>;
   /** Why the job behind this step cannot be finished yet, or null. */
   finishRefusal(effect: Pick<ManagedBotEffect, 'jobId'>): Promise<string | null>;
@@ -158,6 +161,7 @@ export interface ManagedBotWorkSupervision {
   stop(): void;
 }
 
+const NO_ROOM = 'The budget of the bot has no room for this worker now.';
 export const MANAGED_BOT_WORK_TICK_MS = 10_000;
 /** After a budget without room, or a worker without a capability. All tries are one row in the delegation log. */
 export const MANAGED_BOT_WORK_RETRY_MS = 300_000;
@@ -443,6 +447,19 @@ export function superviseManagedBotWork(admission: Pick<ManagedBotAdmission, 'id
     ].join('\n\n');
   }
 
+  /** Asked just before a worker starts: whether the work still goes on, and its money. Throws when it does not. */
+  function setAside(workId: string, task: ManagedBotWorkTaskRecord, runtime: { harness: RuntimeName; model: string }): ManagedBotBudgetRefusal | null {
+    const live = getManagedBotWork(workId)!;
+    if (live.stoppedAtMs !== null || isCalledOff(live)) throw new MatchRefusedError('access-lost', 'The work was stopped, or the access behind it was taken away, so nothing was started.');
+    const key = `${workId}/${task.name}`;
+    const job = getManagedBotJob(task.jobId);
+    const { ok, ...refusal } = deps.limits.admit({
+      ...runtime, key: `worker:${key}`, botId: live.botId, hostId: live.hostId, kind: 'worker', jobId: task.jobId, requester: live.owner, installation: job?.installation ?? '', source: job?.source ?? '',
+      isLocal: true, unattended: true, chatId: null, subject: key, attempt: 1,
+    }, deps.now());
+    return ok ? null : refusal as ManagedBotBudgetRefusal;
+  }
+
   async function launch(work: ManagedBotWorkRecord, task: ManagedBotWorkTaskRecord, all: readonly Seen[], runtime: { harness: RuntimeName; model: string }): Promise<void> {
     if (!claimManagedBotWorkTask(work.id, task.name, deps.now())) return;
     const issueId = work.issueId!;
@@ -458,15 +475,8 @@ export function superviseManagedBotWork(admission: Pick<ManagedBotAdmission, 'id
         issueId, name: task.name, brief: task.brief, prompt: promptFor(work, task, all), readOnly: kind !== 'change', repo, model, harness, capabilities,
         parentId: `agent-${issueId.toLowerCase()}`, work: mark, actorId: runner && (runner.kind === 'conversation' ? `conv-${runner.id}` : runner.id),
         async confirm() {
-          const live = getManagedBotWork(work.id)!;
-          if (live.stoppedAtMs !== null || isCalledOff(live)) throw new MatchRefusedError('access-lost', 'The work was stopped, or the access behind it was taken away, so nothing was started.');
-          const { ok, ...refusal } = deps.limits.admit({
-            ...runtime, key: `worker:${key}`, botId: work.botId, hostId: work.hostId, kind: 'worker', jobId: task.jobId, requester: work.owner, installation: job?.installation ?? '', source: job?.source ?? '',
-            isLocal: true, unattended: true, chatId: null, subject: key, attempt: 1,
-          }, deps.now());
-          if (ok) return;
-          noRoom = refusal as ManagedBotBudgetRefusal;
-          throw new MatchRefusedError(noRoom.code, 'The budget of the bot has no room for this worker now.');
+          noRoom = setAside(work.id, task, runtime);
+          if (noRoom) throw new MatchRefusedError(noRoom.code, NO_ROOM);
         },
       });
       // A start that failed late can have left a worker behind.
@@ -633,6 +643,17 @@ export function superviseManagedBotWork(admission: Pick<ManagedBotAdmission, 'id
   }
 
   return {
+    async confirmWaiting({ id, task: name }) {
+      const work = getManagedBotWork(id);
+      const task = listManagedBotWorkTasks(id).find((other) => other.name === name);
+      const bot = work && getManagedBot(work.botId);
+      if (!task || task.isOver || bot?.status !== 'active' || !bot.projects.includes(work!.projectKey) || deps.hold(work!.issueId!) !== null) {
+        throw new MatchRefusedError('access-lost', 'The bot or the issue was paused, or the work ended, while this task waited for a place. Nothing was started.');
+      }
+      const noRoom = setAside(id, task, await deps.workerRuntime(work!.issueId!, task));
+      if (noRoom) throw new MatchRefusedError(noRoom.code, NO_ROOM);
+    },
+
     executors: {
       [MANAGED_BOT_ISSUE_START]: {
         refuse: startRefusal, current: async () => null, run: runStart,
@@ -769,6 +790,10 @@ export function defaultManagedBotWorkSuperviseDeps(wakeChat: (chatId: string) =>
       return { report, branch: facts?.branch ?? null, status: queued ? 'running' : end ?? (alive ? 'running' : 'unknown') };
     },
     async stopWorker(id) {
+      // One that waits for a place has no process. One that is being started now is there at the next look.
+      const waited = await cancelWaiting(id);
+      if (waited === 'canceled') return;
+      if (waited === 'starting') throw new Error(`${id} is being started now`);
       const [{ Effect }, { stopAgent }] = await Promise.all([import('effect'), import('../../../../lib/agents/termination.js')]);
       await Effect.runPromise(stopAgent(id, 'operator'));
     },

@@ -78,6 +78,7 @@ import { startOutOfBandMergePatrol, stopOutOfBandMergePatrol } from './services/
 import { wakePageStatus } from './services/page-status-wake.js';
 import { startScheduledMessagePatrol, stopScheduledMessagePatrol } from './services/scheduled-message-patrol.js';
 import { capabilityRegistryRefresh } from './routes/agent-directory.js';
+import { delegationQueue } from './services/queue-drain-service.js';
 import { ownerWrites } from './services/managed-bots/write-route.js';
 import { setCurrentManagedBotEvents } from './services/managed-bots/automation-event-port.js';
 import { addScheduleBeat } from './services/conversation-schedule-service.js';
@@ -596,6 +597,7 @@ const emitShutdownActivity = () => {
     });
   } catch { /* non-fatal */ }
 };
+const waitingLine = delegationQueue((work) => managedBotWorkSupervision.confirmWaiting(work)); // PAN-8212: started below
 let shuttingDown = false;
 const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   if (shuttingDown) return;
@@ -641,6 +643,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   managedBotChatResume.stop();
   managedBotItemResume.stop();
   managedBotWorkSupervision.stop();
+  waitingLine.stop();
   setCurrentManagedBotEvents(null);
   managedBotRuns.stop();
   managedBotSuggestions.stop();
@@ -823,6 +826,7 @@ if (!isPeerDashboard) managedBotChatResume.start();
 // PAN-8190: wakes the bots for the items that wait.
 if (!isPeerDashboard) managedBotItemResume.start();
 if (!isPeerDashboard) managedBotWorkSupervision.start();
+if (!isPeerDashboard) waitingLine.start(); // PAN-8212
 if (!isPeerDashboard) managedBotRuns.start(); // PAN-8192
 // PAN-8193: only the server that sweeps the schedules runs them.
 addScheduleBeat(managedBotSuggestions.pass);

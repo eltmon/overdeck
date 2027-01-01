@@ -44,7 +44,7 @@ import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { stopAgent } from '../../../lib/agents/termination.js';
 import { idleAgeMs, isAlive, isConfirmedDead, type LivenessVerdict } from '../../../lib/agents/liveness.js';
 import { readWorkerFacts, type WorkerFacts } from '../../../lib/agents/worker/facts.js';
-import { readQueuedFacts, stillQueued } from '../../../lib/agents/worker/queued.js';
+import { type QueuedFacts, readQueuedFacts, stillQueued } from '../../../lib/agents/worker/queued.js';
 import { isFollowedHere, readRemoteStandIn } from '../../../lib/agents/worker/remote-standin.js';
 import { listWorkerReports, type WorkerReport } from '../../../lib/agents/worker/report.js';
 import { PARENT_ID_RE, startWorker, type StartWorkerOptions } from '../../../lib/agents/worker/start.js';
@@ -56,7 +56,8 @@ import { canonicalVendor } from '../../../lib/fleet/owner-vendors.js';
 import { guardMatch, MatchRefusedError, refusesAtWorkerDoor } from '../../../lib/fleet/match-guard.js';
 import { requiredTags } from '../../../lib/fleet/match-resolve.js';
 import { applyPolicy, FleetPolicyError, type PolicyJob, policyRefusalResponse, type PolicySnapshot } from '../../../lib/fleet/policy-apply.js';
-import { type QueueGrant, type QueueRecheck, ticketText } from '../../../lib/fleet/queue-admit.js';
+import { type QueueGrant, type QueueRecheck, releaseQueue, ticketText } from '../../../lib/fleet/queue-admit.js';
+import { cancelWaiting } from '../../../lib/fleet/queue-drain.js';
 import { normalizeTag, TagError } from '../../../lib/fleet/tags-catalog.js';
 import type { RuntimeName } from '../../../lib/runtimes/types.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -370,6 +371,8 @@ const defaultFollowDeps: WorkerFollowDeps = {
   stop: async (id) => (await Effect.runPromise(stopAgent(id, 'operator'))).outcome !== 'failed',
 };
 
+export const startingNow = (id: string): string => `${id} has its place and is being started now. Stop it in a moment.`;
+
 const unknownWorker = (): HttpServerResponse.HttpServerResponse => jsonResponse({ code: 'unknown-worker', error: 'no such worker' }, { status: 404 });
 
 /** `GET /api/workers/:id/status?after=<seq>`. */
@@ -410,6 +413,14 @@ export async function handleWorkerStatus(
   });
 }
 
+/** Takes a worker that stands in line out of it (PAN-8212). */
+async function stopWaitingWorker({ id, issueId, target }: QueuedFacts): Promise<HttpServerResponse.HttpServerResponse> {
+  const result = await cancelWaiting(id);
+  if (result === 'starting' || result === 'started') return jsonResponse({ code: 'not-stopped', error: startingNow(id) }, { status: 409 });
+  if (result === 'canceled') emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'timeline', message: `Canceled worker ${id}, which waited for ${target}`, issueId, details: JSON.stringify({ workerId: id }) });
+  return jsonResponse({ stopped: result === 'canceled' });
+}
+
 /** `POST /api/workers/:id/stop`; an agent actor stops only what its own machine started. */
 export async function handleWorkerStop(
   id: string,
@@ -421,6 +432,8 @@ export async function handleWorkerStop(
   if (!facts) {
     // Only this computer's operator and agents start such a run, so no linked computer stops one.
     const run = credential?.kind === 'machine' ? null : await readRemoteStandIn(id);
+    const queued = run ? null : await readQueuedFacts(id);
+    if (queued && (credential?.kind !== 'machine' || queued.startedBy?.environmentId === credential.environmentId)) return stopWaitingWorker(queued);
     if (!run || !isFollowedHere(run)) return unknownWorker();
     return jsonResponse({ stopped: await (run.ownerWrite ? ownerWrites.stop(id) : stopClientRun(id)) });
   }
@@ -430,6 +443,7 @@ export async function handleWorkerStop(
   // The worker may still run, so the log keeps its row open. `stopped: false` would say that it had ended before.
   if (!await deps.stop(id)) return jsonResponse({ code: 'not-stopped', error: `Overdeck could not close the terminal of ${id}. It may still run.` }, { status: 500 });
   ledgerLog.ended(id, 'stopped');
+  releaseQueue(id, 'stopped');
   emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'timeline', message: `Stopped worker ${id}`, issueId: facts.issueId, details: JSON.stringify({ workerId: id }) });
   return jsonResponse({ stopped: true });
 }

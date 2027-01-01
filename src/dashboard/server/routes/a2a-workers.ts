@@ -65,6 +65,19 @@ function mayAsk(caller: ManagedBotCaller | null): caller is ManagedBotCaller {
   return caller.principal.kind === 'agent' || (caller.principal.kind === 'operator' && caller.own?.includes('request') === true);
 }
 
+/** Whether a caller whose work had to wait for a place may still send it (PAN-8212). Null when it may. */
+export async function refuseWaitingA2a(credential: DashboardCredential, issueId: string, deps: Pick<A2aWorkerDeps, 'identify' | 'requireIssue'> = {}): Promise<{ code: string; text: string } | null> {
+  if (!mayAsk(await (deps.identify ?? defaults.identify)(credential))) return { code: 'no-grant', text: NO_GRANT };
+  try {
+    (deps.requireIssue ?? defaults.requireIssue)(issueId);
+    return null;
+  } catch (error) {
+    return { code: 'issue-not-startable', text: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+const NO_GRANT = 'You have no grant to send work to an external agent. Only the operator of this Overdeck and their own agents may.';
+
 /**
  * `POST /api/workers` with `a2a`. An agent that comes with its own token is the parent, and works on its own issue, as at
  * `POST /api/self/workers`. The operator's credential, which the CLI has, names both.
@@ -127,7 +140,7 @@ function strangerOf(caller: ManagedBotCaller | null): DelegationParty | null {
 async function startA2aRun(caller: ManagedBotCaller | null, run: A2aStart, deps: Required<A2aWorkerDeps>): Promise<SelfRouteResult> {
   const { issueId, parentId } = run;
   if (!mayAsk(caller)) {
-    return { status: 403, body: { code: 'no-grant', error: 'You have no grant to send work to an external agent. Only the operator of this Overdeck and their own agents may.' } };
+    return { status: 403, body: { code: 'no-grant', error: NO_GRANT } };
   }
   try {
     deps.requireIssue(issueId);

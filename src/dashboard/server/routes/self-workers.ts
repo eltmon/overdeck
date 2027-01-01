@@ -69,6 +69,7 @@ import { stopClientRun } from '../../../lib/fleet/client-send.js';
 import { openDelegation, recordAnswer } from '../../../lib/fleet/log-open.js';
 import { policyRefusalResponse } from '../../../lib/fleet/policy-apply.js';
 import { type QueueGrant, queueTicketOf } from '../../../lib/fleet/queue-admit.js';
+import { cancelWaiting } from '../../../lib/fleet/queue-drain.js';
 
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -84,7 +85,7 @@ import { refuseFleetRequest } from './machines-fleet.js';
 import { readJsonResponse } from './machines-work.js';
 import { parseWaitTimeoutMs, type SelfRouteResult } from './self-jobs.js';
 import { ownerWrites } from '../services/managed-bots/write-route.js';
-import { asksForMatch, type MatchedWorkerDeps, matchInputs, parseStartWorkerBody, startMatchedWorker } from './workers.js';
+import { asksForMatch, type MatchedWorkerDeps, matchInputs, parseStartWorkerBody, startMatchedWorker, startingNow } from './workers.js';
 
 export const NO_ISSUE = { code: 'no-issue', error: 'delegate_task needs an issue; use start_conversation' } as const;
 export const UNKNOWN_WORKER = { code: 'unknown-worker', error: 'no such worker' } as const;
@@ -368,12 +369,17 @@ export async function handleSelfWorkerGet(credential: DashboardCredential | null
 export async function handleSelfWorkerStop(
   credential: DashboardCredential | null,
   id: string,
-  deps: OwnedWorkerDeps & { caller?: SelfCallerDeps; stop?: typeof stopClientRun; stopWrite?: (id: string) => Promise<boolean> } = {},
+  deps: OwnedWorkerDeps & { caller?: SelfCallerDeps; stop?: typeof stopClientRun; stopWrite?: (id: string) => Promise<boolean>; cancel?: typeof cancelWaiting } = {},
 ): Promise<SelfRouteResult> {
   const resolved = selfCallerFromCredential(credential, deps.caller);
   if (!resolved.ok) return { status: resolved.status, body: resolved.body };
   const owned = await ownedWorker(id, resolved.caller, deps);
   if (owned?.remote?.ownerWrite) return { status: 200, body: { stopped: await (deps.stopWrite ?? ownerWrites.stop)(id) } };
+  if (owned?.queued) {
+    const result = await (deps.cancel ?? cancelWaiting)(id);
+    if (result === 'starting' || result === 'started') return { status: 409, body: { code: 'not-stopped', error: startingNow(id) } };
+    return { status: 200, body: { stopped: result === 'canceled' } };
+  }
   if (!owned?.remote?.a2a) return { status: 404, body: UNKNOWN_WORKER };
   return { status: 200, body: { stopped: await (deps.stop ?? stopClientRun)(id) } };
 }

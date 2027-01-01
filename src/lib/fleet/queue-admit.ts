@@ -17,6 +17,11 @@
  *
  * The row names its delegation (PAN-8211). Both change in the same transaction, so a log that says "waiting" has a place in the line.
  *
+ * `cancelQueue` and a start have one winner. A waiting row is ended in one statement. A leased one can be canceled as long as the log has
+ * not admitted it: the start then finds the delegation canceled, and starts nothing.
+ *
+ * Whoever stood in line and is never started has an `end_reason` until `queue-drain.ts` has written it as the report of that worker.
+ *
  * Nothing here is a grant. A place in the line says only whose turn it is.
  */
 import { randomUUID } from 'node:crypto';
@@ -28,8 +33,9 @@ import type { AccessTokenKind } from '../access-tokens.js';
 import type { SqliteDatabase } from '../database/driver.js';
 import { getOverdeckDatabase } from '../overdeck/infra.js';
 import { getOverdeckDatabasePath } from '../overdeck/paths.js';
+import { redactSensitiveText } from '../secret-redaction.js';
 import type { A2aAgent } from './client-transport.js';
-import { ledgerLog } from './log-ledger.js';
+import { type CancelResult, ledgerLog } from './log-ledger.js';
 import type { MatchAgain } from './match-guard.js';
 import type { TagEditor } from './tags-catalog.js';
 
@@ -80,11 +86,11 @@ export interface QueueEntry {
 
 interface QueueRow {
   seq: number; worker_id: string; delegation_id: string | null; target: string; target_label: string; kind: QueueKind; request: string | null; state: QueueState;
-  waited: number; leased_by: string | null; queued_at: number; deadline_at: number; leased_at: number | null; ended_at: number | null; end_code: string | null;
+  waited: number; leased_by: string | null; queued_at: number; deadline_at: number; leased_at: number | null; ended_at: number | null; end_code: string | null; end_reason: string | null;
 }
 
 const CREATE = [
-  "CREATE TABLE IF NOT EXISTS `delegation_queue` (`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `worker_id` text NOT NULL UNIQUE, `delegation_id` text UNIQUE, `target` text NOT NULL, `target_label` text NOT NULL, `kind` text NOT NULL, `request` text, `state` text NOT NULL CHECK (`state` IN ('waiting', 'leased', 'active', 'ended')), `waited` integer NOT NULL, `leased_by` text, `queued_at` integer NOT NULL, `deadline_at` integer NOT NULL, `leased_at` integer, `ended_at` integer, `end_code` text)",
+  "CREATE TABLE IF NOT EXISTS `delegation_queue` (`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `worker_id` text NOT NULL UNIQUE, `delegation_id` text UNIQUE, `target` text NOT NULL, `target_label` text NOT NULL, `kind` text NOT NULL, `request` text, `state` text NOT NULL CHECK (`state` IN ('waiting', 'leased', 'active', 'ended')), `waited` integer NOT NULL, `leased_by` text, `queued_at` integer NOT NULL, `deadline_at` integer NOT NULL, `leased_at` integer, `ended_at` integer, `end_code` text, `end_reason` text)",
   'CREATE INDEX IF NOT EXISTS `delegation_queue_target_idx` ON `delegation_queue` (`target`, `state`, `seq`)',
   `CREATE TABLE IF NOT EXISTS \`delegation_limits\` (\`target\` text PRIMARY KEY NOT NULL, \`max_active\` integer CHECK (\`max_active\` BETWEEN 1 AND ${QUEUE_LIMIT_MAX}), \`wait_minutes\` integer NOT NULL CHECK (\`wait_minutes\` BETWEEN 1 AND ${QUEUE_WAIT_MINUTES_MAX}), \`revision\` integer NOT NULL)`,
   'CREATE TABLE IF NOT EXISTS `delegation_limit_history` (`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `at` integer NOT NULL, `target` text NOT NULL, `target_label` text NOT NULL, `revision` integer NOT NULL, `author` text NOT NULL, `max_active` integer, `wait_minutes` integer NOT NULL)',
@@ -230,7 +236,7 @@ export type QueueAdmission = { readonly state: 'leased' } | { readonly state: 'w
 export function admitQueue({ workerId, delegationId, target, request, mustStart = false }: QueueRequest, now: number = Date.now()): QueueAdmission {
   const db = queueDatabase();
   return db.transaction((): QueueAdmission => {
-    db.prepare("DELETE FROM delegation_queue WHERE state = 'ended' AND ended_at < ?").run(now - ENDED_KEPT_MS);
+    db.prepare("DELETE FROM delegation_queue WHERE state = 'ended' AND end_reason IS NULL AND ended_at < ?").run(now - ENDED_KEPT_MS);
     // A worker id is free again after a start that failed, and a request that comes again keeps its delegation.
     db.prepare("DELETE FROM delegation_queue WHERE worker_id = ? OR (delegation_id = ? AND state = 'ended')").run(workerId, delegationId);
     const { limit, waitMinutes } = queueLimitOf(target);
@@ -271,16 +277,17 @@ export function releaseQueue(workerId: string, code = 'ended', now: number = Dat
   return quietEnd(workerId, ['leased', 'active'], code, now);
 }
 
-/** The start failed before anything ran, so the request leaves the line too. */
-export function abandonQueue(workerId: string, now: number = Date.now()): void {
-  quietEnd(workerId, ['waiting', 'leased'], 'not-started', now);
+/** The start failed before anything ran, so the request leaves the line too. `reason` is for whoever waits for a worker that stood in it. */
+export function abandonQueue(workerId: string, reason: string, now: number = Date.now()): void {
+  // One that has just joined the line has a caller who gets the error.
+  if (!quietEnd(workerId, ['waiting'], 'not-started', now)) quietEnd(workerId, ['leased'], 'not-started', now, reason);
 }
 
-function quietEnd(workerId: string, from: readonly QueueState[], code: string, now: number): boolean {
+function quietEnd(workerId: string, from: readonly QueueState[], code: string, now: number, reason: string | null = null): boolean {
   try {
     // A process that only reports, such as a worker's own command, must not create the database.
     if (!existsSync(getOverdeckDatabasePath())) return false;
-    return end(workerId, from, code, now);
+    return end(workerId, from, code, now, reason);
   } catch (error) {
     // `queue-drain.ts` sees the report or the dead worker at its next look.
     console.warn(`[delegation-queue] could not free the place of ${workerId}: ${error instanceof Error ? error.message : String(error)}`);
@@ -288,12 +295,81 @@ function quietEnd(workerId: string, from: readonly QueueState[], code: string, n
   }
 }
 
-function end(workerId: string, from: readonly QueueState[], code: string, now: number): boolean {
+function end(workerId: string, from: readonly QueueState[], code: string, now: number, reason: string | null = null): boolean {
   const ended = queueDatabase().prepare(`
-    UPDATE delegation_queue SET state = 'ended', request = NULL, ended_at = ?, end_code = ? WHERE worker_id = ? AND state IN (${from.map(() => '?').join(', ')}) RETURNING target
-  `).get<{ target: string }>(now, code, workerId, ...from);
+    UPDATE delegation_queue SET state = 'ended', request = NULL, ended_at = ?, end_code = ?, end_reason = CASE waited WHEN 1 THEN ? END
+    WHERE worker_id = ? AND state IN (${from.map(() => '?').join(', ')}) RETURNING target
+  `).get<{ target: string }>(now, code, reason && redactSensitiveText(reason), workerId, ...from);
   if (ended) changed(ended.target);
   return ended !== undefined;
+}
+
+/** Ends a job that stood in line or has just got its place, and was never started. Its row in the log gets the same reason. */
+export function refuseQueue({ workerId, delegationId }: Pick<QueueEntry, 'workerId' | 'delegationId'>, code: string, reason: string, now: number = Date.now()): boolean {
+  return queueDatabase().transaction((): boolean => {
+    const ended = end(workerId, ['waiting', 'leased'], code, now, reason);
+    if (ended) ledgerLog.refuse(delegationId, code, reason);
+    return ended;
+  })();
+}
+
+/** Ends everybody whose time in the line is over. */
+export function expireQueue(now: number = Date.now()): void {
+  const late = queueDatabase().prepare("SELECT * FROM delegation_queue WHERE state = 'waiting' AND deadline_at <= ?").all<QueueRow>(now).map(entryOf);
+  for (const entry of late) {
+    const { limit } = queueLimitOf(entry.target);
+    const minutes = Math.round((entry.deadlineAt - entry.queuedAt) / MINUTE_MS);
+    refuseQueue(entry, 'queue-timeout', `It waited ${minutes} minute${minutes === 1 ? '' : 's'} for ${entry.target.label}, which does ${limit ?? 'any number of'} job${limit === 1 ? '' : 's'} at once, and no place became free. Nothing was started or sent.`, now);
+  }
+}
+
+/** `starting`: its turn has come, and nobody can say any more that it does not run. */
+export type QueueCancel = 'canceled' | 'starting' | 'started' | 'ended' | 'unknown';
+
+const canceledText = ({ target }: QueueEntry): string => `Canceled while it waited for ${target.label}. Nothing was started or sent.`;
+
+/** Takes one job out of the line. The caller has checked whose it is. */
+export function cancelQueue(workerId: string, now: number = Date.now()): QueueCancel {
+  return queueDatabase().transaction((): QueueCancel => {
+    const entry = queueEntryOf(workerId);
+    if (entry === null) return 'unknown';
+    if (entry.state === 'ended') return 'ended';
+    if (entry.state === 'active') return 'started';
+    const isCanceled = ledgerLog.cancelUnstarted(entry.delegationId);
+    if (entry.state === 'leased') return isCanceled ? 'canceled' : 'starting';
+    end(workerId, ['waiting'], 'canceled', now, canceledText(entry));
+    return 'canceled';
+  })();
+}
+
+/** Cancels a delegation in the log (PAN-8211) and, in the same step, its place in the line. */
+export function cancelDelegation(id: string, revision: number, ownerId: string | null, now: number = Date.now()): CancelResult {
+  const db = queueDatabase();
+  return db.transaction((): CancelResult => {
+    const result = ledgerLog.cancel(id, revision, ownerId);
+    const row = result.kind === 'canceled' ? db.prepare("SELECT * FROM delegation_queue WHERE delegation_id = ? AND state = 'waiting'").get<QueueRow>(id) : undefined;
+    if (row) end(row.worker_id, ['waiting'], 'canceled', now, canceledText(entryOf(row)));
+    return result;
+  })();
+}
+
+/** Gives the place back and keeps the position, for a start that did not begin. */
+export function returnQueue(workerId: string): void {
+  queueDatabase().prepare("UPDATE delegation_queue SET state = 'waiting', leased_by = NULL, leased_at = NULL WHERE worker_id = ? AND state = 'leased' AND request IS NOT NULL").run(workerId);
+}
+
+/** All that wait or run, first come first. */
+export function openQueue(): QueueEntry[] {
+  return queueDatabase().prepare("SELECT * FROM delegation_queue WHERE state <> 'ended' ORDER BY seq").all<QueueRow>().map(entryOf);
+}
+
+/** The jobs that were never started and whose worker has not said so yet. */
+export function untoldEnds(): Array<{ workerId: string; reason: string }> {
+  return queueDatabase().prepare('SELECT worker_id AS workerId, end_reason AS reason FROM delegation_queue WHERE end_reason IS NOT NULL ORDER BY seq').all<{ workerId: string; reason: string }>();
+}
+
+export function toldEnd(workerId: string): void {
+  queueDatabase().prepare('UPDATE delegation_queue SET end_reason = NULL WHERE worker_id = ?').run(workerId);
 }
 
 export function queueEntryOf(workerId: string): QueueEntry | null {
