@@ -29,8 +29,10 @@ let dashboard: IsolatedDashboard | undefined;
 
 test.beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'pan-8316-'));
+  windows = [];
 });
 test.afterEach(async () => {
+  expect.soft(windows).toEqual([]);
   if (dashboard) await endConversations(dashboard);
   await dashboard?.stop();
   dashboard = undefined;
@@ -48,8 +50,12 @@ async function start(leaveOut?: 'claude'): Promise<IsolatedDashboard> {
 /** Pages on which the question was there, at any moment and after any change of the address. */
 const asked = new WeakMap<Page, boolean>();
 
+/** No journey here needs a window. */
+let windows: string[] = [];
+
 async function open(browser: Browser, viewport = DESKTOP): Promise<Page> {
   const page = await (await browser.newContext({ viewport })).newPage();
+  page.on('popup', (popup) => windows.push(popup.url()));
   page.on('console', (message) => { if (message.text() === 'the question shows') asked.set(page, true); });
   await page.addInitScript((question) => {
     new MutationObserver(() => {
@@ -76,13 +82,16 @@ async function expectTheQuestion(page: Page): Promise<void> {
   await expect(page).toHaveURL(`${dashboard!.baseUrl}/`);
 }
 
-/** The window of the sign-in opens, and its command signs the stand-in in. */
-async function signIn(page: Page, name: string): Promise<void> {
-  await expect(title(page, `Now sign in to ${name}`)).toBeVisible({ timeout: 60_000 });
+/** The sign-in opens its page after the choice, without a click and without a window of Overdeck (PAN-8317). */
+async function expectTheSignIn(page: Page, program: StandIn): Promise<void> {
+  await expect(title(page, 'Finish signing in in your browser')).toBeVisible({ timeout: 60_000 });
+  await expect.poll(() => accounts.signIns(program), { timeout: 30_000 }).toEqual(['a page']);
   expect(STAND_INS.flatMap(accounts.messages)).toEqual([]);
-  const window = page.waitForEvent('popup');
-  await press(page, `Sign in to ${name}`);
-  await (await window).close();
+}
+
+async function signIn(page: Page, program: StandIn): Promise<void> {
+  await expectTheSignIn(page, program);
+  accounts.say(program, 'works');
 }
 
 /** The message went out: its conversation is open, and only this program has it. */
@@ -108,7 +117,7 @@ for (const [name, program, model, viewport] of [
     await expectTheQuestion(page);
     expect(STAND_INS.map(accounts.starts)).toEqual([0, 0, 0]);
     await press(page, new RegExp(`^Continue with ${name}`));
-    await signIn(page, name);
+    await signIn(page, program);
     await expectOnlyIn(page, program);
     expect(config().models.default_conversation_model).toMatch(model);
     // The choice leaves the rest of the file alone.
@@ -134,7 +143,7 @@ test('the question survives a reload and a restart, and "I have none of these" l
   // A dashboard of a test takes up no waiting message when it starts (`isPeerDashboardProcess`), so the restart
   // comes at a question that only a person ends. `kept-start-driver.test.ts` has the other one.
   await press(page, /^Continue with Claude/);
-  await expect(title(page, 'Now sign in to Claude')).toBeVisible({ timeout: 60_000 });
+  await expectTheSignIn(page, 'claude');
   await press(page, 'Use another account');
   await expectTheQuestion(page);
   const { port, home } = dashboard!;
@@ -150,7 +159,7 @@ test('the question survives a reload and a restart, and "I have none of these" l
   await expectTheQuestion(page);
   await press(page, 'I have none of these');
   await press(page, 'Make a Google account');
-  await signIn(page, 'Google');
+  await signIn(page, 'agy');
   await expectOnlyIn(page, 'agy');
 });
 
@@ -160,11 +169,13 @@ test('another account at the sign-in takes the message, and the first one never 
   await wish(page);
   await expectTheQuestion(page);
   await press(page, /^Continue with Claude/);
-  await expect(title(page, 'Now sign in to Claude')).toBeVisible({ timeout: 60_000 });
+  await expectTheSignIn(page, 'claude');
   await press(page, 'Use another account');
   await expectTheQuestion(page);
+  // The sign-in of the first account ends, so its page leads nowhere any more.
+  await expect.poll(accounts.runningSignIns, { timeout: 15_000 }).toEqual([]);
   await press(page, /^Continue with Google/);
-  await signIn(page, 'Google');
+  await signIn(page, 'agy');
   await expectOnlyIn(page, 'agy');
   // A later sign-in to the first account changes nothing.
   accounts.signIn('claude');

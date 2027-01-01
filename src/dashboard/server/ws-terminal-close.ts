@@ -6,6 +6,9 @@
  */
 import { WebSocket } from 'ws';
 
+/** Herdr did not answer: the client keeps retrying and names the backend (PAN-7053). */
+export const BACKEND_DOWN_CLOSE_CODE = 4504;
+
 /**
  * Close a terminal client and log one line with the session, code and reason.
  *

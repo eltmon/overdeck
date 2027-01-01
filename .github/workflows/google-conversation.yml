@@ -31,6 +31,9 @@ on:
       # The sign-in.
       - src/dashboard/server/routes/antigravity-auth.ts
       - src/dashboard/server/services/setup-terminals.ts
+      - src/dashboard/server/services/setup-sign-in.ts
+      - src/dashboard/server/routes/sign-in.ts
+      - src/lib/terminal-backends/dashboard-terminal.ts
       # The conversation: the host behind it, its address, start, message, stop, resume.
       - src/lib/acp/**
       - src/lib/runtimes/acp.ts

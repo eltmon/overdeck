@@ -43,6 +43,8 @@ export interface QueuedPrompt {
   /** Goes in front of the text when nobody may have read the prompt; null for every other one (PAN-7885 D-7). */
   readonly note: string | null;
   readonly enqueuedAt: number;
+  /** An approved prompt only: the hub calls it when the prompt is not delivered after all (PAN-8439). */
+  readonly onFailed?: (reason: SharedSubmitReason) => void;
 }
 
 /** What the agent gets. The shared view finds the author by the same words. */

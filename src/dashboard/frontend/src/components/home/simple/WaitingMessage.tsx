@@ -1,13 +1,14 @@
 /**
  * WaitingMessage (PAN-8316): the first screen between Send and the moment the message goes out. The saved
  * sentence stands above what is missing. The line of the server, the message of an install job and the error
- * of a start name programs and commands, so none of them shows here.
+ * of a start name programs and commands, so none of them shows here. `SignInScreen` has the sign-in (PAN-8317).
  * Mockup: screens `account`, `none` and `parts` of `docs/design/pan-8158`.
  */
 import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { StartWaitAction, WaitingStart } from '@overdeck/contracts';
+import { isSignInProgram, type SignInProgram, type StartWaitAction, type WaitingStart } from '@overdeck/contracts';
 import { HOME_VIEW_FAILED } from '../../../lib/homeView';
+import { useSignIn } from '../../../lib/signIn';
 import { useChooseAccount, WAITING_START_QUERY_KEY } from '../../../lib/waitingStart';
 import { resumeConversation } from '../../chat/conversationResumeApi';
 import { toolAction } from '../setUpActions';
@@ -15,9 +16,9 @@ import { useSetupInstalls, type SetupInstallTarget } from '../useSetupInstalls';
 import { useSetupTerminals, type SetupTerminal } from '../useSetupTerminals';
 import { AccountQuestion } from './AccountQuestion';
 import { partsToGet } from './helpSteps';
-import { ACCOUNT_NAMES } from './simpleAccount';
 import { SIMPLE_BUTTON, SIMPLE_PRIMARY_BUTTON } from './simpleButtons';
 import { SimpleHeading } from './SimpleHeading';
+import { SignInScreen } from './SignInScreen';
 import { SimpleTrouble } from './SimpleTrouble';
 import { waitingScreen } from './waitingScreen';
 
@@ -85,15 +86,21 @@ function GetParts({ waiting, target }: { waiting: WaitingStart; target: SetupIns
   );
 }
 
-function SignIn({ waiting, terminal }: { waiting: WaitingStart; terminal: SetupTerminal }) {
+function SignIn({ waiting, program }: { waiting: WaitingStart; program: SignInProgram }) {
+  const signIn = useSignIn({ program, conversation: waiting.name });
+  const choose = useChooseAccount();
+  const another = { busy: choose.isPending, failed: choose.isError, onClick: () => choose.mutate({ account: null, conversation: waiting.name }) };
+  return <SignInScreen program={program} signIn={signIn} saved another={waiting.canChangeAccount ? another : undefined} />;
+}
+
+/** A program without one of the three accounts has only its window. */
+function SignInWindow({ waiting, terminal }: { waiting: WaitingStart; terminal: SetupTerminal }) {
   const { errors, open } = useSetupTerminals();
-  const account = waiting.account && ACCOUNT_NAMES[waiting.account];
-  const label = account ? `Sign in to ${account}` : 'Sign in';
   return (
     <>
-      <SimpleHeading key="sign-in">{account ? `Now sign in to ${account}` : 'Now sign in'}</SimpleHeading>
+      <SimpleHeading key="sign-in">Now sign in</SimpleHeading>
       <p>Your message goes out by itself when you are signed in.</p>
-      <Buttons waiting={waiting} primary={{ label, failed: errors[terminal] !== undefined, onClick: () => open(terminal, label) }} />
+      <Buttons waiting={waiting} primary={{ label: 'Sign in', failed: errors[terminal] !== undefined, onClick: () => open(terminal, 'Sign in') }} />
     </>
   );
 }
@@ -144,7 +151,11 @@ export function WaitingMessage({ waiting, onShowEverything }: { waiting: Waiting
         const target = installTarget(action);
         return target && !targets?.[target]?.block ? <GetParts waiting={waiting} target={target} /> : stuck;
       }
-      case 'sign-in': return action?.kind === 'sign-in' ? <SignIn waiting={waiting} terminal={action.terminal as SetupTerminal} /> : stuck;
+      case 'sign-in': {
+        if (action?.kind !== 'sign-in') return stuck;
+        const { terminal } = action;
+        return isSignInProgram(terminal) ? <SignIn waiting={waiting} program={terminal} /> : <SignInWindow waiting={waiting} terminal={terminal as SetupTerminal} />;
+      }
       case 'failed': return <Failed waiting={waiting} />;
       case 'stuck': return stuck;
       case 'on-its-way': return <p role="status" className="text-muted-foreground">One moment. Overdeck is getting ready.</p>;

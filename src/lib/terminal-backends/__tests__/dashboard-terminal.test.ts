@@ -8,8 +8,8 @@ const tmux = vi.hoisted(() => ({
 vi.mock('../../tmux.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../tmux.js')>()), ...tmux }));
 
 import {
-  closeDashboardTerminal, dashboardTerminalExists, findDashboardTerminalId, listDashboardTerminals, openDashboardTerminal,
-  typeIntoDashboardTerminal, type DashboardTerminalDeps,
+  closeDashboardTerminal, dashboardTerminalExists, findDashboardTerminalId, interruptDashboardTerminal, listDashboardTerminals, openDashboardTerminal,
+  readDashboardTerminal, typeIntoDashboardTerminal, type DashboardTerminalDeps,
 } from '../dashboard-terminal.js';
 import type { HerdrApiClient } from '../herdr-api.js';
 
@@ -29,6 +29,7 @@ function fakeHerdr(failing: Record<string, () => void> = {}) {
       return { root_pane: pane };
     }
     if (method === 'pane.report_metadata') panes.find((pane) => pane.pane_id === params.pane_id)!.tokens = params.tokens as Record<string, string>;
+    if (method === 'pane.read') return { read: { text: 'a whole address' } };
     if (method === 'pane.close') panes.splice(panes.findIndex((pane) => pane.pane_id === params.pane_id), 1);
     return {};
   };
@@ -95,6 +96,25 @@ describe('on Windows', () => {
     await expect(closeDashboardTerminal('term-2', stuck.deps)).rejects.toThrow('pane.close failed');
   });
 
+  it('reads the joined lines, and presses Ctrl+C', async () => {
+    const herdr = fakeHerdr();
+    await openDashboardTerminal({ name: 'term-2', cwd: 'C:\\work' }, herdr.deps);
+    expect(await readDashboardTerminal('term-2', herdr.deps)).toBe('a whole address');
+    expect(herdr.sent('pane.read')).toEqual([expect.objectContaining({ source: 'recent_unwrapped' })]);
+    await interruptDashboardTerminal('term-2', herdr.deps);
+    expect(herdr.sent('pane.send_keys')).toEqual([expect.objectContaining({ keys: ['ctrl+c'] })]);
+  });
+
+  it('reads null only for a pane that is gone', async () => {
+    const herdr = fakeHerdr({ 'pane.read': () => undefined });
+    expect(await readDashboardTerminal('term-2', herdr.deps)).toBeNull();
+    await openDashboardTerminal({ name: 'term-2', cwd: 'C:\\work' }, herdr.deps);
+    await expect(readDashboardTerminal('term-2', herdr.deps)).rejects.toThrow('pane.read failed');
+    const ended = fakeHerdr({ 'pane.read': () => { ended.panes.pop(); } });
+    await openDashboardTerminal({ name: 'term-2', cwd: 'C:\\work' }, ended.deps);
+    expect(await readDashboardTerminal('term-2', ended.deps)).toBeNull();
+  });
+
   it('closes a pane that it could not name', async () => {
     const herdr = fakeHerdr({ 'pane.report_metadata': () => undefined });
     await expect(openDashboardTerminal({ name: 'term-2', cwd: 'C:\\work' }, herdr.deps)).rejects.toThrow('pane.report_metadata failed');
@@ -115,4 +135,19 @@ it.each(['linux', 'darwin'] as const)('makes the tmux calls on %s that the route
   expect(tmux.killSession).toHaveBeenCalledWith('term-1');
   tmux.sessionExists.mockReturnValue(Effect.succeed(false));
   expect(await closeDashboardTerminal('term-1', { platform })).toBe(false);
+});
+
+it('reads a tmux session with its wrapped lines joined, and null only when it is gone', async () => {
+  const platform = 'linux';
+  tmux.tmuxExecAsync.mockResolvedValueOnce({ stdout: 'a whole address\n', stderr: '' });
+  expect(await readDashboardTerminal('reauth-1', { platform })).toBe('a whole address\n');
+  expect(tmux.tmuxExecAsync.mock.calls[0]![0]).toEqual(['capture-pane', '-p', '-J', '-S', '-200', '-t', '=reauth-1:']);
+  for (const stderr of ["can't find session: reauth-1", 'no current target', 'no server running on /tmp/tmux-1000/overdeck', 'error connecting to /tmp/x (No such file or directory)']) {
+    tmux.tmuxExecAsync.mockRejectedValueOnce(Object.assign(new Error('failed'), { stderr }));
+    expect(await readDashboardTerminal('reauth-1', { platform })).toBeNull();
+  }
+  tmux.tmuxExecAsync.mockRejectedValueOnce(Object.assign(new Error('timed out'), { stderr: '' }));
+  await expect(readDashboardTerminal('reauth-1', { platform })).rejects.toThrow('timed out');
+  await interruptDashboardTerminal('reauth-1', { platform });
+  expect(tmux.tmuxExecAsync).toHaveBeenLastCalledWith(['send-keys', '-t', '=reauth-1:', 'C-c']);
 });

@@ -10,13 +10,14 @@
  * The account of the door is the short code of the share. So `forgetAccount` is the whole end of a share: its entries
  * end, their words are deleted, and the rule for a guest goes with them.
  *
- * An approval only queues the prompt, because the queue may wait for a whole turn of the agent. Nothing here logs a
- * text or a name.
+ * An approval only queues the prompt, because the queue may wait for a whole turn of the agent. When the delivery fails
+ * after that, the entry gets the sentence that its writer and the owner read (PAN-8439). Nothing here logs a text or a
+ * name.
  */
-import type { ShareIdentity } from '@overdeck/contracts';
+import type { ShareIdentity, SharedSubmitReason } from '@overdeck/contracts';
 
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
-import { listForeignMessagePeople, listForeignMessagesOfWriter, listLiveForeignMessages } from '../../../lib/overdeck/foreign-message-records.js';
+import { failSentForeignMessage, listForeignMessagePeople, listForeignMessagesOfWriter, listLiveForeignMessages } from '../../../lib/overdeck/foreign-message-records.js';
 import type { ControllerSendResult, GuestPromptInput, HostHub, PeerHubDeps } from '../sharing/peer-hub.js';
 import { approvalGate, isPassed, type AccountFacts, type ApprovalGate, type GateDoor, type RunResult } from './approval-gate.js';
 import { writerStatusOf } from './approval-writer-status.js';
@@ -44,6 +45,27 @@ const NOT_QUEUED: Record<Extract<ControllerSendResult, { ok: false }>['reason'],
   too_long: 'A prompt can have at most 8,000 characters.',
   queue_full: '20 prompts wait for the agent already. Try again later.',
 };
+
+/** What the writer of an approved prompt and the owner read when it was not delivered after all. */
+const NOT_DELIVERED = 'The prompt was not delivered, because the conversation did not take it.';
+const FAILED: Partial<Record<SharedSubmitReason, string>> = {
+  delivery_unknown: 'The prompt may not have reached the agent, because its delivery broke off.',
+  grant_revoked: 'The prompt was not delivered, because its writer may not send prompts any more.',
+};
+
+const eventKeyOf = ({ shortCode, writer, clientId }: GuestPrompt): string => `share:${shortCode}:${writer.githubId}:${clientId}`;
+
+/** Stores the failure of an approved prompt, then tells a controller. A contributor has the hub's `submit-ack` (D-4). */
+function deliveryFailed(hub: HostHub, prompt: GuestPrompt, reason: SharedSubmitReason): void {
+  const text = FAILED[reason] ?? NOT_DELIVERED;
+  try {
+    // False: the entry was deleted in the meantime.
+    failSentForeignMessage(eventKeyOf(prompt), text, Date.now());
+  } catch {
+    console.warn('[to-approve] the failed delivery of a shared prompt could not be stored');
+  }
+  if (prompt.source === 'controller') hub.tellWriter(prompt, { state: 'ended', text, excerpt: prompt.excerpt });
+}
 
 function liveHub(hubOf: (shortCode: string) => HostHub | null, shortCode: string): HostHub {
   const hub = hubOf(shortCode);
@@ -74,7 +96,7 @@ export function sharedSessionDoor(hubOf: (shortCode: string) => HostHub | null):
       const hub = hubOf(prompt.shortCode);
       if (hub === null) return { ok: false, reason: 'The shared session is not connected now. Try again in a moment.' };
       const note = as.writer.automatic ? `This prompt is from a guest of the shared session: ${approvedWriter('GitHub', as.writer)}.` : null;
-      const queued = hub.enqueueApproved(prompt, as.text, note);
+      const queued = hub.enqueueApproved(prompt, as.text, note, (reason) => deliveryFailed(hub, prompt, reason));
       return queued.ok ? { ok: true } : { ok: false, reason: NOT_QUEUED[queued.reason] };
     },
   };
@@ -90,7 +112,7 @@ export function guestPromptGate(shortCode: string, conversation: string, gate: P
       const prompt: GuestPrompt = { ...input, shortCode, conversation, excerpt: text.slice(0, EXCERPT_MAX_CHARS) };
       const admission = await gate.admit({
         door: SERVICE,
-        eventKey: `share:${shortCode}:${writer.githubId}:${clientId}`,
+        eventKey: eventKeyOf(prompt),
         payload: prompt,
         writer: nameOf(writer),
         owner: nameOf(owner),

@@ -1,0 +1,980 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T18:40:59Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8317: First hour 3/6: signing in happens in the browser, without a terminal window",
+    "updated": "2027-01-01T18:41:41.321Z"
+  },
+  "plan": {
+    "id": "pan-8317",
+    "title": "First hour 3/6: signing in happens in the browser, without a terminal window",
+    "status": "running",
+    "uid": "c7ffb09c-d6f6-4453-b22b-88ae78e42e91",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2027-01-01T18:40:59Z",
+    "updated": "2027-01-01T18:41:41.321Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8317",
+        "label": "PAN-8317",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "home",
+      "first-hour",
+      "sign-in",
+      "kept-start"
+    ],
+    "narratives": {
+      "Problem": "After the choice of an account a terminal window opens, and some sign-ins ask in it for a key press, a choice or a code.",
+      "Proposal": "The server runs the provider's own program in a hidden terminal, reads only its state, and the page shows the mockup's screen until the sign-in is there.",
+      "NonGoals": "- No field in Overdeck that takes a code from the browser; the pull request only proposes it\n- No sign-in of Overdeck's own, and no read of a program's sign-in files beyond today's checks\n- No change of the sign-in buttons in the set-up card, the settings and Plan usage, or for grok and pi\n- No API key and no paid-by-use sign-in offered on these screens\n- No own folder for what is made (#8318), and no change of the conversation page beyond the sign-in in its notice (#8319)\n- No install of ChatGPT's program on Windows (#8322)\n- No change of the phone app\n- No feature flag, no environment variable and no setting for the hidden sign-in\n- No raised row in a baseline or allowlist, and no skipped check\n- No release with 0.104.0"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Claude and Google keep today's window where Overdeck has no screen; only ChatGPT gets the link with the code",
+        "rationale": "PRD D-1: both programs then want a code typed in, and the issue allows a field for it only after the operator's yes"
+      },
+      {
+        "summary": "\"No screen of its own\" also covers a person who looks at Overdeck from another computer",
+        "rationale": "PRD D-2: the program waits at localhost, which only a browser on the same computer can reach"
+      },
+      {
+        "summary": "\"Open the page again\" starts the program again instead of opening the printed address",
+        "rationale": "PRD D-3: the address that Claude prints ends in a code"
+      },
+      {
+        "summary": "The page opens by itself only after a choice in the same tab, never after a reload or a restart",
+        "rationale": "PRD D-4: the mockup goes from the choice to the browser, and a page that nobody asked for would surprise"
+      },
+      {
+        "summary": "The help answer uses the hidden sign-in too",
+        "rationale": "PRD D-11: the mockup has words for it, and \"Done when\" allows no window between the first screen and the first answer"
+      },
+      {
+        "summary": "A question is recognised as a line that is not in the program's table",
+        "rationale": "PRD D-7: nobody knows each question, and a wrong guess only adds a button"
+      },
+      {
+        "summary": "The screens for a refused sign-in, no network, ten minutes, a question and the code get new words",
+        "rationale": "The mockup has none for them; they follow its tone and the word rules of #8158, and the operator sees them in the pull request"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The hidden run, its doors and the screens only work together, and the issue is already step 3 of 6 of its epic. Many of the files are single rows in route lists and their contract tests.",
+      "expectedBehaviors": [
+        {
+          "id": "page-opens",
+          "expected": "After the choice the account's page opens in the person's browser, without a terminal window",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No terminal window opens on the way from the first screen to the first answer, except where the checkpoint says so."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-journeys",
+            "criterion": "browser-journeys.ac1"
+          }
+        },
+        {
+          "id": "goes-on-by-itself",
+          "expected": "After the sign-in the message goes out without a click",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When the browser has finished, Overdeck goes on by itself."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-journeys",
+            "criterion": "browser-journeys.ac1"
+          }
+        },
+        {
+          "id": "own-program-signs-in",
+          "expected": "The provider's own program signs in, and Overdeck keeps nothing of it",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Overdeck asks for no password, stores no password or token"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hidden-run",
+            "criterion": "hidden-run.ac4"
+          }
+        },
+        {
+          "id": "written-down-first",
+          "expected": "A table says what each program prints and asks on each system",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Write down first, for each of the three programs and each system"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "program-table",
+            "criterion": "program-table.ac1"
+          }
+        },
+        {
+          "id": "asks-opens-window",
+          "expected": "Where a program asks something, today's window opens",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "where a program asks for a code, a choice or a key press"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-journeys",
+            "criterion": "browser-journeys.ac3"
+          }
+        },
+        {
+          "id": "never-paid-by-use",
+          "expected": "A sign-in with a plan never becomes one that is paid by use",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a sign-in with a plan never turns into one that is paid by use"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hidden-run",
+            "criterion": "hidden-run.ac5"
+          }
+        },
+        {
+          "id": "trouble-says-next",
+          "expected": "After a closed page, a wrong account, no network or ten minutes the screen says what to do, and no program runs on",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the screen says what to do next, the message stays, and no program is left running"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-journeys",
+            "criterion": "browser-journeys.ac2"
+          }
+        },
+        {
+          "id": "waiting-conversation",
+          "expected": "The button in a waiting conversation uses the same sign-in",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same sign-in serves the button in a waiting conversation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-conversation",
+            "criterion": "waiting-conversation.ac1"
+          }
+        },
+        {
+          "id": "others-stay",
+          "expected": "Every other sign-in button works as today",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The other sign-in buttons stay as they are."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-conversation",
+            "criterion": "waiting-conversation.ac3"
+          }
+        },
+        {
+          "id": "no-screen-link",
+          "expected": "Without a screen the address shows as a link, with the code",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the page's address is shown instead, as a link, with the code that the program shows"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "sign-in-doors",
+            "criterion": "sign-in-doors.ac1"
+          }
+        },
+        {
+          "id": "ci-walks",
+          "expected": "CI walks the good end and each trouble with stand-ins",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "CI walks each sign-in with a stand-in program"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-journeys",
+            "criterion": "browser-journeys.ac2"
+          }
+        },
+        {
+          "id": "pull-request",
+          "expected": "The pull request stays a draft, with pictures and the list of real sign-ins",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The pull request stays a draft until the operator has seen it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-and-pr",
+            "criterion": "docs-and-pr.ac3"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "sign-in state",
+          "owner": "browser-journeys",
+          "check": "A real server with a stand-in: Home, and after Show everything the conversation, show the same run, and its good end sends the kept message once, without a click"
+        },
+        {
+          "interface": "sign-in routes",
+          "owner": "browser-journeys",
+          "check": "The window of a question attaches to the running terminal with its one-time cookie"
+        },
+        {
+          "interface": "hidden terminal",
+          "owner": "real-programs",
+          "check": "On Windows the service reads, interrupts and closes the pane of the real program"
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-8317-first-hour-3-6-signing-in-happens-in-the-browser-without-a-terminal-window.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "program-table",
+        "title": "A table shows what each program prints and asks on each system",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T18:40:59Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "infra",
+          "issueLabel": "pan-8317",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/sign-in-probe/probe.mjs",
+            ".github/workflows/sign-in-programs.yml",
+            "docs/SIGN-IN-PROGRAMS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/sign-in-probe/probe.mjs",
+            "pan ci wait feature/pan-8317 --timeout 30m",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the probe prints one block for each program and case, without a query string or a code",
+            "the run of sign-in-programs is finished, or its cells say \"not proved\"",
+            "lint:docs exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8317.md: write the probe and its workflow, run it on the three systems, and write the table."
+        },
+        "items": [
+          {
+            "id": "program-table.ac1",
+            "title": "Given docs/SIGN-IN-PROGRAMS.md, when a reader looks up a program and a system, then it shows what the sign-in prints, asks and how it ends, with version, date and proof, or the words \"not proved\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "program-table.ac2",
+            "title": "Given the probe on a computer with a signed-in user, when it runs each program, then it uses a new empty home, and the sign-in files of the user keep their content",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "program-table.ac3",
+            "title": "Given the output of the probe, when it holds an address with a query or a one-time code, then the probe prints the address without its query and ***** instead of the code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hidden-run",
+        "title": "The server runs a sign-in without a window and leaves no program running",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T18:40:59Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8317",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "sign-in-doors",
+            "home-and-help",
+            "real-programs"
+          ],
+          "files_scope": [
+            "packages/contracts/src/sign-in.ts",
+            "packages/contracts/src/index.ts",
+            "src/dashboard/server/services/setup-sign-in.ts",
+            "src/dashboard/server/services/__tests__/setup-sign-in.test.ts",
+            "src/dashboard/server/services/setup-terminals.ts",
+            "src/dashboard/server/routes/codex-auth.ts",
+            "src/dashboard/server/routes/__tests__/codex-auth-sign-in-terminal.test.ts",
+            "src/lib/terminal-backends/dashboard-terminal.ts",
+            "src/lib/terminal-backends/__tests__/dashboard-terminal.test.ts",
+            "src/dashboard/server/main.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/setup-sign-in.test.ts src/dashboard/server/routes/__tests__/codex-auth-sign-in-terminal.test.ts src/lib/terminal-backends/__tests__/dashboard-terminal.test.ts src/dashboard/server/routes/__tests__/windows-terminals.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "sign-in state",
+              "expects": "SignInState { way: 'browser' | 'code' | 'window', run: SignInRun | null } from packages/contracts/src/sign-in.ts"
+            },
+            {
+              "name": "hidden terminal",
+              "expects": "readDashboardTerminal(name) returns the joined text or null when it is gone; interruptDashboardTerminal(name) sends Ctrl+C; the name starts with reauth-hidden-"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8317.md: add the service, the read and the interrupt of a dashboard terminal, and the clean-up at start and stop."
+        },
+        "items": [
+          {
+            "id": "hidden-run.ac1",
+            "title": "Given a stand-in for each of the three programs, when it ends well, is refused, or is started a second time, then the state returns ended, failed, and open again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hidden-run.ac2",
+            "title": "Given a run in a real tmux whose program ignores the end of its terminal, when stop is called, ten minutes pass, or the server shuts down, then no process of that program exists afterwards",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hidden-run.ac3",
+            "title": "Given a program that prints a line that is not in its table, when two reads in a row find it, then the state returns asks and the run survives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hidden-run.ac4",
+            "title": "Given the text of agy with an account name in it, when the run ends, then no log line and no returned state contains that text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hidden-run.ac5",
+            "title": "Given the sign-in with Claude, when its command is built, then it contains --claudeai and never --console, and no command takes an API key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sign-in-doors",
+        "title": "Two doors answer the state of a sign-in, for the operator only",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T18:40:59Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-8317",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "home-and-help",
+            "waiting-conversation",
+            "browser-journeys"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/sign-in.ts",
+            "src/dashboard/server/routes/__tests__/sign-in-route.test.ts",
+            "src/dashboard/server/routes/start-account.ts",
+            "src/dashboard/server/routes/__tests__/start-account-route.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/isolated-agent-fence.ts",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/link-fence.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/sign-in-route.test.ts src/dashboard/server/routes/__tests__/start-account-route.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-scopes.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts",
+            "npx vitest run tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the route and fence tests pass",
+            "the route list tests pass with the new routes",
+            "typecheck exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-6",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "sign-in state",
+              "expects": "SignInState { way: 'browser' | 'code' | 'window', run: SignInRun | null } from packages/contracts/src/sign-in.ts"
+            },
+            {
+              "name": "sign-in routes",
+              "expects": "GET and POST /api/sign-in/:program and /api/conversations/:name/sign-in with { do: 'open' | 'again' | 'stop' | 'window' } return SignInState; window adds sessionName and the one-time cookie"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8317.md: add the routes, the rows in the route lists and the two fences."
+        },
+        "items": [
+          {
+            "id": "sign-in-doors.ac1",
+            "title": "Given ChatGPT and a server without a screen or a person at another computer, when the state is read, then it returns the way code, and for Claude and Google the way window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sign-in-doors.ac2",
+            "title": "Given a browser at localhost, or at overdeck.localhost while agent isolation is off, on a computer with a screen, when the state is read, then it returns the way browser for each of the three programs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sign-in-doors.ac3",
+            "title": "Given the token of an isolated agent or of an agent on a linked machine, when it sends GET or POST to /api/conversations/<name>/sign-in, then the server rejects it with 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sign-in-doors.ac4",
+            "title": "Given a run that asks something, when the body is {\"do\":\"window\"}, then the answer returns the name of the same terminal and its one-time cookie, every other answer has no cookie, and a token without admin gets 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-and-help",
+        "title": "Home and Help show the sign-in in the browser",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T18:40:59Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8317",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/signIn.ts",
+            "src/dashboard/frontend/src/lib/waitingStart.ts",
+            "src/dashboard/frontend/src/components/home/simple/SignInScreen.tsx",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/SignInScreen.test.tsx",
+            "src/dashboard/frontend/src/components/home/simple/WaitingMessage.tsx",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/WaitingMessage.test.tsx",
+            "src/dashboard/frontend/src/components/home/simple/HelpAnswer.tsx",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/HelpAnswer.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/simple/__tests__/SignInScreen.test.tsx src/components/home/simple/__tests__/WaitingMessage.test.tsx src/components/home/simple/__tests__/HelpAnswer.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "sign-in state",
+              "expects": "SignInState { way: 'browser' | 'code' | 'window', run: SignInRun | null } from packages/contracts/src/sign-in.ts"
+            },
+            {
+              "name": "sign-in routes",
+              "expects": "GET and POST /api/sign-in/:program and /api/conversations/:name/sign-in with { do: 'open' | 'again' | 'stop' | 'window' } return SignInState; window adds sessionName and the one-time cookie"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8317.md: add the hook and the screen, and use them in the waiting message and in the help answer."
+        },
+        "items": [
+          {
+            "id": "home-and-help.ac1",
+            "title": "Given a chosen account and an open run, when Home renders, then it shows \"Finish signing in in your browser\", the three sentences of the mockup, \"Open the page again\" and \"Use another account\", and no terminal window opens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-and-help.ac2",
+            "title": "Given a run that failed, timed out, asks something or has no network, when Home renders, then it shows the text and the button of WI-4 for that state, and the saved message stays above it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-and-help.ac3",
+            "title": "Given a choice of an account in this tab, when the sign-in screen shows, then it sends open once, and after a reload it sends nothing until a click",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-and-help.ac4",
+            "title": "Given Help without a saved message, when its sign-in runs, then it shows \"After that, you say what you want to make.\" and after the sign-in the help steps show again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-and-help.ac5",
+            "title": "Given the way code, when the screen renders, then it shows the address as a link and the code, and \"Get a new code\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "waiting-conversation",
+        "title": "A waiting conversation has the same sign-in",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T18:40:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8317",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/StartWaitNotice.tsx",
+            "src/dashboard/frontend/src/components/chat/StartWaitSignIn.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/StartWaitNotice.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/StartWaitNotice.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the test file passes",
+            "typecheck exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ],
+          "interfaces": [
+            {
+              "name": "sign-in state",
+              "expects": "SignInState { way: 'browser' | 'code' | 'window', run: SignInRun | null } from packages/contracts/src/sign-in.ts"
+            },
+            {
+              "name": "sign-in routes",
+              "expects": "GET and POST /api/sign-in/:program and /api/conversations/:name/sign-in with { do: 'open' | 'again' | 'stop' | 'window' } return SignInState; window adds sessionName and the one-time cookie"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8317.md: use the hook in the notice of the conversation, and allow the link with a code for a linked machine."
+        },
+        "items": [
+          {
+            "id": "waiting-conversation.ac1",
+            "title": "Given a conversation that waits for the sign-in of Claude, ChatGPT or Google, when the button is pressed, then the notice shows \"Finish signing in in your browser.\" and \"Open the page again\", and no window opens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-conversation.ac2",
+            "title": "Given a linked conversation that waits for ChatGPT, when the notice renders, then it shows the sign-in button and after a press the link and the code; for Claude and Google it shows only today's line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-conversation.ac3",
+            "title": "Given a conversation that waits for grok or pi, when the button is pressed, then it opens today's terminal window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-journeys",
+        "title": "Browser tests walk each sign-in, and the pictures exist",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T18:40:59Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-8317",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/stand-in-accounts.ts",
+            "src/dashboard/frontend/tests/pan-8317-sign-in.spec.ts",
+            "src/dashboard/frontend/tests/pan-8317-pictures.spec.ts",
+            "src/dashboard/frontend/tests/pan-8316-which-account.spec.ts",
+            "src/dashboard/frontend/tests/pan-8315-first-screen.spec.ts",
+            "docs/design/pan-8158/step-3/README.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8317-sign-in.spec.ts tests/pan-8316-which-account.spec.ts tests/pan-8315-first-screen.spec.ts tests/pan-8169-kept-start.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8317-pictures.spec.ts",
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts"
+          ],
+          "expected_outputs": [
+            "the four browser specs pass against the built dashboard",
+            "one PNG for each state at 1440 and 390 px in docs/design/pan-8158/step-3"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8317.md: extend the stand-ins, write the journeys and the picture spec, and change the specs of steps 1 and 2."
+        },
+        "items": [
+          {
+            "id": "browser-journeys.ac1",
+            "title": "Given an isolated dashboard and an isolated browser profile with stand-ins for Claude, ChatGPT and Google, when a person sends a wish, chooses an account and the stand-in ends well, then the stand-in opened one page, no popup opened, and the message arrives once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-journeys.ac2",
+            "title": "Given each of the three stand-ins, when the page is closed, refused, or the network is missing, then the screen shows what to do next, the message stays, and a second try signs in",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-journeys.ac3",
+            "title": "Given a stand-in that asks something, when \"Open the window\" is pressed, then the popup shows the same running terminal, and an answer there signs in",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-journeys.ac4",
+            "title": "Given \"Use another account\" during a sign-in, or the end of a journey, when the processes of the computer are listed, then no stand-in of that sign-in exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-journeys.ac5",
+            "title": "Given the picture spec, when it has run, then docs/design/pan-8158/step-3 contains each state of WI-4 and WI-5 at 1440 and 390 px beside the picture of the mockup",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "real-programs",
+        "title": "The real programs run hidden on Windows, macOS and Linux",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T18:40:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-8317",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/windows/first-conversation.mjs",
+            "scripts/google-trial/trial.mjs",
+            ".github/workflows/windows-conversation.yml",
+            ".github/workflows/google-conversation.yml"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "pan ci wait feature/pan-8317 --timeout 90m"
+          ],
+          "expected_outputs": [
+            "the runs of windows-conversation and google-conversation are green with the new steps"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "hidden terminal",
+              "expects": "readDashboardTerminal(name) returns the joined text or null when it is gone; interruptDashboardTerminal(name) sends Ctrl+C; the name starts with reauth-hidden-"
+            },
+            {
+              "name": "sign-in routes",
+              "expects": "GET and POST /api/sign-in/:program and /api/conversations/:name/sign-in with { do: 'open' | 'again' | 'stop' | 'window' } return SignInState; window adds sessionName and the one-time cookie"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8317.md: add the steps to the two trials, and run them on the branch."
+        },
+        "items": [
+          {
+            "id": "real-programs.ac1",
+            "title": "Given the installed app on Windows, when the sign-in of Claude is opened, then the run returns open within 60 s, no window is visible, and after stop no claude.exe of the sign-in exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-programs.ac2",
+            "title": "Given the trial with the real agy on macOS and Windows, when its sign-in is opened and stopped, then the run returns open and afterwards no agy process exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-programs.ac3",
+            "title": "Given the Linux container without a screen, when the state for Google is read, then it returns the way window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-pr",
+        "title": "The docs describe the sign-in, and the pull request waits as a draft",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T18:40:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8317",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/WINDOWS.md",
+            "features/dashboard-views.mdx",
+            "quickstart.mdx",
+            "changelog.d/pan-8317.md",
+            "src/lib/antigravity-auth.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"Signing in without a window\" docs/DASHBOARD-ARCHITECTURE.md",
+            "grep -n \"Open the page again\" features/dashboard-views.mdx quickstart.mdx",
+            "ls changelog.d/pan-8317.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "each grep prints at least one line for each file",
+            "the changelog entry exists"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-8317.md: update the architecture doc, the Windows doc, the two user pages and the changelog, and write the text of the draft pull request."
+        },
+        "items": [
+          {
+            "id": "docs-and-pr.ac1",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when a reader looks up \"Signing in without a window\", then it shows the three ways, when a run ends, what is read from a program, and both routes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pr.ac2",
+            "title": "Given quickstart.mdx and features/dashboard-views.mdx, when a reader follows the first message, then both show the page in the browser, \"Open the page again\", and when a link with a code or a window shows instead",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pr.ac3",
+            "title": "Given the pull request, when pan done has run, then gh pr view returns isDraft true, and its text shows the picture tables, each real sign-in by account and system as done or missing, the pairs that still open a window with a proposal, and \"not for 0.104.0\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "program-table",
+        "to": "hidden-run",
+        "type": "blocks"
+      },
+      {
+        "from": "hidden-run",
+        "to": "sign-in-doors",
+        "type": "blocks"
+      },
+      {
+        "from": "sign-in-doors",
+        "to": "home-and-help",
+        "type": "blocks"
+      },
+      {
+        "from": "home-and-help",
+        "to": "waiting-conversation",
+        "type": "blocks"
+      },
+      {
+        "from": "home-and-help",
+        "to": "browser-journeys",
+        "type": "blocks"
+      },
+      {
+        "from": "waiting-conversation",
+        "to": "browser-journeys",
+        "type": "blocks"
+      },
+      {
+        "from": "sign-in-doors",
+        "to": "real-programs",
+        "type": "blocks"
+      },
+      {
+        "from": "browser-journeys",
+        "to": "docs-and-pr",
+        "type": "blocks"
+      },
+      {
+        "from": "real-programs",
+        "to": "docs-and-pr",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
