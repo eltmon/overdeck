@@ -25,9 +25,10 @@ vi.mock('../../../routes/dashboard-auth.js', async (importOriginal) => ({
 for (const project of ['site', 'shop']) mkdirSync(join(TEST_HOME, project), { recursive: true });
 writeFileSync(join(TEST_HOME, 'projects.yaml'), ['projects:', ...['site', 'shop'].flatMap((key) => [`  ${key}:`, `    name: ${key}`, `    path: ${join(TEST_HOME, key)}`, `    issue_prefix: ${key.toUpperCase()}`])].join('\n'));
 
-const { closeOverdeckDatabase } = await import('../../../../../lib/overdeck/infra.js');
+const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../../../lib/overdeck/infra.js');
 const { insertManagedBot } = await import('../../../../../lib/overdeck/managed-bot-records.js');
 const authority = await import('../../../../../lib/overdeck/managed-bot-authority-records.js');
+const { insertCostEventsTx } = await import('../../../../../lib/overdeck/cost-batch.js');
 const spend = await import('../../../../../lib/overdeck/managed-bot-spend-records.js');
 const { moveManagedBotChatMessage } = await import('../../../../../lib/overdeck/managed-bot-chat-records.js');
 const { managedBotJobOfSession } = await import('../../../../../lib/overdeck/managed-bot-runner.js');
@@ -54,6 +55,8 @@ let now: number;
 let operations = 0;
 const op = (): string => `operation-${++operations}`;
 let asked: ManagedBotQuestion[];
+/** What each question costs, in turn. None: no receipt comes. */
+let costs: number[];
 /** What the model answers about each part: by the number of the question. */
 let reply: (list: { notes: { number: number; text: string }[]; messages: { number: number; text: string }[] }) => unknown | Promise<unknown>;
 
@@ -66,6 +69,12 @@ const make = () => tidyManagedBotUpkeep(admission, {
   ...deps, isHostThere: async () => true, isDraining: () => false, limits: gate,
   ask: async (question) => {
     asked.push(question);
+    const cost = costs.shift();
+    if (cost !== undefined) {
+      insertCostEventsTx(getOverdeckDatabase(), [{
+        ts: new Date(now), issueId: null, agentId: question.agentId, sessionId: null, sessionType: null, provider: 'anthropic', model: MODEL, input: 10, output: 10, cacheRead: 0, cacheWrite: 0, cost, requestId: question.agentId, sourceFile: null, costBasis: null,
+      }], { maxRows: 1, budgetMs: 1_000, now: () => 0 });
+    }
     return reply(JSON.parse(question.prompt.slice(question.prompt.indexOf('{\n'), question.prompt.lastIndexOf('\n}') + 2)));
   },
 });
@@ -106,7 +115,7 @@ const texts = async (who: DashboardCredential = OWNER): Promise<string[]> => ((a
 const numberOf = (list: readonly { number: number; text: string }[], text: string): number | undefined => list.find((entry) => entry.text === text)?.number;
 
 beforeEach(() => {
-  [now, asked, reply] = [T0, [], () => ({ changes: [] })];
+  [now, asked, costs, reply] = [T0, [], [], () => ({ changes: [] })];
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   closeOverdeckDatabase();
   for (const file of ['overdeck.db', 'overdeck.db-wal', 'overdeck.db-shm']) rmSync(join(TEST_HOME, file), { force: true });
@@ -211,6 +220,26 @@ describe('tidy.ac1', () => {
     expect(await texts()).not.toContain('Seen: Mine one, Mine two');
   });
 
+  it('shows what all questions of a run cost, and no amount when one of them is not known', async () => {
+    for (const [text, project] of [['Site one', 'site'], ['Site two', 'site'], ['Shop one', 'shop'], ['Shop two', 'shop'], ['Mine one', null], ['Mine two', null]] as const) await add(text, project);
+    costs = [0.2, 0.15, 0.01];
+    expect((await tidy()).runs[0]!.actualUsd).toBeCloseTo(0.36);
+    for (const project of ['site', 'shop']) await add(`${project} three`, project);
+    costs = [0.2];
+    expect((await tidy()).runs[0]).toMatchObject({ state: 'done', actualUsd: null });
+    expect(asked).toHaveLength(5);
+  });
+
+  it('asks about the other parts when the answer about one cannot be used, and about that one again the next time', async () => {
+    for (const [text, project] of [['Site one', 'site'], ['Site two', 'site'], ['Shop one', 'shop'], ['Shop two', 'shop']] as const) await add(text, project);
+    const isShop = (notes: readonly { text: string }[]) => notes.some(({ text }) => text.startsWith('Shop'));
+    reply = ({ notes }) => (isShop(notes) ? 'nonsense' : { changes: [{ action: 'edit', note: 1, text: 'Clear', why: 'Clearer.' }] });
+    expect(await tidy()).toMatchObject({ runs: [{ state: 'done', code: 'some-failed', made: 1 }], proposals: [{ projectKey: 'site' }] });
+    asked = [];
+    expect((await tidy()).runs[0]).toMatchObject({ state: 'failed', code: 'model-failed' });
+    expect(asked.map(({ prompt }) => prompt.includes('Shop one'))).toEqual([true]);
+  });
+
   it('removes a word for word duplicate by itself only when that is allowed, and nothing else', async () => {
     await add('Use  port 8080.');
     await add('Use port 8080');
@@ -311,6 +340,24 @@ describe('tidy.ac2', () => {
     await tidying.pass();
     expect(await view()).toMatchObject({ runs: [{ state: 'done' }], next: '2027-01-11T02:00:00.000Z', blocked: null });
     expect(asked).toHaveLength(1);
+  });
+
+  it('runs a time that came during another run once that has ended', async () => {
+    await save();
+    await add('One');
+    await add('Two');
+    now = Date.parse('2027-01-01T01:59:00.000Z');
+    let finish: () => void = () => undefined;
+    reply = () => new Promise((resolve) => { finish = () => resolve({ changes: [] }); });
+    await call(OWNER, 'POST', `${OPS}/tidy`, { action: 'run', operationId: op() });
+    await eventually(() => expect(asked).toHaveLength(1));
+    now = Date.parse('2027-01-01T02:00:30.000Z');
+    await tidying.pass();
+    expect(await view()).toMatchObject({ runs: [{ cause: 'manual', state: 'running' }], next: '2027-01-01T02:00:00.000Z' });
+    finish();
+    await eventually(async () => expect((await view()).runs[0]!.state).toBe('done'));
+    await tidying.pass();
+    expect(await view()).toMatchObject({ runs: [{ cause: 'schedule', code: 'nothing-new' }, { cause: 'manual' }], next: '2027-01-02T02:00:00.000Z' });
   });
 
   it('asks nothing while it is off', async () => {

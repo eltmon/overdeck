@@ -29,17 +29,17 @@ export type ManagedBotUpkeepOutcome<Settings> =
   | { readonly kind: 'stale'; readonly revision: number }
   | { readonly kind: 'operation-reused' };
 
+/** What it cost is in `managed-bot-spend-records.ts`: `listManagedBotSpendOfRun`. */
 export interface ManagedBotUpkeepRunRecord {
   readonly id: string;
   readonly botId: string;
+  readonly hostId: string;
   readonly part: ManagedBotUpkeepPart;
   readonly cause: ManagedBotUpkeepRun['cause'];
   readonly state: ManagedBotUpkeepRun['state'];
   readonly code: ManagedBotUpkeepCode | null;
   readonly found: number;
   readonly made: number;
-  /** What it cost, in `managed-bot-spend-records.ts`; null when no model was asked. */
-  readonly spendId: string | null;
   readonly startedAtMs: number;
   readonly endedAtMs: number | null;
 }
@@ -74,7 +74,7 @@ export interface ManagedBotNextStepRecord extends ManagedBotFinding {
 
 interface UpkeepRow { bot_id: string; settings: string; revision: number; next_at: number | null; fingerprint: string }
 interface RunRow {
-  id: string; bot_id: string; part: ManagedBotUpkeepPart; cause: ManagedBotUpkeepRun['cause']; state: ManagedBotUpkeepRun['state']; code: string | null; found: number; made: number; spend_id: string | null;
+  id: string; bot_id: string; host_id: string; part: ManagedBotUpkeepPart; cause: ManagedBotUpkeepRun['cause']; state: ManagedBotUpkeepRun['state']; code: string | null; found: number; made: number;
   started_at: number; ended_at: number | null;
 }
 interface StepRow {
@@ -85,7 +85,7 @@ interface StepRow {
 const CREATE_TABLES = [
   'CREATE TABLE IF NOT EXISTS `managed_bot_upkeep` (`host_id` text NOT NULL, `bot_id` text NOT NULL, `part` text NOT NULL, `revision` integer NOT NULL, `settings` text NOT NULL, `next_at` integer, `changed_at` integer NOT NULL, `changed_by` text NOT NULL, `operation_id` text NOT NULL, `fingerprint` text NOT NULL, PRIMARY KEY (`bot_id`, `part`, `revision`), UNIQUE (`host_id`, `bot_id`, `part`, `operation_id`))',
   'CREATE INDEX IF NOT EXISTS `managed_bot_upkeep_due` ON `managed_bot_upkeep` (`part`, `next_at`) WHERE `next_at` IS NOT NULL',
-  'CREATE TABLE IF NOT EXISTS `managed_bot_upkeep_runs` (`id` text PRIMARY KEY NOT NULL, `host_id` text NOT NULL, `bot_id` text NOT NULL, `part` text NOT NULL, `key` text NOT NULL, `cause` text NOT NULL, `state` text NOT NULL, `code` text, `found` integer NOT NULL DEFAULT 0, `made` integer NOT NULL DEFAULT 0, `spend_id` text, `started_at` integer NOT NULL, `ended_at` integer, UNIQUE (`host_id`, `bot_id`, `part`, `key`))',
+  'CREATE TABLE IF NOT EXISTS `managed_bot_upkeep_runs` (`id` text PRIMARY KEY NOT NULL, `host_id` text NOT NULL, `bot_id` text NOT NULL, `part` text NOT NULL, `key` text NOT NULL, `cause` text NOT NULL, `state` text NOT NULL, `code` text, `found` integer NOT NULL DEFAULT 0, `made` integer NOT NULL DEFAULT 0, `started_at` integer NOT NULL, `ended_at` integer, UNIQUE (`host_id`, `bot_id`, `part`, `key`))',
   "CREATE UNIQUE INDEX IF NOT EXISTS `managed_bot_upkeep_runs_running` ON `managed_bot_upkeep_runs` (`bot_id`, `part`) WHERE `state` = 'running'",
   'CREATE INDEX IF NOT EXISTS `managed_bot_upkeep_runs_bot` ON `managed_bot_upkeep_runs` (`bot_id`, `part`, `started_at`)',
   'CREATE TABLE IF NOT EXISTS `managed_bot_next_steps` (`id` text PRIMARY KEY NOT NULL, `bot_id` text NOT NULL, `host_id` text NOT NULL, `key` text NOT NULL, `scope` text NOT NULL, `revision` text NOT NULL, `source` text NOT NULL, `project_key` text, `title` text NOT NULL, `evidence` text NOT NULL, `url` text NOT NULL, `why` text, `rank` integer NOT NULL, `state` text NOT NULL, `version` integer NOT NULL, `snoozed_until` integer, `chat_id` text, `found_at` integer NOT NULL, `gone` integer NOT NULL DEFAULT 0, `operation_id` text, `fingerprint` text, UNIQUE (`bot_id`, `key`))',
@@ -139,7 +139,7 @@ export const claimManagedBotUpkeepTime = (part: ManagedBotUpkeepPart, { botId, r
 // The runs.
 
 const runFromRow = (row: RunRow): ManagedBotUpkeepRunRecord => ({
-  id: row.id, botId: row.bot_id, part: row.part, cause: row.cause, state: row.state, code: row.code as ManagedBotUpkeepCode | null, found: row.found, made: row.made, spendId: row.spend_id, startedAtMs: row.started_at, endedAtMs: row.ended_at,
+  id: row.id, botId: row.bot_id, hostId: row.host_id, part: row.part, cause: row.cause, state: row.state, code: row.code as ManagedBotUpkeepCode | null, found: row.found, made: row.made, startedAtMs: row.started_at, endedAtMs: row.ended_at,
 });
 
 /** `known`: this time or this operation had its run already. `busy`: another one still runs. */
@@ -151,10 +151,6 @@ export function beginManagedBotUpkeepRun(bot: BotRef, part: ManagedBotUpkeepPart
     db.prepare("INSERT INTO managed_bot_upkeep_runs (id, host_id, bot_id, part, key, cause, state, started_at) VALUES (?, ?, ?, ?, ?, ?, 'running', ?)").run(run.id, bot.hostId, bot.id, part, run.key, run.cause, nowMs);
     return 'begun';
   })();
-}
-
-export function setManagedBotUpkeepRunSpend(id: string, spendId: string): void {
-  database().prepare('UPDATE managed_bot_upkeep_runs SET spend_id = ? WHERE id = ?').run(spendId, id);
 }
 
 export function endManagedBotUpkeepRun(id: string, end: { readonly state: 'done' | 'skipped' | 'failed'; readonly code: ManagedBotUpkeepCode | null; readonly found?: number; readonly made?: number }, nowMs: number): void {

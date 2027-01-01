@@ -18,7 +18,7 @@ import { randomBytes } from 'node:crypto';
 import { canRunManagedBot, type ManagedBotProfile, type ManagedBotSpendKind, type ManagedBotUpkeepCode, type ManagedBotUpkeepRun } from '@overdeck/contracts';
 
 import { getManagedBot, managedBotMirrorOf } from '../../../../lib/overdeck/managed-bot-records.js';
-import { bindManagedBotSpend, closeManagedBotSpend, getManagedBotBudget, getManagedBotSpend } from '../../../../lib/overdeck/managed-bot-spend-records.js';
+import { bindManagedBotSpend, closeManagedBotSpend, getManagedBotBudget, listManagedBotSpendOfRun } from '../../../../lib/overdeck/managed-bot-spend-records.js';
 import {
   beginManagedBotUpkeepRun,
   claimManagedBotUpkeepTime,
@@ -28,7 +28,6 @@ import {
   listRunningManagedBotUpkeep,
   type ManagedBotUpkeepPart,
   type ManagedBotUpkeepRunRecord,
-  setManagedBotUpkeepRunSpend,
 } from '../../../../lib/overdeck/managed-bot-upkeep-records.js';
 import { isShutdownDrainingSync } from '../../../../lib/shutdown/drain-record.js';
 import { managedBotHostAvailability, defaultManagedBotDirectoryDeps } from './identity-directory.js';
@@ -94,8 +93,8 @@ const REASONS: Record<ManagedBotUpkeepCode, string> = {
   'sources-unread': 'Overdeck could not read any of the sources now, so no model was asked.',
   'some-sources-unread': 'Overdeck could not read all of the sources. What it could not read is missing here.',
   'bot-busy': 'The bot was working. It is tried again when the bot is idle.',
-  'already-running': 'The one before had not ended yet.',
   'model-failed': 'The model gave no answer that could be used. Nothing was changed.',
+  'some-failed': 'For one part the model gave no answer that could be used. Nothing was changed there, and it is asked again the next time.',
   interrupted: 'Overdeck stopped in the middle of it. Nothing was changed.',
   'budget-reached': 'The budget of the bot is used up.',
   'budget-busy': 'The bot works on as much as its budget allows at once.',
@@ -126,7 +125,6 @@ export function runManagedBotUpkeep<Settings>(task: ManagedBotUpkeepTask<Setting
       model: bot.runtime.model, harness: bot.runtime.harness, isLocal: true, unattended: true, chatId: null, subject: run.id, attempt: nth,
     }, deps.now());
     if (!admitted.ok) return admitted.code;
-    setManagedBotUpkeepRunSpend(run.id, admitted.spendId);
     bindManagedBotSpend(admitted.spendId, { agentId, jobId: null });
     let isOver = false;
     try {
@@ -139,10 +137,14 @@ export function runManagedBotUpkeep<Settings>(task: ManagedBotUpkeepTask<Setting
     }
   }
 
+  /** The message of a model can hold what it was asked, so only its kind is logged. */
+  const log = (runId: string, error: unknown): void => console.error(`[managed-bot-upkeep] ${task.part} ${runId} failed: ${describe(error)}`);
+
   async function work(bot: ManagedBotProfile, run: { id: string; cause: ManagedBotUpkeepRun['cause'] }, settings: Settings | null, signal: AbortSignal): Promise<void> {
     const end = (state: 'done' | 'skipped' | 'failed', code: ManagedBotUpkeepCode | null, found = 0, made = 0) => endManagedBotUpkeepRun(run.id, { state, code, found, made }, deps.now());
     let found = 0;
     let made = 0;
+    let failed = 0;
     try {
       const code = (run.cause === 'schedule' && settings !== null ? task.quiet?.(settings, deps.now()) : null) ?? await refusal(bot);
       if (code) return end('skipped', code);
@@ -151,14 +153,20 @@ export function runManagedBotUpkeep<Settings>(task: ManagedBotUpkeepTask<Setting
       if (questions.length === 0) return end(note === 'sources-unread' ? 'skipped' : 'done', note ?? (made > 0 ? null : 'nothing-new'), made, made);
       found = made + questions.reduce((sum, question) => sum + question.found, 0);
       for (const [index, question] of questions.entries()) {
-        const gave = await ask(bot, run, question, index + 1, signal);
-        if (typeof gave === 'string') return end(index === 0 && made === 0 ? 'skipped' : 'done', gave, found, made);
-        made += gave;
+        try {
+          const gave = await ask(bot, run, question, index + 1, signal);
+          if (typeof gave === 'string') return end(index === 0 && made === 0 ? 'skipped' : 'done', gave, found, made);
+          made += gave;
+        } catch (error) {
+          // One part that fails each time must not keep the others from their turn.
+          if (signal.aborted || (made === 0 && failed === questions.length - 1)) throw error;
+          log(run.id, error);
+          failed += 1;
+        }
       }
-      end('done', note, found, made);
+      end('done', failed > 0 ? 'some-failed' : note, found, made);
     } catch (error) {
-      // The message of a model can hold what it was asked, so only its kind is logged.
-      console.error(`[managed-bot-upkeep] ${task.part} ${run.id} failed: ${describe(error)}`);
+      log(run.id, error);
       end('failed', signal.aborted ? 'interrupted' : 'model-failed', found, made);
     }
   }
@@ -173,9 +181,10 @@ export function runManagedBotUpkeep<Settings>(task: ManagedBotUpkeepTask<Setting
   }
 
   function endCutOff(): void {
-    for (const { id, part, spendId } of listRunningManagedBotUpkeep()) {
+    for (const run of listRunningManagedBotUpkeep()) {
+      const { id, part } = run;
       if (part !== task.part || live.has(id)) continue;
-      if (spendId !== null) closeManagedBotSpend(spendId, { unused: false, code: 'interrupted' }, deps.now());
+      for (const spend of listManagedBotSpendOfRun(run)) closeManagedBotSpend(spend.id, { unused: false, code: 'interrupted' }, deps.now());
       endManagedBotUpkeepRun(id, { state: 'failed', code: 'interrupted' }, deps.now());
     }
   }
@@ -183,20 +192,25 @@ export function runManagedBotUpkeep<Settings>(task: ManagedBotUpkeepTask<Setting
   async function startDue(): Promise<void> {
     if (deps.isDraining()) return;
     endCutOff();
+    // A time that comes during another run stays due until that has ended.
+    const busy = new Set(listRunningManagedBotUpkeep().filter(({ part }) => part === task.part).map(({ botId }) => botId));
     const started = listDueManagedBotUpkeep<Settings>(task.part, deps.now()).map((due) => {
       const bot = managedBotMirrorOf(due.botId) === null ? getManagedBot(due.botId) : null;
-      if (bot?.status === 'active' && task.mustWait?.(bot)) return null;
+      if (busy.has(due.botId) || (bot?.status === 'active' && task.mustWait?.(bot))) return null;
       if (!claimManagedBotUpkeepTime(task.part, due, bot === null ? null : task.nextAt(due.settings, deps.now())) || bot === null) return null;
       return begin(bot, due.settings, `at:${due.nextAtMs}`, 'schedule').ended;
     });
     await Promise.all(started);
   }
 
-  function view({ id, cause, state, code, startedAtMs, endedAtMs, found, made, spendId }: ManagedBotUpkeepRunRecord): ManagedBotUpkeepRun {
-    const spend = spendId === null ? null : getManagedBotSpend(spendId);
+  function view(run: ManagedBotUpkeepRunRecord): ManagedBotUpkeepRun {
+    const { id, cause, state, code, startedAtMs, endedAtMs, found, made } = run;
+    const spent = listManagedBotSpendOfRun(run);
+    /** One amount that nobody knows makes the sum unknown. */
+    const sum = (amounts: readonly (number | null)[]): number | null => (amounts.length === 0 || amounts.includes(null) ? null : amounts.reduce<number>((total, amount) => total + amount!, 0));
     return {
       id, cause, state, code, reason: code && REASONS[code], startedAt: new Date(startedAtMs).toISOString(), endedAt: endedAtMs === null ? null : new Date(endedAtMs).toISOString(), found, made,
-      estimateUsd: spend?.estimateUsd ?? null, actualUsd: spend === null || spend.receipts === 0 || spend.unpriced > 0 ? null : spend.actualUsd,
+      estimateUsd: sum(spent.map(({ estimateUsd }) => estimateUsd)), actualUsd: sum(spent.map(({ receipts, unpriced, actualUsd }) => (receipts === 0 || unpriced > 0 ? null : actualUsd))),
     };
   }
 

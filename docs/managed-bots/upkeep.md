@@ -30,7 +30,7 @@ A chat text, a schedule, the owner of a task, a relay, the session of a bot and 
   project facts of the bots beside them, from the same store, so a tidied fact is changed there as well.
 - The assistants in `BotRow.tsx` are programs of somebody else that signed in to Overdeck. They have no memory here, so there is nothing to tidy. The sections are on the page
   of a managed bot, **Budget and upkeep**.
-- A cut-off model call can have cost something without a receipt. It is counted as unknown.
+- A cut-off model call, or a turn that the limit of the account ended, can have cost something without a receipt. It is counted as unknown.
 - **Unverified live:** the tests use a fake model, made-up receipts and local records. No live provider, gateway or GitHub took part.
 
 ## State ownership
@@ -59,7 +59,8 @@ Rules the stores and the drivers keep:
 - **One question, no tools.** `upkeep-model.ts` makes one call without tools, within at most $0.50 or the amount of a turn, whichever is less. Its answer is data: it has to fit a schema.
 - **Nothing new, no question.** A suggestion is kept for each source and revision. A dismissed one stays away until the revision changes; for a check that is the commit. A part of the
   memory is asked about again only when a note changed or the operator wrote something.
-- **Missed times make one run.** The time moves on in the same step that starts it. While the bot works, tidying waits and stays due.
+- **Missed times make one run.** The time moves on in the same step that starts it. While the bot works, tidying waits and stays due. A time that comes during another run stays due until that has ended.
+- **A run costs the sum of its questions.** When the cost of one of them is unknown, so is that of the run.
 - **Parts do not mix.** Each project and the private notes of the operator are separate questions. The instructions and the private notes of a teammate are in none.
   A new note comes only from what the operator wrote in a chat with the bot alone, and only into their own private notes.
 - **The newer text wins.** A proposal is saved only while the note has the revision it was made for, and a removed duplicate only while the one that stays is unchanged. An undo is refused when the note
@@ -89,6 +90,7 @@ source as the message of the operator. The bot then works with the rights it has
 | `budget-stopped` on a turn | It used its amount, and nothing was left. | Raise the budget, and send the message again. |
 | `bot-paused`, `host-offline`, `runtime-not-read-only`, `other-computer` | The time was skipped. No model was asked. | Remove the cause. |
 | `bot-busy` | The bot was working. | Nothing. Tidying is tried again when it is idle. |
+| `some-failed` | For one part of the memory the model gave no usable answer. The other parts were asked. | Nothing. That part is asked about again the next time. |
 | `interrupted` | The server stopped in the middle. | Nothing. The next time looks again. Or start it by hand. |
 | `outdated`, `changed-since` | The note was changed meanwhile. Nothing was saved. | Read the note. Tidy again if it is still worth it. |
 | Nothing runs at its time | A second dashboard on the home does not sweep the schedules. | Start the primary one. |

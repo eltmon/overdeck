@@ -51,7 +51,7 @@ export interface ManagedBotLookPreview {
 /** Why a run of upkeep did not ask a model, or what stopped it. */
 export const MANAGED_BOT_UPKEEP_CODES = [
   "bot-paused", "bot-archived", "host-offline", "other-computer", "runtime-not-read-only", "quiet-hours", "nothing-new", "sources-unread", "some-sources-unread",
-  "bot-busy", "already-running", "model-failed", "interrupted",
+  "bot-busy", "model-failed", "some-failed", "interrupted",
 ] as const
 export type ManagedBotUpkeepCode = (typeof MANAGED_BOT_UPKEEP_CODES)[number] | ManagedBotBudgetCode
 

@@ -194,6 +194,10 @@ export const getManagedBotSpend = (id: string): ManagedBotSpendRecord | null => 
 
 export const findManagedBotSpend = (hostId: string, botId: string, key: string): ManagedBotSpendRecord | null => select('s.host_id = ? AND s.bot_id = ? AND s.key = ?', [hostId, botId, key])[0] ?? null;
 
+/** The questions of one run of upkeep. Their keys are the id of the run with a number. */
+export const listManagedBotSpendOfRun = ({ id, botId, hostId }: { readonly id: string; readonly botId: string; readonly hostId: string }): ManagedBotSpendRecord[] =>
+  select("s.host_id = ? AND s.bot_id = ? AND s.key > ? AND s.key < ?", [hostId, botId, `${id}.`, `${id}/`]);
+
 /** What has not ended: of one chat, or of every worker. */
 export const listOpenManagedBotSpend = (of: { readonly chatId: string } | 'workers'): ManagedBotSpendRecord[] =>
   (of === 'workers' ? select("s.closed_at IS NULL AND s.kind = 'worker'", []) : select('s.closed_at IS NULL AND s.chat_id = ?', [of.chatId]));
