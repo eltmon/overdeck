@@ -7,9 +7,10 @@
  * bot. In a chat only people on the list of the connection can be named, because nobody else's message reaches Overdeck.
  *
  * - `preview` says what connecting would do. It sends nothing and writes nothing.
- * - `edit` takes the access of everybody away who is not named any more. Another project begins new chats.
+ * - `edit` takes the access of everybody away who is not named any more, and ends the threads of a place that is not chosen any
+ *   more. Another project begins new chats.
  * - `switch` ends the route and makes one for the other bot with the same places and people. The chats of the earlier bot stay
- *   with it; nothing of them is told to the other one.
+ *   with it; nothing of them is told to the other one. An own Slack app belongs to the earlier bot and does not go along.
  * - `disconnect` ends the route, its threads and the grants that came with it, and stops what the bot still does for them. A
  *   route that is made again is a new one, so no earlier message is sent again.
  */
@@ -47,7 +48,7 @@ import {
   getManagedBotRouteThread,
   getManagedBotRouteTurn,
   insertManagedBotRoute,
-  listAskedManagedBotRouteMessages,
+  listEndedManagedBotRouteMessages,
   listManagedBotRoutes,
   type ManagedBotRouteOutcome,
   type ManagedBotRouteRecord,
@@ -280,9 +281,9 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
     return { status: replayed ? 200 : status, body: { route: viewOf(route, await deps.connections().catch(() => []))[0] ?? null, replayed } };
   }
 
-  /** What the bot still does for the people of an ended route. Their access is gone, so nothing of it could go out any more. */
+  /** What the bot still does in threads that ended. Nothing of it could go out any more. */
   async function stopWork(routeId: string): Promise<void> {
-    for (const id of listAskedManagedBotRouteMessages(routeId)) await deps.stopMessage(id).catch(() => undefined);
+    for (const id of listEndedManagedBotRouteMessages(routeId)) await deps.stopMessage(id).catch(() => undefined);
   }
 
   function wishFrom(body: unknown, withOperation: boolean): (Wish & { operationId: string }) | ManagedBotAnswer {
@@ -389,13 +390,13 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
         if (route.state === 'active') {
           const connection = await connectionOf(route);
           if (isAnswer(connection)) return connection;
-          const refusal = await refusalOf(bot, { ...route, fields: route, requesters: [] }, connection, route.id);
+          const refusal = await refusalOf(bot, { ...route, fields: { ...route, identity: null }, requesters: [] }, connection, route.id);
           if (refusal) return refusal;
         }
         let outcome: ManagedBotRouteOutcome;
         try {
           outcome = endManagedBotRoute(routeId, version as number, 'switched', operation, deps.now(), (before) => {
-            const next: NewManagedBotRoute = { ...before, id: newId('mbrt_'), botId: bot.id, hostId: bot.hostId };
+            const next: NewManagedBotRoute = { ...before, id: newId('mbrt_'), botId: bot.id, hostId: bot.hostId, identity: null };
             const made = insertManagedBotRoute(next, isChat, operation, deps.now(), () => makeGrants(next, requesters));
             if (made.kind !== 'saved') throw new RolledBack(made);
             revokeAll(before.grants);
@@ -436,7 +437,7 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
         return [...kept, ...makeGrants({ ...route, projectKey: fields.projectKey }, missing)];
       });
       if (outcome.kind !== 'saved') return outcomeAnswer(outcome);
-      if (fields.projectKey !== route.projectKey && !outcome.replayed) await stopWork(routeId);
+      await stopWork(routeId);
       return saved(outcome.route, 200, outcome.replayed);
     },
   };

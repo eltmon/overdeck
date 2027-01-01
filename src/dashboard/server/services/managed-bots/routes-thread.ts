@@ -5,8 +5,12 @@
  *
  * 1. The bot it names first, by its handle or by the mention of an app of its own. Two names, or one that two bots have, are
  *    refused: nobody guesses.
- * 2. Without a name, the one bot that is talked to in this thread already. In a thread with two, a plain reply is for nobody.
- * 3. Without that, the default bot of the place, unless the message names an issue or a project, or the place is tied.
+ * 2. In a chat without a name, the one bot that is talked to in this thread already. In a thread with two, a plain reply is for
+ *    nobody. Without that, the default bot of the place, unless the message names an issue or a project, or the place is tied.
+ * 3. On GitHub and Linear nothing else: an issue belongs to its agent, and a question to a bot there changes nothing for the next
+ *    request. Only a session of Linear that is with a bot stays with it (`routeId`).
+ *
+ * In each case the route must have the place now, so a place that the operator took away ends what was talked about there.
  *
  * Only active routes of the connection that the message came through are looked at, so a bot behind another workspace is not found.
  * Then the sender is asked about, as the provider's event named them, and with the grant they have now. A person without one starts
@@ -18,10 +22,11 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 
-import { MANAGED_BOT_CHAT_TITLE_MAX, MANAGED_BOT_ROUTE_DIRECT, type ManagedBotProfile, readManagedBotAddress } from '@overdeck/contracts';
+import { isManagedBotChatRoute, MANAGED_BOT_CHAT_TITLE_MAX, type ManagedBotProfile, readManagedBotAddress } from '@overdeck/contracts';
 
 import { getManagedBotChatMessage, ROUTED_CHAT_THREAD } from '../../../../lib/overdeck/managed-bot-chat-records.js';
 import { getManagedBot } from '../../../../lib/overdeck/managed-bot-records.js';
+import { addManagedBotRouteDeliveries } from '../../../../lib/overdeck/managed-bot-route-deliveries.js';
 import {
   acceptManagedBotRouteTurn,
   bindManagedBotRouteThread,
@@ -29,6 +34,8 @@ import {
   getManagedBotRoute,
   getManagedBotRouteThread,
   getManagedBotRouteTurn,
+  isInManagedBotRoute,
+  isPlaceOfManagedBotRoute,
   listManagedBotRoutes,
   listManagedBotRouteTurnsInThread,
   listOpenManagedBotRouteTurns,
@@ -83,9 +90,6 @@ function failureOf({ status, body }: ManagedBotAnswer): keyof typeof NOT_PASSED 
   return status === 403 || status === 404 ? 'no-access' : 'failed';
 }
 
-export const isPlaceOfRoute = (route: Pick<ManagedBotRouteRecord, 'places'>, { place, isDirect }: Pick<ManagedBotRouteMessage, 'place' | 'isDirect'>): boolean =>
-  route.places.some(({ id }) => id === (isDirect ? MANAGED_BOT_ROUTE_DIRECT : place));
-
 /** The person of a thread, as the provider's events name them. */
 export const senderOfThread = ({ provider, installationId, person }: Pick<ManagedBotRouteThreadRecord, 'provider' | 'installationId' | 'person'>): ManagedBotRouteSender =>
   ({ provider, installationId, id: person.id.slice(managedBotRoutePersonId({ provider, installationId, id: '' }).length), label: person.label });
@@ -114,12 +118,12 @@ export function threadManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'ide
     if (found.size === 0) return null;
     if (found.size > 1) return AMBIGUOUS;
     const [route] = found as unknown as [ManagedBotRouteRecord];
-    if (!route.anywhere && !isPlaceOfRoute(route, message)) return NOT_HERE;
+    if (!isInManagedBotRoute(route, message.place, message.isDirect)) return NOT_HERE;
     return address.rest.trim() === '' && !message.hasFiles ? EMPTY : route;
   }
 
   async function resolve(message: ManagedBotRouteMessage): Promise<ManagedBotRouteMatch | ManagedBotRouteRefusal | null> {
-    const { sender, place, thread, isReply, otherwise } = message;
+    const { sender, place, isDirect, thread, isReply, otherwise } = message;
     const routes = listManagedBotRoutes(sender);
     if (routes.length === 0) return null;
     const byName = named(routes, message);
@@ -127,12 +131,15 @@ export function threadManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'ide
     let route = byName;
     if (route === null) {
       if (otherwise === 'work') return null;
-      const here = routes.find(({ id }) => id === message.routeId);
-      const talking = here ? [here.id] : managedBotRoutesInThread({ ...sender, place, thread });
-      if (talking.length > 1) return isReply ? null : AMBIGUOUS;
-      route = routes.find(({ id }) => id === talking[0]) ?? (isReply || otherwise !== null ? null : routes.find((candidate) => isPlaceOfRoute(candidate, message)) ?? null);
+      if (isManagedBotChatRoute(sender.provider)) {
+        const talking = managedBotRoutesInThread({ ...sender, place, thread });
+        if (talking.length > 1) return isReply ? null : AMBIGUOUS;
+        route = routes.find(({ id }) => id === talking[0]) ?? (isReply || otherwise !== null ? null : routes.find((candidate) => isPlaceOfManagedBotRoute(candidate, place, isDirect)) ?? null);
+      } else {
+        route = routes.find(({ id }) => id === message.routeId) ?? null;
+      }
     }
-    if (route === null) return null;
+    if (route === null || !isInManagedBotRoute(route, place, isDirect)) return null;
     const bot = await askable(route, sender);
     // Somebody else who talks in the thread of a bot is not told anything.
     if ('kind' in bot) return byName === null && isReply && bot.code === 'no-access' ? null : bot;
@@ -223,7 +230,13 @@ export function threadManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'ide
     async recover() {
       for (const turn of listOpenManagedBotRouteTurns()) {
         if (deps.now() - turn.createdAtMs < MANAGED_BOT_ROUTE_RECOVER_MS) continue;
-        await handOnce(turn.id, null).catch((error: unknown) => console.error(`[managed-bot-routes] turn ${turn.id}: ${error instanceof Error ? error.message : String(error)}`));
+        try {
+          const failed = await handOnce(turn.id, null);
+          // Nobody waits for this any more, so it takes the way of an answer.
+          if (failed !== null) addManagedBotRouteDeliveries(turn, null, [{ artifact: 'answer', kind: 'text', content: failed }], deps.now());
+        } catch (error) {
+          console.error(`[managed-bot-routes] turn ${turn.id}: ${error instanceof Error ? error.message : String(error)}`);
+        }
       }
     },
   };

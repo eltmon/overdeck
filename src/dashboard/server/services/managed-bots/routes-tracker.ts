@@ -3,7 +3,8 @@
  * See docs/managed-bots/routes.md. `routes-thread.ts` decides which bot it is and whether this person may ask it.
  *
  * GitHub comes here before `factory-github.ts`, and only what names a bot stays: every other mention and assignment goes on as
- * before, and an issue that an agent works on keeps its agent. Nothing is asked of GitHub before a bot is named. In this order:
+ * before, also on an issue that a bot was asked about, so it keeps its agent. Nothing is asked of GitHub before a bot is named. In
+ * this order:
  *
  * 1. The webhook route checked the signature. A bot, the App itself and a comment of Overdeck ask for nothing.
  * 2. The writer's own words mention the App and then name the bot. Quotations, code and hidden comments count for nothing, so a
@@ -35,7 +36,6 @@ import { type ApprovalGate, approvalGate, type GateDoor, isPassed, NO_MODEL, typ
 import { BOT_ANSWER_RULE, BOT_REQUEST_DATA } from '../chat-request.js';
 import { githubProjectLookups, type GitHubProjectLookups, type GitHubWaiting, mapGitHubIssue } from '../factory-github.js';
 import { githubOwner } from '../gate-owners.js';
-import { currentGitHubDelegations, githubDelegationKey } from '../github-delegations.js';
 import { asOutsideRequest } from '../outside-request.js';
 import { type GitHubRoom, gitHubRoomKey, gitHubRoomOf } from './routes-rooms.js';
 import { currentManagedBotRoutes, type LinearBotRequest, type ManagedBotRouteMatch, type ManagedBotRouteMessage, type ManagedBotRoutePort, type ManagedBotRouteRefusal, type ManagedBotRouteRevision, type ManagedBotTrackerPort, setCurrentManagedBotTracker } from './routes-port.js';
@@ -79,8 +79,6 @@ export interface TrackerManagedBotRoutesDeps {
   readonly readPullRequest: typeof readGitHubPullRequest;
   /** What this computer knows of a pull request without asking; null when it knows nothing. */
   readonly knownPullRequest: (repository: string, number: number) => { readonly head: string | null; readonly checks: 'green' | 'red' | 'pending' | null } | null;
-  /** An agent works on the issue because somebody asked for it there. */
-  readonly hasAgent: (installationId: string, repository: string, number: number) => Promise<boolean>;
   readonly gate: Pick<ApprovalGate, 'admit'>;
   readonly owner: typeof githubOwner;
   readonly projects: GitHubProjectLookups;
@@ -154,17 +152,12 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
   const routesOf = (provider: 'github' | 'linear', installationId: string) => listManagedBotRoutes({ provider, installationId });
   const split = (repository: string): [string, string] => repository.split('/') as [string, string];
 
-  const messageOf = ({ room, person }: Asked, words: string, otherwise: ManagedBotRouteMessage['otherwise']): ManagedBotRouteMessage => ({
+  const messageOf = ({ room, person }: Asked, words: string): ManagedBotRouteMessage => ({
     sender: { provider: 'github', installationId: room.installationId, id: person.id, label: person.login },
-    place: room.repository, isDirect: false, thread: String(room.number), words, mentioned: [], hasFiles: false, isReply: false, otherwise,
+    place: room.repository, isDirect: false, thread: String(room.number), words, mentioned: [], hasFiles: false, isReply: false, otherwise: 'named',
   });
 
-  /** An issue without a bot's name is for the agent of its project, so a repository has no default bot. */
-  async function botOf(asked: Asked, words: string): Promise<ManagedBotRouteMatch | ManagedBotRouteRefusal | null> {
-    const { installationId, repository, number } = asked.room;
-    const hasAgent = !asked.isPullRequest && await deps.hasAgent(installationId, repository, number);
-    return deps.bots()?.resolve(messageOf(asked, words, hasAgent ? 'work' : 'named')) ?? null;
-  }
+  const botOf = async (asked: Asked, words: string): Promise<ManagedBotRouteMatch | ManagedBotRouteRefusal | null> => await deps.bots()?.resolve(messageOf(asked, words)) ?? null;
 
   const issueIdOf = ({ room: { repository, number } }: Asked): string => {
     const mapping = mapGitHubIssue(repository, number, deps.projects);
@@ -240,8 +233,9 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
     if (viaApp !== undefined && String(viaApp) === deps.appId()) return false;
     const asked = askedIn(event, body, botLogin.replace(/\[bot\]$/, ''), await deps.assignee());
     if (asked === null) return false;
-    const mapping = asked.isPullRequest ? null : mapGitHubIssue(asked.room.repository, asked.room.number, deps.projects);
-    if (mapping?.ok && !isIssueOurs(mapping.issueId)) return false;
+    // Two homes can have the same repository. The number of a pull request names its project as well as that of an issue.
+    const mapping = mapGitHubIssue(asked.room.repository, asked.room.number, deps.projects);
+    if (mapping.ok && !isIssueOurs(mapping.issueId)) return false;
     const match = await botOf(asked, asked.words);
     if (match === null) return false;
 
@@ -360,10 +354,6 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
   };
 }
 
-async function hasAgent(installationId: string, repository: string, number: number): Promise<boolean> {
-  return (await currentGitHubDelegations()?.get(githubDelegationKey(installationId, repository, number)))?.state === 'started';
-}
-
 export function defaultTrackerManagedBotRoutesDeps(say: TrackerManagedBotRoutesDeps['say'], changed: TrackerManagedBotRoutesDeps['changed']): TrackerManagedBotRoutesDeps {
   return {
     bots: currentManagedBotRoutes,
@@ -379,7 +369,6 @@ export function defaultTrackerManagedBotRoutesDeps(say: TrackerManagedBotRoutesD
       const known = gitHubLocalState()?.pullRequest(repository, number)?.value;
       return known ? { head: known.headSha, checks: known.checksRead && known.statusUnknown !== true ? known.checks : null } : null;
     },
-    hasAgent,
     gate: approvalGate,
     owner: githubOwner,
     projects: githubProjectLookups,

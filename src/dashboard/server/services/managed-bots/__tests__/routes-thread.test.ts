@@ -411,12 +411,40 @@ describe('connecting a bot', () => {
     expect(turns()).toHaveLength(1);
   });
 
+  it('ends what was talked about in a channel that is not chosen any more, and nothing elsewhere', async () => {
+    const dev = { id: 'C0DEV', label: '#dev' };
+    const ops = { id: 'C0OPS', label: '#ops' };
+    const route = await connect(OPS, { places: [dev, ops], anywhere: false });
+    await say('@ops first');
+    await say('@ops over here', { channel: 'C0OPS' });
+    const [first] = turns();
+    const sender = { provider: 'slack', installationId: 'T1', id: ADA, label: 'Ada' } as const;
+    const match = await routes.resolve({ sender, place: 'C0DEV', isDirect: false, thread: ROOT, words: 'late', mentioned: [], hasFiles: false, isReply: true, otherwise: null });
+    const edit = (version: number, places: object[]) => call(OWNER, 'POST', `/api/managed-bots/routes/${route['id']}/change`, { action: 'edit', version, operationId: op(), fields: { places, anywhere: false, projectKey: 'overdeck', identity: null }, requesters: [ada, bob] });
+    expect((await edit(1, [ops])).status).toBe(200);
+    expect(stopped).toEqual([first!.message]);
+    await say('and now?', { mention: false });
+    await say('@ops and now?');
+    expect(posts.at(-1)).toContain('no bot with this name');
+    // A message that was read right before the edit is not taken either.
+    if (match?.kind !== 'bot') throw new Error('no bot');
+    await expect(routes.accept(match, { eventId: 'msg:late', entryId: null, roomKey: 'k', title: 'late', text: 'late' })).rejects.toThrow();
+    expect(turns()).toHaveLength(2);
+    await say('still fine here', { mention: false, channel: 'C0OPS' });
+    expect(turns()).toHaveLength(3);
+    // The channel comes back, and the bot begins anew there.
+    await edit(2, [dev, ops]);
+    await say('@ops again');
+    expect(turns().at(-1)!.chat).not.toBe(first!.chat);
+  });
+
   it('switches a thread to another bot without what was said to the first one', async () => {
-    const route = await connect(OPS, { places: [{ id: 'C0DEV', label: '#dev' }] });
+    kinds = { U0OPSAPP: 'app' };
+    const route = await connect(OPS, { places: [{ id: 'C0DEV', label: '#dev' }], identity: 'U0OPSAPP' });
     await say('a private matter of Ops');
     const earlier = turns()[0]!;
     const { json } = await call(OWNER, 'POST', `/api/managed-bots/routes/${route['id']}/change`, { action: 'switch', version: 1, operationId: op(), botId: DOCS });
-    expect(json['route']).toMatchObject({ botId: DOCS, places: [{ id: 'C0DEV', label: '#dev' }], requesters: [{ id: ADA }, { id: BOB }] });
+    expect(json['route']).toMatchObject({ botId: DOCS, identity: null, places: [{ id: 'C0DEV', label: '#dev' }], requesters: [{ id: ADA }, { id: BOB }] });
     expect(stopped).toEqual([earlier.message]);
     await say('another question', { thread: undefined });
     expect(turns().map((turn) => turn.bot)).toEqual([OPS, DOCS]);

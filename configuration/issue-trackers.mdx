@@ -217,6 +217,7 @@ A [managed bot](/configuration/bots#managed-bots) can answer on the issues, pull
 An answer in a review discussion stays in that discussion. To give a bot an issue without a comment, put the label `bot:release-echo` on it and assign it to the `assignee` of your [GitHub settings](#delegate-from-github-issues).
 
 - **One issue, one chat.** A comment and an assignment on the same issue do not start the bot twice. An issue that an agent works on keeps its agent.
+- **The name each time.** A comment without the name of a bot is for the agent of the issue, also after somebody asked a bot there.
 - **One commit.** The bot is told at which commit you asked. When there is a newer one, its notes do not go onto it, and results of checks for another commit are not used.
 - **Refusals.** "Nothing started: no bot with this name can be reached here." stands for a bot that does not exist and for a repository that it does not work in. Somebody without write access gets no answer. Quoted text and code name nobody.
 

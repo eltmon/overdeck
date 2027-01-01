@@ -145,7 +145,7 @@ A [managed bot](/configuration/bots#managed-bots) can answer on the issues of a 
 4. Ada comments on `ENG-42`: `@Overdeck bot:release-echo why does this fail?`
 5. You approve Ada's comment, as [every request of another person](/configuration/to-approve). The session reads "Release Echo works on it. The answer comes here.", and then the answer.
 
-Or give the issue the label `bot:release-echo` and delegate it to Overdeck. The bot then gets the issue, and no agent starts for it. A reply in the same session goes to the same bot. An issue that an agent works on already keeps its agent, unless the comment names a bot.
+Or give the issue the label `bot:release-echo` and delegate it to Overdeck. The bot then gets the issue, and no agent starts for it. A reply in the same session goes to the same bot. A new comment or delegation needs the name or the label again; without it, Overdeck takes it as before. An issue that an agent works on already keeps its agent, unless the comment names a bot.
 
 Two bot names or labels, a name that no bot of this team has, and a person who may not ask the bot start nothing. The session says why, for example "Nothing started: no bot with this name can be reached here."
 

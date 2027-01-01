@@ -31,7 +31,7 @@ export interface ManagedBotRouteMessage {
   readonly isReply: boolean;
   /** What takes the message when it names no bot: work of the thread itself, or an issue, a project or a tied conversation. */
   readonly otherwise: 'work' | 'named' | null;
-  /** The route whose bot this part of a thread talks to already, such as one session of Linear. */
+  /** In a tracker, where a thread alone names no bot: the route whose bot this session of Linear talks to already. */
   readonly routeId?: string | null;
 }
 

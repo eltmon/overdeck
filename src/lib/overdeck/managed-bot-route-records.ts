@@ -5,14 +5,14 @@
  * - `managed_bot_routes`: one bot behind one connection. At most one active route for a bot and a connection, and for an own
  *   identity of a bot there. `managed_bot_route_places` has the places; a unique index gives each place one default bot.
  * - `managed_bot_route_threads`: which chat of the bot belongs to which person in which thread. The key is the provider, the
- *   connection, the bot, its computer, the place, the thread, the audience and the person. It ends with its route and is never
- *   used again, so a route that is made anew begins with new chats.
+ *   connection, the bot, its computer, the place, the thread, the audience and the person. It ends with its route, or when an
+ *   edit takes its place away, and is never used again, so a route that is made anew begins with new chats.
  * - `managed_bot_route_turns`: one message for one bot. It is stored before the event is acknowledged, and an event counts once
  *   for a bot. Its words are here only until they are in the chat of the bot.
  *
  * Every change is one immediate transaction with its history row. The history has ids, versions and fixed words only.
  */
-import type { ManagedBotPrincipal, ManagedBotRoute, ManagedBotRouteFields, ManagedBotRoutePlace, ManagedBotRouteProvider, ManagedBotRouteState } from '@overdeck/contracts';
+import { MANAGED_BOT_ROUTE_DIRECT, type ManagedBotPrincipal, type ManagedBotRoute, type ManagedBotRouteFields, type ManagedBotRoutePlace, type ManagedBotRouteProvider, type ManagedBotRouteState } from '@overdeck/contracts';
 
 import type { SqliteDatabase } from '../database/driver.js';
 import { managedBotAuthorityDatabase } from './managed-bot-authority-records.js';
@@ -207,10 +207,19 @@ function addHistory(db: SqliteDatabase, route: Pick<ManagedBotRoute, 'id' | 'hos
     .run(route.id, route.hostId, route.botId, route.version, action, operation.id, operation.fingerprint, nowMs);
 }
 
-/** What is not in the chat of the bot yet never gets there. */
-function endThreads(db: SqliteDatabase, routeId: string, nowMs: number): void {
-  db.prepare('UPDATE managed_bot_route_threads SET ended_at = ? WHERE route_id = ? AND ended_at IS NULL').run(nowMs, routeId);
-  db.prepare("UPDATE managed_bot_route_turns SET state = 'over', code = 'route-off', text = NULL, title = NULL WHERE route_id = ? AND state IN ('accepted', 'ready')").run(routeId);
+/** The place is one of those that were chosen for the route. */
+export const isPlaceOfManagedBotRoute = ({ places }: Pick<ManagedBotRouteFields, 'places'>, place: string, isDirect: boolean): boolean => places.some(({ id }) => id === (isDirect ? MANAGED_BOT_ROUTE_DIRECT : place));
+
+/** The bot works in this place at all. */
+export const isInManagedBotRoute = (route: Pick<ManagedBotRouteFields, 'places' | 'anywhere'>, place: string, isDirect: boolean): boolean => route.anywhere || isPlaceOfManagedBotRoute(route, place, isDirect);
+
+/** Ends the threads that do not go on. What is not in the chat of the bot yet never gets there. */
+function endThreads(db: SqliteDatabase, routeId: string, nowMs: number, goesOn: (thread: ManagedBotRouteThreadRecord) => boolean = () => false): void {
+  for (const thread of db.prepare('SELECT * FROM managed_bot_route_threads WHERE route_id = ? AND ended_at IS NULL').all<ThreadRow>(routeId).map(threadFromRow)) {
+    if (goesOn(thread)) continue;
+    db.prepare('UPDATE managed_bot_route_threads SET ended_at = ? WHERE id = ?').run(nowMs, thread.id);
+    db.prepare("UPDATE managed_bot_route_turns SET state = 'over', code = 'route-off', text = NULL, title = NULL WHERE thread_id = ? AND state IN ('accepted', 'ready')").run(thread.id);
+  }
 }
 
 /** `grant` makes the grants of the people in the same transaction and answers their ids. */
@@ -245,8 +254,8 @@ export function updateManagedBotRoute(
     db.prepare('UPDATE managed_bot_routes SET identity = ?, anywhere = ?, project_key = ?, grants = ?, version = version + 1, updated_at = ? WHERE id = ?')
       .run(after.identity, after.anywhere ? 1 : 0, after.projectKey, JSON.stringify(grants(before)), nowMs, id);
     writePlaces(db, after, isChat);
-    // A chat stays with its project, so the next message begins another one.
-    if (after.projectKey !== before.projectKey) endThreads(db, id, nowMs);
+    // A chat stays with its project, so the next message begins another one. Where the bot may not work any more, its threads end.
+    endThreads(db, id, nowMs, ({ place, audience }) => after.projectKey === before.projectKey && isInManagedBotRoute(after, place, audience === 'direct'));
     addHistory(db, { ...before, version: version + 1 }, 'edited', operation, nowMs);
     return { kind: 'saved', route: getManagedBotRoute(id)!, replayed: false };
   })();
@@ -296,8 +305,8 @@ export function bindManagedBotRouteThread(id: string, chatId: string): void {
 }
 
 /**
- * Stores a message for a bot, and the thread of its person when there is none. Null when the route ended meanwhile. The same
- * event for the same bot gives the first one back.
+ * Stores a message for a bot, and the thread of its person when there is none. Null when the route ended meanwhile, or does not
+ * have the place any more. The same event for the same bot gives the first one back.
  */
 export function acceptManagedBotRouteTurn(turn: NewManagedBotRouteTurn, nowMs: number): { turn: ManagedBotRouteTurnRecord; thread: ManagedBotRouteThreadRecord; replayed: boolean } | null {
   const db = managedBotRouteDatabase();
@@ -307,6 +316,7 @@ export function acceptManagedBotRouteTurn(turn: NewManagedBotRouteTurn, nowMs: n
     const { provider, installationId, hostId, botId } = route;
     const earlier = db.prepare('SELECT * FROM managed_bot_route_turns WHERE provider = ? AND installation = ? AND event_id = ? AND host_id = ? AND bot_id = ?').get<TurnRow>(provider, installationId, turn.eventId, hostId, botId);
     if (earlier) return { turn: turnFromRow(earlier), thread: getManagedBotRouteThread(earlier.thread_id)!, replayed: true };
+    if (!isInManagedBotRoute(route, turn.place, turn.audience === 'direct')) return null;
     const key = [provider, installationId, turn.place, turn.thread, turn.audience, hostId, botId, turn.person.kind, turn.person.id] as const;
     db.prepare(`
       INSERT INTO managed_bot_route_threads (id, route_id, provider, installation, place, thread, audience, host_id, bot_id, person_kind, person_id, person_label, created_at)
@@ -359,9 +369,11 @@ export function listManagedBotRouteTurnsAt(subjectPrefix: string, head: string):
     .all<TurnRow>(head).map(turnFromRow).filter(({ subject }) => subject?.startsWith(subjectPrefix));
 }
 
-/** The messages of a route that are in the chats of its bot and may still be worked on. */
-export function listAskedManagedBotRouteMessages(routeId: string): string[] {
-  return managedBotRouteDatabase().prepare("SELECT message_id AS id FROM managed_bot_route_turns WHERE route_id = ? AND state = 'asked' ORDER BY created_at").all<{ id: string }>(routeId).map(({ id }) => id);
+/** The messages of the ended threads of a route that are in the chats of its bot and may still be worked on. */
+export function listEndedManagedBotRouteMessages(routeId: string): string[] {
+  return managedBotRouteDatabase().prepare(`
+    SELECT u.message_id AS id FROM managed_bot_route_turns u JOIN managed_bot_route_threads t ON t.id = u.thread_id WHERE u.route_id = ? AND u.state = 'asked' AND t.ended_at IS NOT NULL ORDER BY u.created_at
+  `).all<{ id: string }>(routeId).map(({ id }) => id);
 }
 
 /** The words are in the chat of the bot, or nobody gets them; here they go. */

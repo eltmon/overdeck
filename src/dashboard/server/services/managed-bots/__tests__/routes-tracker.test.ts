@@ -20,7 +20,7 @@ const { closeOverdeckDatabase } = await import('../../../../../lib/overdeck/infr
 const { insertManagedBot } = await import('../../../../../lib/overdeck/managed-bot-records.js');
 const { insertManagedBotGrant } = await import('../../../../../lib/overdeck/managed-bot-authority-records.js');
 const { inManagedBotChatTransaction } = await import('../../../../../lib/overdeck/managed-bot-chat-records.js');
-const { insertManagedBotRoute, managedBotRouteDatabase, listManagedBotRoutes, listManagedBotRouteTurnsInThread } = await import('../../../../../lib/overdeck/managed-bot-route-records.js');
+const { insertManagedBotRoute, managedBotRouteDatabase, listManagedBotRoutes, listManagedBotRouteTurnsInThread, updateManagedBotRoute } = await import('../../../../../lib/overdeck/managed-bot-route-records.js');
 const { admissionManagedBotAuthority } = await import('../authority-admission.js');
 const { defaultManagedBotChatsDeps } = await import('../chats-binding.js');
 const { threadManagedBotRoutes } = await import('../routes-thread.js');
@@ -47,7 +47,6 @@ let stopped: string[];
 let permission: Record<string, 'admin' | 'write' | 'read' | 'none'>;
 let isDown: boolean;
 let pull: { head: string; checks: 'green' | 'red' | 'pending' | null };
-let hasAgent: boolean;
 let textNow: string | null;
 
 const admission = admissionManagedBotAuthority({ now: () => now, selfId: async () => HERE, jobOfSession: () => null, messageOrigin: () => null });
@@ -58,7 +57,7 @@ const tracker = trackerManagedBotRoutes({
   installationOf: async (owner) => { if (isDown) throw new Error('no answer'); return owner === 'acme' ? '9001' : '9999'; },
   permissionOf: async (_owner, _repo, login) => permission[login] ?? 'none',
   readText: async () => textNow, readIssue: async () => ({ body: '', state: 'open', assignees: ['acme-overdeck'] }), readPullRequest: async () => ({ head: pull.head, title: 'Faster' }),
-  knownPullRequest: () => pull, hasAgent: async () => hasAgent, gate: { admit: (message) => approval.gate.admit(message) }, owner: async () => ({ id: String(ADA.id), name: 'Ada' }),
+  knownPullRequest: () => pull, gate: { admit: (message) => approval.gate.admit(message) }, owner: async () => ({ id: String(ADA.id), name: 'Ada' }),
   projects, say: async ({ repository, number, discussion }, text) => { said.push(`${repository}#${number}${discussion === null ? '' : `/r${discussion}`}: ${text}`); }, changed: (ids) => { changed.push([...ids]); }, log: () => undefined,
 });
 
@@ -95,7 +94,7 @@ beforeEach(() => {
   unregister();
   [now, counter, said, changed, stopped] = [T0, 0, [], [], []];
   permission = { ada: 'admin', bob: 'write', eve: 'read' };
-  [isDown, hasAgent, textNow] = [false, false, null];
+  [isDown, textNow] = [false, null];
   pull = { head: HEAD, checks: 'pending' };
   closeOverdeckDatabase();
   for (const file of ['overdeck.db', 'overdeck.db-wal', 'overdeck.db-shm']) rmSync(join(TEST_HOME, file), { force: true });
@@ -170,14 +169,22 @@ describe('tracker.ac1', () => {
   it('keeps an issue with its agent, and every request without the name of a bot, where they went before', async () => {
     expect(await comment('@overdeck-agent fix this')).toBe(false);
     expect(await github('issues', { action: 'assigned', assignee: { login: 'acme-overdeck' }, issue: issue({ labels: [{ name: 'bug' }] }) })).toBe(false);
+    // One question to a bot does not bind the issue, while the bot works on it and afterwards, for whoever asked and everybody else.
+    permission['carl'] = 'write';
+    const carl = { id: 503, login: 'carl', type: 'User' };
     await comment('@overdeck-agent bot:ops what is this?');
-    hasAgent = true;
-    expect(await comment('@overdeck-agent also the tests')).toBe(false);
+    for (const finish of [() => undefined, finishAll]) {
+      finish();
+      for (const person of [ADA, BOB, carl]) {
+        expect(await comment('@overdeck-agent fix this', person)).toBe(false);
+        expect(await comment('@overdeck-agent stop', person)).toBe(false);
+      }
+      expect(await github('issues', { action: 'assigned', assignee: { login: 'acme-overdeck' }, issue: issue({ labels: [{ name: 'bug' }] }) })).toBe(false);
+    }
+    expect([said, await approval.entries()]).toEqual([[], []]);
     // Named, the bot answers beside the agent.
     expect(await comment('@overdeck-agent bot:ops what does the agent do?')).toBe(true);
-    hasAgent = false;
-    expect(await comment('@overdeck-agent thanks, go on')).toBe(true);
-    expect(turns()).toHaveLength(3);
+    expect(turns()).toHaveLength(2);
   });
 
   it('takes a discussion of a line with its change, in the conversation of the pull request', async () => {
@@ -199,6 +206,16 @@ describe('tracker.ac2', () => {
     expect(await github('issue_comment', other)).toBe(true);
     expect(said).toEqual(['acme/web#42: Nothing started: no bot with this name can be reached here.', 'acme/secret#42: Nothing started: no bot with this name can be reached here.']);
     expect(turns()).toEqual([]);
+  });
+
+  it('works no longer in a repository that the operator took away', async () => {
+    await comment('@overdeck-agent bot:ops what is this?');
+    const [route] = listManagedBotRoutes();
+    updateManagedBotRoute(route!.id, 1, { ...route!, places: [{ id: 'acme/api', label: 'acme/api' }] }, false, { id: op(), fingerprint: 'edit' }, now, ({ grants }) => grants);
+    await comment('@overdeck-agent bot:ops go on');
+    expect(said).toEqual(['acme/web#42: Nothing started: no bot with this name can be reached here.']);
+    expect(await comment('@overdeck-agent go on')).toBe(false);
+    expect(turns()).toHaveLength(1);
   });
 
   it('answers nobody who cannot write, and no request through another installation', async () => {
@@ -291,6 +308,31 @@ describe('Linear', () => {
     expect(new Set(turns().map(({ chat }) => chat)).size).toBe(2);
     expect(activities).toEqual(['s1 thought: Ops works on it. The answer comes here.', 's2 thought: Ops works on ENG-12 already.', ...[['s3', 'Ops'], ['s4', 'Docs'], ['s4', 'Docs']].map(([session, name]) => `${session} thought: ${name} works on it. The answer comes here.`)]);
     expect(launched).toEqual([]);
+  });
+
+  it('leaves a delegation and a mention without the name of a bot to Overdeck, also on an issue that a bot was asked about', async () => {
+    const handler = linear();
+    await handler.handle({ kind: 'run', command: command('s1', '@Overdeck bot:ops what is this?') }, context(), PASSED_OWNER);
+    const before = activities.length;
+    const isBots = async (session: string, text: string | null, by?: string): Promise<boolean> => {
+      const { target } = (await handler.door!.written(command(session, text, by), context())) as { target?: { bot?: unknown } };
+      return (target?.bot ?? null) !== null;
+    };
+    delegated = { delegatedToApp: true, labels: ['bug'] };
+    expect(await isBots('s2', null)).toBe(false);
+    await handler.handle({ kind: 'run', command: command('s2', null) }, context(), PASSED_OWNER);
+    delegated = { delegatedToApp: false };
+    expect(await isBots('s3', '@Overdeck what blocks this?')).toBe(false);
+    expect(await isBots('s3', '@Overdeck what blocks this?', 'u-eve')).toBe(false);
+    // The session of the bot stays with it.
+    expect(await isBots('s1', 'and now?')).toBe(true);
+    expect(turns()).toHaveLength(1);
+    expect(activities.slice(before).join()).not.toMatch(/Ops|this bot/);
+
+    // Without the team, the session is not with the bot either.
+    const route = listManagedBotRoutes({ provider: 'linear', installationId: 'ws-1' }).find(({ botId }) => botId === OPS)!;
+    updateManagedBotRoute(route.id, 1, { ...route, places: [{ id: 'WEB', label: 'WEB' }] }, false, { id: op(), fingerprint: 'edit' }, now, ({ grants }) => grants);
+    expect(await isBots('s1', 'and now?')).toBe(false);
   });
 
   it('refuses two labels, a name nobody has and a person without access, and starts nothing for a quotation', async () => {

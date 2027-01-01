@@ -76,7 +76,7 @@ function SwitchForm({ route, bots, onRun, onClose }: { route: ManagedBotRouteVie
   const give = async () => { if (await onRun(() => changeManagedBotRoute(route.id, { action: 'switch', version: route.version, botId }), done)) onClose(); };
   return (
     <form aria-label={`Another bot for ${accountOf(route)}`} className={`${formStyles.form} mt-3 max-w-xl`} onSubmit={(event) => { event.preventDefault(); void give(); }}>
-      <Field label="Bot for new messages" hint="It gets the same places and people. Earlier chats stay with the earlier bot, and the other one does not read them. What the earlier one works on for these people stops.">
+      <Field label="Bot for new messages" hint={`It gets the same places and people. Earlier chats stay with the earlier bot, and the other one does not read them. What the earlier one works on for these people stops.${route.identity === null ? '' : ' The Slack app of the earlier bot does not go along.'}`}>
         <select ref={selectRef} className={`${formStyles.select} ${touchable}`} value={botId} onChange={(event) => setBotId(event.target.value)}>
           {others.map(({ id, name, handle }) => <option key={id} value={id}>{plain(name)} (@{handle})</option>)}
         </select>

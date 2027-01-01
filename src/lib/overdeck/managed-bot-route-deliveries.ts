@@ -105,6 +105,11 @@ export function listManagedBotRouteDeliveries(routeId: string, limit: number): M
   return database().prepare('SELECT * FROM managed_bot_route_deliveries WHERE route_id = ? ORDER BY seq DESC LIMIT ?').all<DeliveryRow>(routeId, limit).map(fromRow);
 }
 
+/** Whether the thread heard already that this step waits. A later message in the chat does not make it news again. */
+export function isManagedBotRouteQuestionAsked(routeId: string, effectId: string): boolean {
+  return database().prepare('SELECT 1 FROM managed_bot_route_deliveries WHERE route_id = ? AND artifact = ?').get(routeId, `waits:${effectId}`) !== undefined;
+}
+
 /** The lines since `sinceMs` that said that a step waits, and have no line yet about what became of it. */
 export function listOpenManagedBotRouteQuestions(sinceMs: number): { readonly turnId: string; readonly jobId: string | null; readonly effectId: string }[] {
   return database().prepare(`

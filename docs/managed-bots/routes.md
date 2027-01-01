@@ -18,7 +18,7 @@ owner of a task, a schedule, a relay or a parent agent.
 - One Slack app serves every bot, so each answer stands there as Overdeck, with the name of the bot in its first line. A bot with a Slack app of its own can be reached by a mention of that app. The answers still
   come from Overdeck.
 - Overdeck gets a Slack message only when it is mentioned, in a direct message, or in a thread it works in. A mention of a bot's own app alone reaches it only there.
-- A repository and a Linear team have no default bot. Without the name of a bot a request is a delegation, as before, and so is every later comment there without one. A reply in the Linear session of a bot goes on with that bot.
+- A repository and a Linear team have no default bot. Without the name of a bot a request is a delegation, as before, and so is every later comment there without one. One question to a bot does not bind the issue. Only a reply in the Linear session of a bot goes on with that bot.
 - A route is made on the computer that keeps the bot's profile. There is no remote write.
 - Slack and Google Chat take files as their rooms do (`chat-answer-files.ts`). GitHub and Linear get a text file as a block of code, and no other file.
 - There is no button that sends an answer again. Its text is in the chat of the bot.
@@ -52,7 +52,8 @@ Rules the stores and the drivers keep:
 - **No blind second post.** `sending` is stored before anything is sent. What surely did not arrive is tried again after 30 seconds, then after twice as long up to 30 minutes, 8 times at most and within a day. What may have arrived is looked up
   first: Slack by the mark in the post, GitHub by a hidden mark, Linear by the id of the activity. Google Chat makes no second post with the same id. When nobody can look, it stays `unknown`.
 - **A day.** A thread that is not reached, or a bot without an answer, ends after a day. An answer that comes later stays in the chat.
-- **Ended is ended.** A disconnect ends the route, its threads, its grants and what waits, and it stops the work. A route that is made again has a new id, so nothing earlier belongs to it. A switch does the same and opens no chat of the earlier bot to the other one.
+- **Ended is ended.** A disconnect ends the route, its threads, its grants and what waits, and it stops the work. A route that is made again has a new id, so nothing earlier belongs to it. A switch does the same and opens no chat of the earlier bot to the other one. The id of an own Slack app does not go along.
+- **A place that is taken away ends.** An edit without a channel, space, repository or team ends the threads there in the same transaction, unless the bot works everywhere in the account. Nothing more is taken or posted there, and the work stops. When the place comes back, new chats begin.
 
 ## Authorization
 

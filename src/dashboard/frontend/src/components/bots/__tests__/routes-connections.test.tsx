@@ -192,10 +192,12 @@ describe('connections.ac2', () => {
   });
 
   it('gives an account to another bot and says where the earlier chats stay', async () => {
+    routes = routes.map((route) => ({ ...route, identity: 'U0OPSAPP' }));
     show();
     await click(/^Give Slack: Acme to another bot/);
     const form = await screen.findByRole('form', { name: 'Another bot for Slack: Acme' });
     expect(form.textContent).toContain('Earlier chats stay with the earlier bot, and the other one does not read them.');
+    expect(form.textContent).toContain('The Slack app of the earlier bot does not go along.');
     expect(within(form).queryByRole('option', { name: /Ops/ })).toBeNull();
     fireEvent.click(within(form).getByRole('button', { name: 'Give it over' }));
     expect(await screen.findByRole('heading', { name: 'Docs in Slack: Acme' })).toBeTruthy();

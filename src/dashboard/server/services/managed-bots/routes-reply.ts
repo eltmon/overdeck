@@ -39,6 +39,7 @@ import { getManagedBot } from '../../../../lib/overdeck/managed-bot-records.js';
 import {
   addManagedBotRouteDeliveries,
   finishManagedBotRouteTurn,
+  isManagedBotRouteQuestionAsked,
   listAskedManagedBotRouteTurns,
   listOpenManagedBotRouteDeliveries,
   listOpenManagedBotRouteQuestions,
@@ -196,7 +197,7 @@ export function replyManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
     for (const { id, jobId } of listWaitingManagedBotEffects(deps.now())) {
       const chat = managedBotChatOfJob(jobId);
       const turn = chat && newestManagedBotRouteTurnOfChat(chat.id);
-      if (!turn) continue;
+      if (!turn || isManagedBotRouteQuestionAsked(turn.routeId, id)) continue;
       const line = `${nameOf(turn.botId)} asked for a step that the person who runs this Overdeck has to allow. They decide in Overdeck. An answer here does not count.`;
       addManagedBotRouteDeliveries(turn, jobId, [{ artifact: `waits:${id}`, kind: 'text', content: line }], deps.now());
     }

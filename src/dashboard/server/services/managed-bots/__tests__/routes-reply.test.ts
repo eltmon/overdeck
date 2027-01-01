@@ -32,7 +32,7 @@ vi.mock('../../../../../lib/github-app.js', async (importOriginal) => ({
 }));
 
 const { closeOverdeckDatabase } = await import('../../../../../lib/overdeck/infra.js');
-const { insertManagedBot } = await import('../../../../../lib/overdeck/managed-bot-records.js');
+const { getManagedBot, insertManagedBot, setManagedBotState } = await import('../../../../../lib/overdeck/managed-bot-records.js');
 const authority = await import('../../../../../lib/overdeck/managed-bot-authority-records.js');
 const chats = await import('../../../../../lib/overdeck/managed-bot-chat-records.js');
 const { getManagedBotEffect, listWaitingManagedBotEffects } = await import('../../../../../lib/overdeck/managed-bot-effect-records.js');
@@ -52,7 +52,7 @@ const { defaultManagedBotChatsDeps } = await import('../chats-binding.js');
 const { MANAGED_BOT_REPLY_GIVE_UP_MS, MANAGED_BOT_REPLY_LATE_MS, MANAGED_BOT_REPLY_TRIES, replyManagedBotRoutes, reviewNotesIn } = await import('../routes-reply.js');
 const { routeRoomOf } = await import('../routes-rooms.js');
 const { setupManagedBotRoutes } = await import('../routes-setup.js');
-const { threadManagedBotRoutes } = await import('../routes-thread.js');
+const { MANAGED_BOT_ROUTE_RECOVER_MS, threadManagedBotRoutes } = await import('../routes-thread.js');
 
 const HERE = '11111111-1111-4111-8111-111111111111';
 const OPS = `mb_${'a'.repeat(32)}`;
@@ -312,6 +312,8 @@ describe('reply.ac2', () => {
     expect(JSON.stringify((await admission.overview(OWNER)).body)).toContain('Initech');
     expect(JSON.stringify((await admission.overview(MEMBER)).body)).not.toContain('Initech');
 
+    // Her new message does not make the step news again.
+    await server().pass();
     await decide('deny');
     await server().pass();
     await server().pass();
@@ -365,6 +367,31 @@ describe('reply.ac2', () => {
     expect(ledger(asked)).toEqual([['answer', 'held', null]]);
   });
 
+  it('posts nothing in a channel that is not chosen any more', async () => {
+    const asked = await ask();
+    await answer(asked, 'Done.');
+    const route = routes.getManagedBotRoute(asked.routeId)!;
+    routes.updateManagedBotRoute(route.id, 1, { ...route, places: [{ id: 'C0OTHER', label: '#other' }] }, true, { id: op(), fingerprint: 'edit' }, now, ({ grants }) => grants);
+    await server().pass();
+    expect(posted).toEqual([]);
+  });
+
+  it('tells the thread why a message that was kept over a restart did not reach the bot', async () => {
+    await ask();
+    const match = await bots.resolve({ sender: { provider: 'slack', installationId: 'T1', id: 'U0ADA', label: 'Ada' }, place: 'C0DEV', isDirect: false, thread: SLACK.thread, words: '@ops more', mentioned: [], hasFiles: false, isReply: false, otherwise: null });
+    if (match?.kind !== 'bot') throw new Error('no bot');
+    await bots.accept(match, { eventId: op(), entryId: null, roomKey: SLACK.roomKey, title: 'More', text: 'more' });
+    setManagedBotState(OPS, getManagedBot(OPS)!.revision, 'pause', { id: op(), fingerprint: 'pause' }, now);
+    now += MANAGED_BOT_ROUTE_RECOVER_MS;
+    await bots.recover();
+    await server().pass();
+    expect(posted).toEqual([]);
+    setManagedBotState(OPS, getManagedBot(OPS)!.revision, 'resume', { id: op(), fingerprint: 'resume' }, now);
+    now += 60_000;
+    await server().pass();
+    expect(texts()).toEqual(['The bot did not get your message: it takes no work now.']);
+  });
+
   it('posts nothing after the person lost their access, or after the route was ended', async () => {
     const first = await ask();
     await answer(first, 'Done.');
@@ -408,7 +435,7 @@ describe('a connection that ends', () => {
       { what: 'answer', state: 'waiting', reason: 'The service was not reached.', asker: 'Ada', place: '#C0DEV', chat: asked.chatId, nextAt: '2027-03-11T15:00:30.000Z' },
       { what: 'answer', state: 'delivered', reason: null, nextAt: null },
     ] });
-    expect(JSON.stringify(body)).not.toMatch(/42|Another one/);
+    expect(JSON.stringify(body)).not.toMatch(/private number|Another one/);
     expect((await shown(asked.routeId, MEMBER)).status).toBe(403);
   });
 
