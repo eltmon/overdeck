@@ -145,7 +145,7 @@ function triggerOf({ when, time, day, cron, timeZone, at, hours, events, actors,
 function destinationOf(place: string): ManagedBotRuleDestination {
   const [, kind, rest] = /^(chat|room):(.+)$/.exec(place) ?? [];
   if (kind === 'chat' && rest) return { kind, chat: rest };
-  const [, door, key] = /^(slack|google-chat|telegram|discord|feishu|lark):(.+)$/.exec(rest ?? '') ?? [];
+  const [, door, key] = /^(slack|google-chat|telegram|discord|feishu|lark|imessage):(.+)$/.exec(rest ?? '') ?? [];
   return door && key ? { kind: 'room', door: door as ManagedBotRuleRoom['door'], key } : { kind: place === 'new' ? 'new' : 'home' };
 }
 

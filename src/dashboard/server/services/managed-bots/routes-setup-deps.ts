@@ -17,7 +17,7 @@ import { slackUserKind } from '../slack-web-api.js';
 import type { ManagedBotRouteSetupDeps } from './routes-setup.js';
 
 const INSTALLED: readonly string[] = ['slack', 'google-chat', 'linear'] satisfies ManagedBotRouteProvider[];
-const NAME_OF: Readonly<Record<string, string>> = { slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear', telegram: 'Telegram', discord: 'Discord', feishu: 'Feishu', lark: 'Lark' };
+const NAME_OF: Readonly<Record<string, string>> = { slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear', telegram: 'Telegram', discord: 'Discord', feishu: 'Feishu', lark: 'Lark', imessage: 'Messages' };
 
 /** A connection of this computer: another one of the same account gets its own messages. */
 export function connectionOfInstall({ provider, workspaceId, workspaceName, installer, allowlist }: IntegrationInstallView): ManagedBotRouteConnection {
@@ -45,7 +45,7 @@ async function installedConnections(): Promise<ManagedBotRouteConnection[]> {
   return (await installs.list()).filter((install) => INSTALLED.includes(install.provider) && install.status === 'active' && install.environmentId === environmentId).map(connectionOfInstall);
 }
 
-/** The bots of Telegram, Discord, Feishu and Lark that the operator connected here. Only people who linked their account are heard, and in Discord those with a role that a bot was given to. */
+/** The bots of Telegram, Discord, Feishu, Lark and Messages that the operator connected here. Only people who linked their account are heard, and in Discord those with a role that a bot was given to. */
 export const messengerConnections = (): ManagedBotRouteConnection[] => listManagedBotMessengers().map((messenger) => ({
   provider: messenger.provider, installationId: messenger.installationId, label: `${NAME_OF[messenger.provider]}: ${messenger.name}`, postsAs: messenger.username, people: [...listManagedBotMessengerPeople(messenger), ...listManagedBotMessengerRoles(messenger)],
 }));

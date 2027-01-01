@@ -1,6 +1,6 @@
 /**
  * PAN-8195: how the operator connects a bot with its token, and lets go of it. See docs/managed-bots/messengers.md, and
- * docs/managed-bots/localchat.md for Feishu and Lark (PAN-8196).
+ * docs/managed-bots/localchat.md for Feishu, Lark and Messages (PAN-8196).
  * Only the operator in person; every other credential is refused here as well as by the scope.
  *
  * - `check` says whose token it is and what stands in the way. It changes nothing, here or at the service.
@@ -45,7 +45,7 @@ import { type ManagedBotAdmission, managedBotRefusals as refusals, managedBotRou
 import { chatAnswer } from './chats-binding.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
 import type { MessengerAdapter } from './messengers-adapter.js';
-import { MessengerError } from './messengers-door.js';
+import { MessengerError, MessengerHostError } from './messengers-door.js';
 
 export interface ManagedBotMessengerSetupDeps {
   readonly adapters: readonly MessengerAdapter[];
@@ -72,16 +72,17 @@ export interface ManagedBotMessengerSetup {
 
 const OPERATION_ID = /^[A-Za-z0-9_-]{8,100}$/;
 const CODE_MS = { owner: 15 * 60_000, person: 24 * 3_600_000 } as const;
-const NAME_OF: Record<ManagedBotMessengerProvider, string> = { telegram: 'Telegram', discord: 'Discord', feishu: 'Feishu', lark: 'Lark' };
+const NAME_OF: Record<ManagedBotMessengerProvider, string> = { telegram: 'Telegram', discord: 'Discord', feishu: 'Feishu', lark: 'Lark', imessage: 'Messages' };
 const WHERE_TO_END: Record<ManagedBotMessengerProvider, string> = {
   telegram: 'The token was deleted here. To make it useless everywhere, send /revoke to @BotFather.',
   discord: 'The token was deleted here. To make it useless everywhere, reset it in the Discord Developer Portal.',
   feishu: 'The app secret was deleted here. To make it useless everywhere, reset it in the Feishu developer console.',
   lark: 'The app secret was deleted here. To make it useless everywhere, reset it in the Lark developer console.',
+  imessage: 'To take the permissions back, open System Settings on that Mac, then Privacy & Security, and look under Full Disk Access and Automation.',
 };
 const noToken = (provider: 'telegram' | 'discord'): string => `This is not the token of a bot in ${NAME_OF[provider]}. Copy the whole token.`;
 const noApp = (provider: 'feishu' | 'lark'): string => `This is not the app id and the app secret of an app in ${NAME_OF[provider]}. Copy both again.`;
-const BAD_TOKEN: Record<ManagedBotMessengerProvider, string> = { telegram: noToken('telegram'), discord: noToken('discord'), feishu: noApp('feishu'), lark: noApp('lark') };
+const BAD_TOKEN: Record<ManagedBotMessengerProvider, string> = { telegram: noToken('telegram'), discord: noToken('discord'), feishu: noApp('feishu'), lark: noApp('lark'), imessage: 'Say first that Overdeck may read and send in Messages on this Mac, and with which account.' };
 const TEST_TEXT = 'This is a test from Overdeck. The bot can write to you here.';
 
 const UNKNOWN = chatAnswer(404, 'unknown-messenger', 'This bot is not connected any more.');
@@ -98,7 +99,8 @@ function failure(provider: ManagedBotMessengerProvider, error: unknown): Managed
     case 'rate_limited': return chatAnswer(503, 'service-busy', `${name} asked to slow down. Try again in a minute.`);
     case 'unsure': return chatAnswer(503, 'service-unsure', `${name} did not answer in time. Check the token again before you go on.`);
     case 'refused': return chatAnswer(502, 'service-refused', `${name} refused the request.`);
-    case 'missing-permission': return chatAnswer(409, 'missing-permission', error.message);
+    case 'missing-permission': case 'account-changed': return chatAnswer(409, error.code, error.message);
+    case 'unsupported-host': return { status: 409, body: { error: error.message, code: error.code, macs: error instanceof MessengerHostError ? error.macs : [] } };
     default: return chatAnswer(503, 'service-offline', `${name} could not be reached. Try again.`);
   }
 }
@@ -204,7 +206,7 @@ export function setupManagedBotMessengers(admission: Pick<ManagedBotAdmission, '
         const conflict = managedBotMessengerConflict(identity, version as number | null, operation);
         if (conflict) return conflict.kind === 'saved' ? saved(conflict, 200) : refusalOf(conflict);
         const before = version === null ? null : getManagedBotMessenger(identity);
-        if (before && before.binding?.account.id !== identity.binding?.account.id) return chatAnswer(409, 'other-account', 'This belongs to another account now. Disconnect it first, and connect it again.');
+        if (before && (before.binding?.account.id !== identity.binding?.account.id || before.binding?.mode !== identity.binding?.mode)) return chatAnswer(409, 'other-account', 'This belongs to another account now. Disconnect it first, and connect it again.');
         const host = await deps.host();
         if (webhook !== null) {
           if (replaceWebhook !== webhook.host) {

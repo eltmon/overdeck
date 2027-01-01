@@ -22,6 +22,8 @@ const TOKEN_OF: Record<ManagedBotMessengerProvider, RegExp> = {
   discord: /^[A-Za-z0-9_-]{20,40}\.[A-Za-z0-9_-]{5,10}\.[A-Za-z0-9_-]{25,80}$/,
   feishu: LARK_APP,
   lark: LARK_APP,
+  // No secret: the yes of the operator, which goes away with the connection.
+  imessage: /^consent:(?:self|separate)$/,
 };
 
 const folder = (): string => join(getOverdeckHome(), 'secrets', 'messengers');

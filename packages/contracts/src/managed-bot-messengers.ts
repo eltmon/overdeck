@@ -5,11 +5,12 @@
  * like behind a Slack workspace (`managed-bot-routes.ts`). No answer here ever holds a token.
  *
  * PAN-8196: Feishu and Lark as well. They are two services with the same software: an app, its people and its chats exist in one of
- * them only. See docs/managed-bots/localchat.md.
+ * them only. And Messages (`imessage`) on the Mac that runs Overdeck, where the account of the signed-in user is the bot, or a helper in
+ * the user's chat with themselves. See docs/managed-bots/localchat.md.
  */
 import type { DelegationProvider } from "./factory-bridge"
 
-export const MANAGED_BOT_MESSENGER_PROVIDERS = ["telegram", "discord", "feishu", "lark"] as const
+export const MANAGED_BOT_MESSENGER_PROVIDERS = ["telegram", "discord", "feishu", "lark", "imessage"] as const
 export type ManagedBotMessengerProvider = (typeof MANAGED_BOT_MESSENGER_PROVIDERS)[number]
 export const isManagedBotMessenger = (provider: string): provider is ManagedBotMessengerProvider => (MANAGED_BOT_MESSENGER_PROVIDERS as readonly string[]).includes(provider)
 
@@ -20,9 +21,9 @@ export type MessageService = DelegationProvider | ManagedBotMessengerProvider
  * How its receiver does. `other-receiver`: another program takes the messages of this bot. `webhook-set`: the service sends them to
  * an address. In both cases Overdeck changes nothing by itself. `token-refused`: it needs a new token. `account-changed`: the service
  * names another account than the one that the operator confirmed. `host-missing`: another computer receives for it, and this one never
- * takes that over by itself.
+ * takes that over by itself. `permission-missing`: the service, or macOS, does not let Overdeck do its part any more.
  */
-export type ManagedBotMessengerHealth = "starting" | "receiving" | "offline" | "token-refused" | "other-receiver" | "webhook-set" | "account-changed" | "host-missing" | "off"
+export type ManagedBotMessengerHealth = "starting" | "receiving" | "offline" | "token-refused" | "other-receiver" | "webhook-set" | "account-changed" | "host-missing" | "permission-missing" | "off"
 
 export interface ManagedBotMessengerPerson {
   /** The id that the service gives them. */
@@ -38,12 +39,16 @@ export interface ManagedBotMessengerCheckLine {
   readonly hint: string | null
 }
 
+export type ManagedBotMessagesMode = "self" | "separate"
+
 /** PAN-8196: what a connection belongs to besides the bot itself. Overdeck stops when the service names something else later. */
 export interface ManagedBotMessengerBinding {
-  /** The tenant of an app in Feishu or Lark. */
+  /** The tenant of an app in Feishu or Lark, or the Apple account in Messages. */
   readonly account: ManagedBotMessengerPerson
   /** How the service names the bot as a writer. */
   readonly self: string
+  /** Only in Messages. `self`: the operator writes to their own address. `separate`: the Mac has an account for the bot alone. */
+  readonly mode?: ManagedBotMessagesMode
 }
 
 /** The bot as the service itself describes it. */
@@ -99,7 +104,7 @@ export interface ManagedBotMessengersOverview {
 /** `POST /api/managed-bots/messengers`: connects a bot, or gives a connected one a new token. */
 export interface ManagedBotMessengerInput {
   readonly provider: ManagedBotMessengerProvider
-  /** Of an app in Feishu or Lark: `<app id>:<app secret>`. */
+  /** Of an app in Feishu or Lark: `<app id>:<app secret>`. For Messages: `consent:<mode>`, the yes of the operator to read and send on this Mac. */
   readonly token: string
   /** The host of the webhook that the operator read and lets go; null for none. */
   readonly replaceWebhook: string | null

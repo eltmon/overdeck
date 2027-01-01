@@ -1,5 +1,5 @@
 /**
- * PAN-8195: what Telegram, Discord, Feishu and Lark share between the service and the named bots. See docs/managed-bots/messengers.md.
+ * PAN-8195: what Telegram, Discord, Feishu, Lark and Messages share between the service and the named bots. See docs/managed-bots/messengers.md.
  *
  * An adapter reads its service and hands each message to `receive`. From there on a message goes the way of every other chat:
  *
@@ -85,12 +85,19 @@ export interface MessengerMessage extends MessengerRoom, ChatFileFacts, ChatQuot
 }
 
 /** - `unsure`: it may have been taken. All the others: nothing was. Fixed messages only, and never a cause: a request has the token in it. */
-export type MessengerErrorCode = 'offline' | 'rate_limited' | 'unsure' | 'unauthorized' | 'other-receiver' | 'webhook-set' | 'account-changed' | 'missing-permission' | 'too-large' | 'refused';
+export type MessengerErrorCode = 'offline' | 'rate_limited' | 'unsure' | 'unauthorized' | 'other-receiver' | 'webhook-set' | 'account-changed' | 'missing-permission' | 'unsupported-host' | 'too-large' | 'refused';
 
 export class MessengerError extends Error {
   constructor(readonly code: MessengerErrorCode, message: string, readonly retryAfterMs: number | null = null) {
     super(message);
     this.name = 'MessengerError';
+  }
+}
+
+/** It works only on a Mac. `macs`: the linked machines that are one. */
+export class MessengerHostError extends MessengerError {
+  constructor(message: string, readonly macs: readonly { readonly environmentId: string; readonly label: string }[]) {
+    super('unsupported-host', message);
   }
 }
 
@@ -158,6 +165,8 @@ export interface MessengerDoor {
   idle(): Promise<void>;
 }
 
+/** Nothing goes out until the operator did something, or the service is back. */
+const NOT_REACHED: readonly (MessengerErrorCode | null)[] = ['offline', 'unauthorized', 'missing-permission', 'account-changed', 'unsupported-host'];
 const NO_BOT = 'Nothing started: no bot takes messages here. Begin with the name of one, or ask the person who runs this Overdeck.';
 const EMPTY_TARGET: MessageTarget = { issueId: null, conversation: null, projectKey: null, projects: [] };
 const hashOf = (value: string): string => createHash('sha256').update(value).digest('hex').slice(0, 16);
@@ -233,7 +242,7 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
     post: (record, { what, ...words }) => post(record.installationId, record, what, 'markdown' in words ? words.markdown : words.text),
     postFile: (record, { id, ...file }, signal) => postFile(record.installationId, record, id, file, signal),
     isUnsure: (error) => codeOf(error) === 'unsure',
-    notReached: (error) => codeOf(error) === 'offline' || codeOf(error) === 'unauthorized',
+    notReached: (error) => NOT_REACHED.includes(codeOf(error)),
     isTransient: (error) => codeOf(error) === 'rate_limited',
     isTooLarge: (error) => codeOf(error) === 'too-large',
     safeAnswer: api.safe,

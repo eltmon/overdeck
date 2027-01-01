@@ -1,10 +1,12 @@
 /**
- * PAN-8195: the Telegram and Discord bots that the operator connected, and the Feishu and Lark apps (PAN-8196), in `overdeck.db`. This is the only module that writes its
+ * PAN-8195: the Telegram and Discord bots that the operator connected, and the Feishu and Lark apps and the Messages accounts
+ * (PAN-8196), in `overdeck.db`. This and `managed-bot-localchat-records.ts` are the only modules that write its
  * tables. See docs/managed-bots/messengers.md.
  *
  * - `managed_bot_messengers`: one bot of a service, with its version, its owner, how its receiver does, and the cursor: how far its
  *   messages were taken. The cursor moves only after a message is stored, and only then the service forgets it.
- * - `managed_bot_messenger_bindings`: the tenant of an app in Feishu or Lark, as the operator confirmed it.
+ * - `managed_bot_messenger_bindings`: the tenant of an app in Feishu or Lark, or the account in Messages, as the operator confirmed it.
+ * - `managed_bot_messenger_chats`, `managed_bot_messenger_sends`: see `managed-bot-localchat-records.ts`.
  * - `managed_bot_messenger_people`: who linked their account with a code. It is a list, and no access to a named bot.
  * - `managed_bot_messenger_places` and `managed_bot_messenger_roles`: where the bot is, and the roles of its servers in Discord. Only for the lists of the setup.
  * - `managed_bot_messenger_codes`: the SHA-256 of a code, which counts once and for a short time.
@@ -61,6 +63,8 @@ const KEY = '`provider` text NOT NULL, `installation` text NOT NULL';
 const CREATE_TABLES = [
   `CREATE TABLE IF NOT EXISTS \`managed_bot_messengers\` (${KEY}, \`username\` text NOT NULL, \`name\` text NOT NULL, \`link\` text NOT NULL, \`checks\` text NOT NULL, \`state\` text NOT NULL, \`version\` integer NOT NULL, \`health\` text NOT NULL, \`host_id\` text NOT NULL, \`host_label\` text NOT NULL, \`owner_id\` text, \`owner_label\` text, \`cursor\` text, \`cursor_at\` integer, \`received_at\` integer, \`skipped\` integer NOT NULL DEFAULT 0, \`receiver\` text, \`receiver_until\` integer, \`created_at\` integer NOT NULL, PRIMARY KEY (\`provider\`, \`installation\`))`,
   `CREATE TABLE IF NOT EXISTS \`managed_bot_messenger_bindings\` (${KEY}, \`binding\` text NOT NULL, PRIMARY KEY (\`provider\`, \`installation\`))`,
+  `CREATE TABLE IF NOT EXISTS \`managed_bot_messenger_chats\` (${KEY}, \`chat\` text NOT NULL, \`members\` text NOT NULL, \`is_direct\` integer NOT NULL, \`at\` integer NOT NULL, PRIMARY KEY (\`provider\`, \`installation\`, \`chat\`))`,
+  `CREATE TABLE IF NOT EXISTS \`managed_bot_messenger_sends\` (\`id\` integer PRIMARY KEY AUTOINCREMENT NOT NULL, ${KEY}, \`chat\` text NOT NULL, \`after_row\` integer NOT NULL, \`hash\` text NOT NULL, \`guid\` text, \`at\` integer NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS \`managed_bot_messenger_people\` (${KEY}, \`person\` text NOT NULL, \`label\` text NOT NULL, \`linked_at\` integer NOT NULL, PRIMARY KEY (\`provider\`, \`installation\`, \`person\`))`,
   `CREATE TABLE IF NOT EXISTS \`managed_bot_messenger_places\` (${KEY}, \`place\` text NOT NULL, \`label\` text NOT NULL, \`seen_at\` integer NOT NULL, PRIMARY KEY (\`provider\`, \`installation\`, \`place\`))`,
   `CREATE TABLE IF NOT EXISTS \`managed_bot_messenger_roles\` (${KEY}, \`role\` text NOT NULL, \`label\` text NOT NULL, PRIMARY KEY (\`provider\`, \`installation\`, \`role\`))`,
@@ -79,7 +83,7 @@ export const MANAGED_BOT_MESSENGER_PEOPLE_MAX = 200;
 
 const tableReady = new WeakSet<SqliteDatabase>();
 
-function database(): SqliteDatabase {
+export function managedBotMessengerDatabase(): SqliteDatabase {
   const db = managedBotAuthorityDatabase();
   if (!tableReady.has(db)) {
     db.exec(CREATE_TABLES);
@@ -87,6 +91,8 @@ function database(): SqliteDatabase {
   }
   return db;
 }
+
+const database = managedBotMessengerDatabase;
 
 const fromRow = (row: Row): ManagedBotMessengerRecord => ({
   provider: row.provider, installationId: row.installation, username: row.username, name: row.name, link: row.link, checks: JSON.parse(row.checks) as ManagedBotMessengerCheckLine[],
@@ -134,8 +140,8 @@ export function managedBotMessengerConflict(ref: ManagedBotMessengerRef, version
 }
 
 /**
- * Connects a bot, or gives a connected one its new token (`version`); `host` receives for it from then on. A bot that is connected again after it was disconnected begins
- * with nobody on its list and without a cursor, so that nothing from before belongs to it.
+ * Connects a bot, or gives a connected one its new token (`version`); `host` receives for it from then on. A bot that is connected
+ * again after it was disconnected begins with nobody on its list and without a cursor, so that nothing from before belongs to it.
  */
 export function saveManagedBotMessenger(
   identity: ManagedBotMessengerIdentity, host: { readonly id: string; readonly label: string }, version: number | null, operation: ManagedBotOperation, nowMs: number,
@@ -162,7 +168,7 @@ export function saveManagedBotMessenger(
 }
 
 function forget(db: SqliteDatabase, { provider, installationId }: ManagedBotMessengerRef): void {
-  for (const table of ['bindings', 'people', 'places', 'roles', 'codes', 'events', 'roots', 'posts']) db.prepare(`DELETE FROM managed_bot_messenger_${table} WHERE provider = ? AND installation = ?`).run(provider, installationId);
+  for (const table of ['bindings', 'chats', 'sends', 'people', 'places', 'roles', 'codes', 'events', 'roots', 'posts']) db.prepare(`DELETE FROM managed_bot_messenger_${table} WHERE provider = ? AND installation = ?`).run(provider, installationId);
 }
 
 function change(ref: ManagedBotMessengerRef, version: number, action: string, operation: ManagedBotOperation, nowMs: number, run: (db: SqliteDatabase) => void): ManagedBotMessengerOutcome {
@@ -213,6 +219,10 @@ export function makeManagedBotMessengerCode({ provider, installationId }: Manage
   })();
   return code;
 }
+
+/** Whether somebody can send a code now. */
+export const hasManagedBotMessengerCode = ({ provider, installationId }: ManagedBotMessengerRef, nowMs: number): boolean =>
+  database().prepare('SELECT 1 FROM managed_bot_messenger_codes WHERE provider = ? AND installation = ? AND expires_at > ?').get(provider, installationId, nowMs) !== undefined;
 
 /** Whoever sent the code is that person from now on. Null: it was used, is too old, or is for another bot; nobody hears which. */
 export function useManagedBotMessengerCode(ref: ManagedBotMessengerRef, code: string, person: ManagedBotMessengerPerson, nowMs: number): 'owner' | 'person' | 'full' | null {
@@ -312,6 +322,7 @@ export function sweepManagedBotMessengers(nowMs: number): void {
   db.prepare('DELETE FROM managed_bot_messenger_posts WHERE at < ?').run(nowMs - KEEP_MS);
   db.prepare('DELETE FROM managed_bot_messenger_roots WHERE at < ?').run(nowMs - KEEP_ROOTS_MS);
   db.prepare('DELETE FROM managed_bot_messenger_codes WHERE expires_at <= ?').run(nowMs);
+  db.prepare('DELETE FROM managed_bot_messenger_sends WHERE at < ?').run(nowMs - KEEP_ROOTS_MS);
 }
 
 // ---- threads of replies ----

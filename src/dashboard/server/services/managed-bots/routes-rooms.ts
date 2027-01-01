@@ -4,7 +4,7 @@
  *
  * Every post has an id and a mark that come from its row in the delivery list, so an unsure one can be looked for. Slack has
  * neither ids nor hidden text, so the mark stands in the post. Google Chat makes no second post with the same id. Overdeck itself
- * makes none in Telegram, Discord, Feishu and Lark (`messengers-door.ts`). GitHub keeps the mark in a hidden comment. Linear takes an id for an activity. Whichever bot answers, the service shows Overdeck's own account
+ * makes none in Telegram, Discord, Feishu, Lark and Messages (`messengers-door.ts`). GitHub keeps the mark in a hidden comment. Linear takes an id for an activity. Whichever bot answers, the service shows Overdeck's own account
  * there; the first line of an answer names the bot.
  *
  * Here the words are cleaned: no secret goes out, and nobody is notified by a name in an answer.
@@ -106,7 +106,7 @@ function fileAsText({ name, bytes, title }: RouteFile): string | null {
 }
 
 const SAFE_OF: Readonly<Record<ManagedBotItemThreadDoor, (text: string) => string>> = {
-  slack: safeAnswer, 'google-chat': safeGoogleChatText, telegram: safeTelegramText, discord: safeDiscordText, feishu: safeLarkText, lark: safeLarkText,
+  slack: safeAnswer, 'google-chat': safeGoogleChatText, telegram: safeTelegramText, discord: safeDiscordText, feishu: safeLarkText, lark: safeLarkText, imessage: redactSensitiveText,
 };
 
 function chatRoom(door: ManagedBotItemThreadDoor): RouteRoomPort | null {

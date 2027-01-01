@@ -49,6 +49,7 @@ function problemOf(health: ManagedBotMessengerHealth, service: string): readonly
 const WHERE_TO_END: Record<ManagedBotMessengerProvider, string> = {
   telegram: 'To make it useless everywhere, send /revoke to @BotFather.', discord: 'To make it useless everywhere, reset it in the Discord Developer Portal.',
   feishu: 'To make it useless everywhere, reset the app secret in the Feishu developer console.', lark: 'To make it useless everywhere, reset the app secret in the Lark developer console.',
+  imessage: 'To take the permissions back, open System Settings on that Mac, then Privacy & Security, and look under Full Disk Access and Automation.',
 };
 
 /** Sends a change, unless another one is still on its way. `done` gives the words for the answer. */

@@ -30,9 +30,9 @@ const PRIMARY = `${formStyles.primaryButton} ${touchable}`;
 const INPUT = `${formStyles.input} ${touchable}`;
 const SELECT = `${formStyles.select} ${touchable}`;
 const directOf = ({ provider, postsAs }: ManagedBotRouteConnection): ManagedBotRoutePlace => ({ id: MANAGED_BOT_ROUTE_DIRECT, label: `Direct messages with ${isMessenger(provider) ? postsAs : 'Overdeck'}` });
-const PLACES_WORD = { slack: 'channels', 'google-chat': 'spaces', telegram: 'groups', discord: 'servers and channels', feishu: 'groups', lark: 'groups' } as const;
+const PLACES_WORD = { slack: 'channels', 'google-chat': 'spaces', telegram: 'groups', discord: 'servers and channels', feishu: 'groups', lark: 'groups', imessage: 'groups' } as const;
 
-export const accountOf = ({ connection, provider }: Pick<ManagedBotRouteView, 'connection' | 'provider'>): string => plain(connection?.label ?? { slack: 'Slack', 'google-chat': 'Google Chat', github: 'GitHub', linear: 'Linear', telegram: 'Telegram', discord: 'Discord', feishu: 'Feishu', lark: 'Lark' }[provider]);
+export const accountOf = ({ connection, provider }: Pick<ManagedBotRouteView, 'connection' | 'provider'>): string => plain(connection?.label ?? { slack: 'Slack', 'google-chat': 'Google Chat', github: 'GitHub', linear: 'Linear', telegram: 'Telegram', discord: 'Discord', feishu: 'Feishu', lark: 'Lark', imessage: 'Messages' }[provider]);
 
 /** Where a bot takes messages, in words. */
 export function takesText({ provider, places, anywhere }: Pick<ManagedBotRouteView, 'provider' | 'places' | 'anywhere'>): string {

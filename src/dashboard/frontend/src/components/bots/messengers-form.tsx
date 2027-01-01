@@ -27,6 +27,7 @@ const WHERE_THE_TOKEN_IS: Record<ManagedBotMessengerProvider, React.ReactNode> =
   discord: <>In the {outside('https://discord.com/developers/applications', 'Discord Developer Portal')}, make an application, open <strong className="font-medium">Bot</strong> and press <strong className="font-medium">Reset Token</strong>. Switch off <strong className="font-medium">Public Bot</strong>, so that only you can add it to a server.</>,
   feishu: <WhereTheAppIs service="Feishu" href="https://open.feishu.cn/app" />,
   lark: <WhereTheAppIs service="Lark" href="https://open.larksuite.com/app" />,
+  imessage: <>Overdeck reads and sends in Messages on the Mac that runs it. macOS asks you for both permissions.</>,
 };
 
 export function MessengerChecks({ checks }: { checks: readonly ManagedBotMessengerCheckLine[] }) {

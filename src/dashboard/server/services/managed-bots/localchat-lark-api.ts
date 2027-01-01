@@ -14,6 +14,7 @@ import { CHAT_FILE_LIMITS, chatFileFacts, chatFileRef, type ChatFileRef, type Ma
 
 import { isHostResting } from '../../../../lib/network/outbound.js';
 import { larkMarkdown } from './localchat-lark-text.js';
+import { MESSENGER_LINK_CODE } from './messengers-adapter.js';
 import { MessengerError, type MessengerAddress, type MessengerMessage } from './messengers-door.js';
 import { messengerRequest, type MessengerRequest } from './messengers-http.js';
 
@@ -322,8 +323,6 @@ export type LarkInbound =
   /** It belongs to another app or another company, so nobody here may read it. */
   | { readonly kind: 'foreign' };
 
-const CODE = /^\s*(?:link\s+)?([A-Za-z0-9_-]{32})\s*$/;
-
 /** What an event is for Overdeck; null for everything that is not for the bot. Nothing here trusts the words of a message. */
 export function readLarkEvent(payload: unknown, region: LarkRegion, installationId: string, { account, self }: ManagedBotMessengerBinding): LarkInbound | null {
   const [header, event] = [objOf(objOf(payload)['header']), objOf(objOf(payload)['event'])];
@@ -360,7 +359,7 @@ export function readLarkEvent(payload: unknown, region: LarkRegion, installation
   const words = withNames(rest.replace(/@_user_\d+/g, (key) => (own.has(key) ? '' : key)), mentions).trim();
   const topic = idOf(message['thread_id']);
   return {
-    kind: 'message', messageId, topic, root: idOf(message['root_id']), repliesTo: idOf(message['parent_id']), isMentioned, isForwarded: type === 'merge_forward', code: isDirect ? CODE.exec(text)?.[1] ?? null : null,
+    kind: 'message', messageId, topic, root: idOf(message['root_id']), repliesTo: idOf(message['parent_id']), isMentioned, isForwarded: type === 'merge_forward', code: isDirect ? MESSENGER_LINK_CODE.exec(text)?.[1] ?? null : null,
     message: {
       provider: region, installationId, eventId: `msg:${messageId}`, sentAtMs, person: { id: person, label: person }, place: chat, server: null, isDirect,
       to: { chat, topic: null, replyTo: isDirect && topic === null ? null : messageId }, words, isReply: !isDirect && !isMentioned, ...chatFileFacts(files.length, files),

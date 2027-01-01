@@ -104,10 +104,12 @@ interface Wish {
 const OPERATION_ID = /^[A-Za-z0-9_-]{8,100}$/;
 const FIELDS = ['places', 'anywhere', 'projectKey', 'identity'] as const;
 const LARK_CHAT_ID = /^oc_[A-Za-z0-9]{8,64}$/;
+/** As Messages names a chat: `<service>;-;<address>`, or `;+;` for a group. */
+const MESSAGES_CHAT_ID = /^[A-Za-z]{2,20};[+-];[^\s;|]{1,200}$/;
 /** A repository of GitHub, the key of a Linear team, and in Discord a server or `<server>/<channel>`. */
 const PLACE_OF: Record<ManagedBotRouteProvider, RegExp> = {
   slack: SLACK_CHANNEL_ID_RE, 'google-chat': GOOGLE_CHAT_SPACE_ID_RE, github: /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/, linear: /^[A-Z][A-Z0-9]{0,9}$/,
-  telegram: /^-?\d{1,20}$/, discord: /^\d{15,20}(?:\/\d{15,20})?$/, feishu: LARK_CHAT_ID, lark: LARK_CHAT_ID,
+  telegram: /^-?\d{1,20}$/, discord: /^\d{15,20}(?:\/\d{15,20})?$/, feishu: LARK_CHAT_ID, lark: LARK_CHAT_ID, imessage: MESSAGES_CHAT_ID,
 };
 const SLACK_USER = /^[UW][A-Z0-9]{2,31}$/;
 const RIGHTS = ['view', 'request', 'reply'] as const;
