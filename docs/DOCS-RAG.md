@@ -48,6 +48,29 @@ Set `SKIP_DOCS_INDEX=1` to skip index generation in build environments that
 must not spend time or network on embedding/index work, such as CI, release, or
 workspace builds covered by PAN-1659 and PAN-1678 constraints.
 
+## The embedding package
+
+Local embeddings need `@huggingface/transformers`. It is a devDependency, not a dependency of `@overdeck/core`
+(PAN-7650): its `onnxruntime-node` has an install script that downloads CUDA parts from api.nuget.org on Linux x64
+and ends the whole installation when that server does not answer. npm runs that script for an optional dependency too.
+
+`loadTransformers` (`src/lib/docs/transformers-package.ts`) gets the package when the first text is embedded:
+
+1. The copy that Node finds beside Overdeck. A checkout and the release build have one.
+2. Else the copy in `<OVERDECK_HOME>/tools/transformers/<version>/`.
+3. Else one `npm install --ignore-scripts` of the exact version (about 180 MB to download, 484 MB on disk) into a
+   staging folder beside that place, which is then renamed. The parts for the processor are in the npm packages, so no
+   install script is needed. The model (about 120 MB) then lands in the `.cache` folder of the package.
+
+| Caller | Embeds | When the package cannot be fetched |
+| --- | --- | --- |
+| `pan docs query`, docs and facts in prompts | no, they read stored vectors | nothing changes |
+| `pan memory add`, `edit`, `sync` | yes, for at most 30 s | the fact is saved, and a warning names `pan memory reindex` |
+| `pan memory reindex`, `pan docs reindex` | yes, without a time limit | the command ends with 1 and the reason |
+
+Never write `import('@huggingface/transformers')`: the bundler would take the package into `dist`. To raise the
+version, see the traps in [DEPENDENCIES.md](DEPENDENCIES.md#raise-one-package-and-nothing-else).
+
 ## Consumption
 
 The CLI query path is:
