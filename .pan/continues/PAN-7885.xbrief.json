@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7885",
   "created": "2027-01-01T17:43:29.444Z",
-  "updated": "2027-01-01T17:57:26.668Z",
+  "updated": "2027-01-01T17:57:27.203Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "guest-status.ac4": {
       "status": "completed",
       "doneAt": "2027-01-01T17:57:26.668Z"
+    },
+    "member-terminal": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7885",
+      "claimedAt": "2027-01-01T17:57:27.203Z"
     }
   }
 }
