@@ -117,6 +117,15 @@ describe('checkCodingAgents truth table (PRD §4)', () => {
     expect(claudeLogin).toHaveBeenCalledWith({ force: true });
   });
 
+  it('asks only the agents of `only` (PAN-8316)', async () => {
+    const isInstalled = vi.fn(async () => true);
+    const readGrokSignIn = vi.fn(async () => ({ signedIn: true, reason: 'ok' }));
+    const report = await checkCodingAgents({ only: ['claude-code', 'codex'] }, deps({ isInstalled, readGrokSignIn }));
+    expect(report.agents.map(({ harness }) => harness)).toEqual(['claude-code', 'codex']);
+    expect(isInstalled).toHaveBeenCalledTimes(2);
+    expect(readGrokSignIn).not.toHaveBeenCalled();
+  });
+
   it('lists agents in table order', async () => {
     const report = await checkCodingAgents({}, deps());
     expect(report.agents.map((entry) => entry.prerequisiteId)).toEqual([

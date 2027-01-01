@@ -6,6 +6,8 @@
  * or touch the live health sampler.
  */
 
+import type { StartAccount, StartAccountReport } from '@overdeck/contracts';
+
 import {
   checkSystemPrerequisites,
   type PrerequisitesReport,
@@ -26,6 +28,7 @@ import {
   checkCodingAgents,
   type CodingAgentsReport,
 } from '../../../../lib/coding-agent-readiness.js';
+import { readChosenAccount, startAccountReport, type InstallTargets } from '../../../../lib/overdeck/start-account.js';
 import type { SystemHealthSnapshot } from '../../services/system-health-service.js';
 
 export interface MemoryReport {
@@ -45,6 +48,8 @@ export interface PrerequisitesReportWithFirstRun extends PrerequisitesReport {
   readonly isolation: IsolationPrerequisitesReport | null;
   /** PAN-6202: coding-agent readiness; null when the check failed (never a false 'none-installed'). */
   readonly codingAgents: CodingAgentsReport | null;
+  /** PAN-8316: the account that a first message goes to; null when the check failed. */
+  readonly startAccount: StartAccountReport | null;
 }
 
 export interface PrerequisitesReportDeps {
@@ -55,6 +60,9 @@ export interface PrerequisitesReportDeps {
   readonly getHealth: () => Promise<SystemHealthSnapshot>;
   readonly checkIsolation: () => Promise<IsolationPrerequisitesReport | null>;
   readonly checkCodingAgents: typeof checkCodingAgents;
+  /** What Overdeck can install on this machine. */
+  readonly installTargets: () => InstallTargets;
+  readonly readChosenAccount: () => StartAccount | null;
   /** The catalog cache's clock; `Date.now` by default. */
   readonly now?: () => number;
 }
@@ -64,7 +72,7 @@ async function defaultGetHealth(): Promise<SystemHealthSnapshot> {
   return getSystemHealthSnapshot();
 }
 
-const defaultDeps: PrerequisitesReportDeps = {
+const defaultDeps: Omit<PrerequisitesReportDeps, 'installTargets'> = {
   checkPrerequisites: checkSystemPrerequisites,
   checkClaudeLogin,
   checkGhLogin,
@@ -72,7 +80,13 @@ const defaultDeps: PrerequisitesReportDeps = {
   getHealth: defaultGetHealth,
   checkIsolation: () => checkIsolationPrerequisites(),
   checkCodingAgents,
+  readChosenAccount: () => readChosenAccount(),
 };
+
+/** The caller brings the installer's targets: the installer imports this module to clear its catalog cache. */
+export function hostPrerequisitesReportDeps(installTargets: PrerequisitesReportDeps['installTargets']): PrerequisitesReportDeps {
+  return { ...defaultDeps, installTargets };
+}
 
 /**
  * PAN-6151: the host-tool catalog is reused for five minutes. A missing tool
@@ -139,9 +153,18 @@ async function buildMemoryReport(deps: PrerequisitesReportDeps): Promise<MemoryR
   }
 }
 
+function buildStartAccount(codingAgents: CodingAgentsReport | null, deps: PrerequisitesReportDeps): StartAccountReport | null {
+  if (!codingAgents) return null;
+  try {
+    return startAccountReport({ codingAgents, targets: deps.installTargets(), chosen: deps.readChosenAccount() });
+  } catch {
+    return null;
+  }
+}
+
 export async function buildPrerequisitesReport(
   options: { readonly refresh: boolean },
-  deps: PrerequisitesReportDeps = defaultDeps,
+  deps: PrerequisitesReportDeps,
 ): Promise<PrerequisitesReportWithFirstRun> {
   const force = options.refresh;
   const catalogReport = await readCatalogReport(deps, force);
@@ -163,5 +186,6 @@ export async function buildPrerequisitesReport(
     memory,
     isolation,
     codingAgents,
+    startAccount: buildStartAccount(codingAgents, deps),
   };
 }

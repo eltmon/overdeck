@@ -78,8 +78,13 @@ const getPrerequisitesRoute = HttpRouter.add(
     const request = yield* HttpServerRequest.HttpServerRequest;
     const url = new URL(request.url, 'http://localhost');
     const refresh = url.searchParams.get('refresh') === '1';
-    const { buildPrerequisitesReport } = yield* Effect.promise(() => import('./prerequisites-report.js'));
-    return jsonResponse(yield* Effect.promise(() => buildPrerequisitesReport({ refresh })));
+    return jsonResponse(yield* Effect.promise(async () => {
+      const [{ buildPrerequisitesReport, hostPrerequisitesReportDeps }, { sharedSetupInstaller }] = await Promise.all([
+        import('./prerequisites-report.js'),
+        import('../../services/setup-installs.js'),
+      ]);
+      return buildPrerequisitesReport({ refresh }, hostPrerequisitesReportDeps(() => sharedSetupInstaller().report().targets));
+    }));
   }),
 );
 
