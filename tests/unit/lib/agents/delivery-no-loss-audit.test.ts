@@ -177,7 +177,7 @@ const KNOWN_CALL_SITES = new Set([
  */
 const DOORS = new Map<string, string>([
   ['cli/commands/worker.ts|startWorker: (options) => startWorker(options),', 'owner'],
-  ['cli/commands/worker.ts|startWorker: (options: StartWorkerOptions) => Promise<StartedWorker>;', 'owner'],
+  ['cli/commands/worker.ts|startWorker: (options: StartWorkerOptions) => Promise<StartedWorker | WaitingWorker>;', 'owner'],
   ['cli/commands/worker.ts|started = await deps.startWorker({', 'owner'],
   ['dashboard/server/routes/agents/spawn.ts|const start = spawnIssueAgentForRoute({ body, internalRequest });', 'owner'],
   ['dashboard/server/routes/conversations-retrospective.ts|handleConversationCreate(createBody, {', 'owner'],
@@ -185,7 +185,7 @@ const DOORS = new Map<string, string>([
   ['lib/council/run.ts|import { startWorker as startRegisteredWorker } from \'../agents/worker/start.js\';', 'owner'],
   ['lib/council/run.ts|startWorker?: typeof startRegisteredWorker;', 'owner'],
   ['lib/overdeck/conversation-compact-send.ts|await handleConversationMessage(name, { message: text }, { resolveSessionFile, generateAiTitle: async () => {}, origin: \'typed\' }),', 'owner'],
-  ['dashboard/server/routes/self-workers.ts|const { id } = await (deps.startChromeHelper ?? startWorker)({ ...parsed.value, parentId, chrome: true, delegationId });', 'system'],
+  ['dashboard/server/routes/self-workers.ts|const { id, queue }: { id: string; queue?: DelegationQueueTicket } = await (deps.startChromeHelper ?? startWorker)({ ...parsed.value, parentId, chrome: true, delegationId, recheck: { grant } });', 'system'],
   ['dashboard/server/services/pull-request-watch-notifier.ts|const response = await handleConversationMessage(', 'system'],
   ['dashboard/server/services/usage-limit-hold.ts|await handleConversationMessage(name, { message: text }, { resolveSessionFile, generateAiTitle: async () => {} }),', 'system'],
   ['lib/cloister/merged-docker-cleanup-worker.ts|if (nextEligibleEntry()) startWorker();', 'system'],
@@ -227,13 +227,15 @@ const DOORS = new Map<string, string>([
   ['dashboard/server/routes/fleet-work.ts|return yield* handleFleetIssueStart(params[\'id\'] ?? \'\', body, caller, { ...defaultFleetWorkerDeps(), spawn: spawnIssueAgentForRoute });', 'open: PAN-7886'],
   ['dashboard/server/routes/fleet-work.ts|startLocal: (options) => startWorker(options),', 'open: PAN-7886'],
   // PAN-8208: the same door (POST /api/fleet/workers) with required capabilities. A linked machine has no grant for a role, so it gets a refusal.
-  ['dashboard/server/routes/workers.ts|const { id } = await (deps.start ?? startWorker)({ ...worker, parentId: parentId as string | null, delegationId, confirm, policy });', 'open: PAN-7886'],
+  ['dashboard/server/routes/workers.ts|const { id, queue }: { id: string; queue?: DelegationQueueTicket } = await (deps.start ?? startWorker)({ ...worker, parentId: parentId as string | null, delegationId, confirm, policy, recheck });', 'open: PAN-7886'],
   ['dashboard/server/routes/machines-work-lanes.ts|launch: (spec, context) => launchOwnedLane(spec, context),', 'open: PAN-7886'],
   ['dashboard/server/routes/machines-work.ts|create: async (body) => readJsonResponse(await handleConversationCreate(body, {', 'open: PAN-7886'],
   ['dashboard/server/routes/machines-work.ts|spawn: spawnIssueAgentForRoute,', 'open: PAN-7886'],
   ['dashboard/server/routes/machines-work.ts|start: startWorker,', 'open: PAN-7886'],
-  ['dashboard/server/routes/workers.ts|const result = external ? await handleA2aWorkerPost(credential, body as Record<string, unknown>) : await startWorkerFromBody(body, startWorker, tokenActor(credential));', 'open: PAN-7886'],
-  ['dashboard/server/routes/workers.ts|start: (options: StartWorkerOptions) => Promise<{ id: string; cwd: string; branch: string | null }> = startWorker,', 'open: PAN-7886'],
+  ['dashboard/server/routes/workers.ts|const result = external ? await handleA2aWorkerPost(credential, body as Record<string, unknown>) : await startWorkerFromBody(body, startWorker, tokenActor(credential), {}, grantOf(credential));', 'open: PAN-7886'],
+  ['dashboard/server/routes/workers.ts|start: (options: StartWorkerOptions) => Promise<{ id: string; cwd: string | null; branch: string | null; queue?: DelegationQueueTicket }> = startWorker,', 'open: PAN-7886'],
+  // PAN-8212: a job that waited for its target, from any door above. Its turn checks the caller's access again and approves nothing.
+  ['lib/fleet/queue-drain.ts|else await startWorker({ ...request as QueuedWorkerRequest, ...again }, { ...deps.worker, turnOf: workerId });', 'open: PAN-7886'],
   ['dashboard/server/services/bot-tasks.ts|const outcome = await deps.messageAgent(task.senderId, message, BOT_TASK_REPORT_CALLER);', 'open: PAN-7886'],
   ['dashboard/server/services/conversation-message-door.ts|handleConversationMessage(name, body, {', 'open: PAN-7886'],
   ['dashboard/server/services/conversation-schedule-service.ts|message: (name, body) => handleConversationMessage(name, body, { resolveSessionFile, generateAiTitle: async () => {} }),', 'open: PAN-7886'],
@@ -294,7 +296,7 @@ function doorLines(path: string, source: string): string[] {
  *
  * - `held-back`: a model gets it, through `commentsForPrompt` or `holdBack` of `src/lib/tracker/foreign-comments.ts`.
  * - `adapter`: a client that hands the comments to its callers, which are in this list.
- * - `pull-request`: comments of a pull request. A request there never reaches the approval gate.
+ * - `pull-request`: comments of a pull request. Only a request for a named bot reaches the approval gate from there (PAN-8194).
  * - `person`: only a person sees it.
  * - `no-text`: writes a comment, compares one or only names the address. No model gets the text of a comment.
  *
@@ -337,6 +339,9 @@ const COMMENT_READERS = new Map<string, string>([
   ['lib/github-issue-comments.ts|githubApi(`${repoPath(owner, repo)}/issues/comments/${commentId}`, withBody(\'PATCH\', body)),', 'no-text'],
   ['lib/github-issue-comments.ts|const comment = await readNow<{ body?: string | null }>(\'comment read\', `${repoPath(owner, repo)}/issues/comments/${commentId}`);', 'no-text'],
   ['lib/github-issue-comments.ts|`${repoPath(owner, repo)}/issues/${number}/comments`,', 'no-text'],
+  // PAN-8194: the gate compares it with what a bot was asked, and the owner sees a change before they approve.
+  ['lib/github-issue-comments.ts|const path = { body: `issues/${number}`, comment: `issues/comments/${id}`, review: `pulls/${number}/reviews/${id}`, \'review-comment\': `pulls/comments/${id}` }[kind];', 'no-text'],
+  ['lib/github-issue-comments.ts|githubApi<{ id: number }>(`${repoPath(owner, repo)}/pulls/${number}/comments/${discussion}/replies`, withBody(\'POST\', body)),', 'no-text'],
   // PAN-8090: compares commits and pull request texts with the ticket. The refusal names the place, never the text.
   ['lib/projects/ticket-text.ts|[\'issue\', \'view\', String(found.number), \'--repo\', `${found.owner}/${found.repo}`, \'--json\', \'title,body,comments\'],', 'no-text'],
   ['lib/launcher-git-guard-private-tickets.ts|\'        */pulls/*|*/issues/*|*/comments/*|*/contents/*|*/git/*)\',', 'no-text'],
@@ -352,6 +357,8 @@ const COMMENT_READERS = new Map<string, string>([
   ['lib/tracker/jira.ts|const page = yield* self.api.api<{ comments?: JiraRawComment[] }>(\'GET\', `/issue/${key}/comment?orderBy=-created&maxResults=100`);', 'no-text'],
   ['dashboard/server/routes/specialists/legacy-routes.ts|[\'api\', `repos/${owner}/${repo}/issues/${prNumber}/comments`, \'--field\', `body=${commentBody}`],', 'no-text'],
   ['dashboard/server/services/github-client.ts|`https://api.github.com/repos/${owner}/${repo}/issues/${number}/comments`,', 'no-text'],
+  // PAN-8194: looks for a mark in what a bot posted, and answers yes or no.
+  ['lib/github-issue-comments.ts|const path = { issue: `issues/${number}/comments${since}`, discussion: `pulls/${number}/comments${since}`, review: `pulls/${number}/reviews` }[where];', 'no-text'],
 ]);
 
 const READER_WORD = /^(held-back|adapter|pull-request|person|no-text)$/;

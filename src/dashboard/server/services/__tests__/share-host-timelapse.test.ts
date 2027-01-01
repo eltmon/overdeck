@@ -113,6 +113,7 @@ function harness(store: Record<string, ShareRecord> = {}) {
       return socket;
     },
     now: () => new Date('2026-11-02T00:00:00.000Z'),
+    isBotConversation: () => false,
     createHub: (ctx) => fakeHub(ctx, contexts),
   };
   return { manager: new ShareManager(deps), store, sockets, contexts, createRoom };

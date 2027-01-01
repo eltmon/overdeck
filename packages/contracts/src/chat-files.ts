@@ -22,7 +22,7 @@ export interface ChatFileRef {
 
 /** Why a file was not passed on. */
 export type ChatFileWhy =
-  | "drive" | "external" | "kind" | "too_big" | "too_many" | "not_loaded" | "no_right" | "no_images" | "remote" | "not_approved"
+  | "drive" | "external" | "kind" | "too_big" | "too_many" | "too_many_for_bot" | "not_loaded" | "no_right" | "no_images" | "remote" | "not_approved"
   // Only of a file that a conversation names for its answer (PAN-8250).
   | "outside" | "missing" | "empty" | "secret"
   // And only in Google Chat, where a file goes out as the text of a message.
@@ -34,6 +34,7 @@ const WHY_TEXT: Readonly<Record<ChatFileWhy, string>> = {
   kind: "Overdeck does not pass on this kind of file",
   too_big: "it is larger than 5 MB",
   too_many: "a message can bring 10 files and 20 MB",
+  too_many_for_bot: "a bot takes 5 files with one message",
   not_loaded: "it could not be loaded",
   no_right:
     "Overdeck may not read files in this Slack workspace yet. The person who installed it can press Install Slack again in Settings → Anywhere → Integrations",

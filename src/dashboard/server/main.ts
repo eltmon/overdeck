@@ -78,8 +78,14 @@ import { startOutOfBandMergePatrol, stopOutOfBandMergePatrol } from './services/
 import { wakePageStatus } from './services/page-status-wake.js';
 import { startScheduledMessagePatrol, stopScheduledMessagePatrol } from './services/scheduled-message-patrol.js';
 import { capabilityRegistryRefresh } from './routes/agent-directory.js';
-import { setCurrentManagedBotEvents } from './services/managed-bots/automation-event-port.js';
-import { managedBotChatResume, managedBotDelivery, managedBotEvents, managedBotItemResume, managedBotRuns, managedBotWorkSupervision } from './routes/managed-bots.js';
+import { playbookRuns } from './services/playbooks-service.js';
+import { delegationQueue } from './services/queue-drain-service.js';
+import { ownerWrites } from './services/managed-bots/write-route.js';
+import { setCurrentManagedBotAppEvents, setCurrentManagedBotEvents } from './services/managed-bots/automation-event-port.js';
+import { setCurrentManagedBotRoutes } from './services/managed-bots/routes-port.js';
+import { setCurrentTrackerManagedBotRoutes } from './services/managed-bots/routes-tracker.js';
+import { addScheduleBeat } from './services/conversation-schedule-service.js';
+import { managedBotApps, managedBotChatResume, managedBotDelivery, managedBotEvents, managedBotHandoffs, managedBotItemResume, managedBotMessengers, managedBotReply, managedBotRooms, managedBotRoutes, managedBotRuns, managedBotSuggestions, managedBotTidying, managedBotTracker, managedBotWorkSupervision } from './routes/managed-bots.js';
 import { startKeptStartService, stopKeptStartService } from './services/kept-start-service.js';
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
 import { startConversationSearchWatcher, stopConversationSearchWatcher } from './services/conversation-search-watcher.js';
@@ -594,6 +600,7 @@ const emitShutdownActivity = () => {
     });
   } catch { /* non-fatal */ }
 };
+const waitingLine = delegationQueue((work) => managedBotWorkSupervision.confirmWaiting(work)); // PAN-8212: started below
 let shuttingDown = false;
 const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   if (shuttingDown) return;
@@ -639,10 +646,21 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   managedBotChatResume.stop();
   managedBotItemResume.stop();
   managedBotWorkSupervision.stop();
+  waitingLine.stop();
+  playbookRuns.close();
   setCurrentManagedBotEvents(null);
+  await Promise.all(managedBotMessengers.map((messenger) => messenger.stop()));
+  setCurrentManagedBotRoutes(null);
+  setCurrentTrackerManagedBotRoutes(null);
   managedBotRuns.stop();
+  managedBotSuggestions.stop();
+  managedBotTidying.stop();
   managedBotDelivery.stop();
+  managedBotReply.stop();
+  managedBotHandoffs.stop();
+  managedBotRooms.stop();
   capabilityRegistryRefresh.stop();
+  ownerWrites.close();
   stopEventLoopMonitor();
   stopTranscriptPoller();
   stopCostReconcileService();
@@ -818,10 +836,27 @@ if (!isPeerDashboard) managedBotChatResume.start();
 // PAN-8190: wakes the bots for the items that wait.
 if (!isPeerDashboard) managedBotItemResume.start();
 if (!isPeerDashboard) managedBotWorkSupervision.start();
+if (!isPeerDashboard) waitingLine.start(); // PAN-8212
+if (!isPeerDashboard) playbookRuns.startLooking(); // PAN-8214
 if (!isPeerDashboard) managedBotRuns.start(); // PAN-8192
+// PAN-8193: only the server that sweeps the schedules runs them.
+addScheduleBeat(managedBotSuggestions.pass);
+addScheduleBeat(managedBotTidying.pass);
+addScheduleBeat(managedBotRoutes.recover); // PAN-8194
+addScheduleBeat(managedBotApps.beat); // PAN-8197: new mail and coming meetings
 if (!isPeerDashboard) managedBotDelivery.start();
+if (!isPeerDashboard) managedBotReply.start(); // PAN-8194
+if (!isPeerDashboard) managedBotHandoffs.start(); // PAN-8198
+if (!isPeerDashboard) managedBotRooms.start(); // PAN-8198
 if (!isPeerDashboard) setCurrentManagedBotEvents(managedBotEvents);
+if (!isPeerDashboard) setCurrentManagedBotAppEvents(managedBotApps.receiveEvent); // PAN-8197
+if (!isPeerDashboard) {
+  setCurrentManagedBotRoutes(managedBotRoutes); // PAN-8194
+  setCurrentTrackerManagedBotRoutes(managedBotTracker);
+  for (const messenger of managedBotMessengers) messenger.start(); // PAN-8195
+}
 if (!isPeerDashboard) capabilityRegistryRefresh.start(); // PAN-8207
+if (!isPeerDashboard) ownerWrites.start(); // PAN-8213
 
 // PAN-4641: delivers operator messages queued until a usage limit resets.
 if (startScheduledMessagePatrol()) {

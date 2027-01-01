@@ -2,7 +2,7 @@
  * The sign-in tools: `request_sign_in` asks the operator to sign in, in their own browser (PAN-7838)
  * or on a tab of Overdeck's (PAN-7797), and `sign_in_wait` waits for the end. The dashboard shows the
  * operator one button that opens the page, so the texts below never describe a way through the
- * dashboard. Agent-only.
+ * dashboard. Agent-only. The route refuses a site whose vendor has one writer (`vendor_owned`, PAN-8213).
  */
 import { answer, TAB_ID } from './tools-browser.js';
 import { errorResult, type OverdeckTool, WAIT_CHUNK_MS } from './tool.js';
@@ -11,7 +11,7 @@ const requestSignIn: OverdeckTool = {
   name: 'request_sign_in',
   title: 'Request sign-in',
   description:
-    "Ask the operator to sign in on a site, in their own browser: give the public address of the page as url. They get one button that opens it; never ask for a password or a code in chat. First try a helper in their Chrome (delegate_task with chrome: true); they are often signed in already. For a session you need in Overdeck's browser itself, open the page there with browser_open, set browser to 'overdeck' and say why; the tab is closed to you until the end. Then call next (sign_in_wait), or end your turn: Overdeck sends you the result.",
+    "Ask the operator to sign in on a site, in their own browser: give the public address of the page as url. They get one button that opens it; never ask for a password or a code in chat. First try a helper in their Chrome (delegate_task with chrome: true); they are often signed in already. For a session you need in Overdeck's browser itself, open the page there with browser_open, set browser to 'overdeck' and say why; the tab is closed to you until the end. Then call next (sign_in_wait), or end your turn: Overdeck sends you the result. vendor_owned means that one other agent alone writes at this site, so you get no sign-in; report what is needed.",
   scope: 'tell',
   audience: 'agent',
   inputSchema: {

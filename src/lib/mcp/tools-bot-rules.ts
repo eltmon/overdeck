@@ -22,8 +22,9 @@ const RULE_FIELDS = {
     type: 'object',
     description: 'When it runs. { kind: "once", at: "2027-01-31T09:00:00-05:00" }, { kind: "interval", minutes: 60 to 10080 }, { kind: "hourly" }, { kind: "daily" or "weekdays", time: "09:00" }, '
       + '{ kind: "weekly", day: "fri", time }, or { kind: "cron", cron: "0 9 * * 1-5" }. All but the first two take `timeZone`, such as America/New_York. '
-      + 'For an event: { kind: "event", source: "github" or "webhook" or "chat", events, actors, branches }. GitHub events are pull-request.opened, .updated, .commented, .merged, .closed, review.approved, .changes-requested, .commented, '
-      + 'issue.opened, .labeled, .commented, .closed, check.failed, workflow.failed and workflow.succeeded. `actors` names who can start it (GitHub logins, slack:<id>); `branches` can end in *. The operator makes the address of a webhook with pan triggers.',
+      + 'For an event: { kind: "event", source: "github", "webhook", "chat", "mail", "calendar" or "app", events, actors, branches }. GitHub events are pull-request.opened, .updated, .commented, .merged, .closed, review.approved, .changes-requested, .commented, '
+      + 'issue.opened, .labeled, .commented, .closed, check.failed, workflow.failed and workflow.succeeded. `actors` names who can start it (GitHub logins, slack:<id>); `branches` can end in *. The operator makes the address of a webhook with pan triggers. '
+      + 'Mail, a calendar and an app are those the operator connected for you; for mail, `actors` can name senders, and the other two take none.',
   },
   task: { type: 'string', description: 'What the bot does in each run, in full. Nobody can answer a question of it then.' },
   precheck: {

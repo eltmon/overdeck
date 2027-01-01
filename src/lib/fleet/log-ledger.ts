@@ -7,11 +7,16 @@
  * request opens the row (`log-open.ts`) and hands the id on; whoever comes later writes to that row:
  * - `admit` moves it from `queued` to `running` just before the launch, in one statement. `cancel` can
  *   only win before that, so a canceled delegation never starts and a started one is never `canceled`.
+ * - A change at a vendor with one owner (PAN-8213) keeps its whole chain here: `write` says at which account and for which
+ *   owner, and `step` adds each question, decision, grant and result. `owner-route.ts` and the broker write them.
+ * - While every place at the target is taken, the row stays `queued` and `waits` says so (PAN-8212, `queue-admit.ts`).
  * - A report or a receipt finds the row by the worker id. The same one twice changes nothing.
  * - The same request again within an hour after it was refused goes on with the same row (`attempts`).
  *
  * The log is a record for people. Nothing decides from it except a cancellation. A write that fails is
  * logged and never stops the work, and `admit` then lets the work go on.
+ *
+ * - A step of a playbook (PAN-8214) has the playbook, its version, the run and the step. `playbooks-run.ts` sets them, never a request.
  *
  * What is kept: the start of the task without secrets, and with `delegation_log.full_text: true` also
  * the whole task without secrets. Both go after `delegation_log.retention_days` (30): a read leaves out
@@ -22,8 +27,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 
 import {
-  DELEGATION_EXPORT_MAX, type DelegationDecision, type DelegationDirection, type DelegationLogOutcome, type DelegationLogRecord, type DelegationLogState, type DelegationMatch, type DelegationParty, type DelegationPolicyReceipt,
-  type DelegationRoute, type DelegationSelection,
+  DELEGATION_EXPORT_MAX, type DelegationDecision, type DelegationDirection, type DelegationLogOutcome, type DelegationLogRecord, type DelegationLogState, type DelegationMatch, type DelegationParty, type DelegationPlaybook, type DelegationPolicyReceipt,
+  type DelegationRoute, type DelegationSelection, type DelegationWrite,
 } from '@overdeck/contracts';
 import yaml from 'js-yaml';
 
@@ -44,7 +49,7 @@ const DAY_MS = 86_400_000;
 const EARLIER_MAX = 5;
 /** The same request after a refusal is a retry for this long; later it is a new delegation. */
 export const RETRY_JOIN_MS = 3_600_000;
-/** A row that nobody admitted for this long belongs to a process that ended. */
+/** A row that nobody admitted for this long belongs to a process that ended. One that stands in line has a deadline of its own (`queue-admit.ts`). */
 export const QUEUE_LOST_MS = 3_600_000;
 export const LIST_MAX = 200;
 /** A config file that is missing or empty for less than this may be one that somebody saves just now. */
@@ -58,6 +63,8 @@ const CREATE = [
   'CREATE TABLE IF NOT EXISTS `delegation_log_text` (`delegation_id` text PRIMARY KEY NOT NULL, `body` text NOT NULL)',
   'CREATE TRIGGER IF NOT EXISTS `delegation_log_text_goes` AFTER DELETE ON `delegation_log` BEGIN DELETE FROM `delegation_log_text` WHERE `delegation_id` = OLD.`id`; END',
 ].join(';\n');
+/** PAN-8214; an older table has neither. */
+const PLAYBOOK_COLUMNS = { playbook_revision: 'integer', playbook_run: 'text' };
 
 export interface DelegationRow {
   id: string;
@@ -79,6 +86,8 @@ export interface DelegationRow {
   selection: string;
   playbook_id: string | null;
   playbook_step: string | null;
+  playbook_revision: number | null;
+  playbook_run: string | null;
   worker_id: string | null;
   summary: string;
   state: DelegationLogState;
@@ -103,7 +112,7 @@ export interface NewDelegation {
   target: DelegationParty;
   capabilities: readonly string[];
   selection: DelegationSelection;
-  playbook?: { id: string; step: string | null } | null;
+  playbook?: DelegationPlaybook | null;
   /** Never stored as it is. */
   task: string;
   /** Other inputs that make it another request. Only the fingerprint knows them. */
@@ -116,6 +125,10 @@ export interface DelegationFilter {
   callerId?: string;
   /** The worker that got the work. */
   workerId?: string;
+  /** The steps of one run of a playbook. */
+  playbookRun?: string;
+  /** Only what was not started yet. */
+  isQueued?: boolean;
   fromMs?: number;
   beforeMs?: number;
 }
@@ -132,6 +145,8 @@ export function delegationDatabase(): SqliteDatabase {
   const db = getOverdeckDatabase();
   if (!ready.has(db)) {
     db.exec(CREATE);
+    const columns = new Set(db.prepare('PRAGMA table_info(delegation_log)').all<{ name: string }>().map(({ name }) => name));
+    for (const [name, type] of Object.entries(PLAYBOOK_COLUMNS)) if (!columns.has(name)) db.exec(`ALTER TABLE delegation_log ADD COLUMN ${name} ${type}`);
     ready.add(db);
   }
   return db;
@@ -242,11 +257,11 @@ function open(input: NewDelegation): string | null {
       db.prepare(`
         INSERT INTO delegation_log (
           id, fingerprint, revision, route, caller_label, caller_model, target_kind, target_id, target_label, selection,
-          direction, parent_id, caller_kind, caller_id, project_key, issue_id, capabilities, playbook_id, playbook_step, summary, state, decisions, attempts, receipt_seq, requested_at, queued_at
-        ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', '[]', 1, 0, ?, ?)
+          direction, parent_id, caller_kind, caller_id, project_key, issue_id, capabilities, playbook_id, playbook_step, playbook_revision, playbook_run, summary, state, decisions, attempts, receipt_seq, requested_at, queued_at
+        ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', '[]', 1, 0, ?, ?)
       `).run(
         id, fingerprint, ...asked, input.direction, input.parentId, input.caller.kind, input.caller.id, input.projectKey, input.issueId,
-        JSON.stringify(input.capabilities.map((tag) => oneLine(tag, LABEL_MAX))), input.playbook?.id ?? null, input.playbook?.step ?? null, oneLine(input.task, SUMMARY_MAX), now, now,
+        JSON.stringify(input.capabilities.map((tag) => oneLine(tag, LABEL_MAX))), input.playbook?.id ?? null, input.playbook?.step ?? null, input.playbook?.revision ?? null, input.playbook?.run ?? null, oneLine(input.task, SUMMARY_MAX), now, now,
       );
       if (settings().fullText) db.prepare('INSERT INTO delegation_log_text (delegation_id, body) VALUES (?, ?)').run(id, redactSensitiveText(input.task));
       return id;
@@ -263,6 +278,15 @@ function place(id: string | null, route: DelegationRoute | null, target: Delegat
         selection = json_set(selection, '$.candidates', json(?)${match ? ", '$.match', json(?)" : ''}), revision = revision + 1
       WHERE id = ? AND state = 'queued'
     `).run(route, target?.kind ?? null, target?.id ?? null, target?.label ?? null, JSON.stringify(candidates), ...(match ? [JSON.stringify(match)] : []), id);
+  });
+}
+
+/** Every place at the target was taken, so it stands in line (PAN-8212, `queue-admit.ts`). Call it in the transaction that puts it there. */
+function waits(id: string | null, reason: string): void {
+  if (id === null) return;
+  quietly('record a wait', undefined, () => {
+    const now = Date.now();
+    delegationDatabase().prepare(`UPDATE delegation_log SET decisions = ${ADD_DECISION}, revision = revision + 1 WHERE id = ? AND state = 'queued'`).run(decision(now, 'waiting', 'target-busy', oneLine(reason, REASON_MAX)), id);
   });
 }
 
@@ -292,6 +316,23 @@ function admit(id: string | null, workerId: string): boolean {
   // Also when the write failed, such as on a locked database: a cancellation that was confirmed holds.
   return admitted ?? quietly('read a cancellation', true, () =>
     delegationDatabase().prepare('SELECT outcome FROM delegation_log WHERE id = ?').get<{ outcome: string | null }>(id)?.outcome !== 'canceled');
+}
+
+/** The account and the owner of a change at a vendor (PAN-8213), again after the account got another owner. */
+function write(id: string | null, change: DelegationWrite): void {
+  if (id === null) return;
+  quietly('record a change at a vendor', undefined, () => {
+    delegationDatabase().prepare("UPDATE delegation_log SET route = 'owner', target_kind = 'bot', target_id = ?, target_label = ?, selection = json_set(selection, '$.write', json(?)), revision = revision + 1 WHERE id = ?")
+      .run(change.owner?.id ?? 'owner', oneLine(change.owner?.label ?? 'the owner', LABEL_MAX), JSON.stringify(change), id);
+  });
+}
+
+/** One more link in the chain of the work of `workerId`, also when that work has ended. */
+function step(workerId: string, { kind, code = null, reason = null, by }: Partial<DelegationDecision> & Pick<DelegationDecision, 'kind'>): void {
+  quietly('record a step', undefined, () => {
+    const entry: DelegationDecision = { at: new Date().toISOString(), kind, code, reason: reason === null ? null : oneLine(reason, REASON_MAX), ...(by ? { by } : {}) };
+    delegationDatabase().prepare(`UPDATE delegation_log SET decisions = ${ADD_DECISION}, revision = revision + 1 WHERE ${OF_WORKER}`).run(JSON.stringify(entry), workerId);
+  });
 }
 
 /** The model a local worker got; before the launch only a named model is known. */
@@ -326,13 +367,13 @@ function refuse(id: string | null, code: string | null, reason: string, started:
 /** A process that only reports, such as a worker's own command, must not create the database. */
 const hasDatabase = (): boolean => existsSync(getOverdeckDatabasePath());
 
-/** A report of a worker, or a copy of it. An external agent's end comes from its receipt, which knows more. */
+/** A report of a worker, or a copy of it. The end at an external agent or at the owner of a vendor comes from its receipt, which knows more. */
 function reported(workerId: string, report: { seq: number; at: string; status: keyof typeof OUTCOME_OF_REPORT }): void {
   quietly('record a report', undefined, () => {
     if (!hasDatabase()) return;
     delegationDatabase().prepare(`
       UPDATE delegation_log SET state = 'ended', outcome = ?, ended_at = ?, receipt_seq = ?, revision = revision + 1
-      WHERE ${OF_WORKER} AND route <> 'a2a' AND state <> 'queued' AND receipt_seq < ? AND outcome IS NOT 'completed'
+      WHERE ${OF_WORKER} AND route NOT IN ('a2a', 'owner') AND state <> 'queued' AND receipt_seq < ? AND outcome IS NOT 'completed'
     `).run(OUTCOME_OF_REPORT[report.status], Date.parse(report.at) || Date.now(), report.seq, workerId, report.seq);
   });
 }
@@ -349,7 +390,7 @@ function ended(workerId: string, outcome: DelegationLogOutcome, at: string | nul
     const answered = outcome === 'rejected' ? decision(endedAt, 'refused', outcome) : outcome === 'not-delivered' ? decision(endedAt, 'failed', outcome) : null;
     delegationDatabase().prepare(`
       UPDATE delegation_log SET state = 'ended', outcome = ?, ended_at = ?, revision = revision + 1, decisions = CASE WHEN ? IS NULL THEN decisions ELSE ${ADD_DECISION} END
-      WHERE ${OF_WORKER} AND (state = 'running' OR (outcome = 'needs-input' AND route <> 'a2a'))
+      WHERE ${OF_WORKER} AND (state = 'running' OR (outcome = 'needs-input' AND route NOT IN ('a2a', 'owner')))
     `).run(outcome, endedAt, answered, answered, workerId);
   });
 }
@@ -366,6 +407,15 @@ function cancel(id: string, revision: number, ownerId: string | null): CancelRes
   if (!record || (ownerId !== null && record.caller.id !== ownerId)) return { kind: 'unknown' };
   if (changes > 0) return { kind: 'canceled', record };
   return { kind: record.state === 'queued' ? 'stale' : 'not-queued', record };
+}
+
+/** Cancels a delegation that stands in line or is about to start, for `queue-admit.ts`, which knows whose it is. True when nothing will start. */
+function cancelUnstarted(id: string | null): boolean {
+  if (id === null) return false;
+  const now = Date.now();
+  return delegationDatabase().prepare(`
+    UPDATE delegation_log SET state = 'ended', outcome = 'canceled', ended_at = ?, revision = revision + 1, decisions = ${ADD_DECISION} WHERE id = ? AND state = 'queued'
+  `).run(now, decision(now, 'canceled'), id).changes > 0;
 }
 
 const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
@@ -387,13 +437,13 @@ function recordOf(db: SqliteDatabase, row: DelegationRow): DelegationLogRecord {
     targetModel: row.target_model,
     capabilities: JSON.parse(row.capabilities) as string[],
     selection: JSON.parse(row.selection) as DelegationSelection,
-    playbook: row.playbook_id === null ? null : { id: row.playbook_id, step: row.playbook_step },
+    playbook: row.playbook_id === null ? null : { id: row.playbook_id, revision: row.playbook_revision!, run: row.playbook_run!, step: row.playbook_step! },
     workerId: row.worker_id,
     summary: row.summary,
     hasText: db.prepare('SELECT 1 FROM delegation_log_text WHERE delegation_id = ?').get(row.id) !== undefined,
     state: row.state,
-    queuePosition: row.state !== 'queued' ? null
-      : db.prepare("SELECT COUNT(*) + 1 AS at FROM delegation_log WHERE state = 'queued' AND (queued_at, id) < (?, ?)").get<{ at: number }>(row.queued_at, row.id)!.at,
+    // `log-query.ts` adds it for whoever reads the log.
+    queue: null,
     outcome: row.outcome,
     reason: row.reason,
     decisions: JSON.parse(row.decisions) as DelegationDecision[],
@@ -429,6 +479,8 @@ export function delegationWhere(filter: DelegationFilter, now: number = Date.now
   if (filter.projectKey !== undefined) { conditions.push('project_key = ?'); values.push(filter.projectKey); }
   if (filter.callerId !== undefined) { conditions.push('caller_id = ?'); values.push(filter.callerId); }
   if (filter.workerId !== undefined) { conditions.push('worker_id = ?'); values.push(filter.workerId); }
+  if (filter.playbookRun !== undefined) { conditions.push('playbook_run = ?'); values.push(filter.playbookRun); }
+  if (filter.isQueued) conditions.push("state = 'queued'");
   return { sql: conditions.join(' AND '), values };
 }
 
@@ -464,7 +516,7 @@ type Report = Parameters<typeof reported>[1];
 async function settle(look: (workerId: string) => Promise<{ report: Report | null; end: 'stopped' | 'lost' | null }>, startupMs: number): Promise<void> {
   const db = delegationDatabase();
   const now = Date.now();
-  db.prepare("UPDATE delegation_log SET state = 'ended', outcome = 'lost', ended_at = ?, revision = revision + 1 WHERE state = 'queued' AND queued_at < ?")
+  db.prepare("UPDATE delegation_log SET state = 'ended', outcome = 'lost', ended_at = ?, revision = revision + 1 WHERE state = 'queued' AND queued_at < ? AND json_extract(decisions, '$[#-1].kind') IS NOT 'waiting'")
     .run(now, now - QUEUE_LOST_MS);
   purge(db, now);
   const open = db.prepare("SELECT worker_id, started_at FROM delegation_log WHERE route = 'local' AND (state = 'running' OR outcome = 'needs-input' OR (outcome = 'failed' AND receipt_seq > 0 AND ended_at >= ?))")
@@ -482,7 +534,7 @@ function receivedOverA2a(): string[] {
     .all<{ worker_id: string }>().map(({ worker_id: id }) => id);
 }
 
-export const ledgerLog = { open, place, governed, admit, launched, refuse, reported, ended, cancel, get, list, pages, textOf, settle, receivedOverA2a };
+export const ledgerLog = { open, place, waits, governed, admit, write, step, launched, refuse, reported, ended, cancel, cancelUnstarted, get, list, pages, textOf, settle, receivedOverA2a };
 export type LedgerLog = typeof ledgerLog;
 
 /** Somebody canceled the delegation before it started. */

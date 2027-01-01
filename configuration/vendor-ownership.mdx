@@ -1,0 +1,130 @@
+---
+title: "One writer for a vendor"
+sidebarTitle: "One writer for a vendor"
+description: Let one managed bot be the only agent that changes something in an account at a vendor, and approve each of its steps
+---
+
+You can choose one [managed bot](/configuration/bots#managed-bots) as the **owner** of an account at a vendor, for example your Linear workspace. It is then the only agent here that can change something in that account. The
+other agents ask it for a change. Overdeck no longer gives them a key that can write there. An agent without [agent isolation](/configuration/agent-isolation) could still [find one in a file](#what-it-does-not-cover).
+
+The owner cannot act alone either. Each step waits for your yes, so two agents never change the same ticket behind your back.
+
+Without an owner nothing changes: every agent of a project gets the keys of that project, as before.
+
+## Before you start
+
+You need:
+
+- a managed bot on this computer that works on the projects which use the account;
+- an [MCP server](/configuration/mcp#project-mcp-servers) of the vendor in one of these projects, with a web address and a key that can write;
+- [agent isolation](/configuration/agent-isolation) turned on, if you use workers. **While any vendor has an owner, no worker starts without it**, because such a worker could read the key on this computer. Only workers on Claude Code can be isolated, so workers on another
+  harness do not start either, and a worker cannot use `--chrome`;
+- Settings → Experimental → **Experimental features** turned on, which shows the Agents page;
+- your own sign-in to the dashboard. An agent, the command line and a teammate cannot choose an owner.
+
+**Do other agents have to read there?** Create a second key at the vendor that can only read, and add it as a server of its own. Overdeck cannot check what a key can do. When you say that a key only reads, the vendor has to refuse every change with it.
+
+## Example: only Ops changes tickets
+
+The project `shop` has the server `tickets` for Linear with a key that can write, and `tickets-read` with one that can only read. The bot `Ops` works on `shop`.
+
+1. Open **Agents**, choose **Capabilities**, and go to **Who writes at a vendor**.
+2. Choose **Choose an owner**. Select the vendor `linear`, write the account `acme`, and select the bot `Ops`.
+3. Say what each key can do: `tickets` **Can write**, `tickets-read` **Can only read**. If a key belongs to another account, say so.
+4. Choose **Make it the owner**. The page now says that Ops writes there.
+5. On the page of the bot, [allow the tools](/features/conversations#let-a-bot-use-a-connected-tool) that it needs, for example `update_issue`. Being the owner allows no tool.
+6. Restart agents that were already running. They keep what they had when they started. To end that at once, [renew the key](#renew-a-key) at the vendor.
+
+Now somebody asks for a change:
+
+```bash
+pan worker run --issue SHOP-12 --capability write:linear --prompt "Close ticket 40. The fix is released."
+```
+
+An agent uses `delegate_task` with the capability `write:linear`. If the vendor has several accounts here, name one: `--account acme`, or `account` in the tool.
+
+Ops gets the task in a chat of its own. When it wants to close the ticket, the question waits on the **Bots** page under **Requests and approvals**, and Needs you says that a bot waits. After your yes, Overdeck makes the call, and whoever asked gets the answer of Ops.
+
+## Who asks and who approves
+
+| | Who | What they can do |
+| --- | --- | --- |
+| **Requester** | you, the command line, or an agent of this computer for its own issue | Describe the change. That gives no right to make it. |
+| **Owner** | the one managed bot | Propose the steps. It never sees the key. |
+| **Approver** | you, in your own sign-in | Choose the owner, allow its tools, and decide about each step. |
+
+A sentence such as "the operator said yes" in a task approves nothing. Neither does a schedule, the ownership of an issue, or the agent that started another one.
+
+## What is refused
+
+Say that `Ops` owns Linear, and a worker should start without isolation:
+
+```text
+One agent alone writes at Linear, and this worker could read its key on this computer, so it was not started. The operator can turn on agent isolation (Settings → Agent isolation), or end the rule on the Agents page.
+```
+
+Nothing was started. Turn on isolation and start it again.
+
+| You see | What to do |
+| --- | --- |
+| **No agent is the one writer at …** | Choose an owner for the account first. |
+| **… has several accounts here** | Ask again with `--account <name>`. |
+| **Another agent is the one writer there** | Leave out `--target`. Overdeck knows the owner. |
+| **The one agent that writes there lacks …** | Ask for the change alone, without other capabilities. |
+| **The task holds something that looks like a password, a token or a key** | Leave it out. The owner uses its own. |
+| **You have 20 open changes already** | Wait until one has ended, or stop one with `pan kill <worker-id>`. |
+| **This key belongs to … already** | Another project uses the same key. One account has one owner, so nothing is left to do there. |
+| **The agent that writes there was changed since this was allowed** | Take the tool away on the page of the bot, and allow it again. |
+
+Each refusal is under **Agents → Delegations**, without the key and without the content of a call.
+
+## When the owner cannot work
+
+If the bot is paused, archived or removed, or does not work on the project, the change waits. Needs you shows it once, and you decide under **Who writes at a vendor**:
+
+- **Wait for Ops:** it goes on by itself when Ops can work again.
+- **Choose another owner:** that bot gets the whole account, for everybody, and this change. What you had approved for Ops is void, so you allow the tools and the steps anew.
+- **Cancel the change:** whoever asked hears that it was canceled.
+
+Nobody takes over by itself. Without a decision the change ends after 24 hours. If Ops had begun, the change cannot go to another bot, because a part of it may be done already. Look at the vendor first, and then ask for what is left.
+
+**When nobody knows whether a step counted,** for example because the connection broke, Overdeck does not repeat it. Look at the vendor before you ask again.
+
+## Renew a key
+
+1. Make the new key at the vendor, and put it into the connected server of the project. From then on Overdeck treats it as a key that can write, because it does not know it yet. Only the owner can use it, and each step still waits for you.
+2. Open **Agents**, choose **Capabilities**, and choose **Change the keys** at the account. Say for each key what it can do, and choose **Save the keys**. Do this for a renewed key that can only read as well. Until then the other agents cannot read there.
+3. On the page of the bot, allow its tools again. A tool is allowed for one key, so a new key starts without tools.
+
+The owner stays the same.
+
+## Change or stop it
+
+- **Change the keys** says anew which connected servers belong to the account and what their keys can do.
+- **Transfer** gives the account to another bot. A call that runs can finish first, for at most 10 minutes. Until then nobody writes there.
+- **End the rule** removes the owner. The agents of each project get its keys again from their next start on, and may write without asking you.
+- To stop one change, stop its worker: `pan kill <worker-id>`.
+
+## What it does not cover
+
+- **Conversations and agents of the pipeline without isolation** get no such key from Overdeck: not as a tool, and not as a variable from the secrets file of the project, the `.env` of the workspace, a model key or the dashboard. But they can read every file that you can read, and one of them can hold the key. Claude Code also gives them what stands under `env` in its own settings, such as `~/.claude/settings.json`. Turn on isolation for them too.
+- **Keys in other files.** An isolated agent cannot read the files in which Overdeck finds a key when the agent starts. Overdeck looks at:
+  - the secrets file of each project;
+  - the `.env*`, `.dev.vars*`, `.mcp.json` and Claude Code settings files at the top of each project, each workspace, each worker folder and their repositories;
+  - what earlier agents were started with;
+  - your shell profiles, the settings of Claude Code and Codex, and the sign-ins of known command line tools.
+
+  A key in another place, such as a deeper folder, a note, or a file that is made later, stays readable.
+- **A variable that only the terminal has,** when its name does not say which vendor it is for and the dashboard does not have it. Put the vendor into the name, for example `LINEAR_API_KEY`.
+- **The checks of a branch** run with the secrets of the project and the `.env` of the workspace, because tests can need them. They run code that an agent wrote.
+- **Overdeck itself** still updates the tracker, pushes branches and merges. That is no agent, and it has its own rules.
+- **The browser that you share with agents:** an agent cannot use a tab on a site of a vendor that has an owner. It also gets no cookies, recorded requests or downloads of that site in another tab. Use the tab yourself.
+- **Two keys for one account** are known as one only when you give both the same account name.
+- **Linked computers** have their own owners and their own keys. Choose an owner there as well.
+- **Remote computers that Overdeck starts for you** (Fly machines and Sprites) get no GitHub sign-in while GitHub has an owner, so an agent there cannot clone a private repository or push. One that got the sign-in before keeps it until you renew it at GitHub.
+
+## See also
+
+- [Permissions](/configuration/permissions)
+- [Agents page: Delegations](/reference/agents-directory#delegations)
+- [Fleet policy](/configuration/fleet-policy)

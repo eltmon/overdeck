@@ -5,7 +5,7 @@
  * Rules: start claims the tab (a mutation); stop is teardown (D-17: system lane, no claim, also
  * while a person controls the tab) and only the agent that started a capture may stop it. HAR
  * holds request headers (`Cookie`, `Authorization`), so agents may not capture a tab of another
- * profile (D-3). At most 10 000 entries (then `truncated`); bodies only with `includeBodies`,
+ * profile (D-3), and get no request to a vendor with one writer (PAN-8213). At most 10 000 entries (then `truncated`); bodies only with `includeBodies`,
  * only for text-like types, at most 1 MiB each and 50 MiB in all (D-19). `data:` URLs keep only
  * their media type. A capture lives in a WeakMap keyed by the tab, so a crash replacement starts
  * clean, and `endHar` discards it without a file when the claim ends.
@@ -19,7 +19,7 @@ import { BROWSER_HAR_ENTRIES_MAX, type BrowserCaptureInput, type BrowserCaptureR
 
 import { packageRoot } from '../paths.js';
 import type { BrowserCaller } from './agent-caller.js';
-import { captureFilePath, denyForeignData, type ObserveRuntime } from './agent-observe-runtime.js';
+import { captureFilePath, denyForeignData, visibleTo, type ObserveRuntime } from './agent-observe-runtime.js';
 import { BrowserAgentError } from './agent-refs.js';
 import type { ServerTab } from './host-types.js';
 import { withoutDataPayload } from './tab-diagnostics.js';
@@ -280,7 +280,8 @@ export async function harCapture(
     captures.delete(tab);
     capture.detach();
     await settle(capture);
-    const entries = [...capture.entries].sort((a, b) => a.seq - b.seq).map(({ entry }) => entry);
+    const visible = visibleTo(caller);
+    const entries = [...capture.entries].sort((a, b) => a.seq - b.seq).map(({ entry }) => entry).filter((entry) => visible(entry.request.url));
     const har = { log: { version: '1.2', creator: { name: 'Overdeck', version: await overdeckVersion() }, pages: [], entries } };
     const file = await captureFilePath(rt, caller, tab.tabId, 'har');
     await writeFile(file, JSON.stringify(har), { mode: 0o600, flag: 'wx' });

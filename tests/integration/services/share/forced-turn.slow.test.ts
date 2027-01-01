@@ -139,6 +139,7 @@ describe('forced relay through Cloudflare Realtime TURN (PAN-4482, NFR-7, AC-15)
       records: { read: readShareRecords, put: putShareRecord, remove: removeShareRecord },
       openSocket: capture.openSocket('host', OWNER.login, defaultOpenSocket),
       now: () => new Date(),
+      isBotConversation: () => false,
       createHub: (ctx) =>
         new PeerHub(ctx, {
           createPeerConnection: (config) => {

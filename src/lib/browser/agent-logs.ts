@@ -13,7 +13,7 @@ import {
 } from '@overdeck/contracts';
 
 import type { BrowserCaller } from './agent-caller.js';
-import type { ObserveRuntime } from './agent-observe-runtime.js';
+import { visibleTo, type ObserveRuntime } from './agent-observe-runtime.js';
 
 /** Matches in order, the newest `limit` of them, and how many matched. */
 const newest = <A>(matches: readonly A[], limit: number | undefined) => {
@@ -45,9 +45,11 @@ export async function readNetwork(
 ): Promise<BrowserNetworkResult> {
   const target = await rt.browser.resolveTarget(caller, input.tabId);
   const resourceType = input.resourceType?.toLowerCase();
+  const visible = visibleTo(caller);
   return rt.browser.runRead(target, async (tab) => {
     const matches = tab.networkEntries.filter(
       (entry) =>
+        visible(entry.url) &&
         (input.since === undefined || entry.timestamp > input.since) &&
         (input.failedOnly !== true || entry.failed) &&
         (input.urlIncludes === undefined || entry.url.includes(input.urlIncludes)) &&

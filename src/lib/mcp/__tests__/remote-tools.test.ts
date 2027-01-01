@@ -1,8 +1,9 @@
 /** PAN-8189: what Overdeck does with the answers of somebody else's MCP server. The good path is in memory-abilities.test.ts. */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { isOpenEndedTool } from '../open-ended-tools.js';
 import { callRemoteTool, listRemoteTools } from '../remote-tools.js';
 
 const KEY = 'vendor-credential-0815';
@@ -67,4 +68,32 @@ it('tells a refused call from one that may have counted', async () => {
   expect(await callRemoteTool(server(), 'find', definition, {})).toEqual({ kind: 'unknown' });
   expect(await callRemoteTool(server(), 'find', 'of last week', {})).toEqual({ kind: 'changed' });
   expect(await callRemoteTool({ url: 'http://127.0.0.1:1/mcp', headers: {} }, 'find', definition, {})).toEqual({ kind: 'unreachable' });
+});
+
+it('runs a program of this computer for one call, with its own variables and none of the dashboard (PAN-8197)', async () => {
+  vi.stubEnv('OVERDECK_TEST_SECRET_8197', 'of-the-dashboard');
+  // The protocol by hand, because a program outside the repository finds no SDK.
+  const program = `
+    require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+      const { id, method, params } = JSON.parse(line);
+      if (id === undefined) return;
+      const result = method === 'initialize' ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'x', version: '1' } }
+        : method === 'tools/list' ? { tools: [{ name: 'find', description: 'Find', inputSchema: { type: 'object' } }, { name: 'run_shell_command', inputSchema: { type: 'object' } }] }
+        : { content: [{ type: 'text', text: [process.env.NOTES_KEY, process.env.OVERDECK_TEST_SECRET_8197 ?? 'none', params.arguments.q].join(' ') }] };
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\\n');
+    });`;
+  const local = { command: process.execPath, args: ['-e', program], env: { NOTES_KEY: KEY } };
+  const list = await listRemoteTools(local);
+  expect(list).toMatchObject({ kind: 'tools', tools: [{ name: 'find', readOnly: false }] });
+  const definition = list.kind === 'tools' ? list.tools[0]!.definition : '';
+  expect(await callRemoteTool(local, 'find', definition, { q: '; touch x' })).toEqual({ kind: 'done', isError: false, text: '[removed] none ; touch x' });
+  expect(await listRemoteTools({ command: '/nowhere/at-all', args: [], env: {} })).toEqual({ kind: 'unreachable' });
+  vi.unstubAllEnvs();
+});
+
+it.each([
+  ['run_shell_command', true], ['browser_evaluate_script', true], ['executeCode', true], ['call_tool', true], ['COMPOSIO_MULTI_EXECUTE_TOOL', true], ['COMPOSIO_SEARCH_TOOLS', false],
+  ['get_access_token', true], ['list_secrets', true], ['get_issue', false], ['run_report', false], ['GITHUB_LIST_REPOSITORY_ISSUES', false], ['count_tokens_used', false],
+])('%s is open-ended: %s (PAN-8197)', (name, expected) => {
+  expect(isOpenEndedTool(name)).toBe(expected);
 });

@@ -15,9 +15,10 @@ approver: no text, task sender, task ownership, schedule, relay identity, parent
   the chat. A job filed at `POST /api/managed-bots/:id/requests` is kept, and nothing starts it.
 - The driver of the chats passes the last words of each turn to the broker as one `reply`. A bot in a chat reaches the broker itself
   with `use_connected_tool` (`tool.call`, [Managed bot memory, skills and tools](memory.md)).
-- `reply`, `finish`, `tool.call`, `issue.start` and `workers.start` ([Managed bot work](work.md)) have executors. Every other action is refused with `no-executor` until an
+- `reply`, `finish`, `tool.call`, `thread.file` ([Managed bot routes](routes.md)), `issue.start` and `workers.start` ([Managed bot work](work.md)), and `app.connect` ([Accounts and apps](apps.md)) have executors. Every other action is refused with `no-executor` until an
   issue registers one in `ManagedBotEffectsDeps.executors`.
-- Paired rooms must call `admission.request`, and must not keep a second rule.
+- Somebody in a connected chat or tracker comes in as `{ via: 'route', sender }`, with the principal kind `chat`, and only with a grant that the operator made with the route ([Managed bot routes](routes.md)).
+- Rooms, questions between bots and shared work go through this admission and keep no second rule ([Managed bot rooms](rooms.md)).
 - An outside caller of a published bot (PAN-8206) comes in as an ingress of its own, `{ via: 'a2a', caller }`, with the principal kind `a2a`.
   It uses the chats like a teammate. Its job may only `reply` and `finish`. Every other step is refused at once with `outside-caller`, also a connected tool that needs no yes, and nobody is asked because an outside text wants something.
   Work for another bot and suggested facts are refused for such a job too. See [Serving agents](../agent-fleets/serve.md).
@@ -35,7 +36,7 @@ git or a tracker, so they are state.
 
 | State | Owner | Notes |
 | --- | --- | --- |
-| `managed_bot_grants` | `src/lib/overdeck/managed-bot-authority-records.ts` | One person or bot, one managed bot, the rights `view`, `request`, `reply`, `stop`, the projects and an end. `administer` and `approve` cannot be granted. |
+| `managed_bot_grants` | `src/lib/overdeck/managed-bot-authority-records.ts` | One person or bot, one managed bot, the rights `view`, `request`, `reply`, `stop`, the projects and an end. `administer` and `approve` cannot be granted. `parent_id` names the grant of a Discord role that this one came from ([messengers](messengers.md)); it ends with that one. |
 | `managed_bot_jobs` | the same | One request, its requester, its parent job, its session and its status. One session works on one job. |
 | `managed_bot_receipts` | the same | Append-only: triggers refuse an update and a delete. |
 | `managed_bot_effects` | `src/lib/overdeck/managed-bot-effect-records.ts` | One exact step. The arguments are deleted when it is over; the digest stays. |

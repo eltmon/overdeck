@@ -17,16 +17,18 @@ import { Actions, EditOnBotsPage, type EditorActions, nextRow, rowProps, Section
 
 const WHERE_THE_KEY_IS = 'Overdeck uses the sign-in that is set up for the server: in the secrets file of the project, or under Skills → Skill packs. Renew it there. It is never shown here.';
 
-function ToolChoice({ botId, abilities, again, busy, onAllow, onClose }: {
+export function ToolChoice({ botId, abilities, again, app, busy, onAllow, onClose }: {
   botId: string;
   abilities: ManagedBotAbilities;
   /** The tool that lost its account. */
   again: ManagedBotToolGrant | null;
+  /** Only the tools of this connection (PAN-8197). */
+  app?: { id: string; title: string };
   busy: boolean;
   onAllow: (account: string, offer: ManagedBotOperationOffer, asks: boolean) => void;
   onClose: () => void;
 }) {
-  const accounts = again ? abilities.accounts.filter(({ vendor, projectKey }) => vendor === again.vendor && projectKey === again.projectKey) : abilities.accounts;
+  const accounts = app ? abilities.accounts.filter((account) => account.app === app.id) : again ? abilities.accounts.filter(({ vendor, projectKey }) => vendor === again.vendor && projectKey === again.projectKey) : abilities.accounts;
   const [chosen, setChosen] = useState('');
   const [search, setSearch] = useState(again?.operation ?? '');
   // With one account there is nothing to choose.
@@ -43,11 +45,11 @@ function ToolChoice({ botId, abilities, again, busy, onAllow, onClose }: {
   });
   const allowed = (operation: string): boolean => abilities.tools.some((tool) => tool.account === account && tool.operation === operation);
   const shown = (offers.data ?? []).filter(({ name, description }) => `${name} ${description}`.toLowerCase().includes(search.trim().toLowerCase()));
-  const title = again ? `Reconnect ${again.operation} of ${again.vendor}` : 'Allow a tool';
+  const title = again ? `Reconnect ${again.operation} of ${again.vendor}` : app ? `Allow a tool of ${app.title}` : 'Allow a tool';
   return (
     <div role="group" aria-label={title} className="mt-3 space-y-3 rounded-lg border border-border p-4" onKeyDown={(event) => { if (event.key === 'Escape') onClose(); }}>
-      <p className="text-sm text-foreground">{again ? `The account of ${again.vendor} in ${again.projectKey} was removed or has another sign-in now, so what you allowed before does not count for it. ` : ''}{WHERE_THE_KEY_IS}</p>
-      {accounts.length === 0 && <p role="alert" className="text-sm text-destructive">{again ? `${again.projectKey} has no server ${again.vendor} the bot could use now. Set it up again, then reload this page.` : 'No project of this bot has a server with a web address. Add one under mcp_servers in projects.yaml, or turn on a skill pack that has one.'}</p>}
+      <p className="text-sm text-foreground">{again ? `The account of ${again.vendor} in ${again.projectKey} was removed or has another sign-in now, so what you allowed before does not count for it. ` : ''}{app ? 'The bot can use only what you allow here. What changes something waits for you each time.' : WHERE_THE_KEY_IS}</p>
+      {accounts.length === 0 && <p role="alert" className="text-sm text-destructive">{app ? 'Its tools cannot be used now. Sign in again first.' : again ? `${again.projectKey} has no server ${again.vendor} the bot could use now. Set it up again, then reload this page.` : 'No project of this bot has a server with a web address. Connect an account under Accounts and apps, add a server under mcp_servers in projects.yaml, or turn on a skill pack that has one.'}</p>}
       {accounts.length > 0 && (
         <label className="block text-sm text-foreground">Account
           <select autoFocus className={`${formStyles.select} ${touchable} mt-1`} value={account} onChange={(event) => setChosen(event.target.value)}>
@@ -72,10 +74,10 @@ function ToolChoice({ botId, abilities, again, busy, onAllow, onClose }: {
               <li key={offer.name} className="px-3 py-2">
                 <p className="break-words font-mono text-xs text-foreground">{plain(offer.name)}</p>
                 <p className="whitespace-pre-wrap break-words text-sm text-foreground">{plain(offer.description)}</p>
-                <p className="text-xs text-muted-foreground">{offer.readOnly ? 'The server says that it changes nothing.' : 'It can change something, so the bot asks you each time.'}</p>
+                <p className="text-xs text-muted-foreground">{offer.readOnly ? 'The server says that it changes nothing.' : offer.staysPrivate ? 'It writes something that only you can see.' : 'It can change something, so the bot asks you each time.'}</p>
                 {allowed(offer.name) ? <p className="mt-1 text-sm text-foreground">Allowed</p> : (
                   <Actions busy={busy} actions={[
-                    ...(offer.readOnly ? [{ label: 'Allow', name: `Allow ${offer.name}`, run: () => onAllow(account, offer, false) }] : []),
+                    ...(offer.readOnly || offer.staysPrivate ? [{ label: 'Allow', name: `Allow ${offer.name}`, run: () => onAllow(account, offer, false) }] : []),
                     { label: 'Allow, ask me each time', name: `Allow, ask me each time: ${offer.name}`, run: () => onAllow(account, offer, true) },
                   ]} />
                 )}
@@ -90,7 +92,7 @@ function ToolChoice({ botId, abilities, again, busy, onAllow, onClose }: {
 
 export function BotAbilities({ botId, botName, abilities, matches, editor }: { botId: string; botName: string; abilities: ManagedBotAbilities; matches: (...texts: string[]) => boolean; editor: EditorActions }) {
   const confirm = useConfirm();
-  const { busy, run, open, isOpen, close, leave } = editor;
+  const { busy, run, open, isOpen, close, leave, toApps } = editor;
   const hostOf = (tool: ManagedBotToolGrant): string | undefined => abilities.accounts.find(({ id }) => id === tool.account)?.host;
   const skills = abilities.skills.filter(({ name, description }) => matches(name, description));
   const tools = abilities.tools.filter(({ operation, vendor, projectKey, description }) => matches(operation, vendor, projectKey, description));
@@ -128,7 +130,7 @@ export function BotAbilities({ botId, botName, abilities, matches, editor }: { b
         title="Connected tools" hint="What the bot can do with an account. It never gets the sign-in of the account." empty={abilities.tools.length === 0 ? 'This bot has no connected tools.' : null} count={tools.length}
         after={abilities.mayGrant && (
           <>
-            <Actions busy={busy} actions={[{ label: 'Allow a tool', name: 'Allow a tool', run: () => open({ id: 'tool-new' }) }]} />
+            <Actions busy={busy} actions={[{ label: 'Allow a tool', name: 'Allow a tool', run: () => open({ id: 'tool-new' }) }, { label: 'Accounts and apps', name: `Accounts and apps of ${botName}`, run: toApps }]} />
             {isOpen('tool-new') && <ToolChoice botId={botId} abilities={abilities} again={null} busy={busy} onAllow={allow(null)} onClose={close} />}
             {abilities.problems.length > 0 && (
               <details className="mt-3 text-sm">

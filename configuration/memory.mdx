@@ -369,6 +369,52 @@ of the search and out of what the bot is told, but its old versions stay on your
 A bot cannot save a note. It can suggest one, which waits at the top of the page. **Accept** saves it, **Edit first** lets you change it,
 and **Reject** drops it. A private suggestion goes to the person the bot talked with. Until you accept, the bot does not know it in a new chat.
 
+### Let the bot tidy its memory
+
+Notes get old, and some stand there twice. The bot can go through them each day or each week and propose what to change. You decide on each change.
+
+**Before you start:** you are signed in as the operator in a browser on this machine. The bot, here `Release Echo`, runs on this computer with Claude Code, and has notes.
+
+1. Open **Bots** and click **Budget and upkeep** beside `Release Echo`. Go to **Tidy the memory** and click **Set up**.
+2. Choose **Every day after 03:00, when there was something new**, and your time zone. The form says what it costs at most. Click **Save**.
+3. To see it at once, click **Tidy now**.
+
+Say the facts of `overdeck` hold "Releases go out on Friday" and "We release every Friday". Under **Proposals** you find:
+
+```text
+Remove · Fact for overdeck
+The same fact stands there twice.
+Before   We release every Friday
+After    No note
+```
+
+Click **Accept**. The fact is gone, and the change stands under **Done** with its text before and after. Click **Undo** there, and the old text is back.
+
+- The bot looks at the facts of each project and at your private notes apart from each other, so nothing of your private notes gets into a fact for others. It never touches its instructions, and it
+  cannot see the private notes of somebody else.
+- A new note is proposed only from what you wrote in a chat with the bot alone, and only as your private note.
+- Tick **Remove a fact that stands there twice, word for word, without asking me** to let those go by themselves. They are listed under **Done** as well, with an undo. Everything else always waits for you.
+- It runs while the bot has nothing else to do. When your computer was off, it runs once when it is back. On a day without anything new no model is asked, and it costs nothing.
+
+**Who may approve.** Only you as the operator, signed in to this page. Whoever asks the bot for work is a requester and decides nothing here. The bot only proposes, and neither a suggestion, a tidied note nor a
+[higher budget](/features/costs#the-budget-of-a-managed-bot) lets it approve its own work.
+
+**A refusal.** You change a note after the bot read it, and then accept the proposal for it:
+
+```text
+The note was changed since the bot read it, so nothing was saved.
+```
+
+Your text stays. Click **Tidy now** if you want a new proposal.
+
+| You see | What to do |
+| --- | --- |
+| `It cannot tidy now.` | The reason stands beside it: the bot is paused or busy, its budget is used up, or it does not use Claude Code. |
+| `The note was changed after that, so there is no undo here.` | Open **Memory and tools**, click **History** beside the note, and restore the version you want. |
+| `Failed. The model gave no answer that could be used. Nothing was changed.` | Click **Tidy now**, or wait for the next time. |
+
+**To stop it:** click **Change** and choose **Off**. What was done stays, and you can still undo it.
+
 ## Per-turn retrieval
 
 Every prompt, not just session start, can pull relevant memory, briefing updates and docs context in

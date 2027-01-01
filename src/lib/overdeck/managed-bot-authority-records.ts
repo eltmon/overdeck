@@ -32,7 +32,7 @@ import { MANAGED_BOT_JOB_RIGHTS } from '@overdeck/contracts';
 
 import type { SqliteDatabase } from '../database/driver.js';
 import { foreignMessageStatus, foreignMessageWords } from './foreign-message-records.js';
-import { getOverdeckDatabase } from './infra.js';
+import { getOverdeckDatabase, runSchemaTopUp } from './infra.js';
 import { getManagedBot, managedBotMirrorOf, type ManagedBotOperation } from './managed-bot-records.js';
 
 /** How many jobs deep a bot may ask another bot. */
@@ -109,6 +109,7 @@ interface GrantRow {
   created_at: number;
   expires_at: number | null;
   revoked_at: number | null;
+  parent_id: string | null;
 }
 
 interface JobRow {
@@ -149,7 +150,7 @@ interface ReceiptRow {
 }
 
 const CREATE_TABLES = [
-  'CREATE TABLE IF NOT EXISTS `managed_bot_grants` (`id` text PRIMARY KEY NOT NULL, `bot_id` text NOT NULL, `principal_kind` text NOT NULL, `principal_id` text NOT NULL, `label` text NOT NULL, `rights` text NOT NULL, `projects` text, `created_at` integer NOT NULL, `expires_at` integer, `revoked_at` integer)',
+  'CREATE TABLE IF NOT EXISTS `managed_bot_grants` (`id` text PRIMARY KEY NOT NULL, `bot_id` text NOT NULL, `principal_kind` text NOT NULL, `principal_id` text NOT NULL, `label` text NOT NULL, `rights` text NOT NULL, `projects` text, `created_at` integer NOT NULL, `expires_at` integer, `revoked_at` integer, `parent_id` text)',
   'CREATE UNIQUE INDEX IF NOT EXISTS `managed_bot_grants_live` ON `managed_bot_grants` (`bot_id`, `principal_kind`, `principal_id`) WHERE `revoked_at` IS NULL',
   'CREATE TABLE IF NOT EXISTS `managed_bot_jobs` (`id` text PRIMARY KEY NOT NULL, `parent_id` text, `bot_id` text NOT NULL, `host_id` text NOT NULL, `project_key` text, `principal_kind` text NOT NULL, `principal_id` text NOT NULL, `label` text NOT NULL, `installation` text NOT NULL, `source` text NOT NULL, `grant_revision` integer NOT NULL, `rights` text NOT NULL, `text` text NOT NULL, `message_id` text, `status` text NOT NULL, `operation_id` text NOT NULL, `fingerprint` text NOT NULL, `created_at` integer NOT NULL, `runner_kind` text, `runner_id` text, `mode` text, `started_at` integer, UNIQUE (`host_id`, `bot_id`, `operation_id`))',
   'CREATE INDEX IF NOT EXISTS `managed_bot_jobs_parent` ON `managed_bot_jobs` (`parent_id`)',
@@ -174,6 +175,8 @@ export function managedBotAuthorityDatabase(): SqliteDatabase {
   const db = getOverdeckDatabase();
   if (!tableReady.has(db)) {
     db.exec(CREATE_TABLES);
+    // A table from before PAN-8195.
+    if (!db.prepare('PRAGMA table_info(`managed_bot_grants`)').all<{ name: string }>().some(({ name }) => name === 'parent_id')) runSchemaTopUp(db, 'ALTER TABLE `managed_bot_grants` ADD COLUMN `parent_id` text');
     tableReady.add(db);
   }
   return db;
@@ -193,6 +196,7 @@ function grantFromRow(row: GrantRow): ManagedBotGrant {
     createdAt: iso(row.created_at),
     expiresAt: row.expires_at === null ? null : iso(row.expires_at),
     revokedAt: row.revoked_at === null ? null : iso(row.revoked_at),
+    ...(row.parent_id === null ? {} : { parentId: row.parent_id }),
   };
 }
 
@@ -283,7 +287,7 @@ function stopWorkOfGrant(db: SqliteDatabase, botId: string, principal: Pick<Mana
 
 /** False when the principal has a grant already. An expired one is closed first, with the work behind it. */
 export function insertManagedBotGrant(
-  grant: Pick<ManagedBotGrant, 'id' | 'botId' | 'principal' | 'rights' | 'projects'>,
+  grant: Pick<ManagedBotGrant, 'id' | 'botId' | 'principal' | 'rights' | 'projects' | 'parentId'>,
   expiresAtMs: number | null,
   nowMs: number,
 ): boolean {
@@ -294,22 +298,37 @@ export function insertManagedBotGrant(
       .run(grant.botId, principal.kind, principal.id, nowMs).changes > 0;
     if (expired) stopWorkOfGrant(db, grant.botId, principal, nowMs);
     if (liveManagedBotGrant(grant.botId, principal, nowMs)) return false;
-    db.prepare('INSERT INTO managed_bot_grants (id, bot_id, principal_kind, principal_id, label, rights, projects, created_at, expires_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)')
-      .run(grant.id, grant.botId, principal.kind, principal.id, principal.label, JSON.stringify(grant.rights), grant.projects === null ? null : JSON.stringify(grant.projects), nowMs, expiresAtMs);
+    db.prepare('INSERT INTO managed_bot_grants (id, bot_id, principal_kind, principal_id, label, rights, projects, created_at, expires_at, revoked_at, parent_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)')
+      .run(grant.id, grant.botId, principal.kind, principal.id, principal.label, JSON.stringify(grant.rights), grant.projects === null ? null : JSON.stringify(grant.projects), nowMs, expiresAtMs, grant.parentId ?? null);
     appendManagedBotReceipt({ botId: grant.botId, kind: 'grant', outcome: 'granted', principal }, nowMs);
     return true;
   })();
 }
 
-/** Ends a grant, and in the same step every open job behind it. Null when it was revoked before, or never existed. */
+/** Ends a grant, and in the same step every open job behind it and every grant that came from it. Null when it was revoked before, or never existed. */
 export function revokeManagedBotGrant(id: string, nowMs: number): { grant: ManagedBotGrant; stoppedJobs: string[] } | null {
   const db = managedBotAuthorityDatabase();
   return db.transaction(() => {
     if (db.prepare('UPDATE managed_bot_grants SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL').run(nowMs, id).changes !== 1) return null;
     const grant = grantFromRow(db.prepare('SELECT * FROM managed_bot_grants WHERE id = ?').get<GrantRow>(id)!);
     appendManagedBotReceipt({ botId: grant.botId, kind: 'grant', outcome: 'revoked', principal: grant.principal }, nowMs);
-    return { grant, stoppedJobs: stopWorkOfGrant(db, grant.botId, grant.principal, nowMs) };
+    const stoppedJobs = stopWorkOfGrant(db, grant.botId, grant.principal, nowMs);
+    for (const child of db.prepare('SELECT id FROM managed_bot_grants WHERE parent_id = ? AND revoked_at IS NULL').all<{ id: string }>(id)) stoppedJobs.push(...revokeManagedBotGrant(child.id, nowMs)?.stoppedJobs ?? []);
+    return { grant, stoppedJobs };
   })();
+}
+
+/** A grant that came from another one counts longer, because that one was looked at again. */
+export function extendManagedBotGrant(id: string, expiresAtMs: number, nowMs: number): void {
+  managedBotAuthorityDatabase().prepare('UPDATE managed_bot_grants SET expires_at = ? WHERE id = ? AND parent_id IS NOT NULL AND revoked_at IS NULL AND expires_at > ?').run(expiresAtMs, id, nowMs);
+}
+
+/** The operator names somebody who had access only through another grant: now it is their own. Null: they had none of that kind. */
+export function keepManagedBotGrant(botId: string, principal: ManagedBotPrincipal, nowMs: number): string | null {
+  const grant = liveManagedBotGrant(botId, principal, nowMs);
+  if (grant?.parentId === undefined) return null;
+  managedBotAuthorityDatabase().prepare('UPDATE managed_bot_grants SET parent_id = NULL, expires_at = NULL, label = ? WHERE id = ?').run(principal.label, grant.id);
+  return grant.id;
 }
 
 export function getManagedBotJob(id: string): ManagedBotJobRecord | null {

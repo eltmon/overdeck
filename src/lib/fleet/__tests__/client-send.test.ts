@@ -26,8 +26,10 @@ import { listOpenWorkerParents } from '../../agents/worker/open-workers.js';
 import { readRemoteStandIn, writeRemoteStandIn } from '../../agents/worker/remote-standin.js';
 import { listWorkerReports } from '../../agents/worker/report.js';
 import type { GatewayConfig } from '../../config-yaml/gateways.js';
+import { closeOverdeckDatabase } from '../../overdeck/infra.js';
 import { eventually } from '../../../../tests/helpers/eventually.js';
 import { registerClient } from '../client-register.js';
+import { a2aQueueTarget, setQueueLimit } from '../queue-admit.js';
 import { PARENT_CHECK_MS, POLL_MS, resumeClientRuns, RUN_LIMIT_MS, sendClient, type SendClientDeps, type SendClientRequest, stopClientRun } from '../client-send.js';
 
 /** Built at run time: a literal would look like a leaked key to a push scan. */
@@ -96,7 +98,10 @@ const AGENT: DashboardCredential = { kind: 'token', tokenId: 't', scopes: ['oper
 const other: DashboardCredential = { ...AGENT, agentId: 'agent-pan-2' };
 const caller = { getAgentState: (id: string) => ({ workspace: '/w', issueId: id === 'agent-pan-1' ? 'PAN-1' : 'PAN-2' }), getConversationByName: () => null };
 
-beforeEach(() => { rmSync(home, { recursive: true, force: true }); });
+beforeEach(() => {
+  closeOverdeckDatabase();
+  rmSync(home, { recursive: true, force: true });
+});
 afterEach(async () => {
   vi.useRealTimers();
   await Promise.all(servers.splice(0).map((server) => new Promise((resolve) => {
@@ -240,6 +245,7 @@ describe('a run', () => {
 
   it('waits for its turn at a host whose agents are slow, and says so when its turn never comes', async () => {
     const { agent, deps } = await specialist();
+    setQueueLimit({ id: 'me', label: 'You', administers: true }, a2aQueueTarget(agent), { limit: 10, waitMinutes: 15, revision: 0 });
     const open: Array<(response: Response) => void> = [];
     const fetchImpl = (_url: string, init: RequestInit) => new Promise<Response>((resolve, reject) => {
       open.push(resolve);

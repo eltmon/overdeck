@@ -14,6 +14,7 @@ import { spawnSync } from 'child_process';
 import { existsSync, mkdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { prompt } from '../prompt.js';
+import { fleetPlaybooksStep } from './fleet-playbooks-step.js';
 import { fleetPolicyStep } from './fleet-policy-step.js';
 import { CONTEXT_PREVIEW_HARNESSES, type Harness } from '@overdeck/contracts';
 import {
@@ -221,8 +222,9 @@ export async function contextValidateCommand(): Promise<void> {
   }
 
   const policy = await fleetPolicyStep((line) => console.log(line), { write: false });
-  errors += policy.errors;
-  warnings += policy.warnings;
+  const playbooks = await fleetPlaybooksStep((line) => console.log(line), { write: false });
+  errors += policy.errors + playbooks.errors;
+  warnings += policy.warnings + playbooks.warnings;
 
   if (errors > 0) {
     console.log(chalk.red(`\n${errors} error(s), ${warnings} warning(s).`));
@@ -329,7 +331,7 @@ export async function contextLayersHelp(): Promise<void> {
   console.log('  pan context edit      Open a layer in $EDITOR (--layer global|project|workspace)');
   console.log('  pan context sync      Refresh managed-session launch artifacts');
   console.log('  pan context diff      Show what each harness would receive (--harness claude|pi)');
-  console.log('  pan context validate  Check the layer templates and every fleet.yaml (fleet policy)');
+  console.log('  pan context validate  Check the layer templates and every fleet.yaml (fleet policy) and playbook');
   console.log('  pan context migrate   One-shot migration from the deprecated sync.devroot');
   console.log('  pan context detach    Explicitly remove historical managed regions (--dry-run|--apply)');
 }

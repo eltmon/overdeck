@@ -87,7 +87,7 @@ describe('apply.ac1: a change counts for the next job, and for no job before it'
 
   it('a job that has begun keeps its version, its target and its rules', async () => {
     write(...route(RESEARCH), ...RULES);
-    const startA2a = vi.fn<NonNullable<MatchedWorkerDeps['startA2a']>>(async (_credential, _body, _overrides, _row, confirm, policy) => {
+    const startA2a = vi.fn<NonNullable<MatchedWorkerDeps['startA2a']>>(async (_credential, _body, _overrides, _row, { confirm, policy } = {}) => {
       // The operator edits the file between the match and the start.
       write(...route(WRITER, `, forbid: [a2a/${RESEARCH}]`));
       await confirm!();

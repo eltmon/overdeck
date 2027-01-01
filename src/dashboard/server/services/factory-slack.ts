@@ -178,6 +178,12 @@ function slackPort(api: SlackWebApi): ChatPort<Ask, SlackThreadRecord> {
       return channel.startsWith('D') ? post(ask, message) : api.postEphemeral(installationId, { channel, threadTs: messageTs === threadTs ? null : threadTs, user, text: message.text });
     },
     placeOf: ({ installationId, channel, threadTs }) => (channel.startsWith('D') ? null : { provider: 'slack', installationId, place: channel, thread: threadTs }),
+    /** The mentions before the words are Slack's own tokens, so nobody can write one for somebody else. */
+    routeOf({ channel, threadTs, raw }) {
+      const opening = /^(?:\s*<@[^<>]*>[\s,:]*)*/.exec(raw)![0];
+      const mentioned = [...opening.matchAll(/<@([A-Z0-9]+)(?:\|[^<>]*)?>/g)].map((match) => match[1]!);
+      return { place: channel, isDirect: channel.startsWith('D'), thread: threadTs, words: plainSlackText(raw.slice(opening.length)), mentioned };
+    },
     loadFile: ({ installationId }, ref) => loadSlackFile(api, installationId, ref),
     isTransient: isSlackTransient,
   };

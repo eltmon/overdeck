@@ -19,6 +19,7 @@ import { DELEGATE_TOOLS } from '../../../../src/lib/mcp/tools-delegate.js';
 import { LANE_TOOLS } from '../../../../src/lib/mcp/tools-lanes.js';
 import { ORDER_TOOLS } from '../../../../src/lib/mcp/tools-orders.js';
 import { PR_LINK_TOOLS, PR_WATCH_TOOLS } from '../../../../src/lib/mcp/tools-pr.js';
+import { PLAYBOOK_TOOLS } from '../../../../src/lib/mcp/tools-playbooks.js';
 import { READ_TOOLS } from '../../../../src/lib/mcp/tools-read.js';
 import { SCHEDULE_TOOLS } from '../../../../src/lib/mcp/tools-schedule.js';
 import { SELF_TOOLS } from '../../../../src/lib/mcp/tools-self.js';
@@ -109,12 +110,20 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   list_bot_tasks: { method: 'GET', path: '/api/bot-tasks/inbox' },
   list_agents: { method: 'GET', path: '/api/agent-directory/targets' },
   match_capability: { method: 'GET', path: '/api/agent-directory/match' },
+  // PAN-8214: the playbook tools.
+  list_playbooks: { method: 'GET', path: '/api/playbooks' },
+  preview_playbook: { method: 'POST', path: '/api/playbooks/preview' },
+  start_playbook: { method: 'POST', path: '/api/playbooks/runs' },
+  playbook_wait: { method: 'GET', path: '/api/playbooks/runs/pbr_1/wait' },
+  playbook_control: { method: 'POST', path: '/api/playbooks/runs/pbr_1/retry' },
   list_bots: { method: 'GET', path: '/api/managed-bots' },
   claim_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/claim' },
   report_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/report' },
   list_bot_abilities: { method: 'GET', path: '/api/managed-bots/abilities' },
   read_bot_skill: { method: 'GET', path: '/api/managed-bots/abilities/skill' },
   use_connected_tool: { method: 'POST', path: '/api/managed-bots/effects' },
+  ask_for_account: { method: 'POST', path: '/api/managed-bots/effects' },
+  send_bot_file: { method: 'POST', path: '/api/managed-bots/effects' },
   suggest_bot_note: { method: 'POST', path: '/api/managed-bots/suggestions' },
   list_bot_items: { method: 'GET', path: '/api/managed-bots/items' },
   add_bot_item: { method: 'POST', path: '/api/managed-bots/me/items' },
@@ -122,6 +131,8 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   start_bot_issue: { method: 'POST', path: '/api/managed-bots/effects' },
   start_bot_workers: { method: 'POST', path: '/api/managed-bots/effects' },
   read_bot_work: { method: 'GET', path: '/api/managed-bots/work' },
+  ask_bot: { method: 'POST', path: '/api/managed-bots/handoffs' },
+  read_bot_questions: { method: 'GET', path: '/api/managed-bots/handoffs' },
   // PAN-8192: the rules of managed bots.
   list_bot_rules: { method: 'GET', path: '/api/managed-bots/rules' },
   save_bot_rule: { method: 'POST', path: '/api/managed-bots/mb_1/rules' },
@@ -145,9 +156,9 @@ describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
     expect(Object.fromEntries(BOT_TASK_TOOLS.map((tool) => [tool.name, tool.audience]))).toEqual({
       send_bot_task: 'agent', list_bots: 'any', list_bot_tasks: 'bot', claim_bot_task: 'bot', report_bot_task: 'bot',
       // PAN-8189: for the session of a managed bot.
-      list_bot_abilities: 'managed-bot', read_bot_skill: 'managed-bot', use_connected_tool: 'managed-bot', suggest_bot_note: 'managed-bot',
+      list_bot_abilities: 'managed-bot', read_bot_skill: 'managed-bot', use_connected_tool: 'managed-bot', ask_for_account: 'managed-bot', send_bot_file: 'managed-bot', suggest_bot_note: 'managed-bot',
       list_bot_items: 'managed-bot', add_bot_item: 'managed-bot', update_bot_item: 'managed-bot',
-      start_bot_issue: 'managed-bot', start_bot_workers: 'managed-bot', read_bot_work: 'managed-bot',
+      start_bot_issue: 'managed-bot', start_bot_workers: 'managed-bot', read_bot_work: 'managed-bot', ask_bot: 'managed-bot', read_bot_questions: 'managed-bot',
     });
   });
 
@@ -308,6 +319,11 @@ const EXPECTED_TITLES: Record<string, string> = {
   list_bot_tasks: 'List my Overdeck tasks',
   list_agents: 'List agents by capability',
   match_capability: 'Match capabilities',
+  list_playbooks: 'List playbooks',
+  preview_playbook: 'Preview a playbook',
+  start_playbook: 'Start a playbook',
+  playbook_wait: 'Wait for a playbook',
+  playbook_control: 'Retry or cancel a playbook',
   list_bots: 'List bots',
   claim_bot_task: 'Claim an Overdeck task',
   report_bot_task: 'Report an Overdeck task',
@@ -315,6 +331,8 @@ const EXPECTED_TITLES: Record<string, string> = {
   list_bot_abilities: 'List what I can use',
   read_bot_skill: 'Read one of my skills',
   use_connected_tool: 'Use a connected tool',
+  ask_for_account: 'Ask for an account',
+  send_bot_file: 'Ask to post a file',
   suggest_bot_note: 'Suggest a note',
   list_bot_items: 'List my items',
   add_bot_item: 'Add an item',
@@ -322,6 +340,8 @@ const EXPECTED_TITLES: Record<string, string> = {
   start_bot_issue: 'Ask to start an issue',
   start_bot_workers: 'Ask for workers',
   read_bot_work: 'Read the work of this chat',
+  ask_bot: 'Ask another bot',
+  read_bot_questions: 'Read what you asked other bots',
   // PAN-8192
   list_bot_rules: 'List bot rules',
   save_bot_rule: 'Save bot rule',
@@ -403,6 +423,7 @@ describe('tools/list titles and hints (PAN-6237)', () => {
     ['BROWSER_OBSERVE_TOOLS', BROWSER_OBSERVE_TOOLS],
     ['BOT_TASK_TOOLS', BOT_TASK_TOOLS],
     ['SIGN_IN_TOOLS', SIGN_IN_TOOLS],
+    ['PLAYBOOK_TOOLS', PLAYBOOK_TOOLS],
   ] as const)('every tool in %s has its PRD-table title', async (_group, group) => {
     const listed = new Map((await listAll()).map((t) => [t.name, t]));
     expect(group.length).toBeGreaterThan(0);

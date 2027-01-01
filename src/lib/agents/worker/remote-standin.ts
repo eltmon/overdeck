@@ -14,7 +14,10 @@
  * dashboard is its only follower, so the machine follower and the fleet stop
  * leave it alone.
  *
- * Both writes here also tell the delegation log how the work ended (PAN-8211).
+ * PAN-8213: a change that the one owner of a vendor makes has one too, with `ownerWrite` set. It runs on this computer, in the
+ * chat of that bot, and `services/managed-bots/write-route.ts` is its only follower.
+ *
+ * Both writes here also tell the delegation log how the work ended (PAN-8211), and the end frees its place at the agent (PAN-8212).
  */
 import { access, chmod, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -22,6 +25,7 @@ import { join } from 'node:path';
 import type { DelegationOutcome } from '@overdeck/contracts';
 
 import { ledgerLog } from '../../fleet/log-ledger.js';
+import { releaseQueue } from '../../fleet/queue-admit.js';
 import { agentsRoot, isWorkerId, reportsDir, workerDir } from './ids.js';
 import type { WorkerReport } from './report.js';
 
@@ -59,10 +63,16 @@ export interface RemoteStandIn {
   unreachableSince: string | null;
   /** PAN-8205: set for a task of an external agent. `environmentId` is then `a2a`, `label` and `remoteId` the agent's id. */
   a2a?: A2aRun;
+  /** PAN-8213: set for a change at a vendor. `environmentId` is then `owner`; `label` and `remoteId` do not say who the owner is. */
+  ownerWrite?: { requestId: string; outcome: A2aOutcome | null; endedAt: string | null };
   name?: string;
 }
 
 export const A2A_ENVIRONMENT = 'a2a';
+export const OWNER_ENVIRONMENT = 'owner';
+
+/** Whether this dashboard follows it itself. No linked machine stands behind it then. */
+export const isFollowedHere = ({ a2a, ownerWrite }: RemoteStandIn): boolean => a2a !== undefined || ownerWrite !== undefined;
 
 export function remoteStandInPath(localId: string): string {
   return join(workerDir(localId), 'remote.json');
@@ -74,7 +84,10 @@ export async function writeRemoteStandIn(localId: string, standIn: RemoteStandIn
   await writeFile(temp, `${JSON.stringify(standIn, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
   await chmod(temp, 0o600);
   await rename(temp, target);
-  if (standIn.state !== 'running') ledgerLog.ended(localId, standIn.a2a?.outcome ?? (standIn.state === 'stopped' ? 'stopped' : 'lost'), standIn.a2a?.endedAt);
+  const end = standIn.a2a ?? standIn.ownerWrite;
+  if (standIn.state === 'running') return;
+  ledgerLog.ended(localId, end?.outcome ?? (standIn.state === 'stopped' ? 'stopped' : 'lost'), end?.endedAt);
+  releaseQueue(localId);
 }
 
 function isStandIn(value: unknown): value is RemoteStandIn {

@@ -118,8 +118,8 @@ export function managedBotCallerOf(credential: DashboardCredential | null, deps:
   return job === null ? null : caller;
 }
 
-/** Its own job, the broker, its skills and tools, a suggestion for its notes (PAN-8189), its items (PAN-8190), the work of its chat (PAN-8191), its rules (PAN-8192), and what its harness reports about its own turns. */
-const MANAGED_BOT_CALLS = /^(?:GET \/api\/managed-bots\/(?:jobs\/[^/]+|abilities|abilities\/skill|items|items\/[^/]+|work|rules|rules\/[^/]+)|POST \/api\/managed-bots\/(?:effects|suggestions|jobs\/[^/]+\/stop|items\/[^/]+\/(?:change|state)|rules\/[^/]+\/change|[^/]+\/(?:requests|items|rules|rules\/preview))|POST \/api\/hooks\/(?:turn-complete|user-prompt-submit|permission-event))$/;
+/** Its own job, the broker, its skills and tools, a suggestion for its notes (PAN-8189), its items (PAN-8190), the work of its chat (PAN-8191), its rules (PAN-8192), what it asks other bots (PAN-8198), and what its harness reports about its own turns. */
+const MANAGED_BOT_CALLS = /^(?:GET \/api\/managed-bots\/(?:jobs\/[^/]+|abilities|abilities\/skill|items|items\/[^/]+|work|rules|rules\/[^/]+|handoffs|handoffs\/[^/]+)|POST \/api\/managed-bots\/(?:effects|suggestions|handoffs|handoffs\/[^/]+\/cancel|jobs\/[^/]+\/stop|items\/[^/]+\/(?:change|state)|rules\/[^/]+\/change|[^/]+\/(?:requests|items|rules|rules\/preview))|POST \/api\/hooks\/(?:turn-complete|user-prompt-submit|permission-event))$/;
 
 function managedBotMayCall(caller: IsolatedCaller, method: string, lower: string): boolean {
   if (MANAGED_BOT_CALLS.test(`${method} ${lower}`)) return true;
@@ -376,9 +376,12 @@ const ORDER_GET_PATH = /^\/api\/orders(\/[^/]+(\/preview-brief)?)?$/;
 // text of an issue or pull request (`pan review discussion`).
 const GITHUB_STATE_GET_PATH = /^\/api\/github\/(pull-requests\/(by-issue\/[^/]+|[^/]+\/[^/]+\/\d+(\/wait)?)|discussions\/[^/]+\/[^/]+\/\d+|ci\/[^/]+\/[^/]+(\/wait)?)$/;
 
+// PAN-8214: the playbooks for its own issue, and the runs that it asked for itself. The service judges both by the token.
+const PLAYBOOK_GET_PATH = /^\/api\/playbooks(\/runs(\/[^/]+(\/wait)?)?)?$/;
+
 function isolatedGetAllowed(lower: string, lowerNoSlash: string): boolean {
   if (ISOLATED_GET_ALLOWLIST_EXACT.has(lower) || ISOLATED_GET_ALLOWLIST_EXACT.has(lowerNoSlash)) return true;
-  if (ORDER_GET_PATH.test(lower) || GITHUB_STATE_GET_PATH.test(lower)) return true;
+  if (ORDER_GET_PATH.test(lower) || GITHUB_STATE_GET_PATH.test(lower) || PLAYBOOK_GET_PATH.test(lower)) return true;
   return ISOLATED_GET_ALLOWLIST_PREFIXES.some((prefix) => lower === prefix.slice(0, -1) || lower.startsWith(prefix));
 }
 

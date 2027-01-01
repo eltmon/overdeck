@@ -31,6 +31,8 @@ import type { BrowserHostInternals, ServerTab } from '../host-types.js';
 import { feature as tabDownloads, saveBufferAsDownload } from '../tab-downloads.js';
 import { buildNavigationPolicyInput } from '../navigation-policy.js';
 import { SessionControl } from '../session-control.js';
+import { ownVendorForTest } from '../../fleet/__tests__/own-vendor.js';
+import { setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../tests/helpers/overdeck-test-db.js';
 import { claimForAgent } from '../tab-control.js';
 import { PASSKEY_BINDING, PASSKEY_CANCEL } from '../passkey-watch-script.js';
 import { feature as tabPasskeys } from '../tab-passkeys.js';
@@ -245,6 +247,31 @@ describe('control', () => {
     await expect(fake.browser.status(agentA, operatorTab)).rejects.toMatchObject({ code: 'browser_profile_unattended' });
     fake.viewers.set(operatorTab, 1);
     await expect(fake.browser.status(agentA, operatorTab)).resolves.toMatchObject({ tabId: operatorTab, visible: true });
+  });
+});
+
+describe('a vendor whose write access has one owner (PAN-8213)', () => {
+  it('gives an agent no tab on its pages, where the operator may be signed in, and leaves the others alone', async () => {
+    const odb = setupOverdeckTestDb();
+    try {
+      const fake = fakeHost();
+      const scope = { kind: 'issue', issueId: 'PAN-1' } as const;
+      const [vendor, other] = [fake.add(scope), fake.add(scope)];
+      fake.live.get(vendor)!.page.currentUrl = 'https://github.com/acme/shop/settings';
+      const work = vi.fn(async () => 'ran');
+      const run = async (tabId: string) => fake.browser.runMutation(agentA, await fake.browser.resolveTarget(agentA, tabId), work);
+      await expect(run(vendor)).resolves.toBe('ran');
+
+      ownVendorForTest();
+      work.mockClear();
+      await expect(run(vendor)).rejects.toMatchObject({ code: 'browser_vendor_owned' });
+      const read = await fake.browser.resolveTarget(agentA, vendor);
+      await expect(fake.browser.runRead(read, work)).rejects.toMatchObject({ code: 'browser_vendor_owned' });
+      expect(work).not.toHaveBeenCalled();
+      await expect(run(other)).resolves.toBe('ran');
+    } finally {
+      teardownOverdeckTestDb(odb);
+    }
   });
 });
 

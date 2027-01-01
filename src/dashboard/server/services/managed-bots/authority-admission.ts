@@ -61,12 +61,14 @@ import { managedBotAutomationLimit } from '../../../../lib/overdeck/managed-bot-
 import { MANAGED_BOT_TOOL_CALL, managedBotToolOfGrant } from '../../../../lib/overdeck/managed-bot-ability-records.js';
 import { listManagedBotNotes, listWaitingManagedBotEffects } from '../../../../lib/overdeck/managed-bot-effect-records.js';
 import { managedBotChatOfJob } from '../../../../lib/overdeck/managed-bot-chat-records.js';
+import { type WriteRequest, writePrincipal } from '../../../../lib/fleet/owner-route.js';
 import { getManagedBot, listManagedBots } from '../../../../lib/overdeck/managed-bot-records.js';
 import { managedBotJobOfSession } from '../../../../lib/overdeck/managed-bot-runner.js';
 import { isPersonCredential } from '../../person-credential.js';
 import { credentialScopes, type DashboardCredential } from '../../routes/dashboard-auth.js';
 import { approvalGate } from '../approval-gate.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
+import type { ManagedBotRouteSender } from './routes-port.js';
 
 /** Where a request came in. A new door adds a member here and gets the same decision. */
 export type ManagedBotIngress =
@@ -74,7 +76,14 @@ export type ManagedBotIngress =
   /** An entry of To approve, by its id. */
   | { readonly via: 'message'; readonly messageId: string }
   /** A caller of a bot that is published over A2A, as its credential named it (PAN-8206). */
-  | { readonly via: 'a2a'; readonly caller: Pick<ServedCallerRecord, 'id' | 'label'> };
+  | { readonly via: 'a2a'; readonly caller: Pick<ServedCallerRecord, 'id' | 'label'> }
+  /** A request for a change at a vendor, for the bot that owns the account (PAN-8213). Who asked was read from their credential before. */
+  | { readonly via: 'write'; readonly request: Pick<WriteRequest, 'id' | 'requester'> }
+  /** Somebody who wrote to a bot in a connected chat or tracker, as the verified event of the provider named them (PAN-8194). */
+  | { readonly via: 'route'; readonly sender: ManagedBotRouteSender };
+
+/** Who somebody in a chat or a tracker is to a bot. The same person id in another workspace is somebody else. */
+export const managedBotRoutePersonId = ({ provider, installationId, id }: Pick<ManagedBotRouteSender, 'provider' | 'installationId' | 'id'>): string => `${provider}/${installationId}/${id}`;
 
 export interface ManagedBotCaller {
   readonly principal: ManagedBotPrincipal;
@@ -99,6 +108,8 @@ export interface ManagedBotAdmission {
   identify(ingress: ManagedBotIngress): Promise<ManagedBotCaller | null>;
   /** What the caller may do at the bot now. */
   rightsAt(caller: ManagedBotCaller, botId: string): readonly ManagedBotRight[];
+  /** Why the session of a bot may not ask another bot now; null when it may. Nobody else is refused here. */
+  mayAskOn(caller: ManagedBotCaller): ManagedBotAnswer | null;
   request(ingress: ManagedBotIngress, botId: string, body: unknown): Promise<ManagedBotAnswer>;
   job(credential: DashboardCredential | null, jobId: string): Promise<ManagedBotAnswer>;
   stop(credential: DashboardCredential | null, jobId: string): Promise<ManagedBotAnswer>;
@@ -199,6 +210,11 @@ export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = def
   async function identify(ingress: ManagedBotIngress): Promise<ManagedBotCaller | null> {
     if (ingress.via === 'credential') return ingress.credential === null ? null : callerOfCredential(ingress.credential);
     if (ingress.via === 'a2a') return { principal: servedPrincipal(ingress.caller), installation: ingress.caller.id, source: 'a2a', own: null, parentJobId: null };
+    if (ingress.via === 'write') return { principal: writePrincipal(ingress.request), installation: await deps.selfId(), source: 'write', own: null, parentJobId: null };
+    if (ingress.via === 'route') {
+      const { sender } = ingress;
+      return { principal: { kind: 'chat', id: managedBotRoutePersonId(sender), label: (sender.label.trim() || sender.id).slice(0, LABEL_MAX) }, installation: sender.installationId, source: sender.provider, own: null, parentJobId: null };
+    }
     const origin = deps.messageOrigin(ingress.messageId);
     if (origin === null) return null;
     return {
@@ -216,6 +232,14 @@ export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = def
 
   /** The session of a bot that the launch has not put behind its boundary. */
   const unconfirmed = (caller: ManagedBotCaller): boolean => caller.parentJobId !== null && getManagedBotJob(caller.parentJobId)?.mode !== 'brokered';
+
+  function mayAskOn(caller: ManagedBotCaller): ManagedBotAnswer | null {
+    if (caller.parentJobId === null) return null;
+    if (unconfirmed(caller)) return NOT_ALLOWED;
+    if (caller.principal.kind === 'a2a') return managedBotRefusals.outsideCaller;
+    // The operator confirmed one bot with a few steps (PAN-8192), so its work is not handed to another one.
+    return managedBotAutomationLimit(caller.parentJobId) === null ? null : IN_A_RULE;
+  }
 
   /** The job, when it is the caller's to see or to stop. A caller that runs a job reaches that job and what it filed. */
   function ownJob(caller: ManagedBotCaller, jobId: string, right: 'view' | 'stop'): ManagedBotJobRecord | null {
@@ -258,14 +282,13 @@ export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = def
   return {
     identify,
     rightsAt,
+    mayAskOn,
 
     async request(ingress, botId, body) {
       const caller = await identify(ingress);
       if (caller === null) return UNKNOWN_SOURCE;
-      if (unconfirmed(caller)) return NOT_ALLOWED;
-      if (caller.parentJobId !== null && caller.principal.kind === 'a2a') return managedBotRefusals.outsideCaller;
-      // The operator confirmed one bot with a few steps (PAN-8192), so its work is not handed to another one.
-      if (caller.parentJobId !== null && managedBotAutomationLimit(caller.parentJobId) !== null) return IN_A_RULE;
+      const refusal = mayAskOn(caller);
+      if (refusal) return refusal;
       const bot = getManagedBot(botId);
       if (!rightsAt(caller, botId).includes('request')) {
         if (bot) noteManagedBotDenial(botId, caller.principal, 'no-grant', deps.now());

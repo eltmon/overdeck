@@ -12,8 +12,10 @@ ChatGPT or Claude that adds a remote MCP server by URL. It uses the same
 [MCP server](/configuration/mcp) and tools as everything else, with a token
 you can scope and revoke. This page covers MCP clients only. To ask Overdeck for
 work from a chat, see [Slack](/configuration/slack) and
-[Google Chat](/configuration/google-chat). Overdeck has no native
-Discord or Telegram bot integration.
+[Google Chat](/configuration/google-chat). To ask your own managed bots from
+Telegram or Discord, see [Telegram and Discord](#let-people-ask-it-from-telegram-or-discord),
+and from Feishu, Lark or Messages on a Mac, see
+[Feishu, Lark and Messages](#let-people-ask-it-from-feishu-lark-or-messages).
 
 There are two ways in, and both keep the traffic encrypted until it reaches
 hardware you control:
@@ -162,6 +164,33 @@ Click **Memory and tools** beside the bot. There you write what the bot always f
 [notes](/configuration/memory#memory-of-a-managed-bot), and let it use
 [connected tools](/features/conversations#let-a-bot-use-a-connected-tool) of its projects.
 
+### Connect a Google account or an app
+
+A managed bot can work with your mail, calendars, chosen files and other apps. You connect each account for one bot and one project, and allow
+each tool of it.
+
+**Before you start:** the bot is on this computer and has a project. For Google you need an
+[OAuth client of your own](/configuration/mcp#your-google-client), for other apps a Composio project or an MCP server in Claude Code.
+
+1. Click **Memory and tools** beside the bot, then **Accounts and apps**.
+2. Click **Connect an account**. Choose the service, what the bot can do, and the project.
+3. Sign in on the page of the service. This gives the bot nothing yet.
+4. Click **Allow a tool**, and choose what the bot may use.
+
+For example, allow `Release Echo` to search mail with the label `For Echo` and to write drafts. Ask it in its chat to answer such a mail, and it writes a draft.
+To get a draft for each new mail, also [make a rule](/configuration/triggers) for **New mail** with the same bot and project. Sending a draft
+waits for you: you read the recipients and the whole text, then click **Approve once** or **Deny**. Somebody who may ask the bot cannot approve it.
+
+The bot can also ask for an account in a chat. Only the card with **Set it up** is such a request. Text that looks like one has no buttons.
+
+**When a sign-in ends,** the chat and the page say so, and only that account stands still. Click **Sign in again** and take the same account.
+For an app through Composio, you then allow each tool again.
+
+**To stop it,** click **Disconnect** at the account. Its tools are gone at once, and the sign-in is deleted on this computer.
+
+[Accounts and apps of a managed bot](/configuration/mcp#accounts-and-apps-of-a-managed-bot) has the whole table of accesses, a longer example, and what
+to do when something does not work.
+
 ### Keep track of what it promised
 
 A bot writes down what it promised to do and has not done yet. Each promise is an *item*. Click **Show items** on the Bots
@@ -207,7 +236,143 @@ Bo now has a Home of their own with the bot. Bo sees only the work Bo asked for,
 A step that already ran is not undone. Their chats with the bot close to them at once. **Pause** on the bot
 stops new work of everybody.
 
+To share a bot with one named person by an invitation, or to work with several people and bots in one room, see
+[Share a bot with named people](/configuration/shared-sessions#share-a-bot-with-named-people) and
+[Rooms across machines](/configuration/linked-machines#rooms-across-machines).
+
 Being named in a message, being let into a chat, or having a task or an item gives nobody the right to ask or to approve.
+
+### Let people ask it from Slack, Google Chat, GitHub or Linear
+
+Press **Show accounts** on the Bots page to put a bot behind an account that is connected to Overdeck. You choose the channels, spaces, repositories or teams and the people who can ask it. A preview shows an example message and who answers, and sends nothing. The answer comes back into the same thread, and only you approve what the bot does beyond that.
+
+The steps, an example and what to do when an answer is missing: [Slack](/configuration/slack#ask-a-named-bot), [Google Chat](/configuration/google-chat#ask-a-named-bot), [GitHub](/configuration/issue-trackers#ask-a-named-bot) and [Linear](/configuration/linear-agent#ask-a-named-bot).
+
+### Let people ask it from Telegram or Discord
+
+You connect a Telegram or Discord bot of your own with its token. It brings the messages to Overdeck, and your managed bots answer there under its name. Overdeck talks to Telegram and Discord from your computer, so you need no public address and no overdeck.ai account.
+
+**Before you start:**
+
+- You have a managed bot, for example `Ops` with the handle `@ops`, on the computer that runs this dashboard. It uses Claude Code.
+- Overdeck runs on that computer when somebody writes.
+- **For Telegram:** you have a Telegram account. Make a new bot for Overdeck alone, because only one program can receive its messages.
+- **For Discord:** you have a Discord account, and the right to add a bot to the server, when it should work in one.
+
+**Connect it.** The example is a Telegram bot:
+
+1. In Telegram, write `/newbot` to [@BotFather](https://t.me/BotFather) and answer its questions. It gives you a token.
+2. In Overdeck, open **Bots**, press **Show accounts**, then **Connect a chat app**. Choose the service.
+3. Paste the token and press **Check the token**. You see whose token it is, what the bot can do there and which computer receives for it. Nothing has changed yet.
+4. Press **Connect**. Nobody can write to the bot so far, not even you.
+5. Press **Link my account**, open the link and press **Start** in Telegram. The link works once, within 15 minutes.
+6. Press **Send me a test**. Only you get it, in your direct chat with the bot.
+7. Press **Connect a bot to it**. Choose `Ops`, the places and the people who can ask it. **Show what would happen** shows an example and sends nothing. Then press **Connect**.
+
+For Discord, make an application in the [Discord Developer Portal](https://discord.com/developers/applications), open **Bot** and press **Reset Token** to get the token. Switch off **Public Bot**, so that only you can add it to a server. In step 5, send the line that Overdeck shows, such as `link …`, to the bot as a direct message. Press **Add it to a server** before step 7, so that you can choose the channels and roles of that server.
+
+**Use it.** Write this to the bot in Telegram:
+
+```text
+@ops what changed since yesterday?
+```
+
+`Ops` answers in the same chat. In a group, begin with the name of the Telegram bot: `@your_helper_bot @ops what changed since yesterday?`
+
+- **In a group or server, the bot acts only on what is for it:** a mention, or a reply to one of its messages. In Telegram also a command with its name.
+- **Each thread is a chat of its own:** a topic of a Telegram forum, a Discord thread, a direct chat, and in a group or channel a message with the replies to it. None of them sees the files, the approvals or the history of another one.
+- **`stop`** ends what the bot does for you in that thread.
+
+**Let others ask.** Press **Invite somebody** and send the link, or the line for Discord, to one person. It works once, within a day. Being on the list gives access to no bot: add the person to a bot with **Edit** under **Connected accounts**. In Discord you can add a role instead, such as `@Team (Lab)`. Then everybody with that role can ask. Overdeck asks Discord about the role before each request, so somebody who loses it cannot ask any more, also not in a thread that has begun.
+
+**Who may approve.** Only you, in Overdeck. A person, a role or an invitation gives the right to ask and to read the answers, and nothing else. Every message of somebody else [waits for your approval](/configuration/to-approve) before a model reads it. When a bot wants to do more than answer, the step waits on the Bots page. The group reads only that something waits, and no answer there approves it.
+
+**When something goes wrong:**
+
+| You see | What to do |
+| --- | --- |
+| `Telegram does not accept this token. Copy it again.` | Copy the whole token from @BotFather. In Discord, reset it and copy the new one. |
+| `Telegram sends the messages of this bot to …` | Another program receives them at that address. Use another bot, or check **Stop sending them to …**. That program then gets nothing any more. |
+| **Received elsewhere** | Another program receives with the same token. Stop it, or make a new token and enter it under **New token**. |
+| **Needs a new token** | The token was made useless at Telegram or Discord. Enter the new one under **New token**. The people, the bots and the chats stay. |
+| **Not reached** | Nothing. Overdeck tries again by itself. |
+| `Nothing started: you cannot ask this bot from here.` | The person is on the list, but not at this bot. Add them, or a role they have, with **Edit** under **Connected accounts**. They write again. |
+| Somebody gets no answer at all | They are not on the list and have no role that a bot was given to. The bot says nothing to strangers. Invite them. |
+| `The file … is too large for this chat, so it was not sent.` | Telegram or Discord takes no file of this size. Overdeck does not send it anywhere else. Open the chat of the bot in Overdeck and download it there. |
+| `Nobody knows whether it arrived` | Look in Telegram or Discord. Overdeck does not send it again, because it could arrive twice. The text is in the chat of the bot. |
+| Messages were not read while Overdeck was off | Overdeck skips Telegram and Discord messages that are older than half an hour, and the page says how many. Discord can also forget messages during a long break, and those are not counted. Their writers send them again. |
+
+**Stop it.** Press **Disconnect** on the page of the Telegram or Discord bot. Overdeck receives nothing from it any more, what waits to be sent is not sent, messages that wait for your approval are deleted, the bots behind it stop their work for its people, and the token is deleted here. To make the token useless everywhere, send `/revoke` to @BotFather, or reset it in the Discord Developer Portal. To stop only one person, press **Take off** beside them, and in Discord also take away the role.
+
+<Note>
+This was tested with made-up Telegram and Discord events, and not yet with the real services.
+</Note>
+
+### Let people ask it from Feishu, Lark or Messages
+
+These work like Telegram and Discord: a connection brings the messages to Overdeck, and your managed bots answer there. Everything runs on **one computer**, the one on which you connect it. It needs no public address and no overdeck.ai account.
+
+| | Feishu and Lark | Messages |
+| --- | --- | --- |
+| What you connect | An app that your company made | The Apple account of a Mac |
+| Where Overdeck runs | On any computer | On that Mac |
+| What you enter | The app ID and the app secret | A yes, and two permissions in macOS |
+
+Feishu and Lark are two services. Feishu is for mainland China, and Lark for everywhere else. An app, its people and its chats exist in only one of them.
+
+**Before you start:**
+
+- You have a managed bot, for example `Ops` with the handle `@ops`, on the computer that runs this dashboard. It uses Claude Code.
+- Overdeck runs on that computer when somebody writes.
+- **For Feishu or Lark:** you can make an app in the developer console of your company, and somebody there can approve it. Use an app for Overdeck alone: the service gives each message to only one of the programs that are connected with an app.
+- **For Messages:** a Mac that runs Overdeck and is signed in to iMessage. With your own account, only you can ask, in the chat with yourself. To let other people ask, use a Mac with an Apple account that only the bot uses.
+
+**Connect Lark.** Feishu works the same, in its own console:
+
+1. Open the [Lark developer console](https://open.larksuite.com/app), or the one of [Feishu](https://open.feishu.cn/app). Make a custom app and add the feature **Bot**.
+2. Under **Permissions & Scopes**, add `im:message.p2p_msg:readonly`, `im:message.group_at_msg:readonly`, `im:message`, `im:resource`, `im:chat:readonly`, `contact:user.base:readonly` and `tenant:tenant:readonly`. Publish a version of the app, and have it approved.
+3. In Overdeck, open **Bots**, press **Show accounts**, then **Connect a chat app**, and choose **Lark**.
+4. Enter the app ID and the app secret from **Credentials**, and press **Check the app**. You see the bot, its company, what it can do and which computer receives for it. Nothing has changed yet. Then press **Connect**.
+5. In the console, open **Events & Callbacks**. Choose to receive events through a **persistent connection**, add the event `im.message.receive_v1`, and publish a version again. The console can ask for an open connection, and that is why this comes after step 4.
+6. In Overdeck, press **Link my account** and send the line, such as `link …`, to the bot as a direct message. It works once, within 15 minutes.
+7. Press **Send me a test**. Overdeck says who got it and which computer sent it, for example `The test was sent to Ada from Desk, and to nobody else.`
+8. Press **Connect a bot to it**, and choose `Ops`, the places and the people.
+
+**Use it.** In a direct chat, write `@ops what changed since yesterday?`. In a group, mention the app first: `@Helper @ops what changed since yesterday?`. `Ops` answers in the same thread. `stop` ends what it does for you there.
+
+**Connect Messages.** On the Mac:
+
+1. Open **Bots**, press **Show accounts**, then **Connect a chat app**, and choose **Messages**.
+2. Choose **My own account** or **An account for the bot alone**.
+3. In System Settings on the Mac, open **Privacy & Security**. Under **Full Disk Access**, switch on the app that runs Overdeck. Under **Automation**, switch on Messages for it. macOS can also ask you for the second one.
+4. Check **Overdeck may read and send in Messages on this Mac**, press **Check this Mac**, then **Connect**.
+5. Press **Link my account**. With your own account, send the line to your own address. With an account for the bot, send it to that account from your phone.
+6. Go on with steps 7 and 8 above.
+
+Overdeck reads the words only of chats in which somebody sent a code of yours, and nothing from before you connected it. While a code is open, it also looks for that code in new messages of other chats. It keeps nothing of them and gives them to no bot. To work in a group, a person whom you invited sends their code there, and each request begins with `@ops` or replies to the bot. Only iMessage counts, not SMS.
+
+**Who may approve.** Only you, in Overdeck. Being on the list or in a group gives the right to ask and to read the answers, and nothing else. Every message of somebody else [waits for your approval](/configuration/to-approve) before a model reads it. A step that waits is decided on the Bots page, and no answer in the chat approves it, also not yours.
+
+**When something goes wrong:**
+
+| You see | What to do |
+| --- | --- |
+| `Lark does not accept this app id and app secret. Copy both again.` | Copy both again. An app of Feishu does not work as one of Lark. Nothing was connected. |
+| `Lark does not say to which company this app belongs.` | Add `tenant:tenant:readonly`, publish a version of the app, and check again. |
+| `Messages works only on a Mac, and this computer is none.` | Open Overdeck on one of the linked Macs that the page names, and connect it there. If it names none, [link a Mac](/configuration/linked-machines). |
+| **On another computer** | Another computer receives for it, for example because you brought only the database of Overdeck here. Nothing moves by itself. Disconnect it there if it still runs, then press **Reconnect on this computer**. The people, the bots and the chats stay. |
+| **Another account** | Somebody signed in with another Apple account, or the app belongs to another company now. Go back to the account, or press **Disconnect** and connect it again. |
+| **Permission missing** | Give the permission again. Overdeck looks every 5 minutes. |
+| **Needs a new app secret** | Press **New app secret** and enter the new one. |
+| `Nothing started: you cannot ask this bot from here.` | The person is on the list, but not at this bot. Add them with **Edit** under **Connected accounts**. They write again. |
+| The bot sends nothing into a group in Messages any more | Somebody joined or left. Press **Invite somebody**, and a person of the group sends the new code there. |
+| Messages were not read | Overdeck was off for more than half an hour, or it could not tell in Messages who wrote. The page says how many. Their writers send them again. |
+
+**Stop it.** Press **Disconnect**. Overdeck receives nothing from there any more, and the bots stop their work for its people. The app secret is deleted here. Messages that wait for your approval or wait to be sent are deleted, and Overdeck keeps only who wrote them and when. If you connect the same account again, nobody is on its list. To make the app secret useless everywhere, reset it in the developer console. To take the permissions of the Mac back, open **Privacy & Security** there.
+
+<Warning>
+Nobody has tried this with a real company in Feishu or Lark, or with a real Mac. It was tested with made-up events and a made-up Messages database. Apple does not document how Messages stores its texts, so a new version of macOS can break it. Send yourself a test before you rely on it.
+</Warning>
 
 ### Stop it and bring it back
 

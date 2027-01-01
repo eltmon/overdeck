@@ -198,6 +198,7 @@ function defaultConversationResponse(method: string, url: string): Response | un
   if (method === 'GET' && url === '/api/anywhere/chat-ties') return Response.json({ ties: [] });
   // PAN-8208: the line about the newest delegation of the conversation.
   if (method === 'GET' && url.startsWith('/api/agent-directory/log?callerId=')) return Response.json({ records: [], nextCursor: null });
+  if (method === 'GET' && url.startsWith('/api/playbooks/runs?')) return Response.json({ runs: [], mayDecide: false });
   return undefined;
 }
 

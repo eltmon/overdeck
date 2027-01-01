@@ -17,6 +17,7 @@ import { createConversation, getConversationByName, reactivateConversationForSpa
 import { startWork } from '../cv.js';
 import { generateFixedPointPrompt, checkHook, initHook } from '../hooks.js';
 import { generateLauncherScript } from '../launcher-generator.js';
+import { launchWorkspaceEnv } from '../fleet/owner-restrict.js';
 import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { getProviderForModel, setupCredentialFileAuth, clearCredentialFileAuth } from '../providers.js';
 import { resolveHarness } from '../harness-resolve.js';
@@ -404,7 +405,7 @@ async function spawnRunWithoutConsentClaim(
 
   const launcherContent = generateLauncherScript({
     role,
-    workingDir: workspace,
+    workingDir: workspace, workspaceEnv: await launchWorkspaceEnv(workspace),
     changeDir: false,
     setTerminalEnv: true,
     providerExports,

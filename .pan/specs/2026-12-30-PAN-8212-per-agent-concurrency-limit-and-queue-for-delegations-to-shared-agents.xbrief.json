@@ -1,0 +1,342 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:45:34.000Z",
+    "updated": "2027-01-01T04:39:44.376Z",
+    "author": "overdeck",
+    "description": "Plan for PAN-8212: Per-agent concurrency limit and queue for delegations to shared agents"
+  },
+  "plan": {
+    "id": "pan-8212",
+    "title": "Per-agent concurrency limit and queue for delegations to shared agents",
+    "status": "running",
+    "author": "agent:codex",
+    "sequence": 4,
+    "created": "2026-12-30T21:45:34.000Z",
+    "updated": "2027-01-01T04:39:44.376Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8212",
+        "label": "PAN-8212",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8205",
+        "label": "Prerequisite PAN-8205",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8211",
+        "label": "Prerequisite PAN-8211",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8193",
+        "label": "Prerequisite PAN-8193",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "agent-fleets"
+    ],
+    "narratives": {
+      "Problem": "Backpressure shared specialists across concurrent callers. Queueing must not reserve caller budget or launch a worker before a slot is available.",
+      "Proposal": "Prerequisites: PAN-8205 (client), PAN-8211 (log), PAN-8193 (upkeep). Follow .pan/drafts/pan-8212.md. A requester may supply task input. Only a separately authenticated operator with the relevant grant may approve a sensitive effect. Never derive that grant from chat text, task ownership, schedule creation, relay identity or worker ancestry.",
+      "NonGoals": "Do not publish a release or broaden credentials. Respect the original issue scope."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "admit",
+          "expected": "Simultaneous requests with limit one produce one active job and a queued job in position one. Jobs for another target start independently.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Per-agent concurrency limit and queue for delegations to shared agents"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "admit",
+            "criterion": "admit.ac1"
+          }
+        },
+        {
+          "id": "drain",
+          "expected": "Cancel versus dequeue has one winner and no stranded reservation. A timed-out entry names the target and limit and never reaches it.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Per-agent concurrency limit and queue for delegations to shared agents"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "drain",
+            "criterion": "drain.ac1"
+          }
+        },
+        {
+          "id": "controls",
+          "expected": "An operator sees the waiting position change and can cancel once. An unrelated user cannot inspect briefs or cancel another request.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Per-agent concurrency limit and queue for delegations to shared agents"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "controls",
+            "criterion": "controls.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "The scheduler, durable delegation records and queue commands share a single slot allocation and cancellation transaction. The matching API, UI, tests and documentation expose those same states.",
+      "canonicalFilename": "2026-12-30-PAN-8212-per-agent-concurrency-limit-and-queue-for-delegations-to-shared-agents.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "admit",
+        "title": "Limit work per specialist",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:45:34.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8212",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/worker/start.ts",
+            "src/dashboard/server/routes/self-workers.ts",
+            "src/dashboard/server/routes/workers.ts",
+            "src/lib/cloister/budget-reservations.ts",
+            "src/lib/fleet/queue-admit.ts",
+            "src/lib/fleet/__tests__/queue-admit.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/fleet/__tests__/queue-admit.test.ts"
+          ],
+          "expected_outputs": [
+            "The admit test shows that simultaneous requests with limit one produce one active job and a queued job in position one. Jobs for another target start independently.",
+            "The admit test shows that ten waiting jobs hold no budget reservations. Raising the limit drains eligible entries in order and lowering it never kills active work."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Persist FIFO admission by canonical target across aliases, projects and callers on the dispatch host. Enforce again at the receiving host for hosted specialists. Default one active A2A task and unlimited local roles unless configured. Validate positive limits. Atomically link queue entry, deadline, sequence, lease and PAN-8211 ID. Share the same path for CLI, MCP and bot dispatch. Do not reserve funds, credentials or spawn until a slot is claimed. Follow FR-1. In `src/lib/fleet/queue-admit.ts` add `admitQueue`. Integrate with `src/lib/agents/worker/start.ts`, `src/dashboard/server/routes/self-workers.ts`, `src/dashboard/server/routes/workers.ts`, `src/lib/cloister/budget-reservations.ts`. Cover both outcomes in `src/lib/fleet/__tests__/queue-admit.test.ts`. See WI-1 of .pan/drafts/pan-8212.md."
+        },
+        "items": [
+          {
+            "id": "admit.ac1",
+            "title": "The admit test shows that simultaneous requests with limit one produce one active job and a queued job in position one. Jobs for another target start independently.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "admit.ac2",
+            "title": "The admit test shows that ten waiting jobs hold no budget reservations. Raising the limit drains eligible entries in order and lowering it never kills active work.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drain",
+        "title": "Recheck queued work before dispatch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:45:34.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8212",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/worker/wait.ts",
+            "src/lib/agents/worker/report.ts",
+            "src/lib/overdeck/cost.ts",
+            "src/lib/fleet/queue-drain.ts",
+            "src/lib/fleet/__tests__/queue-drain.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/fleet/__tests__/queue-drain.test.ts"
+          ],
+          "expected_outputs": [
+            "The drain test shows that cancel versus dequeue has one winner and no stranded reservation. A timed-out entry names the target and limit and never reaches it.",
+            "Restart during active work preserves FIFO order and reconciles the original lease before the next start. A revoked grant blocks promotion."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Use a separate configurable queue timeout, default 15 minutes, with a monotonic ordering key and persisted wall-clock deadlines. On promotion recheck requester, policy, target, budget and cancellation, then reserve once via PAN-8193. Expire, refuse or cancel with explicit reason and release capacity. Recover leased work by matching live worker or remote task IDs. Never start an uncertain second copy. Follow FR-2. In `src/lib/fleet/queue-drain.ts` add `drainQueue`. Integrate with `src/lib/agents/worker/wait.ts`, `src/lib/agents/worker/report.ts`, `src/lib/overdeck/cost.ts`. Cover both outcomes in `src/lib/fleet/__tests__/queue-drain.test.ts`. See WI-2 of .pan/drafts/pan-8212.md."
+        },
+        "items": [
+          {
+            "id": "drain.ac1",
+            "title": "The drain test shows that cancel versus dequeue has one winner and no stranded reservation. A timed-out entry names the target and limit and never reaches it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drain.ac2",
+            "title": "Restart during active work preserves FIFO order and reconciles the original lease before the next start. A revoked grant blocks promotion.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "controls",
+        "title": "Inspect or cancel queued jobs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:45:34.000Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8212",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/AgentsDirectory.tsx",
+            "src/dashboard/server/routes/agent-directory.ts",
+            "src/dashboard/frontend/src/components/Agents/directory/queue-controls.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/__tests__/queue-controls.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Agents/directory/__tests__/queue-controls.test.tsx"
+          ],
+          "expected_outputs": [
+            "The controls test shows that an operator sees the waiting position change and can cancel once. An unrelated user cannot inspect briefs or cancel another request.",
+            "Completion immediately updates the next item and the terminal log. Unset local limits preserve ordinary parallel work."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Expose effective limit, active count, authorized position, deadline and cancellation on the existing conversation and delegation views. Allow a target owner to set a limit and show local versus remote enforcement. Log changes and transitions. Hide other callers’ job contents. Follow FR-3. In `src/dashboard/frontend/src/components/Agents/directory/queue-controls.tsx` add `ControlsQueue`. Integrate with `src/dashboard/frontend/src/components/chat/ConversationPanel.tsx`, `src/dashboard/frontend/src/components/Agents/directory/AgentsDirectory.tsx`, `src/dashboard/server/routes/agent-directory.ts`. Cover both outcomes in `src/dashboard/frontend/src/components/Agents/directory/__tests__/queue-controls.test.tsx`. See WI-3 of .pan/drafts/pan-8212.md."
+        },
+        "items": [
+          {
+            "id": "controls.ac1",
+            "title": "The controls test shows that an operator sees the waiting position change and can cancel once. An unrelated user cannot inspect briefs or cancel another request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "controls.ac2",
+            "title": "Completion immediately updates the next item and the terminal log. Unset local limits preserve ordinary parallel work.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:45:34.000Z",
+        "metadata": {
+          "kind": "docs",
+          "difficulty": "simple",
+          "issueLabel": "pan-8212",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "reference/agents-directory.mdx",
+            "reference/workers.mdx",
+            "docs/agent-fleets/queue.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "reference/agents-directory.mdx shows how to limit work per specialist with prerequisites, a refusal and a recovery path.",
+            "docs/agent-fleets/queue.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Explain how to limit work per specialist in reference/agents-directory.mdx and reference/workers.mdx. Include prerequisites, a worked example, who may approve, failure recovery and how to stop it. In docs/agent-fleets/queue.md record state ownership, authorization checks and the test evidence for admit, drain, controls. Keep module headers in sync."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "reference/agents-directory.mdx shows how to limit work per specialist with prerequisites, a refusal and a recovery path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "docs/agent-fleets/queue.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "admit",
+        "to": "drain",
+        "type": "blocks"
+      },
+      {
+        "from": "drain",
+        "to": "controls",
+        "type": "blocks"
+      },
+      {
+        "from": "controls",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
