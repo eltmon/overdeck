@@ -3,8 +3,9 @@
  * only. `IntegrationInstallHost` (install.ts) and `SlackInstallHost` (slack-install.ts) extend it.
  *
  * It owns the install schema, the record, ownership checks, the allowlist and its view, the dedupe
- * table (its ids are deleted by the object's alarm, install-expiry.ts), the queue of installs and uninstalls and the calls
- * back to the owning account Durable Object.
+ * table (its ids are deleted by the object's alarm, install-expiry.ts), the queue of installs and uninstalls, the
+ * deletion of a connection that nobody signed in to again (`endUnrenewed`, PAN-7697) and the calls back to the owning
+ * account Durable Object.
  * Everything that talks to a provider stays in the subclass, so this file names no provider.
  *
  * `adopt` stores an install after the account has its index row, because that row is the only way to
@@ -17,7 +18,7 @@ import type { Deps, Env } from '../env.ts';
 import { INTERNAL } from '../env.ts';
 import { json } from '../http.ts';
 import { logFrame } from '../log.ts';
-import { expireRows } from './install-expiry.ts';
+import { deletionTime, expireRows } from './install-expiry.ts';
 
 export const INSTALL_SCHEMA: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS install (
@@ -123,6 +124,25 @@ export abstract class InstallHostBase {
     return json({ ok: true });
   }
 
+  /** PAN-7697: deletes the connection when nobody signed in again in time. The object's alarm calls it. */
+  async endUnrenewed(): Promise<void> {
+    await this.exclusive(async () => {
+      // A sign-in that was being stored when the alarm came has finished by now.
+      const row = this.row();
+      const deletesAt = row === null ? null : deletionTime(row);
+      if (row === null || deletesAt === null || deletesAt > this.deps.now()) return;
+      // The account first: with the record gone nobody would know which account still has the workspace's name.
+      try {
+        await this.callAccount(row.account_do_id, INTERNAL.integrationRemoved, { provider: this.provider, workspaceId: row.workspace_id });
+      } catch {
+        logFrame('install-unrenewed', row.environment_id, 'remove_failed');
+        return;
+      }
+      this.wipe();
+      logFrame('install-unrenewed', row.environment_id, 'deleted');
+    });
+  }
+
   /** D-6140-13: what another overdeck.ai account does not take over with the workspace. */
   protected resetForTakeover(): void {
     this.ctx.storage.sql.exec('DELETE FROM allowlist');
@@ -135,7 +155,7 @@ export abstract class InstallHostBase {
   }
 
   protected status(caller: string | null): Response {
-    // Rows stored before they had an alarm get one here (PAN-7696).
+    // Rows stored before they had an alarm get one here (PAN-7696, PAN-7697).
     void expireRows(this.ctx, this.deps.now());
     const row = this.owned(caller);
     return row === null ? json({ error: 'unknown_install' }, 404) : json(this.view(row));
@@ -180,6 +200,7 @@ export abstract class InstallHostBase {
   }
 
   protected view(row: InstallRow): IntegrationInstallView {
+    const deletesAt = deletionTime(row);
     return {
       provider: this.provider,
       workspaceId: row.workspace_id,
@@ -189,6 +210,7 @@ export abstract class InstallHostBase {
       installedAt: row.installed_at,
       installer: { id: row.installer_id, name: row.installer_name },
       allowlist: this.allowlistRows(),
+      ...(deletesAt === null ? {} : { deletesAt }),
     };
   }
 

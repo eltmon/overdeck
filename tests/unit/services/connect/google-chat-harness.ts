@@ -64,6 +64,18 @@ export function storageShim(db: DatabaseSync) {
     storage: {
       sql: sqlShim(db),
       setAlarm: async (at: number) => { alarm.at = at; },
+      transactionSync: <T>(closure: () => T): T => {
+        db.exec('SAVEPOINT t');
+        try {
+          const value = closure();
+          db.exec('RELEASE t');
+          return value;
+        } catch (err) {
+          db.exec('ROLLBACK TO t');
+          db.exec('RELEASE t');
+          throw err;
+        }
+      },
       deleteAll: async () => {
         for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>) db.exec(`DROP TABLE ${name}`);
         alarm.at = null;
@@ -158,6 +170,9 @@ interface InstallId {
 }
 const installId = (name: string): InstallId => ({ name, toString: () => name });
 
+/** A Google Chat connection is always `active`, so the alarm never asks for its host (PAN-7697). */
+const noHost = (provider: string): never => { throw new Error(`the alarm asked for the ${provider} host`); };
+
 export function googleChatWorld(options: { account?: (call: ObjectCall, init: RequestInit) => Response | Promise<Response>; env?: Json; fetch?: typeof fetch } = {}) {
   const clock = { now: NOW };
   const deps: Deps = {
@@ -245,7 +260,7 @@ export function googleChatWorld(options: { account?: (call: ObjectCall, init: Re
     files: (): string[] => [...fileIds].filter((id) => databases.has(id)),
     /** Runs `alarm()` of every object as index.ts does; without `all` only where its time has come. */
     async runAlarms({ all = false } = {}): Promise<void> {
-      for (const { ctx, alarm } of storages.values()) if (all || (alarm.at !== null && alarm.at <= clock.now)) await installAlarm(ctx, deps);
+      for (const { ctx, alarm } of storages.values()) if (all || (alarm.at !== null && alarm.at <= clock.now)) await installAlarm(ctx, deps, noHost);
     },
     rows: (name: string, table: string): Json[] => (databases.get(name)?.prepare(`SELECT * FROM ${table}`).all() ?? []) as Json[],
     /** Every value stored in every object, as one text. */
