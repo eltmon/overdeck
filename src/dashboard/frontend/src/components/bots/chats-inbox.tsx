@@ -75,7 +75,8 @@ export function InboxManagedBotChats() {
   const drafts = useChatDrafts((state) => state.drafts);
   const [sending, setSending] = useState<string | null>(null);
   const [failed, setFailed] = useState<{ key: string; error: string } | null>(null);
-  const [isWide, setIsWide] = useState(true);
+  // Null until the page is measured. Before that a chat would take the keyboard and then be hidden.
+  const [isWide, setIsWide] = useState<boolean | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLElement>(null);
   const wentBack = useRef(false);
@@ -120,7 +121,7 @@ export function InboxManagedBotChats() {
   }, [address.chat]);
 
   // Whoever comes from another page has lost the button they used. The chat takes the keyboard, or, without room for it, the list.
-  const isReady = bot !== null && list.data !== undefined;
+  const isReady = bot !== null && list.data !== undefined && isWide !== null;
   useEffect(() => {
     if (isReady && document.activeElement === document.body) listRef.current?.querySelector<HTMLElement>('[aria-current]')?.focus();
   }, [isReady]);
@@ -234,7 +235,7 @@ export function InboxManagedBotChats() {
           </>
         )}
       </nav>
-      {bot && list.data && (
+      {bot && list.data && isWide !== null && (
         <div className={`min-h-0 min-w-0 flex-1 ${isWide || address.chat !== null ? 'flex' : 'hidden'}`}>
           <ManagedBotChatThread
             key={draftKey}
