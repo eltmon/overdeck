@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8193",
   "created": "2027-01-01T02:29:21.909Z",
-  "updated": "2027-01-01T03:13:23.869Z",
+  "updated": "2027-01-01T03:13:24.307Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,6 +50,11 @@
     "tidy.ac2": {
       "status": "completed",
       "doneAt": "2027-01-01T03:13:23.868Z"
+    },
+    "guide": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8193",
+      "claimedAt": "2027-01-01T03:13:24.307Z"
     }
   }
 }
