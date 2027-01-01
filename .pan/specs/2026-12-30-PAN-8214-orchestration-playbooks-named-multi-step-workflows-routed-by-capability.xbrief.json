@@ -2,18 +2,18 @@
   "xBRIEFInfo": {
     "version": "0.8",
     "created": "2026-12-30T21:46:28.000Z",
-    "updated": "2026-12-30T21:48:27.237Z",
+    "updated": "2027-01-01T06:11:12.904Z",
     "author": "overdeck",
     "description": "Plan for PAN-8214: Orchestration playbooks: named multi-step workflows routed by capability"
   },
   "plan": {
     "id": "pan-8214",
     "title": "Orchestration playbooks: named multi-step workflows routed by capability",
-    "status": "proposed",
+    "status": "running",
     "author": "agent:codex",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-30T21:46:28.000Z",
-    "updated": "2026-12-30T21:48:27.237Z",
+    "updated": "2027-01-01T06:11:12.904Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8214",
@@ -340,5 +340,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
