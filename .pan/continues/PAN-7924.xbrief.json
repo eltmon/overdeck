@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7924",
   "created": "2027-01-01T23:05:12.803Z",
-  "updated": "2027-01-01T23:15:49.900Z",
+  "updated": "2027-01-01T23:15:50.987Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "frontend-comments.ac3": {
       "status": "completed",
       "doneAt": "2027-01-01T23:15:49.899Z"
+    },
+    "server-comments": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7924",
+      "claimedAt": "2027-01-01T23:15:50.987Z"
     }
   }
 }
