@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8467",
   "created": "2027-01-01T22:32:40.689Z",
-  "updated": "2027-01-01T22:41:40.087Z",
+  "updated": "2027-01-01T22:48:09.582Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2027-01-01T22:41:32.760Z"
     },
     "shared-doors": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8467",
-      "claimedAt": "2027-01-01T22:41:40.087Z"
+      "claimedAt": "2027-01-01T22:41:40.087Z",
+      "doneAt": "2027-01-01T22:48:09.582Z"
+    },
+    "shared-doors.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:48:09.582Z"
+    },
+    "shared-doors.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:48:09.582Z"
+    },
+    "shared-doors.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:48:09.582Z"
+    },
+    "shared-doors.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:48:09.582Z"
+    },
+    "shared-doors.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:48:09.582Z"
     }
   }
 }
