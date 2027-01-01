@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8439",
   "created": "2027-01-01T19:52:12.400Z",
-  "updated": "2027-01-01T19:54:10.090Z",
+  "updated": "2027-01-01T19:54:11.097Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "true-prompt-status.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T19:54:10.090Z"
+    },
+    "member-terminal-restart": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8439",
+      "claimedAt": "2027-01-01T19:54:11.097Z"
     }
   }
 }
