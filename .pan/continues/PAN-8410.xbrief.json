@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8410",
   "created": "2027-01-01T14:43:39.312Z",
-  "updated": "2027-01-01T15:03:15.492Z",
+  "updated": "2027-01-01T15:03:15.957Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -158,6 +158,11 @@
     "agent-texts.ac2": {
       "status": "completed",
       "doneAt": "2027-01-01T15:03:15.492Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8410",
+      "claimedAt": "2027-01-01T15:03:15.957Z"
     }
   }
 }
