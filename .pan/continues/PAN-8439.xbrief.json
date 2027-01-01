@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-8439",
   "created": "2027-01-01T19:52:12.400Z",
-  "updated": "2027-01-01T19:55:22.510Z",
+  "updated": "2027-01-01T20:12:50.834Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2027-01-01T20:12Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2027-01-01T20:12:50.833Z"
+    }
+  ],
   "items": {
     "true-prompt-status": {
       "status": "completed",
@@ -75,5 +81,14 @@
       "status": "completed",
       "doneAt": "2027-01-01T19:55:22.510Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2027-01-01T20:12:50Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8439\n\n# Review — PAN-8439\n## Verdict: CHANGES REQUESTED — the new reconnect test in shared-session-status.test.ts fails in about 1 of 4 runs\n## Context\n- Run ID: agent-pan-8439-review-07e23d56\n- Manifest: .pan/review/agent-pan-8439-review-07e23d56/context.json\n- Branch / workspace: feature/pan-8439, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8439 (PR #8442)\n- HEAD reviewed: 07e23d56f84b2987ff9d14f03c39414bc5868259\n- Base / prior cycle SHA: 6e9bfac1e98b4931050f418206567c027d5fed38 / none\n\n## Blocking Findings\n### [correctness] New test is not deterministic — `src/dashboard/server/services/__tests__/shared-session-status.test.ts:178`\n- Severity: !\n- Classification / requirement scope: validation gap (test defect, not a product defect); in_pr_scope (true-prompt-status, second criterion)\n- Trigger and changed-code connection: \"a contributor who was away reads after the reconnect that the prompt was not delivered (PAN-8439)\", added by this PR, submits `c1` and `c2` with only five `setImmediate` turns between them, on the real clock. Both entries can get the same `arrived_at` millisecond. `listLiveForeignMessages` sorts `ORDER BY arrived_at, id` (`src/lib/overdeck/foreign-message-records.ts:383`), and the id is random. So `approveOldest()` can approve `c2` first.\n- Expected / observed / impact: expected delivery order `['Run the tests', 'Then lint']`; observed `['Then lint', 'Run the tests']`, then a 5 s timeout. It failed in 3 of 13 local runs at this HEAD. The test runs in a required CI shard. CI retries once, so if runs are independent about 1 in 20 CI runs goes red, on this PR and, after the merge, on main and every other PR. It is also the only test that proves this criterion through the real gate, hub and viewer.\n- Evidence: 1 failure in the first combined run, 2 in 12 runs of the file alone. Each time the assertion showed the same swapped order. The tie is inferred from that order and the SQL; I did not log the timestamps.\n- Fix: make the order certain. Either approve by what the entry says (find the entry whose text is `Run the tests`, then the other one), or make sure the clock has moved on between the two submits. Do not change the product sort for this. Run the file about 20 times afterwards.\n\n## Non-blocking Findings\nNone. The product code is correct as far as I traced it; only the test must change.\n\n## Coverage\nChanged files:\n- `approval-writer-status.ts`: reviewed. Rounds up, at least 1, whole minutes from 120 s. Both callers pass only the record, so `nowMs` is the real time.\n- `shared-session-door.ts`: reviewed. One event key for `admit` and the failure; `event_key` is UNIQUE, so one entry changes. Store errors are caught with a fixed log line; only a controller is told here.\n- `submit-queue.ts`, `peer-hub.ts`: reviewed. The callback runs before the early returns; the 409 path requeues and does not call it; a closed queue reports no outcome (non-goal). The first tick comes 1 s after the enqueue, while the gate writes `sent` right after `run`.\n- `foreign-message-records.ts`: reviewed. Changes only a `sent` row, parameterised SQL.\n- `share-host.ts`: reviewed. Only `endExcept` is inside the try.\n- `ws-terminal.ts`, `ws-terminal-member.ts`, `ws-terminal-close.ts`: reviewed. The lookup moved unchanged; the second close is ignored by `closeTerminal`; a detach during the wait opens no stream.\n- `docs/SHARED-SESSIONS.md`, `docs/DASHBOARD-AUTH.md`, `configuration/shared-sessions.mdx`, `changelog.d/pan-8439.md`: reviewed, they match the code.\n- Seven test files: reviewed; one blocking finding.\n- `.pan/` draft, spec and continue file: the draft was read in full and the continue file in full; the spec was checked only through the criteria in the manifest.\n\nDimensions:\n- Correctness: one test finding.\n- Security: a member is authorised by the session name of an agent with a known issue, before the lookup. The shared lookup also resolves `term_*` handles, but those name no agent state, so they are refused with 403 first. The member path still has no write side.\n- Performance: no new blocking work; one indexed update per failed delivery. The restart wait polls as it does for the operator.\n- Requirements and UX: see the matrix.\n\nAcceptance criteria:\n1. Countdown wording: met (`approval-writer-status.test.ts`, door test at 29 s).\n2. Failure replayed after a reconnect: met in code and by the door test with the fake clock; the end-to-end proof is the unstable test above.\n3. Controller hears the failure, with their own excerpt: met (door test with a suggestion and an owner edit; status test with 500).\n4. Contributor still gets one `submit-ack rejected`; \"Decided\" has the sentence: met (`peer-hub.test.ts`, door test).\n5. Storage failure logs no person, code or text; docs: met.\n6. Member waits for a restart and gets the new terminal: met (`ws-terminal-member.test.ts`, real route).\n7. No terminal, or unknown session, gives 4404: met.\n8. Herdr without an answer gives 4504: met. That no second close is logged follows from the `readyState` check in `closeTerminal`; no test asserts the log.\n9. No keystroke reaches the pane; leaving during the wait opens nothing: met.\n10. `docs/DASHBOARD-AUTH.md` Terminals paragraph: met.\n11. `resume()` opens conversation and timelapse shares after a cleanup error: met (`share-host.test.ts`).\n12. One warning without code, person or error text: met.\n\n## Verification\n- Seven changed test files: 236 passed, 1 failed (the finding above). `shared-session-status.test.ts` alone, 12 runs: 10 passed, 2 failed.\n- Nine neighbouring test files (terminal socket, team door, queue, bridge, delivery audit): 96 passed.\n- `npm run lint:circular`: passed. `npm run lint:liveness`: passed.\n- `npm run lint:effect-diagnostics`: passed, 207 known, none new.\n- Overdeck's verification gate (install and type-check): passed on this PR. CI `dist` and `integrations` passed; the test, lint, build and e2e jobs were still pending, so they are unverified.\n- CodeRabbit skipped this PR; there were no findings or author replies to answer.\n- Not run: a live feature stack. The author says the same.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8439/.pan/review/agent-pan-8439-review-07e23d56/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8439 -m \"Fixed review issues\"`"
+    }
+  ]
 }
