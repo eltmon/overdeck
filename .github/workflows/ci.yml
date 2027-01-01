@@ -268,9 +268,20 @@ jobs:
       - name: Pack the bare-host subject
         uses: ./.github/actions/bare-host-subject
 
+      # PAN-7650: the smoke installs the subject four times. This step fills npm's
+      # cache before the line below, and the smoke installs from it without the
+      # network, so a network failure here is a setup failure.
+      - name: Download the packages of the subject
+        env:
+          npm_config_cache: ${{ runner.temp }}/npm-cache
+        run: node scripts/ci/install-deps.mjs package "$(ls "$RUNNER_TEMP"/subject/*.tgz)"
+
       - *setup-failed
 
       - name: npx replace smoke
+        env:
+          npm_config_cache: ${{ runner.temp }}/npm-cache
+          npm_config_offline: 'true'
         run: node scripts/npx-replace-smoke.mjs --tarball "$(ls "$RUNNER_TEMP"/subject/*.tgz)" --work-dir "$RUNNER_TEMP/npx-replace"
 
       - uses: actions/upload-artifact@v4

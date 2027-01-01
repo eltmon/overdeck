@@ -5,8 +5,9 @@
  * Exit 0: each text arrived once, in order. Exit 1: it did not, or a tool is missing.
  */
 import { spawn } from 'node:child_process';
+import { lookup } from 'node:dns/promises';
 import { accessSync, constants, createWriteStream, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { basename, delimiter, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const CASE = process.argv[2];
@@ -30,8 +31,17 @@ const DEADLINE = Date.now() + 10 * 60_000;
 
 const read = (path) => { try { return readFileSync(path, 'utf8'); } catch { return ''; } };
 
+/** npx does not say that an install script failed; only the log of npm does. */
+function failedInstallScripts() {
+  const folder = join(HOME, '.npm', '_logs');
+  let files;
+  try { files = readdirSync(folder); } catch { return []; }
+  return files.flatMap((file) => read(join(folder, file)).split('\n')).filter((line) => /info run .*\{ code: [^0]/.test(line));
+}
+
 function fail(message) {
   console.error(`::error::clean-machine ${CASE}: ${message}`);
+  for (const line of failedInstallScripts()) console.error(`npm: an install script failed: ${line}`);
   console.error(`--- dashboard log (end) ---\n${read(SERVER_LOG).split('\n').slice(-120).join('\n')}`);
   console.error(`--- fake claude log ---\n${read(CLAUDE_LOG)}`);
   process.exit(1);
@@ -140,6 +150,8 @@ const absent = ['git', 'jq', 'tmux', 'herdr', 'curl', 'sudo', ...(CASE === 'desk
 for (const tool of absent) {
   if (onPath(tool)) fail(`the image has ${tool}, so this run proves nothing`);
 }
+const nuget = await lookup('api.nuget.org', { all: true }).then((found) => found.map(({ address }) => address).join(', '), (error) => error.code);
+if (nuget !== '127.0.0.1') fail(`api.nuget.org is not blocked (it resolves to ${nuget}), so this run proves nothing`);
 mkdirSync(join(HOME, '.local', 'bin'), { recursive: true });
 writeFileSync(join(HOME, '.local', 'bin', 'claude'), FAKE_CLAUDE, { mode: 0o755 });
 mkdirSync(join(HOME, 'fake-prompt'));
@@ -178,6 +190,16 @@ async function startDashboard(what, previousPid) {
 }
 
 const firstRun = await startDashboard('the dashboard answers');
+
+// ─── The installation brought no graphics card parts (PAN-7650) ───────────────
+
+const npxFolder = join(HOME, '.npm', '_npx');
+const installed = CASE === 'npx' ? readdirSync(npxFolder).map((name) => join(npxFolder, name, 'node_modules')) : ['/app/node_modules'];
+for (const folder of installed) {
+  const onnx = readdirSync(folder, { recursive: true }).find((path) => basename(path) === 'onnxruntime-node');
+  if (onnx) fail(`the installation has ${join(folder, onnx)}, whose install script needs api.nuget.org`);
+}
+console.log(`✓ no onnxruntime-node in ${installed.join(', ')}`);
 
 // ─── The first conversation, before Overdeck has its tools ────────────────────
 

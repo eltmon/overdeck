@@ -13,6 +13,10 @@
 #   desktop  debian:12-slim, which has no Node.js either; starts the server the
 #            way the desktop app does, with a Node.js that is not on PATH.
 #
+# api.nuget.org is blocked in every container (PAN-7650): a package with an install
+# script once downloaded graphics card parts from there, and no installation of
+# Overdeck on Linux finished when that server did not answer.
+#
 # CI runs both on every pull request (`clean-machine-linux` in ci.yml).
 set -euo pipefail
 
@@ -73,6 +77,8 @@ WORK_DIR="$(cd "$WORK_DIR" && pwd)"
 # The user in the containers is 1000:1000, whoever runs this script.
 chmod 777 "$WORK_DIR/logs" "$WORK_DIR/app"
 
+# A connection to it is refused at once.
+blocked=(--add-host api.nuget.org:127.0.0.1)
 mounts=(-v "$DRIVER_DIR:/smoke:ro" -v "$TARBALL:/subject/core.tgz:ro" -v "$WORK_DIR/logs:/logs")
 
 if [ "$CASE" = npx ]; then
@@ -83,14 +89,14 @@ else
   node=/app/runtime/app-node
   mounts+=(-v "$WORK_DIR/app:/app:ro")
   # The desktop app ships the installed package and a Node.js of its own.
-  docker run --rm -u 1000:1000 -e HOME=/tmp -v "$TARBALL:/subject/core.tgz:ro" -v "$WORK_DIR/app:/app" "$NODE_IMAGE" \
+  docker run --rm "${blocked[@]}" -u 1000:1000 -e HOME=/tmp -v "$TARBALL:/subject/core.tgz:ro" -v "$WORK_DIR/app:/app" "$NODE_IMAGE" \
     sh -ec 'mkdir /app/runtime; cp "$(command -v node)" /app/runtime/app-node; cd /app; npm install --no-fund --no-audit --loglevel=error /subject/core.tgz' \
     || setup_error 'the package could not be installed'
 fi
 
 # env -i in the driver drops everything of this shell, so no CI variable reaches Overdeck.
 rc=0
-docker run --rm --init -u 1000:1000 "${mounts[@]}" "$image" "$node" /smoke/in-container.mjs "$CASE" || rc=$?
+docker run --rm "${blocked[@]}" --init -u 1000:1000 "${mounts[@]}" "$image" "$node" /smoke/in-container.mjs "$CASE" || rc=$?
 case "$rc" in
   0|1) exit "$rc" ;;
   *) setup_error "the container ended with $rc" ;;
