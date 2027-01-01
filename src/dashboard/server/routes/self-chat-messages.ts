@@ -1,6 +1,7 @@
 /**
  * `POST /api/self/chat-messages` `{ text?, files?, replyTo?, place? }` (PAN-8348): a conversation prepares a message for
- * its connected Slack channel or Google Chat space. It waits in "To approve", and only the owner sends it.
+ * its connected Slack channel or Google Chat space. It goes out at once (PAN-8465). When the owner wants to see messages
+ * of Overdeck first, it waits in "To approve", and only they send it.
  *
  * Auth: the route-scope table asks for `tell`, and the handler for the token of a conversation: an agent has no
  * connected chat. The conversation comes from the token, never from the body. The browser never calls it.
@@ -35,6 +36,7 @@ const TOO_LONG = { error: `The text is longer than ${ANSWER_POST_MAX_CHARS} char
 const NOT_A_CONVERSATION = { error: 'only a conversation can prepare a message for a connected chat', code: 'not-a-conversation' } as const;
 const NO_CHATS = { error: 'No chat is connected on this machine now.', code: 'no-connected-chats' } as const;
 const NOTE = 'Your operator decides whether this message goes out. Do not write that it was sent. You do not hear what they decide.';
+const SENT_NOTE = 'The message is posted. Do not send it again.';
 
 const isName = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '' && value.length <= NAME_MAX_CHARS;
 
@@ -68,10 +70,10 @@ export async function handleSelfChatMessage(credential: DashboardCredential | nu
   if (preparedMessages === null) return { status: 409, body: NO_CHATS };
   const result = await preparedMessages.prepare(resolved.caller.agentId, message);
   if (!result.ok) return { status: result.status, body: { error: result.error, code: result.code } };
-  const { place, service, thread, replaced, kept, left, folders } = result;
+  const { place, service, thread, replaced, sent, kept, left, folders } = result;
   return {
     status: 200,
-    body: { status: 'waits', place, service, thread, replaced, kept, refused: left.map(({ name, why }) => ({ name, why: chatFileWhyText(why) })), folders, note: NOTE },
+    body: { status: sent ? 'sent' : 'waits', place, service, thread, replaced, kept, refused: left.map(({ name, why }) => ({ name, why: chatFileWhyText(why) })), folders, note: sent ? SENT_NOTE : NOTE },
   };
 }
 
