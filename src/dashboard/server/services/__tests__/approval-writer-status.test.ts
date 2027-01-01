@@ -29,11 +29,21 @@ const CASES: readonly (readonly [string, Partial<ForeignMessageRecord>, 'waits' 
 
 describe('writerStatusOf', () => {
   it.each(CASES)('%s', (_case, change, state, text) => {
-    expect(writerStatusOf(record(change))).toEqual({ state, text });
+    expect(writerStatusOf(record(change), -29_991)).toEqual({ state, text });
+  });
+
+  it.each([
+    ['1 second before the end of 30', 1_000, '1 second'],
+    ['at a deadline that has passed', -5_000, '1 second'],
+    ['with 29 seconds and a part left', 28_200, '29 seconds'],
+    ['with 150 seconds left', 150_000, '2 minutes'],
+  ])('names the time that is left of a countdown, %s', (_case, left, words) => {
+    const now = 1_000_000;
+    expect(writerStatusOf(record({ autoAtMs: now + left, autoSeconds: 300 }), now).text).toBe(`Your message goes on in ${words} unless ed stops it. No model has read it.`);
   });
 
   it.each(CASES)('never says that the owner edited the text: %s', (_case, change, state, text) => {
-    const edited = writerStatusOf(record({ ...change, editedText: 'the words of ed' }));
+    const edited = writerStatusOf(record({ ...change, editedText: 'the words of ed' }), -29_991);
     expect(edited).toEqual({ state, text });
     expect(edited.text).not.toMatch(/edit|chang|words of ed/i);
   });
