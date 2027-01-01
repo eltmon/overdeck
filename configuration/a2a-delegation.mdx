@@ -67,6 +67,8 @@ March is the strongest month.
 
 - **What the agent learns about you:** the task, the issue id, the id of the caller and its parent, and
   that the request came through Overdeck. Never a key of another service.
+- **One at a time:** while the agent works on a task from this Overdeck, the next one waits in line and starts by itself. The operator can
+  [change the limit](/reference/agents-directory#limit-how-much-an-agent-does-at-once).
 - **Follow-ups:** the agent remembers your earlier tasks for the same issue and parent. Another caller,
   parent or issue starts fresh. `--fresh-context` (`freshContext: true`) starts again.
 - **When it asks something back,** the report has the status `blocked` (exit 4). Send the answer to the same agent

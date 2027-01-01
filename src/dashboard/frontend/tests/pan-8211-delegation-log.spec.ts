@@ -132,7 +132,7 @@ for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone',
     waiting(`dlg_wait_${name}`, summary);
     await page.setViewportSize(size);
     await open(page);
-    await expect(row(page, summary)).toContainText('Waiting, number 1 in line', { timeout: 15_000 });
+    await expect(row(page, summary)).toContainText('Starting', { timeout: 15_000 });
     const cancel = log(page).getByRole('button', { name: `Cancel: ${summary}` });
     if (name === 'phone') expect((await cancel.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await cancel.focus();
@@ -257,14 +257,14 @@ for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone',
     });
   }
 
-  test(`the top bar names all three views and keeps everything inside (${name})`, async ({ page }, info) => {
+  test(`the top bar names all five views and keeps everything inside (${name})`, async ({ page }, info) => {
     await page.setViewportSize(size);
     const heights: number[] = [];
-    for (const [view, label] of [['live', 'Live'], ['history', 'History'], ['log', 'Delegations']]) {
+    for (const [view, label] of [['live', 'Live'], ['history', 'History'], ['log', 'Delegations'], ['capabilities', 'Capabilities'], ['policy', 'Policy']]) {
       await page.goto(`${dashboard.baseUrl}/agents?view=${view}`, { waitUntil: 'domcontentloaded' });
       const bar = page.locator('[data-component="fleet-agents-view"] [data-component="top-bar"]');
       const links = bar.getByRole('navigation', { name: 'Agents views' }).getByRole('link');
-      await expect(links).toHaveText(['Live', 'History', 'Delegations'], { timeout: 15_000 });
+      await expect(links).toHaveText(['Live', 'History', 'Delegations', 'Capabilities', 'Policy'], { timeout: 15_000 });
       await expect(bar.locator('[aria-current="page"]')).toHaveText(label!);
       if (view === 'live') await expect(bar.locator('[data-component="agents-meta"]')).toBeVisible();
       if (name === 'phone') heights.push((await bar.boundingBox())!.height);

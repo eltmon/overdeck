@@ -41,6 +41,9 @@
  * PAN-7937: Linear's context of a mention holds the comments of other people too. `contextToShow` leaves it out while
  * the gate has one of them.
  *
+ * PAN-8194: before all that, a comment, a reply or a label that names a managed bot goes to that bot (`managed-bots/routes-tracker.ts`),
+ * and so do later replies and a stop in the same session. It starts no agent and changes no run.
+ *
  * Processes start only through `launchPanCommandDetached` (D-1). `handle` awaits the spawn, never
  * the command's completion (D-3): a follower posts the outcome later. `handle` returns `retry` only
  * while every side effect so far is an idempotent upsert of the same session record (D-4).
@@ -105,6 +108,7 @@ import {
   scheduleDelegatedMention,
   type LinearReplyDeps,
 } from './factory-linearReply.js';
+import { changedSinceCard, currentManagedBotTracker, type LinearBotRequest, type ManagedBotRouteMatch, type ManagedBotRouteRefusal, type ManagedBotTrackerPort, targetOfManagedBot } from './managed-bots/routes-port.js';
 import { LinearMirrorLedger } from './linear-mirror-ledger.js';
 import type { LinearSessionRecord, LinearSessionStore } from './linear-sessions.js';
 
@@ -156,6 +160,8 @@ export interface LinearStartDeps extends LinearReplyDeps {
   /** PAN-7807: makes the project the home of the ticket; throws `IssueHomeRefusedError`. */
   setHome(issueId: string, projectKey: string): Promise<void>;
   launch(args: readonly string[], input: { readonly issueId: string; readonly cwd: string }): Promise<LaunchedCommand>;
+  /** PAN-8194: the named bots. Null: this server has none. */
+  bots?(): Pick<ManagedBotTrackerPort, 'linearBot' | 'askLinear' | 'stopLinear'> | null;
   /** PAN-7881: an approval starts nothing for an issue that was closed meanwhile. */
   isClosed(issueId: string): boolean;
   now(): number;
@@ -169,6 +175,46 @@ export interface LinearStartDeps extends LinearReplyDeps {
 function sessionIdOf(command: DelegationCommand): string | null {
   if (command.sessionId) return command.sessionId;
   return command.replyTo.kind === 'linear-agent-session' ? command.replyTo.sessionId : null;
+}
+
+/** Nothing works in a session with one of these states, so a bot that was asked there goes on with it. */
+const ENDED: readonly LinearSessionRecord['state'][] = ['stopped', 'refused', 'failed'];
+
+/** What a command is to the named bots, or null when it is about no issue. `labels` are those of a delegated issue. */
+function botRequestOf(command: DelegationCommand, sessionId: string, record: LinearSessionRecord | null, labels: readonly string[], writer: string | null): LinearBotRequest | null {
+  const parsed = parseIssueId(command.subject?.ref ?? record?.issueId ?? '');
+  if (parsed === null || parsed.format !== 'standard') return null;
+  return {
+    installationId: command.installationId, person: { id: command.actorId, name: writer }, issueId: parsed.raw.toUpperCase(), teamKey: parsed.prefix, sessionId,
+    text: command.action === 'stop' ? 'stop' : command.action === 'start' || command.action === 'steer' ? command.text?.trim() ?? '' : '', labels, hasWork: record !== null && !ENDED.includes(record.state),
+  };
+}
+
+/** Gives a command to the named bot it is for. Null: it is for none. */
+async function passToBot(run: Run, record: LinearSessionRecord | null, labels: readonly string[] = [], context: string | null = null): Promise<IntegrationHandlerOutcome | null> {
+  const { command, approved, passed } = run;
+  const bots = run.deps.bots?.() ?? null;
+  const request = bots && botRequestOf(command, run.sessionId, record, labels, approved?.writer.name ?? null);
+  const match = request && await bots.linearBot(request);
+  const changed = approved === undefined ? null : changedSinceCard(approved.target, match?.kind === 'bot' ? match : null);
+  if (changed !== null) {
+    run.held = match?.kind === 'refused' ? match.text : changed;
+    return run.failed('other_bot');
+  }
+  if (!bots || !request || !match) return null;
+  if (match.kind === 'refused') {
+    await run.postBestEffort({ type: 'response', body: match.text });
+    return run.done(`bot_${match.code.replace('-', '_')}`);
+  }
+  if (match.isStop) {
+    await run.postBestEffort({ type: 'response', body: await bots.stopLinear(match) });
+    return run.done('bot_stop');
+  }
+  run.needsModel();
+  const said = await bots.askLinear(match, { ...request, eventId: command.event.id, entryId: passed.entryId ?? null, context, url: command.subject?.url ?? null });
+  run.handedOn = true;
+  await run.postBestEffort({ type: 'thought', body: said });
+  return run.done('bot_asked');
 }
 
 /** The target contract the campaign map named: one command in, one handler outcome out. */
@@ -224,6 +270,12 @@ async function writtenInLinear(command: DelegationCommand, context: IntegrationH
           text: shown,
           context: async () => ({ quoted }),
         };
+  /** The named bot that it is for; null when it is for none, and a refusal is a fixed text. */
+  const botTarget = async (labels: readonly string[] = []): Promise<{ readonly found: ManagedBotRouteMatch | ManagedBotRouteRefusal; readonly target: Partial<MessageTarget> | null } | null> => {
+    const request = botRequestOf(command, sessionId, record, labels, null);
+    const found = request && await deps.bots?.()?.linearBot(request) || null;
+    return found && { found, target: found.kind === 'refused' || found.isStop ? null : targetOfManagedBot(found) };
+  };
   const project = deps.resolveProject(id);
   const projectKey = project?.projectKey ?? null;
   const noHome = deps.missingHome(id);
@@ -245,11 +297,15 @@ async function writtenInLinear(command: DelegationCommand, context: IntegrationH
       if (isTransient(error)) throw error;
       return NO_MODEL;
     }
+    const bot = await botTarget(delegation?.delegatedToApp ? delegation.labels : []);
+    if (bot !== null) return waits(bot.target, text === '' ? delegatedText(id) : text, command.context ?? null);
     if (delegation === null || !delegation.delegatedToApp) return waits(await mention(), text, command.context ?? null);
     const shown = text === '' ? delegatedText(id) : text;
     if (noHome !== null || project === null) return waits(await choice(), shown);
     return waits(deps.trackerOf(id) === 'linear' ? { issueId: id, projectKey } : null, shown);
   }
+  const bot = await botTarget();
+  if (bot !== null) return waits(bot.target);
   if (record === null) return waits(await mention());
   if (record.installationId !== command.installationId || record.issueId !== id) return NO_MODEL;
   if (record.state === 'awaiting-project') {
@@ -329,10 +385,12 @@ async function handleStart(run: Run): Promise<IntegrationHandlerOutcome> {
   } catch (error) {
     return isTransient(error) ? run.retry() : run.failed('linear_refused');
   }
+  const context = run.command.action === 'start' ? contextToShow(run, id, run.command.context ?? null) : null;
+  const byBot = await passToBot(run, await run.deps.sessions.get(run.sessionId), delegation?.delegatedToApp ? delegation.labels : [], context);
+  if (byBot !== null) return byBot;
   if (delegation === null || !delegation.delegatedToApp) {
     // PAN-6149 D-2: a mention, not a delegation.
     const text = run.command.action === 'start' ? (run.command.text ?? '') : '';
-    const context = run.command.action === 'start' ? contextToShow(run, id, run.command.context ?? null) : null;
     return replyLinear({ kind: 'mention', id, teamKey, text, context }, run);
   }
 
@@ -378,6 +436,8 @@ function choosable(projects: readonly ProjectEntry[], noHome: MissingIssueHome |
 /** WI-7: the answer to the project question; any other reply goes to the reply module (PAN-6149). */
 async function handleSteer(run: Run, text: string): Promise<IntegrationHandlerOutcome> {
   const record = await run.deps.sessions.get(run.sessionId);
+  const byBot = await passToBot(run, record);
+  if (byBot !== null) return byBot;
   if (record === null || record.state !== 'awaiting-project') return replyLinear({ kind: 'reply', text, record }, run);
   const noHome = run.deps.missingHome(record.issueId);
   const eligible = choosable(await run.deps.listProjects(), noHome);
@@ -421,6 +481,8 @@ async function chooseHome(run: Run, issueId: string, teamKey: string, key: strin
 /** WI-8: stop the session's run, if it is the issue's active run (D-8). */
 async function handleStop(run: Run): Promise<IntegrationHandlerOutcome> {
   const record = await run.deps.sessions.get(run.sessionId);
+  const byBot = await passToBot(run, record);
+  if (byBot !== null) return byBot;
   if (record?.state === 'conversation' && record.conversationName !== undefined) return stopConversation(run, record.issueId, record.teamKey, record.projectKey, record.conversationName);
   if (record?.state === 'awaiting-project') {
     await run.record({ issueId: record.issueId, teamKey: record.teamKey, projectKey: record.projectKey, state: 'stopped' });
@@ -635,6 +697,7 @@ function defaultDeps(sessions: LinearStartDeps['sessions'], ledger: LinearMirror
     bindPrefix: bindIssuePrefix,
     setHome: setIssueHome,
     launch: launchIssueCommand,
+    bots: currentManagedBotTracker,
     isClosed: (issueId) => getSharedIssueService().getDerivedState(issueId)?.state === 'closed',
     now: () => Date.now(),
   };

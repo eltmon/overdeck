@@ -4,6 +4,9 @@
  * PAN-8186: above them, the bots Overdeck keeps itself (`identity-create.tsx`).
  * PAN-8187: and who may ask them, with the steps that wait for the operator (`authority-review.tsx`).
  * PAN-8190: and what the bots promised to do (`items-board.tsx`), at `/bots?view=items`.
+ * PAN-8192: and the rules that give them work by themselves (`automation-history.tsx`), at `/bots?view=rules`.
+ * PAN-8194: and the accounts people can ask them from (`routes-connections.tsx`), at `/bots?view=accounts`.
+ * PAN-8198: and the rooms in which several of them talk with people (`rooms-list.tsx`), at `/bots?view=rooms`.
  * PAN-8191: and the way to send them an issue or a pull request (`work-send.tsx`), at `/bots?send=<address>`.
  *
  * Every query uses the same key and query function Settings → Anywhere and Needs you use
@@ -55,13 +58,20 @@ import { BOT_ROW_KIND, machineFacts, parseBotsLink, statusItems, type BotsLink, 
 import { BotRow } from './BotRow';
 import { markBotsHintSeen } from './botsHint';
 import { otherRowActive, useBotsFlowStore } from './botsFlowStore';
+import { HistoryManagedBotAutomation, ManagedBotRulesEntry } from './automation-history';
 import { ReviewManagedBotAuthority } from './authority-review';
 import { InboxManagedBotChats } from './chats-inbox';
 import { SaveConversationAsBot } from './chats-save';
 import { CreateManagedBotIdentity } from './identity-create';
 import { BoardManagedBotItems, ManagedBotItemsEntry } from './items-board';
+import { CardsManagedBotApps } from './apps-cards';
 import { useBotsAddress } from './managedBotChatsApi';
 import { EditorManagedBotMemory } from './memory-editor';
+import { ConnectionsManagedBotRoutes, ManagedBotRoutesEntry } from './routes-connections';
+import { ListManagedBotRooms, ManagedBotRoomsEntry } from './rooms-list';
+import { PeopleManagedBotRooms } from './rooms-people';
+import { RoomManagedBotRooms } from './rooms-room';
+import { ManagedBotUpkeepPage } from './upkeep-page';
 import { SendManagedBotWork, SendManagedBotWorkEntry } from './work-send';
 
 export const UNKNOWN_LINK_NOTICE = 'The link asked for a bot Overdeck does not know. Pick one below.';
@@ -99,13 +109,19 @@ const DOT_CLASS: Record<StatusItem['tone'], string> = {
   ok: 'bg-success',
 };
 
-/** `/bots?bot=<id>` are the chats with that bot, `&view=memory` is what the bot knows and can use (PAN-8189), and `/bots?save=<conversation>` makes a bot of a conversation (PAN-8188). */
+/** `/bots?bot=<id>` are the chats with that bot, `&view=memory` is what the bot knows and can use (PAN-8189), `&view=apps` the accounts connected for it (PAN-8197), `&view=upkeep` what it may spend (PAN-8193), and `/bots?save=<conversation>` makes a bot of a conversation (PAN-8188). */
 export function BotsPage() {
-  const { bot, save, send, view } = useBotsAddress();
+  const { bot, chat, host, room, save, send, view } = useBotsAddress();
   if (save !== null) return <SaveConversationAsBot key={save} name={save} />;
   if (send !== null) return <SendManagedBotWork key={send} target={send} />;
   if (view === 'items') return <BoardManagedBotItems />;
+  if (view === 'rooms') return room === null ? <ListManagedBotRooms /> : <RoomManagedBotRooms key={room} room={{ id: room, host }} />;
+  if (view === 'rules') return <HistoryManagedBotAutomation />;
+  if (view === 'accounts') return <ConnectionsManagedBotRoutes />;
   if (bot !== null && view === 'memory') return <EditorManagedBotMemory key={bot} botId={bot} />;
+  if (bot !== null && view === 'apps') return <CardsManagedBotApps key={bot} botId={bot} chatId={chat} />;
+  if (bot !== null && view === 'upkeep') return <ManagedBotUpkeepPage key={bot} botId={bot} />;
+  if (bot !== null && view === 'people') return <PeopleManagedBotRooms key={bot} botId={bot} />;
   return bot === null ? <ManageBots isAtApprovals={view === 'approvals'} /> : <InboxManagedBotChats />;
 }
 
@@ -218,6 +234,9 @@ function ManageBots({ isAtApprovals }: { isAtApprovals: boolean }) {
       />
       <SendManagedBotWorkEntry />
       <ManagedBotItemsEntry />
+      <ManagedBotRoomsEntry />
+      <ManagedBotRulesEntry />
+      <ManagedBotRoutesEntry />
       <ReviewManagedBotAuthority takeFocus={isAtApprovals} />
 
       <h2 ref={connectHeadingRef} tabIndex={-1} className="mt-8 text-base font-medium text-foreground">Connect a bot to this machine</h2>

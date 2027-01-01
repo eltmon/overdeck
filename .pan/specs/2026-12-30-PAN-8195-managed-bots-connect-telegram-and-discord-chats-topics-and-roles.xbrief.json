@@ -1,0 +1,328 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:08:40.000Z",
+    "updated": "2027-01-01T06:50:16.477Z",
+    "author": "overdeck",
+    "description": "Plan for PAN-8195: Managed bots: connect Telegram and Discord chats, topics and roles"
+  },
+  "plan": {
+    "id": "pan-8195",
+    "title": "Managed bots: connect Telegram and Discord chats, topics and roles",
+    "status": "running",
+    "author": "agent:codex",
+    "sequence": 4,
+    "created": "2026-12-30T21:08:40.000Z",
+    "updated": "2027-01-01T06:50:16.477Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8195",
+        "label": "PAN-8195",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8194",
+        "label": "Prerequisite PAN-8194",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "managed-bots"
+    ],
+    "narratives": {
+      "Problem": "Add named bot setup, DMs, group mentions, forum topics, role grants, approved file delivery and thread continuity for Discord and Telegram. Coordinate shared transport with PAN-623.",
+      "Proposal": "After PAN-8194 (routes), follow .pan/drafts/pan-8195.md. A requester may supply task input. Only a separately authenticated operator with the relevant grant may approve a sensitive effect. Never derive that grant from chat text, task ownership, schedule creation, relay identity or worker ancestry.",
+      "NonGoals": "No release or automatic implementation start. Do not replace the connected bot API."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "telegram",
+          "expected": "Two forum topics keep isolated transcripts after reconnect. A repeated update creates a single item.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "telegram",
+            "criterion": "telegram.ac1"
+          }
+        },
+        {
+          "id": "discord",
+          "expected": "A server role grants request rights only. Removing that role blocks the next request even in an existing thread.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "discord",
+            "criterion": "discord.ac1"
+          }
+        },
+        {
+          "id": "manage",
+          "expected": "When only request rights are granted, the setup summary shows that approval stays with the operator. Revoke stops receivers and queued delivery.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "manage",
+            "criterion": "manage.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8195-managed-bots-connect-telegram-and-discord-chats-topics-and-roles.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "telegram",
+        "title": "Connect a Telegram bot to its host",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:08:40.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8195",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/chat-threads.ts",
+            "src/dashboard/server/routes/vault.ts",
+            "src/dashboard/server/services/managed-bots/messengers-telegram.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/messengers-telegram.test.ts",
+            "src/dashboard/server/routes/managed-bots.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/messengers-telegram.test.ts"
+          ],
+          "expected_outputs": [
+            "Two forum topics keep isolated transcripts after reconnect. A repeated update creates a single item.",
+            "An unauthorized group user receives no private result. Conflicting webhook setup stops before any remote change and token values never appear in logs."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Check PAN-623 provider support at pickup and register the adapter with the shared router. Support BotFather handoff or vault-backed token entry, verification and explicit confirmation for webhook replacement. Persist update offsets on the host, use a single receiver, isolate private topics, forums, group mentions and reply chains. Reject stale backlog over 30 minutes and deduplicate update IDs. Follow FR-1. In `src/dashboard/server/services/managed-bots/messengers-telegram.ts` add `telegramManagedBotMessengers`. Integrate with `src/dashboard/server/services/chat-delegation.ts`, `src/dashboard/server/services/chat-threads.ts`, `src/dashboard/server/routes/vault.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/messengers-telegram.test.ts`. See WI-1 of .pan/drafts/pan-8195.md."
+        },
+        "items": [
+          {
+            "id": "telegram.ac1",
+            "title": "Two forum topics keep isolated transcripts after reconnect. A repeated update creates a single item.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "telegram.ac2",
+            "title": "An unauthorized group user receives no private result. Conflicting webhook setup stops before any remote change and token values never appear in logs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "discord",
+        "title": "Route Discord roles and mentions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:08:40.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8195",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-thread-relay.ts",
+            "src/dashboard/server/services/chat-file-delivery.ts",
+            "src/dashboard/server/services/managed-bots/messengers-discord.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/messengers-discord.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/messengers-discord.test.ts"
+          ],
+          "expected_outputs": [
+            "A server role grants request rights only. Removing that role blocks the next request even in an existing thread.",
+            "A duplicate gateway event after resume produces one response. A DM and server thread never share attachments, approvals or history."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Support server install, private identity linking and single-use admin invitations with no account grant. Use the provider gateway or an existing verified event path. Route named mentions, per-server defaults, threads and DMs. Verify actor and guild role membership before every request. Reuse bounded file delivery and private operator review. Support approved replies, cancellation and rate-limit recovery. Follow FR-2. In `src/dashboard/server/services/managed-bots/messengers-discord.ts` add `discordManagedBotMessengers`. Integrate with `src/dashboard/server/services/chat-thread-relay.ts`, `src/dashboard/server/services/chat-file-delivery.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/messengers-discord.test.ts`. See WI-2 of .pan/drafts/pan-8195.md."
+        },
+        "items": [
+          {
+            "id": "discord.ac1",
+            "title": "A server role grants request rights only. Removing that role blocks the next request even in an existing thread.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "discord.ac2",
+            "title": "A duplicate gateway event after resume produces one response. A DM and server thread never share attachments, approvals or history.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "manage",
+        "title": "Manage chat access and disconnect",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:08:40.000Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8195",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/BotConnectDialog.tsx",
+            "src/dashboard/frontend/src/components/bots/messengers-manage.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/messengers-manage.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/messengers-manage.test.tsx"
+          ],
+          "expected_outputs": [
+            "When only request rights are granted, the setup summary shows that approval stays with the operator. Revoke stops receivers and queued delivery.",
+            "A service file limit produces a clear refusal without leaking a local path or redirecting the file to another channel."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Guide setup with actual bot identity, expected scopes, host, default target, permitted people and roles. Provide a private test preview, safe reconnect and revoke. Show text, files, delivery failures and scheduled results in the corresponding bot chat. Keep permission prompts private even when a group member answers a question. Follow FR-3. In `src/dashboard/frontend/src/components/bots/messengers-manage.tsx` add `ManageManagedBotMessengers`. Integrate with `src/dashboard/frontend/src/components/bots/BotConnectDialog.tsx`. Cover both outcomes in `src/dashboard/frontend/src/components/bots/__tests__/messengers-manage.test.tsx`. See WI-3 of .pan/drafts/pan-8195.md."
+        },
+        "items": [
+          {
+            "id": "manage.ac1",
+            "title": "When only request rights are granted, the setup summary shows that approval stays with the operator. Revoke stops receivers and queued delivery.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manage.ac2",
+            "title": "A service file limit produces a clear refusal without leaking a local path or redirecting the file to another channel.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:08:40.000Z",
+        "metadata": {
+          "kind": "docs",
+          "difficulty": "simple",
+          "issueLabel": "pan-8195",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/bots.mdx",
+            "configuration/to-approve.mdx",
+            "docs/managed-bots/messengers.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "configuration/bots.mdx shows how to connect a telegram bot to its host with prerequisites, a refusal and a recovery path.",
+            "docs/managed-bots/messengers.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Explain how to connect a telegram bot to its host in configuration/bots.mdx and configuration/to-approve.mdx. Include prerequisites, a worked example, who may approve, failure recovery and how to stop it. In docs/managed-bots/messengers.md record state ownership, authorization checks and the test evidence for telegram, discord, manage. Keep module headers in sync."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "configuration/bots.mdx shows how to connect a telegram bot to its host with prerequisites, a refusal and a recovery path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "docs/managed-bots/messengers.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "telegram",
+        "to": "discord",
+        "type": "blocks"
+      },
+      {
+        "from": "discord",
+        "to": "manage",
+        "type": "blocks"
+      },
+      {
+        "from": "manage",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

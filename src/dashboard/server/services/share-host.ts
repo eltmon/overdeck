@@ -30,6 +30,9 @@
  * timelapse share answers 409 `not_supported_for_scope`, and a share service that answers 400 to a
  * timelapse room (a Worker older than PAN-6708) maps to 502 `share_service_outdated` (D20).
  *
+ * A conversation behind a chat with a managed bot is never shared here (PAN-8198): a viewer would read past the limits of its bot.
+ * People come to such work through the bot itself (`managed-bots/rooms-membership.ts`).
+ *
  * Plain async class with injected seams, like `directory-client.ts` (D-8). Nothing here logs.
  */
 import type {
@@ -60,6 +63,7 @@ import {
   readShareUrl,
   type ShareUrlResult,
 } from '../../../lib/sharing/share-service.js';
+import { isManagedBotSession } from '../managed-bot-chat-fence.js';
 import { controlRefusal, type ControlRefusal } from '../sharing/controller.js';
 import { PeerHub, productionPeerHubDeps, type HostHub, type PeerHubContext } from '../sharing/peer-hub.js';
 import { productionTimelapsePeerHubDeps } from '../sharing/timelapse-share.js';
@@ -92,6 +96,8 @@ export interface ShareManagerDeps {
   records: { read: typeof readShareRecords; put: typeof putShareRecord; remove: typeof removeShareRecord };
   openSocket(url: string, headers: Record<string, string>): ShareSocket;
   now(): Date;
+  /** Whether the conversation belongs to a chat with a managed bot. */
+  isBotConversation(name: string): boolean;
   /** Builds the share's WebRTC hub (PAN-4474). Absent: no hub, signaling frames are ignored. */
   createHub?(ctx: PeerHubContext): HostHub;
   /** Reconnect backoff (D-2); tests pass [0]. Default SHARE_RECONNECT_DELAYS_MS. */
@@ -138,6 +144,10 @@ const REFUSAL_MESSAGES: Record<ControlRefusal, string> = {
   invalid_command: 'The host refused that action.',
 };
 const CLOSE_REPLACED = 4008;
+const BOT_CONVERSATION: CreateShareOutcome = {
+  kind: 'error', status: 409,
+  body: { error: 'managed_bot', message: 'This conversation belongs to a managed bot. Share the bot with named people instead.' },
+};
 
 function scopeKey(kind: string, id: string): string {
   return `${kind}\n${id}`;
@@ -220,6 +230,7 @@ export class ShareManager {
 
   async create(scope: ShareScope): Promise<CreateShareOutcome> {
     const key = scopeKey(scope.kind, shareScopeId(scope));
+    if (scope.kind === 'conversation' && this.deps.isBotConversation(scope.conversationId)) return BOT_CONVERSATION;
     const live = this.liveHostFor(key);
     if (live) return { kind: 'existing', view: viewOf(live.shortCode, live.record, live) };
     const pending = this.inFlight.get(key);
@@ -321,7 +332,9 @@ export class ShareManager {
     } catch {
       return [];
     }
-    const codes = Object.keys(records).filter((code) => !this.hosts.has(code));
+    const codes = Object.entries(records)
+      .filter(([code, record]) => !this.hosts.has(code) && !(record.scopeKind !== 'timelapse' && this.deps.isBotConversation(record.scopeId)))
+      .map(([code]) => code);
     if (codes.length === 0) return [];
     let base: ShareUrlResult;
     try {
@@ -633,6 +646,7 @@ function productionDeps(): ShareManagerDeps {
     records: { read: readShareRecords, put: putShareRecord, remove: removeShareRecord },
     openSocket: defaultOpenSocket,
     now: () => new Date(),
+    isBotConversation: isManagedBotSession,
     createHub: (ctx) =>
       ctx.scope.kind === 'timelapse'
         ? new PeerHub(ctx, productionTimelapsePeerHubDeps(ctx.scope.targetId))

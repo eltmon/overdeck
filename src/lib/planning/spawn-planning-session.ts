@@ -51,6 +51,7 @@ import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { launchAndCaptureManagedKimiSession } from '../runtimes/kimi-code.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { generateLauncherScript } from '../launcher-generator.js';
+import { launchWorkspaceEnv } from '../fleet/owner-restrict.js';
 import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { BLANKED_PROVIDER_ENV } from '../child-env.js';
 import { ensureWorkspacePanDir, getWorkspacePanPaths, writeWorkspaceContext } from '../pan-dir/index.js';
@@ -727,7 +728,7 @@ async function spawnClaimedPlanningSession(opts: SpawnPlanningOptions): Promise<
       generateLauncherScript({
         role: 'plan',
         harness: effectiveHarness,
-        workingDir: workspacePath,
+        workingDir: workspacePath, workspaceEnv: await launchWorkspaceEnv(workspacePath),
         setTerminalEnv: true,
         overdeckEnv: { agentId: sessionName, issueId: issue.identifier, sessionType: 'plan' },
         gitGuardMode: 'default',

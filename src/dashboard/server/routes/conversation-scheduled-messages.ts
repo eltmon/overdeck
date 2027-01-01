@@ -10,6 +10,7 @@ import { jsonResponse } from '../http-helpers.js';
 import {
   cancelScheduledMessage,
   editScheduledMessage,
+  firstStartText,
   listScheduledMessages,
   scheduleConversationMessage,
 } from '../../../lib/overdeck/conversation-scheduled-messages.js';
@@ -28,6 +29,8 @@ import { validateOrigin } from './origin-validation.js';
 
 /** Rows the timeline shows: a `sent` row is already in the transcript, a `delivered` one is done. */
 const VISIBLE_STATUSES = new Set(['pending', 'sending', 'failed', 'unknown']);
+
+const CLIENT_MESSAGE_ID = /^[a-zA-Z0-9_-]{1,128}$/;
 
 const readJsonBody = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
@@ -61,15 +64,20 @@ const getScheduledMessagesRoute = HttpRouter.add(
     return jsonResponse({
       supported: conversationSupportsScheduledMessages(conv),
       limit,
-      // PAN-8169: both are read at the same moment, so a page never takes a sent message for a cancelled one.
+      // PAN-8169: all three are read at the same moment, so a page never takes a sent message for a cancelled one.
       awaitingStart: getConversationByName(name)?.awaitingStart != null,
+      // PAN-8248: a page that missed the wait learns from it that the first message was changed or cancelled.
+      firstStartText: firstStartText(name),
       messages: listScheduledMessages(name).filter((message) => VISIBLE_STATUSES.has(message.status)),
     });
   }),
 );
 
 /** PAN-8169: adds a kept message, or answers 409 `already-started` so the page sends it the ordinary way. */
-function keepForStart(request: HttpServerRequest.HttpServerRequest, name: string, text: unknown) {
+function keepForStart(request: HttpServerRequest.HttpServerRequest, name: string, text: unknown, clientMessageId: unknown) {
+  if (clientMessageId !== undefined && (typeof clientMessageId !== 'string' || !CLIENT_MESSAGE_ID.test(clientMessageId))) {
+    return jsonResponse({ error: 'A valid clientMessageId is required' }, { status: 400 });
+  }
   if (!getConversationByName(name)) return jsonResponse({ error: 'Conversation not found' }, { status: 404 });
   const from = messageCallerFromCredential(resolveRequestCredential(request));
   if (!from.ok) return jsonResponse(from.body, { status: from.status });
@@ -77,7 +85,7 @@ function keepForStart(request: HttpServerRequest.HttpServerRequest, name: string
   if (originOfSender(from.caller.sender) !== 'typed') {
     return jsonResponse({ error: 'This conversation has not started yet', code: 'awaiting-start', retryable: true }, { status: 409 });
   }
-  const result = keepMessageForStart(name, text);
+  const result = keepMessageForStart(name, text, clientMessageId);
   switch (result.status) {
     case 'kept':
       return jsonResponse({ message: result.message, limit: null }, { status: 201 });
@@ -100,7 +108,7 @@ const postScheduledMessageRoute = HttpRouter.add(
     const params = yield* HttpRouter.params;
     const name = decodeURIComponent(params['name'] ?? '');
     const body = yield* readJsonBody;
-    if (body['forStart'] === true) return keepForStart(request, name, body['message']);
+    if (body['forStart'] === true) return keepForStart(request, name, body['message'], body['clientMessageId']);
     // PAN-6034 FR-19: a brand-new conversation has no limit record yet; fall back to the hold.
     const result = yield* Effect.promise(() => scheduleConversationMessage(name, body['message'], {
       readUsageLimit: async (conv) => (await readConversationUsageLimit(conv)) ?? accountLimitFromHold(getUsageLimitHoldSnapshot(), Date.now()),

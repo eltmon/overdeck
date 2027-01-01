@@ -221,3 +221,13 @@ describe('deleting', () => {
     expect(asked).toEqual([]);
   });
 });
+
+describe('firstFiles', () => {
+  it('names the files that are one too many for a bot', async () => {
+    const { firstFiles } = await import('../chat-files.js');
+    const kept = Array.from({ length: 6 }, (_, index) => ({ n: index + 1, name: `${index + 1}.txt`, type: 'text/plain', size: 1 }));
+    const set = firstFiles({ kept, left: [{ name: 'big.zip', why: 'kind' }] }, 5);
+    expect(set.kept.map(({ n }) => n)).toEqual([1, 2, 3, 4, 5]);
+    expect(set.left).toEqual([{ name: 'big.zip', why: 'kind' }, { name: '6.txt', why: 'too_many_for_bot' }]);
+  });
+});

@@ -1,0 +1,134 @@
+{
+  "version": "1",
+  "issueId": "PAN-8194",
+  "created": "2027-01-01T04:13:45.989Z",
+  "updated": "2027-01-01T06:08:36.932Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2027-01-01T05:15Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2027-01-01T05:15:01.015Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2027-01-01T05:21Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2027-01-01T05:21:51.209Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2027-01-01T05:51Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2027-01-01T05:51:39.434Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2027-01-01T06:08Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2027-01-01T06:08:36.932Z"
+    }
+  ],
+  "items": {
+    "thread": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8194",
+      "claimedAt": "2027-01-01T04:13:45.989Z",
+      "doneAt": "2027-01-01T04:29:07.072Z"
+    },
+    "thread.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T04:29:07.072Z"
+    },
+    "thread.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T04:29:07.072Z"
+    },
+    "tracker": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8194",
+      "claimedAt": "2027-01-01T04:29:07.843Z",
+      "doneAt": "2027-01-01T04:38:21.698Z"
+    },
+    "tracker.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T04:38:21.698Z"
+    },
+    "tracker.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T04:38:21.698Z"
+    },
+    "reply": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8194",
+      "claimedAt": "2027-01-01T04:38:22.469Z",
+      "doneAt": "2027-01-01T04:47:49.371Z"
+    },
+    "reply.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T04:47:49.371Z"
+    },
+    "reply.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T04:47:49.371Z"
+    },
+    "connections": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8194",
+      "claimedAt": "2027-01-01T04:47:50.131Z",
+      "doneAt": "2027-01-01T04:56:33.641Z"
+    },
+    "connections.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T04:56:33.641Z"
+    },
+    "connections.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T04:56:33.641Z"
+    },
+    "guide": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8194",
+      "claimedAt": "2027-01-01T04:56:34.073Z",
+      "doneAt": "2027-01-01T04:58:46.980Z"
+    },
+    "guide.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T04:58:46.980Z"
+    },
+    "guide.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T04:58:46.980Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2027-01-01T05:15:01Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8194\n\n# Review — PAN-8194\n## Verdict: CHANGES REQUESTED — on GitHub and Linear, a request that names no bot is taken from the normal delegation once any bot was asked on that issue\n## Context\n- Run ID: agent-pan-8194-review-8bb7313b\n- Manifest: .pan/review/agent-pan-8194-review-8bb7313b/context.json\n- Branch / workspace: feature/pan-8194, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8194 (PR #8397)\n- HEAD reviewed: 8bb7313b1311fad46ae3ff24994e65c90390e076\n- Base / prior cycle SHA: 3b4f0cce3d3e3f03105d8fd1d0eab3bfbf24deec / none\n\n## Blocking Findings\n### 1. [correctness, requirements] Unnamed tracker requests go to the bot and no longer delegate — `src/dashboard/server/services/managed-bots/routes-thread.ts:131`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-2 \"preserve existing delegations\").\n- Trigger and changed-code connection: `webhooks.ts` asks `isForNamedBot` before `delegateFromGitHub`, and `factory-linearStart.ts` asks `passToBot` before the delegation. Both reach `resolve` with `otherwise: 'named'` (`routes-tracker.ts:166` and `:340`). `resolve` stops early only for `'work'`. For `'named'` it still looks up `managedBotRoutesInThread`, and for a tracker that thread is the whole issue. So one earlier question to a bot binds the issue until the route ends, for everybody.\n- Expected: `configuration/issue-trackers.mdx:195` and `configuration/linear-agent.mdx:136` say that a bot \"gets only what names it\" and that everything else works as before. `docs/managed-bots/routes.md` (\"What exists and what does not\") says that without a bot's name a request is a delegation, \"and so is every later comment there without one\". The header of `routes-tracker.ts` says the same.\n- Observed (isolated probes with the branch's own test harness, real stores and readers, fake providers):\n  - GitHub: before any bot thread, `@overdeck-agent fix this` from a writer who is not a requester returns `false` and goes on to the delegation. After somebody else asked `bot:ops` and the bot finished, the same comment returns `true`. The writer gets \"Nothing started: you cannot ask this bot from here\", although they named no bot. No agent starts.\n  - GitHub: the same comment from a requester becomes another bot turn. No agent starts.\n  - Linear: after one `bot:ops` question on ENG-12, delegating ENG-12 to Overdeck with only the label `bug` posts \"Ops works on it\" and gives the bot \"Take on ENG-12.\" In the control without the earlier question, the command reaches the normal delegation path.\n- Impact: one question to a bot switches off comment delegation on a GitHub issue, and mention and delegation on a Linear issue, including for people who have nothing to do with the bot.\n- Evidence limit: no live provider. The existing test `routes-tracker.test.ts:179` (\"thanks, go on\" is `true`) asserts this behavior, inside a test whose title says the opposite.\n- Fix: for GitHub and Linear, do not continue by thread. Without a name return null, except for the explicit Linear session (`message.routeId`), which the docs do promise. Correct the assertion at line 179, and add cases for a non-requester on GitHub and an unlabelled Linear delegation. If continuing without a name is wanted, the spec and all four documents have to say so, and a person without access must still fall through to the delegation.\n\n### 2. [correctness, security] Removing a channel or repository from a route does not take effect in existing threads — `src/dashboard/server/services/managed-bots/routes-thread.ts:131`, `src/lib/overdeck/managed-bot-route-records.ts:249`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-4 allowed places; tracker.ac2, unapproved repository).\n- Trigger and changed-code connection: the place is checked only when the bot is named (`routes-thread.ts:117`). The path by thread skips `isPlaceOfRoute`, an edit ends threads only when the project changes, and `refusalOf` in `routes-reply.ts` does not look at the place either.\n- Expected: with `anywhere: false` the bot works only in `places` (contract comment on `ManagedBotRouteFields.anywhere`; the form says \"It works for no other repository\").\n- Observed: after an edit replaced `#dev` by `#other`, `@ops …` in `#dev` was refused, but an unnamed reply in the old `#dev` thread started a bot turn. After an edit replaced `acme/web` by `acme/api`, `bot:ops go on` on acme/web#42 was refused, but `@overdeck-agent go on` started a turn.\n- Impact: the operator takes a place away and sees it saved, and the bot still accepts work there. Nothing in the reply path stops its answers either (static trace, not run).\n- Fix: apply `route.anywhere || isPlaceOfRoute` on every path in `resolve`, also for `routeId`, and before each post in `refusalOf`; or end the threads of removed places in `updateManagedBotRoute`. Add a test for an edit that removes a place. Fixing finding 1 alone leaves chats and Linear sessions open.\n\n## Non-blocking Findings\n- `~` `routes-reply.ts:195` `planQuestions`: a step that still waits is tied to the newest turn of the chat on each pass. When the person writes again meanwhile, the thread gets the \"asked for a step\" line twice and the decision line twice (reproduced). Keep the turn of the first `waits:<effect>` row.\n- `~` `routes-thread.ts` `recover`: when a recovered message is refused, for example `too-many-waiting`, the returned sentence is dropped. The turn is over and neither the thread nor \"Show answers\" says so.\n- `~` `routes-setup.ts` switch: the Slack app id (`identity`) of the earlier bot goes to the new one, so a mention of bot A's own app reaches bot B. The form says only \"places and people\". Clear it or say it.\n- `~` `routes-reply.ts` `look`: posts go out one after another over all threads, and a chat file may take 2 minutes, so one slow upload delays every other answer. Bounded.\n- `?` `isForNamedBot` checks `isIssueOurs` for issues and not for pull requests. Two homes with routes for the same repository could both answer. Not reproduced.\n- Stub UI hints (`routes-connections.tsx:95`, `:96`, `routes-form.tsx:164`): false positives. Each state has a writer and real data.\n- CodeRabbit: no findings in the manifest; its check was pending.\n\n## Coverage\nChanged-file ledger (71 files, all reviewed):\n- High risk: `authority-admission.ts`, `authority-effects.ts`. Provider-namespaced principal, `own: null`; `prepare` runs before filing and the fingerprint uses what the bot gave. No finding.\n- Managed-bot services: `routes-port.ts`, `routes-thread.ts` (1, 2), `routes-tracker.ts` (1), `routes-reply.ts`, `routes-rooms.ts`, `routes-setup.ts`, `routes-setup-deps.ts`.\n- Stores and lib: `managed-bot-route-records.ts` (2), `managed-bot-route-deliveries.ts`, `managed-bot-chat-records.ts`, `managed-bot-context.ts`, `github-issue-comments.ts`, `tools-bot-tasks.ts`.\n- Server wiring: `main.ts`, `routes/managed-bots.ts`, `routes/webhooks.ts`, `anywhere-boot.ts`, `approval-gate-facts.ts`, `chat-answer-files.ts`, `chat-delegation-port.ts`, `chat-delegation.ts`, `chat-request.ts`, `chat-rooms.ts`, `chat-rule-events.ts`, `factory-google-chat.ts`, `factory-linearStart.ts`, `factory-slack.ts`, `google-chat-relay.ts`, `linear-agent-api.ts`, `slack-thread-relay.ts`, `slack-web-api.ts`.\n- Contracts: `index.ts`, `managed-bot-routes.ts`, `telemetry.ts`, `to-approve.ts`.\n- Frontend: `BotConnectDialog.tsx`, `BotsPage.tsx`, `automation-form.tsx`, `managedBotChatsApi.ts`, `managedBotRoutesApi.ts`, `routes-connections.tsx`, `routes-form.tsx`, `ToApproveCard.tsx`.\n- Tests: `routes-thread`, `routes-tracker`, `routes-reply`, `routes-connections`, `ToApproveCard`, `pan-8194-bot-accounts.spec.ts` (read, not run), `delivery-no-loss-audit`, `tool-annotations`, `tools-bot-tasks`, `visibility`, `no-loss-matrix.ts`.\n- Docs: `changelog.d/pan-8194.md`, `configuration/{bots,google-chat,issue-trackers,linear-agent,mcp,slack,to-approve}.mdx`, `docs/TELEMETRY.md`, `docs/managed-bots/{authority,routes}.md`, `docs/design/managed-bots-routes-mockup.html`.\n- Plan artifacts: `.pan` continue, draft and spec; read for the requirements.\n\nDimensions: correctness (findings 1, 2); security (GitHub signature, sender from the event, installation and write access, operator-only setup, secret checks on files and posts; finding 2); performance (indexed lookups; the 5 s page poll reads cached account lists); requirements and UX (below).\n\n| AC | State | Evidence |\n| --- | --- | --- |\n| thread.ac1 | met | `routes-thread.test.ts`, run |\n| thread.ac2 | met | `routes-thread.test.ts`, run |\n| tracker.ac1 | met | `routes-tracker.test.ts`, run. FR-2 around it is not met (finding 1) |\n| tracker.ac2 | partly unmet | Passes for a repository that was never connected; not for one that was removed (finding 2) |\n| reply.ac1 | met | `routes-reply.test.ts`, run, with fake providers |\n| reply.ac2 | met | `routes-reply.test.ts`, run |\n| connections.ac1 | met | `routes-connections.test.tsx`, run; the server preview test writes and sends nothing |\n| connections.ac2 | met | `routes-reply.test.ts` \"a connection that ends\", run |\n| guide.ac1 | met | `configuration/slack.mdx` has prerequisites, refusals and recovery |\n| guide.ac2 | met | `docs/managed-bots/routes.md`; `npm run lint:docs` passed. Its statement on unnamed requests does not match the code (finding 1) |\n\n## Verification\n- Passed at this HEAD: the three managed-bot server suites (54 tests); four MCP and audit suites (67); `routes-connections` and `ToApproveCard` (45); `npm run lint:docs`; `npm run lint:effect-diagnostics` (207 known, none new).\n- Probes: copies of the branch's test harness in the session scratchpad, outside the repository. No tracked file was changed.\n- CI, looked at once: `integrations` passed, `dist` and `mobile-android` pending. The unit-test job is unverified, neither green nor a blocker.\n- Not run: the Playwright spec (it needs a full build), the full suite, and live Slack, Google Chat, GitHub and Linear. The docs state the last one too.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8194/.pan/review/agent-pan-8194-review-8bb7313b/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8194 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2027-01-01T05:21:51Z",
+      "markdownBody": "# CodeRabbit findings for PAN-8194 (PR #8397)\n\nCodeRabbit posted 27 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5114840814 · configuration/google-chat.mdx:280 [Minor]: Do not treat an empty answer list as proof that the request was lost.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840814\n- Thread 5114840816 · docs/design/managed-bots-routes-mockup.html:41 [Minor]: Keep the selected connection when opening Edit.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840816\n- Thread 5114840819 · docs/managed-bots/routes.md:75 [Major]: Do not promise that every secret is removed.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840819\n- Thread 5114840824 · docs/managed-bots/routes.md:86 [Minor]: Explain when retries can end early.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840824\n- Thread 5114840826 · src/dashboard/frontend/src/components/bots/routes-connections.tsx:69 [Minor]: Handle bot options that arrive after the switch form opens.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840826\n- Thread 5114840828 · src/dashboard/frontend/src/components/bots/routes-form.tsx:186 [Minor]: Discard previews for an older form state.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840828\n- Thread 5114840831 · src/dashboard/server/routes/webhooks.ts:210 [Major]: Store named-bot requests before acknowledging the webhook.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840831\n- Thread 5114840833 · src/dashboard/server/services/approval-gate-facts.ts:28 [Minor]: Show the model of the existing routed chat.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840833\n- Thread 5114840835 · src/dashboard/server/services/chat-delegation.ts:369 [Major]: Check the approved project as well as the bot ID.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840835\n- Thread 5114840837 · src/dashboard/server/services/chat-delegation.ts:499 [Minor]: Apply the managed-bot file limit before preparing the request.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840837\n- Thread 5114840840 · src/dashboard/server/services/chat-rooms.ts:145 [Minor]: Preserve retry handling when the file deadline expires.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840840\n- Thread 5114840841 · src/dashboard/server/services/factory-linearStart.ts:196 [Major]: Bind tracker approval to the displayed project. A route project edit while a Linear request waits leaves the bot ID unchanged, so approval can dispatch into ...\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840841\n- Thread 5114840845 · src/dashboard/server/services/managed-bots/authority-effects.ts:258 [Major]: Check replay and quota before creating a file snapshot.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840845\n- Thread 5114840850 · src/dashboard/server/services/managed-bots/routes-reply.ts:305 [Minor]: Authorization Bypass\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840850\n- Thread 5114840852 · src/dashboard/server/services/managed-bots/routes-reply.ts:327 [Minor]: Preserve uncertainty when the provider disconnects.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840852\n- Thread 5114840856 · src/dashboard/server/services/managed-bots/routes-reply.ts:386 [Minor]: Keep the snapshot until its delivery ends.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840856\n- Thread 5114840860 · src/dashboard/server/services/managed-bots/routes-setup-deps.ts:51 [Minor]: Preserve partial connection-read failures.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840860\n- Thread 5114840863 · src/dashboard/server/services/managed-bots/routes-setup.ts:166 [Minor]: Check uniqueness after normalizing repository names.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840863\n- Thread 5114840865 · src/dashboard/server/services/managed-bots/routes-setup.ts:201 [Major]: Validate an existing grant before treating the requester as configured.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840865\n- Thread 5114840868 · src/dashboard/server/services/managed-bots/routes-setup.ts:433 [Major]: Do not revoke an independently issued grant solely because the route project changes.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840868\n- Thread 5114840872 · src/dashboard/server/services/managed-bots/routes-thread.ts:133 [Minor]: Authorization Bypass\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840872\n- Thread 5114840876 · src/dashboard/server/services/managed-bots/routes-thread.ts:176 [Major]: Make cancellation effective at the durable enqueue boundary.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840876\n- Thread 5114840878 · src/dashboard/server/services/managed-bots/routes-tracker.ts:121 [Minor]: Retain the revision from the review event. When a GitHub review or review comment supplies a commit that differs from the PR head, this field stores the head...\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840878\n- Thread 5114840881 · src/dashboard/server/services/managed-bots/routes-tracker.ts:217 [Major]: Resolve the PR revision before filing a comment for approval. A PR `issue_comment` enters the waiting payload with no head. If the head changes while the car...\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840881\n- Thread 5114840885 · src/dashboard/server/services/managed-bots/routes-tracker.ts:343 [Major]: Give the remembered session bot precedence over the old work record.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840885\n- Thread 5114840887 · src/lib/overdeck/managed-bot-route-deliveries.ts:144 [Minor]: Use message order to select the newest turn.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840887\n- Thread 5114840891 · src/lib/overdeck/managed-bot-route-records.ts:306 [Minor]: A project edit during acceptance can route a resolved request to the new project.\n  https://github.com/eltmon/overdeck/pull/8397#discussion_r5114840891\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8397/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-8194 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #8397 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2027-01-01T05:51:39Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8194\n\nPull request: https://github.com/eltmon/overdeck/pull/8397 (head `88450aa7`)\n\nSource: check_run:test-e2e-shard (2/6)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (2/6)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164416328072/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/53095146116/job/164416328072  \n```\nc-40f5-ad83-ee4122ce2d40.__actions_cache]\n##[end-action id=__df825639-6b6c-40f5-ad83-ee4122ce2d40.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/d0e63642-c2f6-47e1-a36d-0564bd704253' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2670) (node)\nTerminate orphan process: pid (2683) (overdeck-spawn-helper)\nTerminate orphan process: pid (2809) (node)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2027-01-01T06:08:36Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8194\n\nPull request: https://github.com/eltmon/overdeck/pull/8397 (head `6371b53d`)\n\nSource: check_run:test-e2e-shard (3/6)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (3/6)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164422419719/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/53097165112/job/164422419719  \n```\nd-4ebf-ab7b-950c108c77ee.__actions_cache]\n##[end-action id=__e71fa656-f27d-4ebf-ab7b-950c108c77ee.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/5ba9d5f7-0f23-4192-b205-39457f35fac7' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2602) (node)\nTerminate orphan process: pid (2615) (overdeck-spawn-helper)\nTerminate orphan process: pid (2706) (node)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

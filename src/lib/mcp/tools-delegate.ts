@@ -4,7 +4,7 @@
  * agent token; the tools never send either. `task_cancel` (D-7) reads the
  * owner-checked status route first, then stops the worker through the existing
  * stop route: `/api/workers/<id>/stop` here, `/api/fleet/workers/<id>/stop`
- * for a stand-in, `/api/self/workers/<id>/stop` for a task at an external agent.
+ * for a stand-in, `/api/self/workers/<id>/stop` for a task at an external agent and for a worker that waits for a place (PAN-8212).
  *
  * `capabilities`, `target` and `taskType` (PAN-8208) go to the route as they are. It matches them, and again
  * just before the start; `match_capability` (`tools-agents.ts`) only shows what it would choose now.
@@ -16,7 +16,7 @@ const delegateTask: OverdeckTool = {
   name: 'delegate_task',
   title: 'Delegate task to worker',
   description:
-    'Start a worker agent on your issue to do a task in the background, here, on another machine, or at a registered external agent (a2a); you are its parent. Then call task_wait with the workerId. For a quick same-harness subtask use your own subagent tool.',
+    'Start a worker agent on your issue to do a task in the background, here, on another machine, or at a registered external agent (a2a); you are its parent. Then call task_wait with the workerId. With queue in the answer the work waits for a free place and starts by itself, so do not ask again. For a quick same-harness subtask use your own subagent tool.',
   scope: 'operate',
   audience: 'agent',
   inputSchema: {
@@ -116,8 +116,8 @@ const taskCancel: OverdeckTool = {
     const id = encodeURIComponent(workerId.value);
     const status = await ctx.api.request('GET', `/api/self/workers/${id}`);
     if (!isOk(status)) return routeErrorResult(status);
-    const { remote, a2a } = (status.json ?? {}) as { remote?: unknown; a2a?: unknown };
-    const stopped = await ctx.api.request('POST', a2a ? `/api/self/workers/${id}/stop` : remote ? `/api/fleet/workers/${id}/stop` : `/api/workers/${id}/stop`, {});
+    const { remote, a2a, ownerWrite, queue } = (status.json ?? {}) as { remote?: unknown; a2a?: unknown; ownerWrite?: unknown; queue?: unknown };
+    const stopped = await ctx.api.request('POST', a2a || ownerWrite || queue ? `/api/self/workers/${id}/stop` : remote ? `/api/fleet/workers/${id}/stop` : `/api/workers/${id}/stop`, {});
     if (isOk(stopped) && (stopped.json as { stopped?: unknown } | null)?.stopped === false) return jsonResult({ stopped: false, workerId: workerId.value, note: 'It had ended before. Read its report with task_wait.' });
     return isOk(stopped) ? jsonResult({ stopped: true, workerId: workerId.value }) : routeErrorResult(stopped);
   },

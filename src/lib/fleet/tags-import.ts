@@ -337,14 +337,15 @@ function remove(editor: TagEditor | null): void {
   })();
 }
 
-/** Looks again when it is time. Only the primary dashboard starts it. Answers how to stop it. */
-export function startRegistryRefresh(deps: ImportDeps): () => void {
+/** Looks again when it is time, and calls `looked` after it. Only the primary dashboard starts it. Answers how to stop it. */
+export function startRegistryRefresh(deps: ImportDeps, looked: () => Promise<void> = async () => {}): () => void {
   let busy = false;
   const timer = setInterval(() => {
     const row = busy ? undefined : registryRow(database());
     if (!row || Date.now() < row.next_check_at) return;
     busy = true;
     look('background', deps)
+      .then(looked)
       .catch((error: unknown) => console.warn(`[tags-import] the look at the registry failed: ${error instanceof Error ? error.message : 'unknown error'}`))
       .finally(() => { busy = false; });
   }, TICK_MS);

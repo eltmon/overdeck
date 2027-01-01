@@ -48,7 +48,7 @@ pan worker run --issue <id> (--prompt <text> | --brief <file>)
 pan worker run --issue <id> --a2a <agent> (--prompt "<text>" | --brief <file>) [--fresh-context]
                [--parent <id>] [--name <label>] [--detach] [--timeout <seconds>]
 pan worker run --issue <id> (--capability <tag,…> | --target <agent-id>) (--prompt "<text>" | --brief <file>)
-               [--task-type <kind>] [--model <m>] [--harness <h>] [--effort <level>] [--read-only]
+               [--task-type <kind>] [--account <name>] [--model <m>] [--harness <h>] [--effort <level>] [--read-only]
                [--parent <id>] [--name <label>] [--detach] [--timeout <seconds>]
 pan worker wait <worker-id> [--after <seq>] [--timeout <seconds>]
 pan worker report <worker-id> (--file <path> | --stdin) [--status done|blocked|failed]
@@ -177,6 +177,7 @@ pan worker run --issue PAN-123 --a2a agents.example.com/research --prompt "Which
 ```
 
 `run` says `sent to agents.example.com/research, waiting` at once and then waits up to ten minutes.
+An external agent gets one job at a time. When it is busy, the job [waits in line](#when-the-target-is-busy).
 The exit codes are the same as for every worker.
 
 If the gateway does not allow the agent for your key, the run ends with exit 4:
@@ -188,6 +189,22 @@ Not granted for agents.example.com/research with the key of the gateway acme (GA
 Once you have access, run the command again. Overdeck does not repeat a refused request. Every refusal, what the agent gets to see and how to stop a run are in
 [Send work to an external agent](/configuration/a2a-delegation).
 
+## When the target is busy
+
+An external agent gets one job at a time until you change that, and you can also limit how many workers run on this computer. A job above the limit
+waits in line and starts by itself. `run` says so, and then waits as always:
+
+```text
+worker agent-pan-123-worker-4 waits for agents.example.com/research: 1 of 1 place is taken, position 2 in the line, until 2027-01-01T12:15:00.000Z. Nothing was started yet. To cancel it: pan kill agent-pan-123-worker-4
+```
+
+`pan worker list` shows it as `waiting for agents.example.com/research`. Do not ask again: that adds a second job. An agent gets the same facts as `queue` in the
+answer of `delegate_task` and `task_status`, and `task_cancel` takes its job out of the line.
+
+If no place becomes free in time, 15 minutes unless you change it, the worker reports `failed` with the reason and `run` ends with exit 4. Nothing was started or sent.
+How to set a limit, and what each reason means, is in
+[Limit how much an agent does at once](/reference/agents-directory#limit-how-much-an-agent-does-at-once).
+
 ## Whoever has the capabilities
 
 `--capability mobile-qa,screenshots` (`capabilities` on `delegate_task` and `start_worker`) gives the brief to an agent that has all these tags: a worker
@@ -198,11 +215,14 @@ pan agents list --capability mobile-qa
 pan worker run --issue PAN-123 --capability mobile-qa,screenshots --prompt "Check the sign-in page on a phone."
 ```
 
-`--target <id>` names the agent, by its id from `pan agents list`. With `--capability` it must have the tags too. `--task-type review` says what kind of work it is, for a
-preference that depends on it. There are no such preferences yet, so today it changes nothing. `--model`, `--harness`, `--effort` and `--read-only` are for a worker here, so with one of them no external agent is chosen.
+`--target <id>` names the agent, by its id from `pan agents list`. With `--capability` it must have the tags too. `--task-type review` says what kind of work it is. The
+[fleet policy](/configuration/fleet-policy) can then ask for more tags, prefer an agent or forbid one. `--model`, `--harness`, `--effort` and `--read-only` are for a worker here, so with one of them no external agent is chosen.
 
 When nobody fits, `run` ends with exit 1, says what is missing, and starts nothing. What to do then, and how the operator allows one job, is in
 [Give work to whoever has the capabilities](/reference/agents-directory#give-work-to-whoever-has-the-capabilities).
+
+`--capability write:linear` asks the one agent that may change something at that vendor, and `--account <name>` says in which account when there are several. See
+[One writer for a vendor](/configuration/vendor-ownership).
 
 These options choose an agent, and `--needs` chooses a computer by its own tags. So they cannot be combined with `--machine`, `--needs`, `--cwd`, `--chrome`, `--push-first` or `--ignore-unpushed`.
 
@@ -214,7 +234,7 @@ stderr.
 | Code | Meaning |
 | --- | --- |
 | `0` | Report with status `done`. |
-| `4` | Report with status `blocked` or `failed`. The body is still printed. |
+| `4` | Report with status `blocked` or `failed`. The body is still printed. A job that waited in line and never started ends like this too. |
 | `2` | The worker exited, or sat idle for 10 minutes, without a report. Its last assistant message is printed under a `[no report` header line. When the dashboard cannot be reached, that line names the transcript path instead. |
 | `3` | Timeout. The worker is still running; the hint names the exact `pan worker wait` to run next. |
 | `1` | Usage or spawn error, or a [hard budget](/features/costs#hard-budgets) refused the worker. |

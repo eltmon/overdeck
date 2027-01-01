@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { BrowserAutomationConsoleEntry, BrowserAutomationNetworkEntry, BrowserTabSnapshot } from '@overdeck/contracts';
 
+import { setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../tests/helpers/overdeck-test-db.js';
+import { ownVendorForTest } from '../../fleet/__tests__/own-vendor.js';
 import { AgentBrowser } from '../agent-browser.js';
 import type { BrowserCaller } from '../agent-caller.js';
 import { readConsole, readNetwork } from '../agent-logs.js';
@@ -156,4 +158,17 @@ describe('readNetwork', () => {
     const answer = await readNetwork(h.rt, agentA, { resourceType: 'XHR' });
     expect(answer.entries.map((entry) => entry.url)).toEqual(['https://x.test/a']);
   });
+});
+
+it('leaves the requests to a vendor whose write access has one owner out of the log of an agent (PAN-8213)', async () => {
+  const odb = setupOverdeckTestDb();
+  try {
+    ownVendorForTest();
+    const h = harness();
+    h.networkEntries.push(network(1, 'https://x.test/a', false), network(2, 'https://github.com/acme?token=1', false), network(3, 'wss://alive.github.com/', false));
+    expect(await readNetwork(h.rt, agentA, {})).toMatchObject({ total: 1, entries: [{ url: 'https://x.test/a' }] });
+    expect((await readNetwork(h.rt, { kind: 'operator', label: 'Operator' }, { tabId: 'tab-1' })).total).toBe(3);
+  } finally {
+    teardownOverdeckTestDb(odb);
+  }
 });

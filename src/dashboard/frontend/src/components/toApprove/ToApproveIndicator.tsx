@@ -62,10 +62,10 @@ export function ToApproveIndicator() {
         aria-label={`${count} ${count === 1 ? 'message waits' : 'messages wait'} for your approval`}
         data-testid="to-approve-indicator"
         onClick={() => setOpen((value) => !value)}
-        className={`chrome-control inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent ${count > 0 ? 'badge-border-state-needs-you badge-bg-state-needs-you' : 'border-border bg-card'}`}
+        className={`chrome-control inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent group-data-[out~=padding]/topbar:gap-1 group-data-[out~=padding]/topbar:px-1.5 ${count > 0 ? 'badge-border-state-needs-you badge-bg-state-needs-you' : 'border-border bg-card'}`}
       >
         <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${count > 0 ? 'bg-state-needs-you' : 'bg-state-waiting'}`} />
-        <span className="max-sm:hidden">To approve · </span>
+        <span className="max-sm:hidden group-data-[out~=sign-words]/topbar:hidden">To approve · </span>
         <span className="tabular-nums">{count}</span>
       </button>
       {open && (

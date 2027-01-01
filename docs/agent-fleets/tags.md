@@ -47,7 +47,7 @@ A target has the tags of `operator` and `registry` together. An external agent w
 `list_agents` say that the description is its own claim. A description is kept on one line and without control characters.
 
 `normalizeTag` gives a tag one spelling (`Mobile QA` is `mobile-qa`). Two spellings in one list are a `tag-collision`. `write` and `write:<vendor>`
-are reserved: PAN-8213 derives who may write at a vendor. A value that looks like a credential is refused, and no message repeats it.
+are reserved: `writeTags` derives them from the [owner of a vendor](./owner.md), and they are stored nowhere. A value that looks like a credential is refused, and no message repeats it.
 
 ## Requester and approver
 

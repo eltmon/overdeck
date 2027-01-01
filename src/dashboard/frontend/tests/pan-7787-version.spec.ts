@@ -10,6 +10,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { DESIGN_LANGUAGE_IDS } from '@overdeck/contracts';
+import { barFaults } from './fixtures/bar-faults.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { installPainter, lowContrast } from './fixtures/paint.js';
 import { openSeededHome, PROJECT_KEY } from './fixtures/project-home.js';
@@ -85,32 +86,6 @@ async function resize(page: Page, width: number) {
   await page.setViewportSize({ width, height: 900 });
   await steadyLayout(page);
 }
-
-/**
- * The parts of the bar from left to right: what overlaps the part before it, and how far the last one
- * reaches into the bar's 12 px padding.
- */
-const barFaults = (page: Page) => page.getByTestId('topbar').evaluate((bar) => {
-  const part = (id: string) => bar.querySelector(`[data-testid="${id}"]`);
-  const signs = [...bar.lastElementChild!.children]
-    .flatMap((el) => (el.getAttribute('data-testid') === 'topbar-exception-chips' ? [...el.children] : [el]));
-  const boxes = [part('topbar-brand'), part('topbar-version'), part('topbar-crumb'), part('topbar-search'), ...signs]
-    .filter((el): el is Element => el !== null && el.getBoundingClientRect().width > 0)
-    .map((el) => {
-      // A crumb text that does not shrink reaches out of the crumb's own box.
-      const own = el.getAttribute('data-testid') === 'topbar-crumb' ? [el, ...el.children] : [el];
-      return {
-        name: el.getAttribute('data-testid') ?? el.querySelector('[data-testid]')?.getAttribute('data-testid') ?? el.textContent,
-        left: el.getBoundingClientRect().left,
-        right: Math.max(...own.map((node) => node.getBoundingClientRect().right)),
-      };
-    });
-  const faults = boxes.slice(1)
-    .flatMap((box, i) => (box.left < boxes[i]!.right - 0.5 ? [`${boxes[i]!.name} overlaps ${box.name} by ${Math.round(boxes[i]!.right - box.left)} px`] : []));
-  const beyond = boxes.at(-1)!.right - (bar.getBoundingClientRect().right - 12);
-  if (beyond > 0.5) faults.push(`${boxes.at(-1)!.name} ends ${Math.round(beyond)} px into the padding`);
-  return faults;
-});
 
 const SIGNS = ['topbar-search', 'agents-menu-trigger', 'flywheel-needs-you-indicator', 'low-cost-mode-pill', 'system-health-pill', 'topbar-tts', 'topbar-theme', 'topbar-activity-feed'];
 

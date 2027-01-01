@@ -21,6 +21,7 @@ import { runWebhookHandler, verifySignature, _resetWebhookSecretForTests, _setWe
 import { setActiveGitHubState } from '../../../../src/lib/github-state/active.js';
 import { REPLAY_SCOPES, SignedReplayGuard } from '../../../../src/lib/signed-delivery-replay.ts';
 import { eventually } from '../../../helpers/eventually.js';
+import { setCurrentManagedBotTracker } from '../../../../src/dashboard/server/services/managed-bots/routes-port.ts';
 import { countWebhookEvent, _resetWebhookEventCounterForTests } from '../../../../src/dashboard/server/services/webhook-event-counter.ts';
 import { testDelivery } from '../../../../src/cli/commands/doctor-github-delegation.ts';
 
@@ -270,6 +271,29 @@ describe('runWebhookHandler', () => {
     await Effect.runPromise(runWebhookHandler(body, { 'x-github-event': 'check_run', 'x-hub-signature-256': signature }));
     await new Promise((r) => setImmediate(r));
     expect(handleCheckRun).toHaveBeenCalledTimes(2);
+  });
+
+  it('answers 200 only when a request for a named bot is stored, and takes it again when it was not (PAN-8194)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const github = vi.fn(async () => true);
+    setCurrentManagedBotTracker({ github, checked: () => undefined } as never);
+    try {
+      const { createHmac } = await import('node:crypto');
+      for (const event of ['issue_comment', 'pull_request', 'pull_request_review', 'pull_request_review_comment', 'issues']) {
+        const body = JSON.stringify({ repository: { full_name: 'test-owner/test-repo' }, action: event });
+        const signature = `sha256=${createHmac('sha256', 'test-webhook-secret').update(body, 'utf-8').digest('hex')}`;
+        const send = async (): Promise<number> => (await Effect.runPromise(runWebhookHandler(body, { 'x-github-event': event, 'x-hub-signature-256': signature }))).status;
+        github.mockClear();
+        github.mockRejectedValueOnce(new Error('not stored'));
+        expect(await send(), event).toBe(503);
+        for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+        expect(await send(), event).toBe(200);
+        expect(github).toHaveBeenCalledTimes(2);
+      }
+      expect(delegateGitHub).not.toHaveBeenCalled();
+    } finally {
+      setCurrentManagedBotTracker(null);
+    }
   });
 
   it('does not dispatch a signed body whose own timestamps are over a day old (PAN-5701)', async () => {

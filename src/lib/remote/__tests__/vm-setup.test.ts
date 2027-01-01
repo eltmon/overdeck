@@ -3,6 +3,8 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../tests/helpers/overdeck-test-db.js';
+import { ownVendorForTest } from '../../fleet/__tests__/own-vendor.js';
 import { BYPASS_PERMISSION_MODE } from '../../claude-permissions.js';
 import type { ExecResult } from '../interface.js';
 
@@ -136,6 +138,27 @@ describe('syncAllCredentials', () => {
   it('syncs Claude and GitHub and reports each result', async () => {
     const { run } = recorder();
     expect(await syncAllCredentials(run)).toEqual({ claude: false, github: true });
+  });
+});
+
+describe('a vendor whose write access has one owner (PAN-8213)', () => {
+  it('sends no sign-in for it to the VM, and sends the others', async () => {
+    const odb = setupOverdeckTestDb();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      mkdirSync(join(h.home, '.config', 'glab-cli'), { recursive: true });
+      writeFileSync(join(h.home, '.config', 'glab-cli', 'config.yml'), 'hosts: {}\n');
+      ownVendorForTest();
+      const { run, commands } = recorder();
+      expect(await syncAllCredentials(run)).toMatchObject({ github: false });
+      expect([h.ghCalls, commands]).toEqual([[], []]);
+      expect(await syncGitLabAuth(run)).toBe(true);
+      ownVendorForTest('gitlab');
+      expect(await syncGitLabAuth(run)).toBe(false);
+    } finally {
+      vi.restoreAllMocks();
+      teardownOverdeckTestDb(odb);
+    }
   });
 });
 

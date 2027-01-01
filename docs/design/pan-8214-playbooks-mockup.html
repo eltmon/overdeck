@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- PAN-8214 WI-3: clickable mockup of the playbooks: the page with runs and previews, the line in a conversation, and the delegation
+     log with the jobs of one run together. Broadsheet light tokens copied from src/dashboard/frontend/src/index.css. All data is made up.
+     "Next step" moves the run, as it does by itself on the real page. ?state=offline | other | empty shows the other states. -->
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playbooks mockup</title>
+<style>
+:root{--background:hsl(0 0% 96.5%);--foreground:hsl(35 10% 14%);--card:hsl(30 8% 94.5%);--muted-foreground:hsl(35 5% 42%);--border:hsl(30 4% 88.5%);--primary:oklch(.488 .217 264);--destructive:#b91c1c;--live:#1d4ed8;--done:#047857;--you:#b45309;--radius:6px}
+*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font:13px/1.6 Geist,system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--border)}header b{font-weight:500;flex:1}
+main{max-width:1100px;margin:auto;padding:16px}h2{font-size:14px;font-weight:500;margin:20px 0 4px}p{margin:4px 0}small{font-size:12px;display:block}.muted,small{color:var(--muted-foreground)}.err{color:var(--destructive)}.live{color:var(--live)}.done{color:var(--done)}.you{color:var(--you)}
+button,input,textarea{font:inherit;color:var(--foreground);border:1px solid var(--border);border-radius:var(--radius);background:var(--card);min-height:32px;padding:2px 10px}textarea{width:100%;min-height:120px}.main{background:var(--primary);border-color:var(--primary);color:#fff}
+header button,.link{border:0;background:none;color:var(--primary);padding:2px 0}header button[aria-current]{color:var(--foreground)}:focus-visible{outline:2px solid var(--primary);outline-offset:2px}a{color:var(--primary)}
+ul,ol{list-style:none;margin:0;padding:0}li{border-top:1px solid var(--border);padding:8px 0;overflow-wrap:anywhere}.row{display:flex;gap:4px 12px;align-items:center;justify-content:space-between}.row>:first-child{flex:1;min-width:0}.open{border:0;background:none;padding:0;text-align:left}
+.in{padding-left:20px}.chat{max-width:760px;margin:auto}.box{border:1px solid var(--border);border-radius:var(--radius);margin:8px 0;padding:12px;color:var(--muted-foreground)}label{display:grid;gap:2px;max-width:460px;margin:8px 0;font-size:12px;color:var(--muted-foreground)}.keys{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+@media(max-width:640px){button,input{min-height:44px}}
+</style></head>
+<body>
+<header><b>Playbooks</b><button data-page="page">Playbooks</button><button data-page="chat">Conversation</button><button data-page="log">Delegations</button><button data-next="1">Next step</button></header>
+<main id="view"></main>
+<script>
+const state=new URLSearchParams(location.search).get('state'),$=q=>document.querySelector(q);
+const names=['design','build','check'],who=['ana','worker','phone'],ev=['screens: <a href="#">design.example/screens</a>','pull_request: <a href="#">git.example/pull/7</a>','verdict: pass · blockers: 1'];
+let page='page',at=1,mode='working',shown=true,look='',typed=false,started=state!='empty';
+const word=()=>mode=='working'?'<span class="live">Step '+(at+1)+' of 3, '+names[at]+'</span>':mode=='ask'?'<span class="you">Needs your decision</span>':mode=='done'?'<span class="done">Done</span>':mode=='no'?'<span class="err">Stopped at check</span>':'Canceled';
+const stepText=i=>i<at||mode=='done'?'<span class="done">Accepted</span>':i>at?'<span class="muted">Comes later</span>':mode=='working'?'<span class="live">With its agent</span>':mode=='ask'?'<span class="you">Waits for a decision</span>':'Stopped';
+const steps=()=>'<ol>'+names.map((n,i)=>'<li class="row"><span>'+n+'<small>'+(i<=at?who[i]:'')+(i<at||i==at&&mode!='working'?' · '+ev[i]:'')+'</small></span>'+stepText(i)+'</li>').join('')+'</ol>';
+const question=()=>mode!='ask'?'':'<p>check.blockers is 1. Ship with a known fault? Go on with this result of check?</p>'+(state=='other'?'<p class="muted">The person who runs this Overdeck decides, in their own sign-in.</p>':'<div class="keys"><button class="main" data-yes="1">Yes, go on</button><button data-no="1">No, stop here</button></div>');
+const more=()=>mode=='done'?'<p>A tested screen: <a href="#">git.example/pull/7</a>, verdict pass</p>':mode=='no'?'<p class="err">The operator did not accept the result of check.</p><div class="keys"><button data-retry="1">Try check again</button></div>':mode=='working'?'<div class="keys"><button data-cancel="1">Cancel the run</button></div>':'';
+const run=()=>!started?'<p class="muted">Nothing has run yet.</p>':'<ul><li><div class="row"><button class="open" data-show="1" aria-expanded="'+shown+'">Build a screen for the phone app<small>version 1 · PAN-12 · asked by the work agent · 4 min ago</small></button>'+word()+'</div>'+(shown?'<div class="in">'+question()+steps()+more()+'</div>':'')+'</li></ul>';
+const preview=ok=>'<ol>'+names.map((n,i)=>'<li>'+n+'<small>'+['Design the screen.','Build the screen.','Try the screen on a phone.'][i]+'</small>'+(i==2&&!ok?'<span class="err">Nobody has mobile-qa</span>':who[i]+' <span class="muted">has '+['design','code','mobile-qa'][i]+'</span>')+'</li>').join('')+'</ol><p class="muted">This is only a look. Nothing was started.</p>';
+function draw(){document.querySelectorAll('[data-page]').forEach(b=>b.dataset.page==page?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+ if(state=='offline')return $('#view').innerHTML='<p role="alert">The playbooks could not be loaded. <button class="link">Try again</button></p>';
+ if(page=='chat')$('#view').innerHTML='<div class="chat"><p>I started the playbook for the new screen.</p>'+run()+'<div class="box">Message…</div></div>';
+ if(page=='log')$('#view').innerHTML='<h2>Delegations</h2><ul><li><div class="row"><span>Playbook mobile-feature, version 1</span>'+word()+'</div><ol class="in">'+names.slice(0,at+1).map((n,i)=>'<li class="row"><span>'+(i+1)+'. '+n+'<small>work → '+who[i]+(i<at?' · '+ev[i]:'')+'</small></span>'+stepText(i)+'</li>').join('')+'</ol></li><li class="row"><span>Fix the tests.<small>work → small-model</small></span><span class="done">Done</span></li></ul>';
+ if(page=='page')$('#view').innerHTML='<h2>Runs</h2>'+run()+'<h2>Playbooks</h2><ul><li><button class="open" data-look="a" aria-expanded="'+(look=='a')+'">Build a screen for the phone app<small>mobile-feature, version 1, from the operator · design, build, check</small></button>'+(look=='a'?'<div class="in">'+preview(true)+'<form><label>Issue<input required placeholder="PAN-12"></label><label>ticket, a link<input required></label><label>environment, a link<input required></label><button class="main">Start</button></form></div>':'')+'</li></ul><div class="keys"><button data-look="t">Check a text that is not saved</button></div>'+(look=='t'?'<label style="max-width:none">Playbook<textarea></textarea></label><button data-check="1">Check</button>'+(typed?preview(false):''):'');}
+document.addEventListener('submit',e=>{e.preventDefault();at=0;mode='working';shown=started=true;look='';draw()});
+document.addEventListener('click',e=>{const d=e.target.closest('button')?.dataset;if(!d)return;
+ if(d.page)page=d.page;if(d.next&&mode=='working')at<2?at++:mode='ask';if(d.yes)mode='done';if(d.no)mode='no';if(d.retry)mode='working';if(d.cancel)mode='canceled';if(d.show)shown=!shown;if(d.look){look=look==d.look?'':d.look;typed=false}if(d.check)typed=true;
+ if(Object.keys(d).length)draw()});
+draw();
+</script></body></html>

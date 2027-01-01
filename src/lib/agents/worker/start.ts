@@ -21,14 +21,26 @@
  * The row is asked once more just before the worktree: a delegation canceled by then starts nothing.
  * So is the match of a request with required capabilities (PAN-8208, `confirm`).
  *
+ * Every brief gets the house rules of the fleet policy (PAN-8209, `fleet/policy-apply.ts`), and the row says which version.
+ *
+ * While a vendor has one writer (PAN-8213, `fleet/owner-restrict.ts`), only a worker behind the sandbox of Claude Code starts, and no
+ * brief with a key for that vendor does. Who the owner is changes nothing here: the owner is a managed bot and never a worker.
+ *
+ * Just before the budget the worker takes a place at the role `worker` of this computer (PAN-8212, `fleet/queue-admit.ts`). Without a
+ * limit there is always one. When all are taken, `startWorker` answers at once with the id and the position, and nothing else exists yet.
+ * `fleet/queue-drain.ts` calls it again with `turnOf` when the turn comes, and every check here is made again.
+ *
  * `chrome` starts a Chrome helper (PAN-7838, `./chrome.ts`): always read-only, so no worktree.
  */
 import { access, realpath, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import type { EffortLevel, EffortSource } from '@overdeck/contracts';
+import type { DelegationQueueTicket, EffortLevel, EffortSource } from '@overdeck/contracts';
 
 import { DelegationCanceledError, ledgerLog, type LedgerLog } from '../../fleet/log-ledger.js';
 import { openDelegation } from '../../fleet/log-open.js';
+import { applyPolicy, briefFor, type PolicySnapshot, receiptOf, requireAllowed } from '../../fleet/policy-apply.js';
+import { requireBoundary, requireNoCredential } from '../../fleet/owner-restrict.js';
+import { abandonQueue, admitQueue, LOCAL_WORKERS, type QueueRecheck, startedQueue } from '../../fleet/queue-admit.js';
 import type { RuntimeName } from '../../runtimes/types.js';
 import type { PrimaryCheckoutMatch } from '../../projects/primary-checkout.js';
 import { createItemWorktree, worktreeBranch } from '../../workspaces/item-worktree.js';
@@ -40,6 +52,7 @@ import { type ChromeHelperDeps, chromeHelperRefusal, chromeHelperRules, oneChrom
 import { readWorkerFacts, writeWorkerFacts as writeFacts, type WorkerFacts, type WorkerWork } from './facts.js';
 import { agentsRoot, allocateWorkerId, isWorkerId, workerDir, workerNumber } from './ids.js';
 import { checkWorkerGateway, resolveWorkerModel } from './model.js';
+import { writeQueuedFacts } from './queued.js';
 
 export { readWorkerFacts, type WorkerFacts } from './facts.js';
 
@@ -68,6 +81,12 @@ export interface StartWorkerOptions {
   work?: WorkerWork;
   /** PAN-8208: asked just before the launch. It throws when the worker may not take this work any more (`fleet/match-guard.ts`). */
   confirm?: () => Promise<void>;
+  /** PAN-8209: the policy that this job was matched with. Absent: the policy as it is now. A door never takes it from a request. */
+  policy?: PolicySnapshot;
+  /** PAN-8212: what is asked again when the worker had to wait for a place. Absent: only whether its parent is still there. */
+  recheck?: QueueRecheck;
+  /** PAN-8212: for a step of Overdeck that waits for its workers itself, such as a council. It counts, also above the limit. */
+  mustStart?: boolean;
 }
 
 export interface StartedWorker {
@@ -76,6 +95,17 @@ export interface StartedWorker {
   branch: string | null;
   paneReady: true;
 }
+
+/** PAN-8212: it stands in line. It has an id to wait for, and no directory, budget or process. */
+export interface WaitingWorker {
+  id: string;
+  cwd: null;
+  branch: null;
+  queue: DelegationQueueTicket;
+}
+
+/** What is kept of a waiting worker until its turn. */
+export type QueuedWorkerRequest = Omit<StartWorkerOptions, 'confirm' | 'policy' | 'delegationId' | 'mustStart'>;
 
 export type SpawnRunForWorker = (
   issueId: string,
@@ -115,7 +145,9 @@ export interface StartWorkerDeps {
   reserveBudget?: (worker: { id: string; issueId: string; model?: string }) => Promise<void>;
   /** Gives back the reservation of a worker that did not start. */
   releaseBudget?: (id: string) => Promise<void>;
-  ledger?: Pick<LedgerLog, 'open' | 'admit' | 'launched' | 'refuse'>;
+  /** PAN-8212: the id of a worker that waited and has its place now. Only `queue-drain.ts` sets it. */
+  turnOf?: string;
+  ledger?: Pick<LedgerLog, 'open' | 'governed' | 'admit' | 'launched' | 'refuse'>;
 }
 
 /** An agent id, a conversation tmux session, or `claude-session:<uuid>` (NFR-8). */
@@ -188,12 +220,14 @@ async function repoDir(issueId: string, workspace: string, repo: string, deps: S
   return root.dir;
 }
 
-export async function startWorker(options: StartWorkerOptions, deps: StartWorkerDeps = {}): Promise<StartedWorker> {
+export async function startWorker(options: StartWorkerOptions, deps: StartWorkerDeps = {}): Promise<StartedWorker | WaitingWorker> {
   const ledger = deps.ledger ?? ledgerLog;
   const delegationId = options.delegationId !== undefined ? options.delegationId
     : await openDelegation({ ...options, task: options.prompt }, ledger);
-  const start = (request: StartWorkerOptions) => launchWorker({ ...request, delegationId }, deps, ledger);
   try {
+    const policy = options.policy ?? await applyPolicy({ issueId: options.issueId });
+    requireAllowed(policy, 'role:worker');
+    const start = (request: StartWorkerOptions) => launchWorker({ ...request, delegationId, policy }, deps, ledger);
     return await (options.chrome === true ? oneChromeStartAtATime(() => start({ ...options, readOnly: true })) : start(options));
   } catch (error) {
     const code = (error as { code?: unknown }).code;
@@ -202,7 +236,7 @@ export async function startWorker(options: StartWorkerOptions, deps: StartWorker
   }
 }
 
-async function launchWorker(options: StartWorkerOptions, deps: StartWorkerDeps, ledger: NonNullable<StartWorkerDeps['ledger']>): Promise<StartedWorker> {
+async function launchWorker(options: StartWorkerOptions & { policy: PolicySnapshot }, deps: StartWorkerDeps, ledger: NonNullable<StartWorkerDeps['ledger']>): Promise<StartedWorker | WaitingWorker> {
   const issueId = options.issueId.toUpperCase();
   if (!options.prompt.trim()) throw new Error('The worker brief is empty.');
   if (options.parentId !== null && !PARENT_ID_RE.test(options.parentId)) {
@@ -234,6 +268,9 @@ async function launchWorker(options: StartWorkerOptions, deps: StartWorkerDeps, 
     }
   }
 
+  requireBoundary(options.chrome ? 'claude-code' : options.harness);
+  await requireNoCredential(options.prompt);
+
   // PAN-6595: a named harness must be able to run the model. Refuse here, before an id or a worktree exists.
   let { harness, model } = options;
   if (options.chrome) {
@@ -256,7 +293,7 @@ async function launchWorker(options: StartWorkerOptions, deps: StartWorkerDeps, 
   });
   if (workerEffort.warning) console.warn(`[worker] ${workerEffort.warning}`);
 
-  const id = await (deps.allocateWorkerId ?? allocateWorkerId)(issueId);
+  const id = deps.turnOf ?? await (deps.allocateWorkerId ?? allocateWorkerId)(issueId);
   const readOnly = options.readOnly === true;
   const work = options.work ?? (options.parentId !== null && isWorkerId(options.parentId) ? (await readWorkerFacts(options.parentId))?.work : undefined);
   const facts = (cwd: string, branch: string | null): WorkerFacts => ({
@@ -275,9 +312,22 @@ async function launchWorker(options: StartWorkerOptions, deps: StartWorkerDeps, 
   let cwd = base;
   let branch: string | null = null;
   try {
+    if (deps.turnOf === undefined) {
+      const { confirm: _confirm, policy: _policy, delegationId = null, mustStart, ...request } = options;
+      const admission = admitQueue({ workerId: id, delegationId, target: LOCAL_WORKERS, request: { ...request, issueId } satisfies QueuedWorkerRequest, mustStart });
+      if (admission.state === 'waiting') {
+        const { ticket } = admission;
+        await writeQueuedFacts({
+          id, issueId, parentId: options.parentId, name: options.name?.trim() || null, target: ticket.target, queuedAt: ticket.queuedAt,
+          ...(options.startedBy ? { startedBy: options.startedBy } : {}), ...(work ? { work } : {}),
+        });
+        return { id, cwd: null, branch: null, queue: ticket };
+      }
+    }
     await (deps.reserveBudget ?? defaultReserveBudget)({ id, issueId, model });
     await options.confirm?.();
     if (!ledger.admit(options.delegationId ?? null, id)) throw new DelegationCanceledError();
+    ledger.governed(options.delegationId ?? null, receiptOf(options.policy, 'local'));
     // Before the launch: the launcher reads it.
     if (options.chrome) await writeFile(chromeHelperMarker(id), '');
     if (explicitCwd) cwd = explicitCwd;
@@ -290,7 +340,7 @@ async function launchWorker(options: StartWorkerOptions, deps: StartWorkerDeps, 
     const state = await (deps.spawnRun ?? defaultSpawnRun)(issueId, 'worker', {
       workspace: cwd,
       agentId: id,
-      prompt: [options.prompt, ...(options.chrome ? [chromeHelperRules()] : []), reportFooter(id)].join('\n\n'),
+      prompt: [briefFor(options.policy, options.prompt, 'local'), ...(options.chrome ? [chromeHelperRules()] : []), reportFooter(id)].join('\n\n'),
       model,
       harness,
       ...(options.parentId ? { parentId: options.parentId } : {}),
@@ -302,15 +352,19 @@ async function launchWorker(options: StartWorkerOptions, deps: StartWorkerDeps, 
       effortSource: workerEffort.source,
     });
     ledger.launched(options.delegationId ?? null, state.model, state.harness);
+    startedQueue(id);
   } catch (error) {
     await (deps.releaseBudget ?? defaultReleaseBudget)(id);
     if (await exists(join(workerDir(id), 'state.json'))) {
       // The pane may exist (spawnRun records backend/paneId before it fails),
       // so keep the directory and its facts; the caller prints the id to stop it.
       await writeFacts(facts(cwd, branch)).catch(() => {});
+      // It keeps its place until somebody sees that it is gone.
+      startedQueue(id);
     } else {
-      // Nothing was launched: drop the claim so `pan worker list` shows no phantom.
-      await removeAgentStateDir(workerDir(id), agentsRoot()).catch(() => {});
+      abandonQueue(id, error instanceof Error ? error.message : String(error));
+      // Nothing was launched: drop the claim so `pan worker list` shows no phantom. Somebody may wait for one that stood in line.
+      if (deps.turnOf === undefined) await removeAgentStateDir(workerDir(id), agentsRoot()).catch(() => {});
     }
     throw Object.assign(error instanceof Error ? error : new Error(String(error)), { workerId: id });
   }

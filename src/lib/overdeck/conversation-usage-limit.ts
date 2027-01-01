@@ -10,6 +10,9 @@
  * after the paste decides. Both reuse `providerErrorFromTranscriptTail` so the
  * classification of a limit record lives in one place.
  *
+ * PAN-8248: every other transcript kind is read with the parser of the page. An
+ * assistant message newer than the paste confirms it; a new limit is not looked for.
+ *
  * PAN-6057: usage limits are read for every harness with a detection kind
  * (`USAGE_LIMIT_READER`); scheduled messages stay Claude-only, because
  * `deliveryOutcomeFromTranscriptTail` reads Claude records only (D-4).
@@ -22,6 +25,7 @@ import {
   type UsageLimitDetection,
   type UsageLimitHoldEntry,
   type UsageLimitHoldSnapshot,
+  type ChatMessage,
 } from '@overdeck/contracts';
 import { acpProviderErrorFromTail } from './acp-usage-limit.js';
 import { readCodexConversationProviderError } from './codex-provider-error.js';
@@ -38,6 +42,8 @@ import type { LegacyConversation as Conversation } from './conversations.js';
 export interface UsageLimitDeps {
   resolveSessionFile?: (conv: Conversation) => Promise<string | null>;
   readTail?: (path: string) => Promise<{ text: string; cutFirstLine: boolean } | null>;
+  /** The messages of a transcript that is not Claude Code's. */
+  readMessages?: (path: string) => Promise<readonly Pick<ChatMessage, 'role' | 'createdAt'>[]>;
   now?: () => number;
 }
 
@@ -143,6 +149,11 @@ async function defaultResolveSessionFile(conv: Conversation): Promise<string | n
   return resolveSessionFile(conv);
 }
 
+async function defaultReadMessages(path: string): Promise<readonly ChatMessage[]> {
+  const { getCachedMessages } = await import('./conversation-reads.js');
+  return (await getCachedMessages(path, false)).messages;
+}
+
 async function readConversationTail(conv: Conversation, deps: UsageLimitDeps): Promise<{ text: string; cutFirstLine: boolean } | null> {
   const path = await (deps.resolveSessionFile ?? defaultResolveSessionFile)(conv);
   if (!path) return null;
@@ -205,7 +216,21 @@ export function deliveryOutcomeFromTranscriptTail(text: string, cutFirstLine: bo
   return { kind: 'waiting' };
 }
 
+/** `confirmed` once the agent answered after the paste; a transcript that is not there or cannot be read says nothing. */
+async function outcomeFromMessages(conv: Conversation, sentAtMs: number, deps: UsageLimitDeps): Promise<DeliveryOutcome> {
+  try {
+    const path = await (deps.resolveSessionFile ?? defaultResolveSessionFile)(conv);
+    const messages = path ? await (deps.readMessages ?? defaultReadMessages)(path) : [];
+    const answered = messages.some(({ role, createdAt }) => role === 'assistant' && Date.parse(createdAt) > sentAtMs);
+    return { kind: answered ? 'confirmed' : 'waiting' };
+  } catch {
+    return { kind: 'waiting' };
+  }
+}
+
 export async function readDeliveryOutcome(conv: Conversation, sentAtMs: number, deps: UsageLimitDeps = {}): Promise<DeliveryOutcome> {
+  // The tail reader below knows Claude Code's records only.
+  if (usageLimitDetectionFor(conv.harness) !== 'claude') return outcomeFromMessages(conv, sentAtMs, deps);
   const tail = await readConversationTail(conv, deps);
   if (!tail) return { kind: 'waiting' };
   return deliveryOutcomeFromTranscriptTail(tail.text, tail.cutFirstLine, sentAtMs);

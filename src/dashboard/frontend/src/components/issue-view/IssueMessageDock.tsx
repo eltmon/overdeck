@@ -102,7 +102,7 @@ function SessionBox({ issueId, session, onOpen }: { issueId: string; session: Sh
   const [sent, setSent] = useState(false);
   const [kept, setKept] = useState(false);
   // PAN-8169: a message to a conversation that has not started yet is kept.
-  const waitLine = conversation.startWait ? (kept ? 'Kept. It is sent when the conversation starts.' : conversation.startWait.line) : null;
+  const waitLine = conversation.startWait ? `${kept ? 'Kept. ' : ''}${conversation.startWait.line}` : null;
   const { data, source } = useSessionMessages(conversation, agentId);
   const serverMessages = data?.messages ?? NO_MESSAGES;
   const addOptimistic = useComposerStore((state) => state.addOptimistic);

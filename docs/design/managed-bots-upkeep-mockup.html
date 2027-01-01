@@ -1,0 +1,55 @@
+<!doctype html>
+<!-- PAN-8193: clickable mockup of "Budget and upkeep" of a managed bot: what it may spend, what it suggests, and how it tidies its
+     memory. Broadsheet light tokens copied from src/dashboard/frontend/src/index.css. All data is made up.
+     ?state=empty | error | offline | paused. -->
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot upkeep mockup</title>
+<style>
+:root{--background:hsl(0 0% 96.5%);--foreground:hsl(35 10% 14%);--card:hsl(30 8% 94.5%);--muted-foreground:hsl(35 5% 42%);--border:hsl(30 4% 88.5%);--primary:oklch(.488 .217 264);--destructive:#b91c1c;--success:#166534;--radius:6px}
+*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font:13px/1.6 Geist,system-ui,sans-serif}
+main{max-width:768px;margin:auto;padding:32px 24px}h1{font-size:20px;font-weight:500;margin:12px 0 0}h2{font-size:15px;font-weight:500;margin:0}p{margin:4px 0 0}.muted{color:var(--muted-foreground);font-size:12px}
+section{margin-top:24px}ul{border:1px solid var(--border);border-radius:var(--radius);margin:8px 0 0;padding:0;list-style:none}li{padding:12px 16px;border-top:1px solid var(--border)}li:first-child{border-top:0}
+.text{white-space:pre-wrap;overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--border);border-radius:var(--radius);background:var(--background);min-height:32px;padding:4px 10px}input,select,textarea{width:100%}
+button.p{background:var(--primary);color:#fff;border-color:transparent}:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+form,.panel{border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-top:8px}label{display:block;margin-top:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;font:12px/1.5 ui-monospace,monospace}
+ins{display:block;color:var(--success);text-decoration:none}del{display:block;color:var(--destructive);text-decoration:none}ins::before{content:"+ "}del::before{content:"− "}.err{color:var(--destructive)}
+.badge{border:1px solid var(--border);border-radius:var(--radius);padding:0 6px;font-size:12px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.b{font-weight:500}
+@media(max-width:560px){main{padding:20px 16px}button,select,input{min-height:44px}}
+dl{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 12px;margin:8px 0 0}dt{color:var(--muted-foreground)}dd{margin:0;overflow-wrap:anywhere}h3{font-size:13px;font-weight:500;margin:16px 0 0}
+.check{display:flex;gap:8px;align-items:center}.check input{width:auto;min-height:0}fieldset{border:0;padding:0;margin:12px 0 0}legend{font-weight:500;padding:0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px}
+</style></head><body><main id="main"></main>
+<script>
+const mode=new URLSearchParams(location.search).get('state'),$=(s)=>document.querySelector(s),empty=mode==='empty';let notice='',open=null;
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k.filter(Boolean));return e},p=(t,c='')=>el('p',{textContent:t,className:c});
+const btn=(t,l,f,c='')=>{const b=el('button',{textContent:t,className:c,onclick:f,type:'button'});b.setAttribute('aria-label',l);return b};
+const say=(t)=>{notice=t;open=null;draw();$('h1').focus()},field=(l,c)=>el('label',{},l,c),sel=(...o)=>el('select',{},...o.map((t)=>el('option',{textContent:t}))),check=(t,on)=>el('label',{className:'check'},el('input',{type:'checkbox',checked:on}),t);
+const facts=(...rows)=>{const d=el('dl');for(const [n,v] of rows)d.append(el('dt',{textContent:n}),el('dd',{textContent:v}));return d};
+const list=(n,rows,none)=>{const u=el('ul',{},...rows);u.setAttribute('aria-label',n);return rows.length?u:p(none,'muted')};
+const form=(name,done,...k)=>{const f=el('form',{onsubmit:(e)=>{e.preventDefault();done();}},...k,el('div',{className:'actions'},el('button',{className:'p',textContent:'Save'}),btn('Cancel','Cancel',()=>say(''))));f.setAttribute('aria-label',name);return f};
+let budget=!empty,scans=false,tidy='Off';
+let suggestions=empty?[]:[{t:'The build of main fails since commit 4f1c2ab',why:'The same check failed twice. It blocks two open pull requests.',src:'CI of example/site',n:'Look at example/site, checks of main'},{t:'example/site#9 waits for a review since Monday',why:'Nobody was asked for a review.',src:'Pull request example/site#9',n:'example/site#9'}];
+let edits=empty?[]:[{k:'Fact for site',del:['Releases go out on Friday','We release every Friday'],ins:['Releases go out on Friday'],why:'The same fact stands there twice.',dup:true},{k:'Private to you',del:['Ask me before you write to [secret hidden]'],ins:['Ask before you write to others'],why:'From your chat of Dec 30.',dup:false}];
+let saved=[];
+function budgetSection(){const s=el('section',{},el('h2',{textContent:'Budget'}));
+ if(mode==='paused')s.append(el('p',{role:'status',textContent:'Waiting until Jan 1, 00:00. The budget of this day is $5.00: $4.40 spent. That leaves $0.60, and a turn needs $1.00.'}));
+ s.append(budget?facts(['Today','$1.25 of $5.00 spent · $1.00 set aside for what runs · $2.75 left'],['This month','$18.40 of $60.00 spent · $1.00 unknown, 1 turn without a receipt'],['Each turn','At most $1.00 is set aside before it starts'],['At once','3 turns, 1 runs now']):p('No budget. The bot may spend as much as its work needs. An answer costs about $0.25.','muted'),el('div',{className:'actions'},btn(budget?'Change the budget':'Set a budget','Change the budget',()=>{open='budget';draw()})));
+ if(open==='budget')s.append(form('Budget',()=>{budget=true;say('Saved. It counts from the next turn.')},el('div',{className:'two'},field('A day, in USD',el('input',{value:'5'})),field('A month, in USD',el('input',{value:'60'})),field('Set aside for each turn, in USD',el('input',{value:'1'})),field('Turns at once',el('input',{value:'3'})),field('Time zone',el('input',{value:'Europe/Berlin'}))),p('When less is left than one turn needs, new work waits until the day or the month is over.','muted')));
+ const d=el('details',{},el('summary',{textContent:'What it was spent on'}),list('Turns',empty?[]:[el('li',{},el('p',{textContent:'Chat, asked by ada'}),p('Dec 31, 10:12 · estimate $1.00 · actual $0.22','muted')),el('li',{},el('p',{textContent:'Worker, asked by you'}),p('Dec 31, 09:40 · estimate $1.00 · actual amount unknown','muted')),el('li',{},el('p',{textContent:'Look around'}),p('Dec 31, 08:00 · estimate $1.00 · actual $0.03','muted'))],'Nothing yet.'));s.append(d);return s}
+function lookSection(){const s=el('section',{},el('h2',{textContent:'Look around'}),p('The bot reads what is open and suggests what to do next. It changes nothing and writes to nobody.','muted'),facts(['When',scans?'Monday to Friday at 08:00, 12:00, 16:00 and 20:00 (Europe/Berlin)':'Off'],...(scans?[['Next','Mon, Jan 4, 08:00; Mon, Jan 4, 12:00; Mon, Jan 4, 16:00; Mon, Jan 4, 20:00']]:[]),['Last time',empty?'Never':'Dec 31, 08:00: 2 suggestions, $0.03']),
+ el('div',{className:'actions'},btn(scans?'Change':'Set up','Change when it looks around',()=>{open='look';draw()}),scans&&btn('Switch off','Switch off looking around',()=>{scans=false;say('It does not look around any more.')}),btn('Look now','Look around now',()=>say('It looks around now.'))));
+ if(open==='look')s.append(form('Look around',()=>{scans=true;say('It looks around at these times.')},field('When',sel('Four times on weekdays','Once every morning','Own times')),el('div',{className:'two'},field('Quiet from',el('input',{type:'time',value:'21:00'})),field('Quiet until',el('input',{type:'time',value:'07:00'}))),field('Time zone',el('input',{value:'Europe/Berlin'})),el('fieldset',{},el('legend',{textContent:'What it looks at'}),check('Requests without an answer',true),check('Pull requests that wait for a review',true),check('Checks that fail',true),check('Work nobody touched for a week',true)),el('div',{className:'panel'},p('Mon, Jan 4, 08:00; 12:00; 16:00; 20:00'),p('Each time costs up to $1.00. Nothing new costs nothing.','muted'))));
+ s.append(el('h3',{textContent:'Suggestions'}),list('Suggestions',suggestions.map((x)=>el('li',{},p(x.t,'b'),p(x.why),el('p',{className:'muted'},x.src+' · ',el('a',{href:'#',textContent:'Look at it'})),el('div',{className:'actions'},btn('Start','Start: '+x.t,()=>{suggestions=suggestions.filter((y)=>y!==x);say('The bot has it. Its answer comes in its chat.')},'p'),btn('Tomorrow','Ask again tomorrow: '+x.t,()=>{suggestions=suggestions.filter((y)=>y!==x);say('It comes back tomorrow.')}),btn('Dismiss','Dismiss: '+x.t,()=>{suggestions=suggestions.filter((y)=>y!==x);say('It stays away until something changes there.')})))),'No suggestions.'));return s}
+function tidySection(){const s=el('section',{},el('h2',{textContent:'Tidy the memory'}),p('The bot looks for facts that stand there twice, are old or are missing. You decide on each change.','muted'),facts(['When',tidy],['Last time',empty?'Never':'Dec 31, 03:10: 2 proposals, $0.02']),el('div',{className:'actions'},btn('Change','Change when it tidies',()=>{open='tidy';draw()}),btn('Tidy now','Tidy the memory now',()=>say('It tidies now.'))));
+ if(open==='tidy'){const w=sel('Off','Every day after 03:00, when there was something new','Every week');s.append(form('Tidy the memory',()=>{tidy=w.value;say('Saved.')},field('When',w),check('Remove a fact that stands there twice without asking me',false)))}
+ const diff=(x)=>el('pre',{},...x.del.map((t)=>el('del',{textContent:t})),...x.ins.map((t)=>el('ins',{textContent:t})));
+ s.append(el('h3',{textContent:'Proposals'}),list('Proposals',edits.map((x)=>el('li',{},p(x.k,'b'),p(x.why,'muted'),diff(x),el('div',{className:'actions'},btn('Accept','Accept the change of '+x.k,()=>{edits=edits.filter((y)=>y!==x);saved.unshift(x);say('Saved. You can undo it below.')},'p'),btn('Reject','Reject the change of '+x.k,()=>{edits=edits.filter((y)=>y!==x);say('Nothing was changed.')})))),'Nothing to decide.'));
+ if(saved.length)s.append(el('h3',{textContent:'Done'}),list('Done',saved.map((x)=>el('li',{},p(x.k,'b'),diff(x),el('div',{className:'actions'},btn('Undo','Undo the change of '+x.k,()=>{saved=saved.filter((y)=>y!==x);edits.unshift(x);say('The old text is back.')})))),''));return s}
+function draw(){const m=$('#main');m.replaceChildren(btn('Back to Bots','Back to Bots',()=>alert('Bots')),el('h1',{textContent:'Ops: budget and upkeep',tabIndex:-1}),el('p',{role:'status',textContent:notice}));
+ if(mode==='error'||mode==='offline')m.append(el('p',{role:'alert',className:'err',textContent:(mode==='error'?'Could not load this.':'This page may be old.')+' Overdeck does not answer.'}));if(mode==='error')return;
+ m.append(budgetSection(),lookSection(),tidySection());m.querySelector('form input,form select')?.focus()}
+draw();
+</script></body></html>

@@ -31,9 +31,11 @@ export type ManagedBotFailure = Omit<ManagedBotError, 'code'> & { code: string }
 export type ManagedBotAnswer<T> = { ok: true; value: T } | { ok: false; failure: ManagedBotFailure };
 export type ManagedBotAction = 'pause' | 'resume' | 'archive' | 'restore' | 'items-off' | 'items-on';
 
-export async function answerOf<T>(response: Response, key: string): Promise<ManagedBotAnswer<T>> {
+/** `key`: the field of the answer that holds the value; null for the whole answer. */
+export async function answerOf<T>(response: Response, key: string | null): Promise<ManagedBotAnswer<T>> {
   const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
-  if (response.ok && body?.[key]) return { ok: true, value: body[key] as T };
+  const value = key === null ? body : body?.[key];
+  if (response.ok && value) return { ok: true, value: value as T };
   return {
     ok: false,
     failure: { ...body, code: String(body?.['code'] ?? 'request-failed'), error: String(body?.['error'] ?? `Request failed (${response.status})`) },

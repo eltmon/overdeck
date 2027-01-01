@@ -10,8 +10,8 @@ description: Manage webhook triggers that message or start conversations
 Added in v0.73.0.
 </Note>
 
-Create, list, remove and set the signing secret of webhook triggers: secret URLs that send
-an event to a conversation or start a conversation in a project. Every subcommand except
+Create, list, remove and change the secrets of webhook triggers: secret URLs that send
+an event to a conversation, start a conversation in a project, or start a rule of a managed bot. Every subcommand except
 `add --inbox` works without a running dashboard; it writes `~/.overdeck/triggers.json`
 directly, and the dashboard reads that file on every event. See
 [Webhook triggers](/configuration/triggers).
@@ -19,7 +19,7 @@ directly, and the dashboard reads that file on every event. See
 ## add
 
 ```bash
-pan triggers add <name> (--conversation <name-or-id> | --project <key> | --jira-project <key>) [options]
+pan triggers add <name> (--conversation <name-or-id> | --project <key> | --jira-project <key> | --bot-rule <id>) [options]
 ```
 
 | Flag | Effect |
@@ -27,6 +27,7 @@ pan triggers add <name> (--conversation <name-or-id> | --project <key> | --jira-
 | `--conversation <name-or-id>` | Send each event as a message to this conversation. Takes a name or a numeric id; the name is stored. |
 | `--project <key>` | Start a new conversation in this project for each event. |
 | `--jira-project <key>` | Run this project's Jira issues from Jira automation rules: a start label starts an issue, and `/overdeck` comments stop, steer or answer it. The project must be tracked in Jira. See [Delegate work from Jira](/configuration/issue-trackers#delegate-work-from-jira-with-status-and-comment-replies). |
+| `--bot-rule <id>` | Start this rule of a managed bot for each event. The rule must wait for a webhook (`pan bot rule add <bot> --on webhook`). It has its own task, so `--prompt` is refused. See [Rules for managed bots](/configuration/triggers#rules-for-managed-bots). |
 | `--start-label <label>` | With `--jira-project`: the Jira label that starts an issue, one word of 1 to 64 characters. Default `overdeck`. |
 | `--allow <who>` | With `--jira-project`: a Jira user who may act. Repeat it for each person, at most 50. `me` is the account that owns the Jira token; anything else is an account id (a username on Data Center), a name or an email. Default `me`. |
 | `--prompt <text>` | Prompt template placed before the event (required for `--project`, at most 2,000 characters). |
@@ -39,7 +40,7 @@ pan triggers add <name> (--conversation <name-or-id> | --project <key> | --jira-
 | `--inbox` | Also create an overdeck.ai directory inbox that holds events while this machine is offline (Anywhere plan; needs the running dashboard and `pan account login`). Prints the inbox URL instead of the Funnel lines. |
 | `--json` | Print `{ trigger, hookPath, url, localUrl, funnelCommand, generatedSigningSecret }` as JSON. `url` is `null` when no `.ts.net` address is saved. With `--inbox`, it prints the dashboard's answer instead: `{ trigger, hookPath, url, urlSecretShownOnce, generatedSigningSecret, inboxUrl }`. A Jira trigger adds `jiraRules`: `[{ name, trigger, condition, url, body }]`, the two automation rules to create in Jira. |
 
-Pass exactly one of `--conversation`, `--project` and `--jira-project`; otherwise it exits 1. An unknown
+Pass exactly one of `--conversation`, `--project`, `--jira-project` and `--bot-rule`; otherwise it exits 1. An unknown
 conversation or project exits 1. A trigger name is 1 to 64 characters: letters, digits,
 spaces, `.`, `_` and `-`.
 
@@ -87,7 +88,7 @@ pan triggers list [--json]
 ```
 
 Lists triggers with columns `ID NAME TARGET VERIFY SIGNING SECRET CREATED`. `TARGET` is
-`conversation <name>`, `project <key>` or, for a Jira trigger, `jira <key> (label <label>, <n> people)`; `SIGNING SECRET` is `-` for `none` triggers and
+`conversation <name>`, `project <key>`, `bot rule <id>` or, for a Jira trigger, `jira <key> (label <label>, <n> people)`; `SIGNING SECRET` is `-` for `none` triggers and
 `secret set` or `secret not set` for `github` and `stripe` triggers. It never prints a
 secret.
 
@@ -100,6 +101,16 @@ With no triggers it prints:
 ```
 No triggers. Create one with `pan triggers add`.
 ```
+
+## rotate-url
+
+```bash
+pan triggers rotate-url <id> [--json]
+```
+
+Gives the trigger a new secret URL and prints it once. The old URL answers `404` from the next
+event on, so change it at the sender too. The target, the signing secret and an overdeck.ai inbox
+stay as they are; the inbox has an address of its own. `--json` prints `{ trigger, hookPath, url }`.
 
 ## remove
 

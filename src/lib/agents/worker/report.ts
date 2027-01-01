@@ -16,6 +16,7 @@ import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promi
 import { join } from 'node:path';
 
 import { ledgerLog } from '../../fleet/log-ledger.js';
+import { releaseQueue } from '../../fleet/queue-admit.js';
 import { reportsDir } from './ids.js';
 
 export const WORKER_REPORT_STATUSES = ['done', 'blocked', 'failed'] as const;
@@ -173,6 +174,8 @@ export async function writeWorkerReport(
     await writeFile(temp, `${JSON.stringify(record, null, 2)}\n`, 'utf8');
     await rename(temp, target);
     ledgerLog.reported(id, record);
+    // What it does after its first report is an answer to its parent, and the next one has the place (PAN-8212).
+    releaseQueue(id);
     return seq;
   }
   throw new Error(`Could not claim a report sequence number for ${id}.`);

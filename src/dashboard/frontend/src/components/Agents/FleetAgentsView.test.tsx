@@ -121,9 +121,9 @@ describe('FleetAgentsView', () => {
   it('names all three views and marks the open one (PAN-8211)', () => {
     renderAt('/agents');
     const views = () => within(screen.getByRole('navigation', { name: 'Agents views' })).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('aria-current')]);
-    expect(views()).toEqual([['Live', 'page'], ['History', null], ['Delegations', null], ['Capabilities', null]]);
+    expect(views()).toEqual([['Live', 'page'], ['History', null], ['Delegations', null], ['Capabilities', null], ['Policy', null], ['Playbooks', null]]);
     fireEvent.click(screen.getByRole('link', { name: 'Delegations' }));
-    expect(views()).toEqual([['Live', null], ['History', null], ['Delegations', 'page'], ['Capabilities', null]]);
+    expect(views()).toEqual([['Live', null], ['History', null], ['Delegations', 'page'], ['Capabilities', null], ['Policy', null], ['Playbooks', null]]);
   });
 
   it('the Delegations link opens the log, which links to both other views (PAN-8211)', () => {

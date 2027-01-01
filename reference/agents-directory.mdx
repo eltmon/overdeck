@@ -1,7 +1,7 @@
 ---
 title: "Agents Page and Agents Directory"
 sidebarTitle: "Agents page"
-description: See what is running, what needs you and what is waiting at /agents; browse finished agents in History, who asked whom for work in Delegations, and who is good for what in Capabilities
+description: See what is running, what needs you and what is waiting at /agents; browse finished agents in History, who asked whom for work in Delegations, who is good for what in Capabilities, and who gets which work in Policy
 ---
 
 # Agents page
@@ -9,7 +9,7 @@ description: See what is running, what needs you and what is waiting at /agents;
 Open `/agents` (experimental: turn on Settings → Experimental → **Experimental features** to show it) to see what your agents are doing right now. The **Live** view
 lists only work that is running or waiting: what is running and making
 progress, what needs you, and what is waiting in the pipeline. Finished work is
-in **History**. The top bar names the four views, **Live**, **History**, [**Delegations**](#delegations) and [**Capabilities**](#capabilities), and marks the open one. **Start agent** in the top bar opens the Board.
+in **History**. The top bar names the five views, **Live**, **History**, [**Delegations**](#delegations), [**Capabilities**](#capabilities) and [**Policy**](/configuration/fleet-policy), and marks the open one. **Start agent** in the top bar opens the Board.
 
 With the setting off, the navigation hides the Agents page and `/agents` opens Home.
 
@@ -191,10 +191,13 @@ For example, an agent on PAN-42 calls `delegate_task`, or you run this:
 pan worker run --issue PAN-42 --model glm-5.4 --read-only --prompt "List every caller of parseDate."
 ```
 
-1. The row appears with who asked, whom, the start of the task, and how the target was chosen.
+1. The row appears with who asked, whom, the start of the task, and how the target was chosen. When the target is busy, the row
+   says **Waiting, number 2 in line** ([limits](#limit-how-much-an-agent-does-at-once)).
 2. When the worker starts, the row says **Running**.
 3. When the worker reports, the row says **Done**, **Failed** or **Needs an answer**. When it reports again after a failure
    or an answer, the same row changes; none is added.
+
+The jobs of one run of a [playbook](/configuration/fleet-playbooks) stand together, in the order of its steps and with its version.
 
 Click a row for the rest: the issue, how the target was chosen and what was passed over, capabilities,
 time, tokens, cost, and **Open the worker**, which goes to its transcript or reply in History.
@@ -231,9 +234,8 @@ read how far it came, then ask again.
 
 ### Cancel or stop
 
-- **Cancel** ends a delegation that still waits for its start. It asks first. Nothing was started then. Today that wait is
-  mostly less than a second; a real waiting line with a limit is planned in
-  [#8212](https://github.com/eltmon/overdeck/issues/8212).
+- **Cancel** ends a delegation that still waits for its start. It asks first. Nothing was started then, and nothing was sent.
+  The same button is in the conversation that asked, above the message box.
 - If the start was faster, the page says that the worker runs. Open the row and choose **Stop the worker**.
   You can also stop a worker that **Needs an answer**.
 
@@ -249,7 +251,7 @@ approval, in the same places as before.
 
 **Export as JSONL** downloads what the filter shows, one JSON object in each line, the newest 10,000 at
 most. Each object has the fields of the row: `id`, `caller`, `target`, `capabilities`, `selection`, `summary`, `state`,
-`outcome`, `decisions`, `attempts`, the times, `durationMs` and `usage`.
+`queue`, `outcome`, `decisions`, `attempts`, the times, `durationMs` and `usage`.
 
 Overdeck keeps the first 200 characters of a task, with known kinds of keys and passwords removed, for 30 days. To change that,
 edit `~/.overdeck/config.yaml`:
@@ -322,7 +324,7 @@ worker agent-pan-42-worker-3: sent to qa.example.com/phone, waiting. phone got i
 An agent does the same with `capabilities` on `delegate_task`. Its tool `match_capability` shows who would get the work now and starts nothing. Overdeck matches again just
 before the start, so an agent that lost its grant in the meantime gets nothing.
 
-If several agents have all the capabilities, the one whose id comes first in the alphabet gets the work. To choose yourself, add `--target <id>` with an id from `pan agents list`. It
+If several agents have all the capabilities, your [fleet policy](/configuration/fleet-policy) decides who comes first. Without one, it is the agent whose id comes first in the alphabet. To choose yourself, add `--target <id>` with an id from `pan agents list`. It
 must have the capabilities too.
 
 **See why.** The conversation that asked shows one line, such as "Given to phone, matched on mobile-qa, screenshots." **Why** opens the decision under [Delegations](#delegations): the rule, and
@@ -347,6 +349,58 @@ again within an hour. It starts once. Another task, model or agent is another jo
 You cannot allow work for an agent that is not granted or cannot be reached.
 
 **Stop it.** Stop the work with **Stop the worker** in the row, or `pan kill <worker-id>`. An exception that nobody uses ends by itself after the hour.
+
+### Limit how much an agent does at once
+
+An external agent gets one job at a time from this Overdeck. Every further job waits in line and starts by itself when its turn comes, first come, first served.
+Workers on this computer have no limit until you set one.
+
+**Before you start:** the agent is in the list, and you use the dashboard in your own sign-in on the computer that runs Overdeck.
+
+Say `qa.example.com/phone` has three phones, so it can do three jobs at once:
+
+1. Click its row in **Capabilities**, then **Change the limit**.
+2. Write `3` under **Jobs at once** and `30` under **Longest wait, in minutes**. Choose **Save**.
+3. Look at the row: **3 at most. 1 at work.** Jobs that waited start at once when there is room.
+
+To limit your own workers, do the same in the row **worker**. An empty field is the standard: one job for an external agent, no limit for workers.
+The limit can be 1 to 100, and the longest wait 1 to 1440 minutes. It is 15 minutes until you change it. A lower limit stops nothing that runs, and a new longest wait counts for jobs that join the line after it.
+
+Whoever asks sees the place in the line, here on the command line:
+
+```text
+worker agent-pan-42-worker-4 waits for qa.example.com/phone: 1 of 1 place is taken, position 2 in the line, until 2027-01-01T12:15:00.000Z. Nothing was started yet. To cancel it: pan kill agent-pan-42-worker-4
+```
+
+A conversation shows its waiting jobs above the message box, each with **Cancel**. They show how many are before them, and never whose work that is.
+
+A job that waits holds no money of a budget and runs no process. When its turn comes, Overdeck checks it again: whoever asked must still be there and still be allowed to, and the
+capabilities, the [fleet policy](/configuration/fleet-policy) and the budget must still fit.
+
+**Who keeps the limit:**
+
+| Target | Where the limit is kept |
+| --- | --- |
+| **worker** | On this computer, also for work that comes from a linked computer. Work that you send to a linked computer waits there, by the limit of that computer. |
+| External agent | In this Overdeck, before it sends anything. The jobs of other computers at the same agent are not counted. Two registrations of one address count as one agent. |
+| Bot | In the [settings of the bot](/configuration/bots#managed-bots), on the computer where it runs. |
+
+The members of a [council](/features/council) and the critics of a plan start also above the limit, because their step cannot wait. They count, so others wait for them.
+
+### When a job does not start
+
+The job ends as **Refused by Overdeck**, and its worker reports `failed` with the reason. Nothing was started or sent.
+
+| Reason | What to do |
+| --- | --- |
+| **It waited 15 minutes for … and no place became free** | Look in **Delegations** at what runs there, and stop what hangs. Or raise the limit or the longest wait. Then ask again. |
+| **Its parent ended while it waited** | Nobody would read the report. Ask again from a conversation that runs. |
+| **The access of whoever asked was taken away or has ended** | Ask again with an access that is valid now. |
+| A capability, the policy or the budget does not fit any more | The reason names it. Put that right, then ask again. |
+
+Only you can raise a limit. Whoever asks for work cannot, and a place in the line approves nothing. **History** in the row shows who set which limit, and when.
+
+If Overdeck restarts, the line stays as it was. A job whose start was interrupted starts again only when it is certain that nothing had started. Otherwise it ends and says so, and you decide.
 
 ### Let outside agents ask a bot
 
@@ -376,7 +430,7 @@ A teammate sees only the bots that you gave them. Nobody is told that there are 
 
 If the tags changed after you opened the editor, Overdeck does not save over them. It shows the tags of now and keeps what you typed. Choose **Save mine over it** or **Take the new one**.
 
-If a tag is refused, the message says why. `write:github`, for example, is reserved: who may write at a vendor is assigned, not tagged.
+If a tag is refused, the message says why. `write:github`, for example, is reserved: who may write at a vendor is [assigned](/configuration/vendor-ownership), not tagged.
 
 ### Import tags from a registry
 
