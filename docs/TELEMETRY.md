@@ -616,10 +616,13 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/:id/context`
 - `/api/managed-bots/:id/items`
 - `/api/managed-bots/:id/limits`
+- `/api/managed-bots/:id/members`
 - `/api/managed-bots/:id/memory`
 - `/api/managed-bots/:id/requests`
 - `/api/managed-bots/:id/rules`
 - `/api/managed-bots/:id/rules/preview`
+- `/api/managed-bots/:id/shared`
+- `/api/managed-bots/:id/shared/events`
 - `/api/managed-bots/:id/work`
 - `/api/managed-bots/abilities`
 - `/api/managed-bots/abilities/skill`
@@ -636,6 +639,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/files/:id`
 - `/api/managed-bots/find`
 - `/api/managed-bots/grants/:id/revoke`
+- `/api/managed-bots/invites/accept`
 - `/api/managed-bots/items`
 - `/api/managed-bots/items/:id`
 - `/api/managed-bots/items/:id/change`
@@ -648,6 +652,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/rules/:id`
 - `/api/managed-bots/rules/:id/change`
 - `/api/managed-bots/rules/rooms`
+- `/api/managed-bots/shared`
+- `/api/managed-bots/shared/:id`
 - `/api/managed-bots/suggestions`
 - `/api/managed-bots/suggestions/:id/decide`
 - `/api/managed-bots/tools/:id/revoke`

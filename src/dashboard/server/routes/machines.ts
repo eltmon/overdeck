@@ -15,6 +15,8 @@
  * - `DELETE /api/machines/self` lets a linked machine revoke its own token.
  * - `DELETE /api/machines/inbound/:tokenId` removes a machine that links to us.
  *
+ * All three end what a managed bot shared with that machine's operator (PAN-8198), so linking it again brings nothing back.
+ *
  * Admin only (except `self`, which takes exactly a machine credential), and
  * never from a channel: no link may create, list or use another machine's links
  * (FR-4).
@@ -53,6 +55,7 @@ import { createMachineLink, type LinkStatusSource, MachineLinkError, machineLink
 import { type FlyRemoval, removeFlyMachineForLink } from '../services/fly-machine-service.js';
 import { removeSpriteMachineForLink, type SpriteRemoval } from '../services/sprite-machine-service.js';
 import { currentMachineLoad } from '../services/machine-load.js';
+import { endManagedBotSharingWith } from '../services/managed-bots/rooms-membership.js';
 import { servedPageAnswer } from '../services/page-status-wake.js';
 import {
   reconnectSshMachine,
@@ -178,6 +181,7 @@ export async function handleMachinesUnlink(
     closeDeviceConnections(link.reverseTokenId);
   }
   closeChannelsForPeer(link.machineKey);
+  endManagedBotSharingWith(link.environmentId);
   await removeLink(link.id);
   notifyLinksChanged();
   emitActivityEntry({
@@ -197,6 +201,7 @@ export async function handleMachinesSelfRevoke(credential: DashboardCredential |
   }
   const revoked = await revokeAccessToken(credential.tokenId);
   closeDeviceConnections(credential.tokenId);
+  endManagedBotSharingWith(credential.environmentId);
   if (revoked?.machineKey) closeChannelsForPeer(revoked.machineKey);
   emitActivityEntry({
     source: 'dashboard',
@@ -214,6 +219,7 @@ export async function handleInboundRevoke(tokenId: string): Promise<HttpServerRe
   if (!target) return jsonResponse({ error: `no inbound machine token with id ${tokenId}` }, { status: 404 });
   const revoked = await revokeAccessToken(tokenId);
   closeDeviceConnections(tokenId);
+  if (target.environmentId) endManagedBotSharingWith(target.environmentId);
   const closedChannels = target.machineKey ? closeChannelsForPeer(target.machineKey) : 0;
   emitActivityEntry({
     source: 'dashboard',

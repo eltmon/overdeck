@@ -120,6 +120,8 @@ export const chatAnswer = (status: number, code: string, error: string): Managed
 export const UNKNOWN_CHAT = chatAnswer(404, 'unknown-chat', 'There is no such chat.');
 const UNKNOWN_BOT = chatAnswer(404, 'unknown-bot', 'There is no such bot.');
 const NOT_ADOPTABLE = chatAnswer(409, 'not-adoptable', 'The bot cannot go on with this conversation.');
+/** What others read for the operator. */
+export const MANAGED_BOT_OPERATOR_LABEL = 'The operator';
 const newId = (prefix: string): string => `${prefix}${randomBytes(16).toString('hex')}`;
 const sha256 = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const isSamePrincipal = (a: Pick<ManagedBotPrincipal, 'kind' | 'id'>, b: Pick<ManagedBotPrincipal, 'kind' | 'id'>): boolean => a.kind === b.kind && a.id === b.id;
@@ -239,8 +241,10 @@ export function managedBotChatView({ caller, chat, seen }: ManagedBotChatAccess)
 }
 
 export function managedBotChatMessageView(message: ManagedBotChatMessageRecord, reader: ManagedBotPrincipal): ManagedBotChatMessage {
+  const mine = message.author !== null && isSamePrincipal(message.author, reader);
   return {
-    id: message.id, seq: message.seq, from: message.from, author: message.author?.label ?? null, mine: message.author !== null && isSamePrincipal(message.author, reader),
+    // The operator is stored as "You", which is true for themselves only.
+    id: message.id, seq: message.seq, from: message.from, author: !mine && message.author?.kind === 'operator' ? MANAGED_BOT_OPERATOR_LABEL : message.author?.label ?? null, mine,
     text: message.text, files: message.files, status: message.status, code: message.code, attempt: message.attempt, at: new Date(message.createdAtMs).toISOString(),
   };
 }

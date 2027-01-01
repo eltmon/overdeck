@@ -409,6 +409,14 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/managed-bots/chats/:id/invite', scope: 'tell' },
   { method: 'POST', path: '/api/managed-bots/chats/:id/remove', scope: 'tell' },
   { method: 'POST', path: '/api/managed-bots/chats/:id/state', scope: 'tell' },
+  // PAN-8198: a bot that is shared with named people. Its membership decides. Inviting and changing people has no row (admin).
+  { method: 'GET', path: '/api/managed-bots/shared', scope: 'read:state' },
+  { method: 'GET', path: '/api/managed-bots/shared/:id', scope: 'read:state' },
+  { method: 'POST', path: '/api/managed-bots/invites/accept', scope: 'tell' },
+  { method: 'GET', path: '/api/managed-bots/:id/members', scope: 'read:state' },
+  { method: 'POST', path: '/api/managed-bots/:id/shared', scope: 'tell' },
+  { method: 'GET', path: '/api/managed-bots/:id/shared', scope: 'read:state' },
+  { method: 'GET', path: '/api/managed-bots/:id/shared/events', scope: 'read:state' },
   // PAN-8189: the instructions and notes of a bot; the service decides who reads and writes which.
   { method: 'GET', path: '/api/managed-bots/:id/memory', scope: 'read:state' },
   { method: 'POST', path: '/api/managed-bots/:id/memory', scope: 'tell' },
