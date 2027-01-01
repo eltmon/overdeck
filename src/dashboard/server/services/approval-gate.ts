@@ -46,7 +46,8 @@
  *
  * A message of a person the owner chose goes on by itself after a countdown (PAN-8246, `approval-countdown.ts`).
  * `deliver` sends it as after a press, and only `tick` of this module can ask for that. Nobody may have read it, so
- * the writer, the agent and the history never hear that the owner approved it.
+ * the writer, the agent and the history never hear that the owner approved it. A message of Overdeck for a chosen
+ * person goes out in the same way (PAN-8410, `approval-outgoing.ts`), after a last look at its place and its files.
  *
  * The log carries ids and outcomes only, never a text or a name. The timer (`approval-gate-boot.ts`)
  * ends what waited 7 days and deletes what ended 30 days ago.
@@ -54,7 +55,6 @@
 import { randomBytes } from 'node:crypto';
 
 import {
-  AUTOMATIC_SECONDS,
   type ChatFileRef,
   chatFileWhyText,
   type MessageService,
@@ -62,11 +62,9 @@ import {
   TO_APPROVE_REASON_MAX,
   TO_APPROVE_TEXT_MAX,
   type ToApproveAttachments,
-  type ToApproveAutomatic,
   type ToApproveDecided,
   type ToApproveEntry,
   type ToApproveFeed,
-  type ToApprovePerson,
   type ToApproveTarget,
 } from '@overdeck/contracts';
 
@@ -74,11 +72,13 @@ import {
   claimForeignMessage,
   countLiveForeignMessages,
   deleteForeignMessagePerson,
+  deleteForeignMessageRecipient,
   deleteForeignMessagesEndedBefore,
   endForeignMessage,
   type ForeignCommentRef,
   type ForeignMessageContext,
   type ForeignMessagePerson,
+  type ForeignMessageRecipient,
   type ForeignMessageRecord,
   getForeignMessage,
   getForeignMessageByEvent,
@@ -88,6 +88,7 @@ import {
   keepForeignComments,
   listEndedForeignMessages,
   listForeignMessagePeople,
+  listForeignMessageRecipients,
   purgeForeignMessage,
   listForeignMessagesWaitingSince,
   listLiveForeignMessages,
@@ -100,6 +101,7 @@ import {
   setForeignMessageAnswerFirst,
   setForeignMessageFiles,
   setForeignMessagePersonSeconds,
+  setForeignMessageRecipientSeconds,
   setForeignMessageSetting,
 } from '../../../lib/overdeck/foreign-message-records.js';
 import { noteOperatorAnswer } from '../../../lib/push/operator-answers.js';
@@ -109,6 +111,10 @@ import { type AnswerFile, makeAnswerFileSender, type PostFilesHow } from './appr
 import { COUNTDOWN_TEXT, isAutomaticPaused, makeApprovalCountdown, setAutomaticPaused } from './approval-countdown.js';
 import { describeTarget, othersCanWrite } from './approval-gate-facts.js';
 import { makeKeptAnswers } from './approval-kept-answers.js';
+import { makeLastLook, type PlacePeople } from './approval-last-look.js';
+import { automaticOf, forgetRecipients, isOutgoing, makeOutgoing, recipientsNow } from './approval-outgoing.js';
+import { placePeople } from './approval-place-people.js';
+import { BAD_PEOPLE, BAD_SECONDS, DECIDED, FILES_LOADING, filesNotShown, GOES_ON_ALREADY, isSeconds, LINKS_NOT_SHOWN, NO_ANSWER_TO_HOLD, NO_FILE, NO_PERSON, NOT_OWNER, NOTHING_TO_SEND, OLD_REVISION, refuse, serviceOff, UNKNOWN, type GateResult } from './approval-refusals.js';
 import { allLeft, type ChatFileLoader, chatFiles, type ChatFiles, type ChatFileSet } from './chat-files.js';
 
 export const WAITING_PER_WRITER = 5;
@@ -123,11 +129,6 @@ export const TEXT_ONLY_YES_MS = 10 * 60_000;
 
 const NOTICE_SEEN = 'notice_seen';
 const answerFirstKey = (door: string, placeKey: string): string => `answer_first:${door}:${placeKey}`;
-
-const SERVICE_NAMES: Record<MessageService, string> = {
-  slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear', github: 'GitHub', jira: 'Jira', rally: 'Rally',
-  telegram: 'Telegram', discord: 'Discord', feishu: 'Feishu', lark: 'Lark', imessage: 'Messages',
-};
 
 declare const passed: unique symbol;
 
@@ -178,6 +179,8 @@ export interface GateDoor<P> {
   status?(payload: P, status: GateStatus, text: string): Promise<void>;
   /** Is the writer still on the list? Asked freshly; throws when the list cannot be read. */
   allowed(payload: P): Promise<boolean>;
+  /** The same for anybody, whoever wrote the message (PAN-8410). Absent where no message goes out by itself. */
+  allows?(payload: P, personId: string): Promise<boolean>;
   /** The message as it is now, in the form the owner read it. */
   current(payload: P): Promise<'same' | 'gone' | 'unknown' | { readonly text: string }>;
   /** Hands the message on. */
@@ -241,10 +244,7 @@ export type Admission = Passed | { readonly waits: string } | { readonly refused
 
 export const isPassed = (admission: Admission): admission is Passed => 'by' in admission;
 
-export interface GateResult {
-  readonly status: number;
-  readonly body: Record<string, unknown> | ToApproveFeed;
-}
+export type { GateResult };
 
 export interface GateFile {
   readonly file: { readonly name: string; readonly type: string; readonly bytes: Buffer };
@@ -256,6 +256,8 @@ export interface ApprovalGateDeps {
   describeTarget(target: MessageTarget): ToApproveTarget;
   othersCanWrite(): Promise<boolean>;
   readonly files: Pick<ChatFiles, 'load' | 'view' | 'read' | 'forget'>;
+  /** Who is in a channel or space, for the last look before a message of Overdeck goes out by itself. */
+  readonly people: PlacePeople;
   log(line: string): void;
 }
 
@@ -276,38 +278,6 @@ export const WRITER_TEXT = {
 
 const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 const ownerNameOf = (name: string | null): string => name ?? 'the owner';
-
-const refuse = (status: number, code: string, error: string): GateResult => ({ status, body: { error, code } });
-const NOT_OWNER = refuse(403, 'owner-only', 'Only the owner can read or decide messages in To approve, from their own sign-in.');
-const UNKNOWN = refuse(404, 'unknown-message', 'There is no such message. It may have been deleted 30 days after it ended.');
-const DECIDED = refuse(409, 'already-decided', 'This message was already decided. Nothing was sent.');
-const OLD_REVISION = refuse(409, 'changed', 'The message changed after you read it. Read it again, then decide.');
-
-const FILES_LOADING = refuse(409, 'files-loading', 'Overdeck still loads the files of this message. Try again in a moment.');
-const GOES_ON_ALREADY = refuse(409, 'already-decided', 'This message was decided, or goes on already. It cannot be stopped any more.');
-const BAD_SECONDS = refuse(400, 'bad-seconds', `seconds must be a whole number from ${AUTOMATIC_SECONDS.min} to ${AUTOMATIC_SECONDS.max}`);
-const BAD_PEOPLE = refuse(400, 'bad-people', 'Send { id, seconds }, { id, remove: true } or { paused }.');
-const NO_PERSON = refuse(404, 'unknown-person', 'Automatic approval is not switched on for this person any more.');
-const NO_ANSWER_TO_HOLD = refuse(400, 'no-answer-first', 'No answer to this message can be shown to you first.');
-const NOTHING_TO_SEND = refuse(409, 'nothing-to-send', 'The message has no words, and none of its files can be passed on. Add a text, or decline it.');
-const NO_FILE = refuse(404, 'unknown-file', 'There is no such file. The files of a message are deleted when it was decided.');
-
-/** The yes of a page that says of a download link that it goes out as text (PAN-8329). */
-const LINKS_NOT_SHOWN = refuse(409, 'files-not-shown', 'This page is too old to show how a file goes out. Reload the page or update the app, or press Send without the files.');
-
-/** The yes of a page that cannot show the files. `count` is the number that its card names. */
-function filesNotShown(count: number, hasText: boolean): GateResult {
-  const [files, them] = count === 1 ? ['1 file', 'it'] : [`${count} files`, 'them'];
-  const what = hasText ? files : `${files} and no text`;
-  const error = `This message has ${what}, and this page is too old to pass ${them} on. Reload the page or update the app.`;
-  return refuse(409, 'files-not-shown', hasText ? `${error} To send only the text, approve again.` : error);
-}
-
-const isSeconds = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isInteger(value) && value >= AUTOMATIC_SECONDS.min && value <= AUTOMATIC_SECONDS.max;
-
-const serviceOff = ({ door }: ForeignMessageRecord): GateResult =>
-  refuse(409, 'service-off', `${SERVICE_NAMES[door as MessageService]} is not connected to this Overdeck now, so nothing was sent.`);
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -344,6 +314,16 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
 
   const answerFileSender = makeAnswerFileSender({ files: deps.files, now: deps.now, log });
 
+  const outgoing = makeOutgoing({
+    now: deps.now,
+    newId: deps.newId,
+    log,
+    door: doorOf,
+    files: deps.files,
+    lastLook: makeLastLook({ people: deps.people, files: deps.files }),
+    tellWaits: ({ id, door, payload, context }) => tell(id, door, payload, WRITER_TEXT.answerFilesWait(ownerNameOf(context.ownerName))),
+  });
+
   const countdown = makeApprovalCountdown({
     now: deps.now,
     account: accountOf,
@@ -351,7 +331,14 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       const files = filesOf(record);
       return files === null || deps.files.view(files.key) !== null;
     },
+    outgoing: outgoing.countdown,
     async deliver(record, automaticAtMs) {
+      if (record.kind === 'answer') {
+        const trouble = await outgoing.trouble(record);
+        if (trouble !== null) return trouble;
+        // It slept while it looked: the next pass decides first.
+        if (countdown.isAway()) return null;
+      }
       const { status, body } = await deliver(record, { projectKey: null, withFiles: filesOf(record) !== null, by: { automaticAtMs } });
       return status === 200 || !('error' in body) ? null : String(body['error']);
     },
@@ -515,6 +502,10 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     forgetFiles,
     reopenCutOff,
     changed,
+    willCount(id) {
+      const record = getForeignMessage(id);
+      return record !== null && outgoing.willCount(record);
+    },
     tellWaits: ({ id, door, payload }, ownerName, why) => tell(id, door, payload, (why === 'first' ? WRITER_TEXT.answerWaits : WRITER_TEXT.answerFilesWait)(ownerNameOf(ownerName))),
   });
 
@@ -527,25 +518,14 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     if (set === null) return { state: 'loading' };
     // What an earlier Send already brought does not go again.
     const arrived = record.kind === 'answer' ? record.passedOn?.kept ?? [] : [];
-    return { state: 'ready', kept: set.kept.filter(({ name }) => !arrived.includes(name)), left: set.left.map(({ name, why }) => ({ name, why: chatFileWhyText(why) })) };
+    return { state: 'ready', kept: set.kept.filter(({ name }) => !arrived.includes(name)).map(({ n, name, type, size, link }) => ({ n, name, type, size, ...(link === undefined ? {} : { link }) })), left: set.left.map(({ name, why }) => ({ name, why: chatFileWhyText(why) })) };
   }
 
   /** An issue's agent posts no answer. */
   const canHoldAnswer = (record: ForeignMessageRecord): boolean =>
     record.kind === 'message' && record.target.issueId === null && doorOf(record.door)?.postAnswer !== undefined;
 
-  function automaticOf(record: ForeignMessageRecord, people: readonly ForeignMessagePerson[]): ToApproveAutomatic {
-    const { autoAtMs, autoSeconds, autoOff } = record;
-    const rule = countdown.ruleOf(record, people);
-    return {
-      rule: rule === null ? null : { id: rule.id, seconds: rule.seconds },
-      countdown: record.status !== 'waiting' || autoAtMs === null || autoSeconds === null ? null : { endsAt: new Date(autoAtMs).toISOString(), seconds: autoSeconds },
-      // After a press that failed there is no length, and `lastError` says it all.
-      stopped: autoOff === 'failed' && autoSeconds === null ? null : autoOff,
-    };
-  }
-
-  function entryOf(record: ForeignMessageRecord, people: readonly ForeignMessagePerson[]): ToApproveEntry {
+  function entryOf(record: ForeignMessageRecord, people: readonly ForeignMessagePerson[], recipients: readonly ForeignMessageRecipient[]): ToApproveEntry {
     const { context } = record;
     const { prepared } = context;
     const attachments = attachmentsOf(record);
@@ -573,7 +553,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       answerFirst: canHoldAnswer(record) ? record.answerFirst : null,
       answers: record.parentId === null ? null : getForeignMessage(record.parentId)?.text ?? null,
       lastError: record.lastError,
-      ...(record.kind === 'message' ? { automatic: automaticOf(record, people) } : {}),
+      ...(record.kind === 'message' ? { automatic: automaticOf(record, countdown.ruleOf(record, people)) } : outgoing.partOf(record, recipients)),
     };
   }
 
@@ -600,10 +580,11 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     };
   }
 
-  const peopleNow = (people = listForeignMessagePeople()): { people: ToApprovePerson[]; paused: boolean } => ({
+  const peopleNow = (people = listForeignMessagePeople()): Required<Pick<ToApproveFeed, 'people' | 'recipients' | 'paused'>> => ({
     people: people.map(({ id, door, writerId, writerName, seconds, sinceMs }) => ({
       id, service: door as MessageService, writerId, writerName, seconds, since: new Date(sinceMs).toISOString(),
     })),
+    recipients: recipientsNow(),
     paused: isAutomaticPaused(),
   });
 
@@ -611,8 +592,9 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
   async function feed(): Promise<ToApproveFeed> {
     reopenCutOff();
     const people = listForeignMessagePeople();
+    const recipients = listForeignMessageRecipients();
     return {
-      entries: listLiveForeignMessages().map((record) => entryOf(record, people)),
+      entries: listLiveForeignMessages().map((record) => entryOf(record, people, recipients)),
       decided: listEndedForeignMessages(DECIDED_SHOWN).map(decidedOf),
       othersCanWrite: await deps.othersCanWrite(),
       noticeSeen: getForeignMessageSetting(NOTICE_SEEN) !== null,
@@ -714,7 +696,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     changed();
     try {
       return record.kind === 'answer'
-        ? await sendAnswer(record, door, { text: editedText ?? record.text, withFiles })
+        ? await sendAnswer(record, door, { text: editedText ?? record.text, withFiles, automatic })
         : await send(record, door, { text: editedText ?? record.text, projectKey, holds, withFiles, automatic });
     } catch (error) {
       return notSent(record, `Not sent: ${messageOf(error)}`);
@@ -778,12 +760,12 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     return sent(record, result.nothingStarted, as.automatic);
   }
 
-  async function sendAnswer(record: ForeignMessageRecord, door: GateDoor<unknown>, as: { text: string; withFiles: boolean }): Promise<GateResult> {
+  async function sendAnswer(record: ForeignMessageRecord, door: GateDoor<unknown>, as: { text: string; withFiles: boolean; automatic: boolean }): Promise<GateResult> {
     if (door.postAnswer === undefined) return notSent(record, 'Not sent: this service takes no answers.');
     const { answerFiles } = record.context;
     if (answerFiles === undefined) {
       await door.postAnswer(record.payload, as.text);
-      return sent(record);
+      return sent(record, null, as.automatic);
     }
     const notArrived = await answerFileSender.send(record, answerFiles, {
       postText: (text) => door.postAnswer!(record.payload, text),
@@ -791,7 +773,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     }, as);
     if (notArrived !== null) return notSent(record, notArrived);
     forgetFiles(record);
-    return sent(record);
+    return sent(record, null, as.automatic);
   }
 
   function sent(record: ForeignMessageRecord, nothingStarted: string | null = null, automatic = false): GateResult {
@@ -821,8 +803,11 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
 
   // ---- the countdown ----
 
-  /** Switches it on for the writer of a waiting message, in all places of their account. The message counts at once. */
-  function switchOn(credential: DashboardCredential | null, id: string, body: Record<string, unknown>): GateResult {
+  /**
+   * Switches it on for the writer of a waiting message, in all places of their account. The message counts at once. For a
+   * message of Overdeck: for the person that it is for, in this place only, and the service has to say first who is there.
+   */
+  function switchOn(credential: DashboardCredential | null, id: string, body: Record<string, unknown>): GateResult | Promise<GateResult> {
     if (!isPersonCredential(credential)) return NOT_OWNER;
     const { seconds, answerFirst } = body;
     if (!isSeconds(seconds)) return BAD_SECONDS;
@@ -830,7 +815,15 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     const record = getForeignMessage(id);
     if (record === null) return UNKNOWN;
     if (record.status !== 'waiting') return DECIDED;
-    if (record.kind !== 'message') return refuse(400, 'is-answer', 'An answer never goes on by itself.');
+    if (isOutgoing(record)) {
+      if (answerFirst !== undefined) return NO_ANSWER_TO_HOLD;
+      return outgoing.switchOn(record, seconds).then((refused) => {
+        if (refused !== null) return refused;
+        changed();
+        return { status: 200, body: peopleNow() };
+      });
+    }
+    if (record.kind !== 'message') return refuse(400, 'is-answer', 'An answer without files never goes out by itself.');
     const account = accountOf(record);
     if (account === null) return serviceOff(record);
     if (answerFirst !== undefined) {
@@ -853,7 +846,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
   function hold(credential: DashboardCredential | null, id: string, body: Record<string, unknown>): GateResult {
     const record = decidable(credential, id, body);
     if (isResult(record)) return record === DECIDED ? GOES_ON_ALREADY : record;
-    if (record.kind === 'message' && holdForeignMessage(id, record.revision)) {
+    if ((record.kind === 'message' || isOutgoing(record)) && holdForeignMessage(id, record.revision)) {
       log(id, 'held');
       changed();
     }
@@ -872,7 +865,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     return { status: 200, body: { id, answerFirst } };
   }
 
-  /** Changes or removes one person, or pauses all of them. */
+  /** Changes or removes one person of either direction, or pauses all of them. */
   function changePeople(credential: DashboardCredential | null, body: Record<string, unknown>): GateResult {
     if (!isPersonCredential(credential)) return NOT_OWNER;
     const { id, seconds, remove, paused } = body;
@@ -881,10 +874,10 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     } else if (typeof id !== 'string' || paused !== undefined || (remove === undefined) === (seconds === undefined) || (remove !== undefined && remove !== true)) {
       return BAD_PEOPLE;
     } else if (remove === true) {
-      if (!deleteForeignMessagePerson(id)) return NO_PERSON;
+      if (!deleteForeignMessagePerson(id) && !deleteForeignMessageRecipient(id)) return NO_PERSON;
     } else if (!isSeconds(seconds)) {
       return BAD_SECONDS;
-    } else if (!setForeignMessagePersonSeconds(id, seconds)) {
+    } else if (!setForeignMessagePersonSeconds(id, seconds) && !setForeignMessageRecipientSeconds(id, seconds)) {
       return NO_PERSON;
     }
     changed();
@@ -906,18 +899,25 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
   }
 
   /**
-   * The operator disconnected this account. What waits or is being sent from there loses its words and files, and nobody of it is approved
-   * automatically any more, so that a later connection of the same account begins with nothing. Nobody is told: there is no way back to the
+   * The operator disconnected this account. What waits or is being sent from there loses its words and files, and no countdown runs for
+   * anybody of it any more, so that a later connection of the same account begins with nothing. Nobody is told: there is no way back to the
    * writer. It needs no registered door.
    */
   function forgetAccount<P>(door: MessageService, account: string, facts: AccountFacts<P>): void {
     for (const person of listForeignMessagePeople()) if (person.door === door && person.account === account) deleteForeignMessagePerson(person.id);
+    forgetRecipients(door, account);
     for (const record of listLiveForeignMessages()) {
       const payload = record.payload as P;
       if (record.door !== door || facts.account(payload) !== account || !purgeForeignMessage(record.id, deps.now())) continue;
       void deps.files.forget(record.context.answerFiles?.key ?? facts.fileKey(payload)).catch(() => log(record.id, 'files_not_deleted'));
       log(record.id, 'disconnected');
     }
+    changed();
+  }
+
+  /** The conversation of this channel or space was disconnected, or another one took it. The yes of the owner was for what that one sent. */
+  function forgetPlace(door: MessageService, account: string, placeKey: string): void {
+    forgetRecipients(door, account, placeKey);
     changed();
   }
 
@@ -971,6 +971,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     changePeople,
     noticeSeen,
     forgetAccount,
+    forgetPlace,
     sweep,
     /** Starts, stops and ends the countdowns. The primary dashboard calls it every second. */
     tick: countdown.tick,
@@ -994,5 +995,6 @@ export const approvalGate: ApprovalGate = makeApprovalGate({
   describeTarget,
   othersCanWrite,
   files: chatFiles,
+  people: placePeople,
   log: (line) => console.info(line),
 });

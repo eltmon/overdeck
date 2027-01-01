@@ -13,7 +13,7 @@ stage 1 shows that Codex resolved the Agent Plugins catalog instead.
 
 In the rows below, `<pin>` stands for 0.94.0, the root package version and
 the plugin's pin at the time of the check. The rows write `@overdeck/core@<pin>`
-because the release flow rewrites every `@overdeck/core@` followed by a digit
+because `sync-core-pins.mjs` rewrites every `@overdeck/core@` followed by a digit
 under `integrations/`, and these rows record what was observed.
 
 | Stage | Command | Result |

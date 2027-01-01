@@ -166,7 +166,7 @@ On release day:
 1. List the pending entries: `ls changelog.d`. Open each one and fix any wording you want to change, in a normal commit, before releasing. Write every currency dollar as `&#36;` (for example `&#36;2/M input`) and every `<` before a digit as `&lt;`: Mintlify renders paired `$` as math (even escaped as `\$` on a line that also has inline code), and strict MDX rejects a bare `<` before a digit. `npm run lint:docs` (part of `npm run lint` and CI) checks every entry file for both and fails on either.
 2. Run `pan release stable --version X.Y.Z`. It folds the pending entries into one `<Update label="vX.Y.Z" description="YYYY-MM-DD">` block at the top of `changelog.mdx`, with sections in the order New, Improved, Fixed, and a compare link from the previous block's label to the new tag, then deletes the folded entry files in the release commit. It refuses to proceed, before the minutes-long preflight runs, on a malformed entry, a misnamed file in `changelog.d/`, or a leftover Upcoming/Unreleased block: move that block's bullets into entry files first. `pan release canary` never folds; `changelog.d/` and `changelog.mdx` are its own concern only on `stable`. On a retag whose `vX.Y.Z` block already exists in `changelog.mdx`, it leaves the entry files in place for the next release. With no entry files, `changelog.mdx` is unchanged and the release still proceeds.
 
-   The same command stamps the `@overdeck/core` pins under `integrations/` with the new version (`node integrations/shared/sync-core-pins.mjs`, PAN-5486) on both `stable` and `canary`, and commits them in the release commit. A failed release restores them with the version bumps.
+   The same command runs `node integrations/shared/sync-core-pins.mjs` (PAN-5486) on both `stable` and `canary`, and commits what it changes in the release commit. The `@overdeck/core` pins under `integrations/` do not get the new version there: npm lists it about two hours later, and until then nobody could install a plugin that named it. The script asks npm and writes the newest published version that is not newer than `package.json` (PAN-8413), so the plugins keep a version that npm already has; usually the release commit changes no pin. Without an answer from npm the release stops. A failed release restores the pins with the version bumps. The pins move in their own commit, after [Verify a clean install](#verify-a-clean-install).
 3. Push `main` and the tag. Mintlify redeploys from `main`.
 
 ## Adding a model that needs a newer Claude Code
@@ -197,6 +197,18 @@ node scripts/verify-clean-install.mjs X.Y.Z
 ```
 
 It must print `✓ a clean install of @overdeck/core@X.Y.Z starts`. The script downloads about 2.2 GB into a temporary folder and removes that folder when it ends. Do not run the check by hand with `mktemp -d`: those folders stay on the disk (PAN-7178). v0.60.0–v0.62.0 failed this check with `Cannot read properties of null (reading 'edgesOut')`, because the runtime `dependencies` listed the test library `@effect/vitest`. If the check fails, ship a patch release the same day.
+
+## Move the plugin pins
+
+Only after the clean install check passed, which proves that npm lists the version and serves its tarball, move the plugins under `integrations/` to it:
+
+```bash
+node integrations/shared/sync-core-pins.mjs
+git commit -m "chore: move the plugin pins to X.Y.Z" -- integrations
+git push origin main
+```
+
+The script prints `core pins: N at X.Y.Z`. If it prints an older version, npm does not list the new one yet. A forgotten step does no harm: the plugins stay one version behind, and the next release moves them.
 
 ## Workflow behavior
 

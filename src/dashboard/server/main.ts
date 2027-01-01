@@ -254,6 +254,7 @@ if (typeof Bun !== 'undefined') {
 await whenDashboardListening();
 await networkBoot.ready; // PAN-7396: every poller and the Deacon start with the data mode known
 if (!isPeerDashboardProcess()) void import('../../lib/fleet/client-send.js').then((m) => m.resumeClientRuns()).catch((err) => console.warn('[a2a] open runs not resumed:', err instanceof Error ? err.message : err)); // PAN-8205
+if (!isPeerDashboardProcess()) void import('../../lib/npm-versions.js').then(async (m) => m.startNpmVersionWatch(await (await import('./routes/misc/shared.js')).getOverdeckVersion())).catch((err) => console.warn('[npm-versions] not watching:', err instanceof Error ? err.message : err)); // PAN-8413
 void startAnywhere({ primary: hostsMachineLinks(), startGate: startApprovalGate }).catch((err) => console.warn('[anywhere] boot failed (non-fatal):', err)); // PAN-4645 D-4645-21
 if (hostsMachineLinks()) void getShareManager().resume().catch((err) => console.warn('[share] re-park failed (non-fatal):', err)); // PAN-4479 D-3
 if (hostsMachineLinks()) void fleetUpdateService().boot().catch((err) => console.warn('[fleet-update] boot failed (non-fatal):', err)); // PAN-4654 D-4

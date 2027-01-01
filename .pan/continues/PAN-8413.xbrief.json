@@ -1,0 +1,161 @@
+{
+  "version": "1",
+  "issueId": "PAN-8413",
+  "created": "2027-01-01T15:12:33.394Z",
+  "updated": "2027-01-01T15:21:52.211Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "npm-answer": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8413",
+      "claimedAt": "2027-01-01T15:12:33.394Z",
+      "doneAt": "2027-01-01T15:14:15.029Z"
+    },
+    "npm-answer.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:14:15.029Z"
+    },
+    "npm-answer.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:14:15.029Z"
+    },
+    "npm-answer.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:14:15.029Z"
+    },
+    "npm-answer.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:14:15.029Z"
+    },
+    "npm-answer.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:14:15.029Z"
+    },
+    "connect-text": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8413",
+      "claimedAt": "2027-01-01T15:14:19.575Z",
+      "doneAt": "2027-01-01T15:15:51.351Z"
+    },
+    "connect-text.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:15:51.351Z"
+    },
+    "connect-text.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:15:51.351Z"
+    },
+    "connect-text.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:15:51.351Z"
+    },
+    "connect-text.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:15:51.351Z"
+    },
+    "connect-text.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:15:51.351Z"
+    },
+    "machine-commands": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8413",
+      "claimedAt": "2027-01-01T15:15:52.012Z",
+      "doneAt": "2027-01-01T15:18:32.019Z"
+    },
+    "machine-commands.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:18:32.019Z"
+    },
+    "machine-commands.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:18:32.019Z"
+    },
+    "machine-commands.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:18:32.019Z"
+    },
+    "machine-commands.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:18:32.019Z"
+    },
+    "machine-commands.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:18:32.019Z"
+    },
+    "cloud-refusal": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8413",
+      "claimedAt": "2027-01-01T15:18:32.785Z",
+      "doneAt": "2027-01-01T15:19:24.092Z"
+    },
+    "cloud-refusal.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:19:24.092Z"
+    },
+    "cloud-refusal.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:19:24.092Z"
+    },
+    "cloud-refusal.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:19:24.092Z"
+    },
+    "cloud-refusal.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:19:24.092Z"
+    },
+    "cloud-refusal.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:19:24.092Z"
+    },
+    "plugin-pins": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8413",
+      "claimedAt": "2027-01-01T15:19:25.156Z",
+      "doneAt": "2027-01-01T15:21:14.816Z"
+    },
+    "plugin-pins.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:21:14.816Z"
+    },
+    "plugin-pins.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:21:14.816Z"
+    },
+    "plugin-pins.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:21:14.816Z"
+    },
+    "plugin-pins.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:21:14.816Z"
+    },
+    "plugin-pins.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:21:14.816Z"
+    },
+    "release-guide": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8413",
+      "claimedAt": "2027-01-01T15:21:15.847Z",
+      "doneAt": "2027-01-01T15:21:52.211Z"
+    },
+    "release-guide.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:21:52.211Z"
+    },
+    "release-guide.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:21:52.211Z"
+    },
+    "release-guide.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T15:21:52.211Z"
+    }
+  }
+}

@@ -31,7 +31,7 @@ describe('POST /api/self/chat-messages', () => {
       body: {
         status: 'waits', place: '#launch', service: 'Slack', thread: 'reply', replaced: true,
         kept: [{ name: 'budget.csv', size: 3 }], refused: [{ name: '.env', why: 'it may hold a key, a password or a sign-in' }], folders: ['/p'],
-        note: 'Your operator reads this message first and may not send it. Do not write that it was sent. You do not hear what they decide.',
+        note: 'Your operator decides whether this message goes out. Do not write that it was sent. You do not hear what they decide.',
       },
       asked: [['otter', { text: 'The budget.', files: ['budget.csv', '.env'], replyTo: 'id-1', place: '#launch' }]],
     });

@@ -35,6 +35,8 @@ export type AnswerSource =
 export interface KeptAnswer {
   /** Something else spoke in its turn. */
   readonly mixed?: true;
+  /** Its text, or a file that was left out, had something that looks like a secret (PAN-8410). */
+  readonly secret?: true;
   readonly files?: ForeignMessageRecord['context']['answerFiles'];
 }
 

@@ -1,6 +1,8 @@
 /** PAN-8250 WI-2 and PAN-8348 WI-5: the chat tools hand what the conversation says to their self routes. */
 import { describe, expect, it } from 'vitest';
 
+import type { ChatName } from '../../../../src/dashboard/server/services/chat-request.js';
+import { tiedMessage } from '../../../../src/dashboard/server/services/chat-tie-text.js';
 import { CHAT_TOOLS } from '../../../../src/lib/mcp/tools-chat.js';
 import { callTool, connectClient, fakeApi, resultJson, resultText } from './harness.js';
 
@@ -60,5 +62,22 @@ describe('MCP tool: prepare_chat_message (PAN-8348)', () => {
       expect((await callTool(client, 'prepare_chat_message', args)).isError, JSON.stringify(args)).toBe(true);
     }
     expect(api.calls).toEqual([]);
+  });
+});
+
+describe('what a conversation reads about sending (PAN-8410)', () => {
+  const chat = { source: 'slack', label: 'Slack', place: 'channel' } as ChatName;
+  const message = tiedMessage(chat, { placeLabel: '#web' }, { id: 'id-1', writer: { id: 'U2', name: 'Mia', owner: false }, text: 'the patch, please', files: [], noFiles: null, canPrepare: true });
+
+  it('no text promises a look', () => {
+    for (const text of [...CHAT_TOOLS.map(({ description }) => description), message]) {
+      expect(text).toMatch(/your operator decides whether/i);
+      expect(text).not.toMatch(/operator (looks|reads|sees)|before they are sent|waits until your operator/);
+    }
+    for (const { description } of CHAT_TOOLS) expect(description).toMatch(/Nobody may check (them|it) again/);
+  });
+
+  it('no text shows that there can be a rule', () => {
+    for (const text of [...CHAT_TOOLS.map(({ description }) => description), message]) expect(text).not.toMatch(/countdown|automatic|by itself|\brule\b/i);
   });
 });

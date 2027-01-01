@@ -80,6 +80,7 @@ function harness(respond: Responder = () => undefined) {
     }),
     configureClaudeCode: vi.fn(async () => { events.push('configureClaudeCode'); }),
     localVersion: async () => HOME_VERSION,
+    askNpm: vi.fn(async () => ({ state: 'published' as const })),
     newId: () => ENV_ID,
     nameSuffix: () => '1a2b3c4d',
     log: () => undefined,
@@ -95,6 +96,26 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('a version npm does not have (PAN-8413)', () => {
+  it('refuses before a Sprite is created', async () => {
+    const h = harness();
+    const askNpm = vi.fn(async () => ({ state: 'missing' as const, newest: '0.91.0', answeredAt: Date.now() }));
+
+    const error = await provisionSprite({}, { ...h.deps, askNpm }).catch((e: unknown) => e);
+
+    expect(askNpm).toHaveBeenCalledWith(HOME_VERSION, 'foreground');
+    expect(error).toMatchObject({ code: 'version-mismatch', detail: { home: HOME_VERSION } });
+    expect((error as Error).message).toContain(`Overdeck ${HOME_VERSION} is not on npm yet; try again after the release. A Sprite needs`);
+    expect(h.deps.api!.createSprite).not.toHaveBeenCalled();
+  });
+
+  it('goes on when npm does not answer', async () => {
+    const h = harness();
+    await provisionSprite({}, { ...h.deps, askNpm: async () => ({ state: 'unknown' }) });
+    expect(h.deps.api!.createSprite).toHaveBeenCalled();
+  });
 });
 
 describe('provisionSprite (PAN-5838 WI-6)', () => {

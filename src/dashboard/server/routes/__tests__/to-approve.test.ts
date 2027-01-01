@@ -40,7 +40,7 @@ let ids = 0;
 const PICTURE = [0x89, 0x50, 0x4e, 0x47, 1, 2, 3];
 const PAGE = '<script>alert(1)</script>';
 const FILES: Record<string, string | number[]> = { F1: PICTURE, F2: PAGE };
-const gate = makeApprovalGate({ now: () => Date.now(), newId: () => `m-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: async () => false, files: new ChatFiles(), log: () => {} });
+const gate = makeApprovalGate({ now: () => Date.now(), newId: () => `m-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: async () => false, files: new ChatFiles(), people: { members: async () => ['U-MEMBER'], isOutside: async () => false }, log: () => {} });
 gate.register({
   name: 'slack',
   account: () => 'T1',
@@ -299,6 +299,24 @@ describe('the routes of "To approve"', () => {
         vi.useRealTimers();
       }
     });
+  });
+
+  it('the feed has no path and no member id (PAN-8410)', async () => {
+    const entryId = await waiting([], { door: 'google-chat', writer: 'U-eight', target: { issueId: null, conversation: 'otter', projectKey: null, projects: [] } });
+    await send('POST', `/api/to-approve/${entryId}/approve`, device, { revision: 1 });
+    const key = chatFileKey('google-chat', '42', 'answer:8410');
+    const source = { path: '/home/ed/secret-folder/a.csv', sha256: 'f'.repeat(64) };
+    await new ChatFiles().load(key, [{ name: 'a.csv', type: null, size: null, ref: 'a' }], async () => ({ bytes: Buffer.from('a'), source }));
+    gate.keepAnswer({ entryId }, '8410', 'the answer with a file', { files: { key, names: ['a.csv'], kept: ['a.csv'], sources: [{ name: 'a.csv', ...source }] } });
+    await gate.idle();
+    const find = async () => ((await send('GET', '/api/to-approve', device)).json as unknown as ToApproveFeed).entries.find(({ text }) => text === 'the answer with a file')!;
+    const { id } = await find();
+    for (const headers of [agent, internal]) expect((await send('POST', `/api/to-approve/${id}/automatic`, headers, { seconds: 30 })).status).toBe(403);
+    const switched = await send('POST', `/api/to-approve/${id}/automatic`, device, { seconds: 30 });
+    expect(switched).toMatchObject({ status: 200, json: { recipients: [{ personId: 'U-eight', service: 'google-chat', seconds: 30 }] } });
+    expect(await find()).toMatchObject({ outgoing: { person: { id: 'U-eight' }, waits: null }, automatic: { countdown: { seconds: 30 } } });
+    const list = await send('GET', '/api/to-approve', device);
+    for (const { json } of [switched, list]) expect(JSON.stringify(json)).not.toMatch(/secret-folder|ffffffff|sha256|U-MEMBER/);
   });
 
   it('need the scope approve, for the reads too', () => {

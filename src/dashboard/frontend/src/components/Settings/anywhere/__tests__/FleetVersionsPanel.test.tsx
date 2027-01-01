@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { ETARGET_LINE } from '@overdeck/contracts';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -122,5 +123,15 @@ describe('FleetVersionsPanel (PAN-4654 WI-9)', () => {
     expect(badge.className).toContain('text-warning-foreground');
     expect(screen.getByText('npm install -g @overdeck/core@0.73.0')).toBeInTheDocument();
     expect(screen.getByText(/Install Overdeck 0.73.0 on attic/)).toBeInTheDocument();
+    expect(screen.queryByText(ETARGET_LINE)).not.toBeInTheDocument();
+  });
+
+  it('adds the ETARGET line under a command that npm may not have, and keeps the command bare (PAN-8413)', async () => {
+    const rows = ROWS.map((row) => (row.install ? { ...row, install: { ...row.install, mayBeMissing: true } } : row));
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(200, { rows })));
+    renderPanel();
+    // The note is a table row of its own, below the machine's row.
+    expect(await screen.findByText(ETARGET_LINE)).toBeInTheDocument();
+    expect(screen.getByText('npm install -g @overdeck/core@0.73.0')).toBeInTheDocument();
   });
 });

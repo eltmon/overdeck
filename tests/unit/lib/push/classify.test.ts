@@ -69,6 +69,41 @@ describe('push classifier (PAN-2354)', () => {
     });
   });
 
+  describe('a message of Overdeck that goes out by itself (PAN-8410)', () => {
+    const counting = { rule: { id: 'o-1', seconds: 30 }, countdown: { endsAt: '2026-11-01T09:00:30.000Z', seconds: 30 }, stopped: null } as const;
+    const failed = { ...counting, countdown: null, stopped: 'failed' } as const;
+    const outgoing = { person: { id: 'U2', name: 'Mia' }, waits: null };
+    const answer: Partial<ToApproveEntry> = { kind: 'answer', service: 'slack', placeLabel: '#web', files: 1, outgoing };
+    // The writer of a prepared message is the owner.
+    const prepared: Partial<ToApproveEntry> = { ...answer, files: 0, writerId: 'U1', writerName: 'Ed', prepared: { to: { writer: 'Mia', at: NOW } } };
+    const shown = (more: Partial<ToApproveEntry>, includePreview: boolean) => toNotification(pendingItemFromToApprove({ ...entry, ...more }), { includePreview, now: NOW });
+
+    it.each([
+      ['an answer', answer, 'Approval · an answer goes out in 30 seconds', 'An answer goes out in 30 seconds unless you stop it.'],
+      ['a prepared message', prepared, 'Approval · a message to a chat goes out in 30 seconds', 'A message goes out to a chat in 30 seconds unless you stop it.'],
+    ])('names the time of %s, can be stopped, and is approved only after reading', (_what, more, publicTitle, body) => {
+      const wait = { id: 'm-1', revision: 2 };
+      expect(shown({ ...more, automatic: counting }, false)).toMatchObject({ publicTitle, body, approve: 'read', wait });
+      expect(shown({ ...more, automatic: counting }, true)).toMatchObject({ body: 'Goes out in 30 seconds to Mia, Slack, #web: please answer', approve: 'read', wait });
+    });
+
+    it.each([
+      ['an answer', answer, 'Approval · an answer did not go out', 'An answer did not go out. It waits for your approval.'],
+      ['a prepared message', prepared, 'Approval · a message to a chat did not go out', 'A message to a chat did not go out. It waits for your approval.'],
+    ])('says that %s did not go out', (_what, more, publicTitle, body) => {
+      const shownNow = shown({ ...more, automatic: failed }, false);
+      expect(shownNow).toMatchObject({ publicTitle, body, approve: 'read' });
+      expect(shownNow).not.toHaveProperty('wait');
+      expect(shown({ ...more, automatic: failed }, true).body).toBe('Did not go out to Mia, Slack, #web: please answer');
+      expect(pendingItemFromToApprove({ ...entry, ...more, automatic: failed }).wave).toBe('failed');
+    });
+
+    it('speaks as before while nothing counts', () => {
+      expect(shown(answer, false).body).toBe('An answer waits for your approval.');
+      expect(shown(prepared, true).body).toBe('To #web, Slack: please answer');
+    });
+  });
+
   it('turns an agent AUQ into a question keyed auq:<id> with a subject url', () => {
     const { subject, items } = pendingItemsFromEnrichment({
       agentId: 'agent-pan-1',

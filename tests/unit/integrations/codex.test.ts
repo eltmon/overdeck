@@ -3,21 +3,21 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { registrationFor } from '../../../src/lib/mcp/connector/connect-output.js';
+import { CORE_PIN } from './core-pin.js';
 
 // PAN-6235 WI-5 (FR-2, FR-5, FR-7): the Codex plugin in the Agent Plugins format: plugin.json,
 // mcp.json, LICENSE, README, the shared copies, and a package-wide secret scan.
 const pkg = (path: string) => new URL(`../../../integrations/codex/${path}`, import.meta.url);
 const packageDir = fileURLToPath(pkg(''));
-// PAN-5486 / PAN-6235 D-4: the release flow stamps the pin and the manifest version from the root version.
-const ROOT_VERSION = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf-8')).version as string;
+// PAN-5486 / PAN-6235 D-4 / PAN-8413: the pin and the manifest version name one published core version.
 
 describe('integrations/codex manifest', () => {
-  it('plugin.json is an Agent Plugins manifest that follows the root version', () => {
+  it('plugin.json is an Agent Plugins manifest that follows the core version', () => {
     const plugin = JSON.parse(readFileSync(pkg('plugin.json'), 'utf-8'));
 
     expect(plugin.$schema).toBe('https://agent-plugins.org/schemas/1.0.0/plugin.schema.json');
     expect(plugin.name).toBe('overdeck');
-    expect(plugin.version).toBe(ROOT_VERSION);
+    expect(plugin.version).toBe(CORE_PIN);
     const ui = plugin.extensions['com.openai'].interface;
     expect(ui.displayName).toBe('Overdeck');
     expect(existsSync(pkg(ui.logo))).toBe(true);
@@ -27,14 +27,14 @@ describe('integrations/codex manifest', () => {
     expect(existsSync(pkg('.codex-plugin'))).toBe(false);
   });
 
-  it('mcp.json declares exactly the stdio connector registration at the root version', () => {
+  it('mcp.json declares exactly the stdio connector registration at the core version', () => {
     const mcp = JSON.parse(readFileSync(pkg('mcp.json'), 'utf-8'));
 
     expect(Object.keys(mcp.mcpServers)).toEqual(['overdeck']);
     const server = mcp.mcpServers.overdeck;
     expect(server.type).toBe('stdio');
     expect(server.command).toBe('npx');
-    expect(server.args).toEqual(registrationFor({ version: ROOT_VERSION, env: {} }).args);
+    expect(server.args).toEqual(registrationFor({ version: CORE_PIN, env: {} }).args);
   });
 
   it('LICENSE is a byte copy and the shared copies exist', () => {
@@ -50,7 +50,7 @@ describe('integrations/codex README', () => {
 
     expect(readme).toContain('codex plugin marketplace add eltmon/overdeck');
     expect(readme).toContain('codex plugin add overdeck@overdeck');
-    expect(readme).toContain(`npx -y @overdeck/core@${ROOT_VERSION} mcp connector connect --name "Codex"`);
+    expect(readme).toContain(`npx -y @overdeck/core@${CORE_PIN} mcp connector connect --name "Codex"`);
   });
 });
 

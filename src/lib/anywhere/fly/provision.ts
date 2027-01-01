@@ -34,6 +34,8 @@ import { join } from 'node:path';
 import { FLY_INSTANCE_PARAM } from '../channel/open.js';
 import { parseVersionOutput } from '../ssh/target.js';
 import { loadConfig, type RemoteConfig } from '../../config.js';
+import type { NetworkLane } from '../../network/network-call.js';
+import { askNpm, type NpmAnswer } from '../../npm-versions.js';
 import { packageRoot } from '../../paths.js';
 import { createFlyApiClient, FlyApiError, type FlyApiClient, type FlyExecResult } from '../../remote/fly-api.js';
 import { DEFAULT_FLY_APP, defaultFlyImage, type FlyProvider } from '../../remote/fly-provider.js';
@@ -42,7 +44,7 @@ import { generateEphemeralWatchdogScript, REMOTE_HOST_HEARTBEAT_PATH, writeRemot
 import { REMOTE_PAN_DIR, shellQuote } from '../../remote/remote-tmux.js';
 import { INSTALL_KIND_FILENAME } from '../../telemetry/install-kind.js';
 import { type HomeCodexState, prepareFlyCodex, readHomeCodexState } from './codex-auth.js';
-import { detached, FlyMachineError, INSTALL_POLL, parsePairingCredential, pollUntil } from './provision-shared.js';
+import { detached, FlyMachineError, INSTALL_POLL, notOnNpmRefusal, parsePairingCredential, pollUntil } from './provision-shared.js';
 
 export { detached, FLY_MACHINE_ERROR_STATUS, FlyMachineError, type FlyMachineErrorCode, pollUntil } from './provision-shared.js';
 
@@ -80,6 +82,8 @@ export interface FlyProvisionDeps {
   configureClaudeCode: (machineName: string) => Promise<void>;
   writeRemoteFile: (machineName: string, path: string, content: string) => Promise<void>;
   localVersion: () => Promise<string>;
+  /** What npm has; only `missing` refuses (PAN-8413). */
+  askNpm: (version: string, lane: NetworkLane) => Promise<NpmAnswer>;
   /** Milliseconds since the epoch. */
   now: () => number;
   sleep: (ms: number) => Promise<void>;
@@ -134,6 +138,7 @@ async function resolveDeps(overrides: Partial<FlyProvisionDeps>): Promise<FlyPro
     configureClaudeCode: overrides.configureClaudeCode ?? ((name) => fly().configureClaudeCode(name)),
     writeRemoteFile: overrides.writeRemoteFile ?? ((name, path, content) => writeRemoteFile(fly(), name, path, content)),
     localVersion: overrides.localVersion ?? readHomeVersion,
+    askNpm: overrides.askNpm ?? askNpm,
     now: overrides.now ?? Date.now,
     sleep: overrides.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
     newId: overrides.newId ?? randomUUID,
@@ -173,6 +178,16 @@ export async function provisionFlyMachine(
   const deps = await resolveDeps(overrides);
   const cfg = deps.flyConfig;
   const appName = cfg.app ?? DEFAULT_APP;
+
+  // Before anything is created: the VM installs this machine's version from npm. An image given with
+  // the call may already hold it, so `--image` goes around the question (PAN-8413 D-7).
+  if (!input.image) {
+    const want = await deps.localVersion();
+    const answer = await deps.askNpm(want, 'foreground');
+    if (answer.state === 'missing') {
+      throw new FlyMachineError('version-mismatch', notOnNpmRefusal(want, 'Fly machine', deps.now() - answer.answeredAt), { home: want });
+    }
+  }
 
   // 1. App and a name unique within it (D-11: the provider resolves names).
   await deps.api.ensureApp(appName, cfg.org ?? DEFAULT_ORG);

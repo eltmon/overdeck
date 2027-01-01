@@ -865,7 +865,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   version>` and throws `version-mismatch` when that fails; the SSH-machine add answers 409
   `version-mismatch`. Both pin to home's version, not npm `latest`, so a newer `latest` is harmless (PAN-4882
   ran on home 0.73.0 with `latest` 0.73.1). Only a deployed version not yet on npm breaks both until it is
-  published; live checks then need a branch image built from the deployed commit.
+  published: `add-fly` (without `--image`) and `add-sprite` then refuse before they create anything
+  (`askNpm`, PAN-8413), and the SSH texts say so. Live checks then need a branch image built from the
+  deployed commit, given with `--image`.
 - **`npx @overdeck/core <verb>` depends on bin aliasing** (PAN-4480) — npm's
   `get-bin-from-manifest.js` runs a multi-bin package only when every `bin` value is the same file
   (or one bin is named `core`). `package.json` maps `overdeck` and `pan` to `./dist/cli/index.js`, so

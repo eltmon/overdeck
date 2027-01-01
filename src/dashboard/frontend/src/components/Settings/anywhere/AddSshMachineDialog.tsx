@@ -30,11 +30,9 @@ export function AddSshMachineDialog({ open, onClose }: AddSshMachineDialogProps)
 }
 
 function testSentence(host: string, result: SshTestResult): string {
-  if (result.error && result.error !== 'version-mismatch') return result.message ?? result.error;
-  const reached = `Reached ${host}: pan ${result.panVersion ?? '?'}`;
-  return result.versionMatches
-    ? `${reached}. It matches this machine.`
-    : `${reached}. This machine has ${result.localVersion}; install the same version there before adding it.`;
+  // PAN-8413: the server's sentence knows whether npm has this machine's version.
+  if (result.error) return result.message ?? result.error;
+  return `Reached ${host}: pan ${result.panVersion ?? '?'}. It matches this machine.`;
 }
 
 function AddSshMachineDialogBody({ onClose }: { onClose: () => void }) {

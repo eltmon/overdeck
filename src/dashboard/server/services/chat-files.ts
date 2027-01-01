@@ -42,6 +42,13 @@ export interface KeptChatFile {
   readonly size: number;
   /** It goes out as a download link: `text` can be read, `binary` cannot. Absent in Google Chat: it goes out as text. */
   readonly link?: 'text' | 'binary';
+  /** For a file of this computer: where it was, and the checksum of the bytes that were kept (PAN-8410). */
+  readonly source?: ChatFileSource;
+}
+
+export interface ChatFileSource {
+  readonly path: string;
+  readonly sha256: string;
 }
 
 export interface LeftChatFile {
@@ -58,7 +65,7 @@ export interface ChatFileSet {
 export const NO_CHAT_FILES: ChatFileSet = { kept: [], left: [] };
 
 /** `name` and `type` count only when the ref has none. With `link` the file is kept whatever its kind is. */
-export type ChatFileLoader = (ref: ChatFileRef) => Promise<{ readonly bytes: Buffer; readonly name?: string; readonly type?: string; readonly link?: KeptChatFile['link'] } | { readonly why: ChatFileWhy }>;
+export type ChatFileLoader = (ref: ChatFileRef) => Promise<{ readonly bytes: Buffer; readonly name?: string; readonly type?: string; readonly link?: KeptChatFile['link']; readonly source?: ChatFileSource } | { readonly why: ChatFileWhy }>;
 
 /** The service asks for time before it gives the file. */
 export class ChatFileTryLater extends Error {
@@ -143,12 +150,17 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** A wrong source is dropped, and its file stays. */
+function keptOf({ source, ...file }: KeptChatFile): KeptChatFile {
+  return isObject(source) && typeof source['path'] === 'string' && typeof source['sha256'] === 'string' ? { ...file, source: { path: source['path'], sha256: source['sha256'] } } : file;
+}
+
 /** What `set.json` holds; null when this module did not write it. */
 function setOf(value: unknown): ChatFileSet | null {
   if (!isObject(value) || !Array.isArray(value['kept']) || !Array.isArray(value['left'])) return null;
   const isKept = (file: unknown): boolean => isObject(file) && Number.isInteger(file['n']) && typeof file['name'] === 'string' && typeof file['type'] === 'string' && typeof file['size'] === 'number';
   const isLeft = (file: unknown): boolean => isObject(file) && typeof file['name'] === 'string' && typeof file['why'] === 'string';
-  return value['kept'].every(isKept) && value['left'].every(isLeft) ? { kept: value['kept'] as KeptChatFile[], left: value['left'] as LeftChatFile[] } : null;
+  return value['kept'].every(isKept) && value['left'].every(isLeft) ? { kept: (value['kept'] as KeptChatFile[]).map(keptOf), left: value['left'] as LeftChatFile[] } : null;
 }
 
 export class ChatFiles {
@@ -271,7 +283,7 @@ export class ChatFiles {
       }
       await writeFile(join(folder, String(n)), file.bytes, { mode: 0o600 });
       total += file.bytes.length;
-      kept.push({ n, name: file.name, type: file.type, size: file.bytes.length, ...(file.link === undefined ? {} : { link: file.link }) });
+      kept.push({ n, name: file.name, type: file.type, size: file.bytes.length, ...(file.link === undefined ? {} : { link: file.link }), ...(file.source === undefined ? {} : { source: file.source }) });
     }
     return { kept, left };
   }
@@ -282,7 +294,7 @@ export class ChatFiles {
     total: number,
     loader: ChatFileLoader,
     until: number,
-  ): Promise<{ readonly bytes: Buffer; readonly name: string; readonly type: string; readonly link?: KeptChatFile['link'] } | { readonly why: ChatFileWhy; readonly name?: string }> {
+  ): Promise<{ readonly bytes: Buffer; readonly name: string; readonly type: string; readonly link?: KeptChatFile['link']; readonly source?: ChatFileSource } | { readonly why: ChatFileWhy; readonly name?: string }> {
     const refusedFor = (size: number): ChatFileWhy | null =>
       size > CHAT_FILE_LIMITS.fileBytes ? 'too_big' : total + size > CHAT_FILE_LIMITS.messageBytes ? 'too_many' : null;
     if (ref.why !== undefined) return { why: ref.why };
@@ -291,13 +303,13 @@ export class ChatFiles {
     if (announced !== null) return { why: announced };
     const loaded = await this.patiently(() => loader(ref), until);
     if ('why' in loaded) return loaded;
-    const { bytes, link } = loaded;
+    const { bytes, link, source } = loaded;
     if (bytes.length === 0) return { why: 'not_loaded' };
     const refused = refusedFor(bytes.length);
     if (refused !== null) return { why: refused };
     const { name, type } = described(ref.name ?? loaded.name ?? null, ref.type ?? loaded.type ?? null);
-    if ((await this.deps.check(name, type, bytes)) === null) return { bytes, name, type, link };
-    return link === undefined ? { why: 'kind', name } : { bytes, name, type: UNKNOWN_TYPE, link };
+    if ((await this.deps.check(name, type, bytes)) === null) return { bytes, name, type, link, source };
+    return link === undefined ? { why: 'kind', name } : { bytes, name, type: UNKNOWN_TYPE, link, source };
   }
 
   private async patiently(call: () => ReturnType<ChatFileLoader>, until: number): ReturnType<ChatFileLoader> {

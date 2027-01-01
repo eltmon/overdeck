@@ -275,7 +275,7 @@ describe('a card of To approve', () => {
       await show(feedOf(prepared({ prepared: { to: null, replaced: { trouble: 'Slack did not answer.' } } })));
       const card = screen.getByTestId('to-approve-card');
       expect(within(card).getByRole('heading')).toHaveTextContent('Message from Budget plan');
-      expect(card).toHaveTextContent('It starts a new message in the channel. Everybody in the channel can read it once you send it.');
+      expect(card).toHaveTextContent('It starts a new message in the channel. Everybody in the channel can read it once it is sent.');
       expect(card).toHaveTextContent('It takes the place of an earlier message that you did not send. The last try to send that one ended with: Slack did not answer.');
       expect(card).not.toHaveTextContent('Olive');
     });
@@ -287,7 +287,7 @@ describe('a card of To approve', () => {
         prepared({ id: 'y', prepared: { to: { writer: null, at }, replaced: { trouble: null } } }),
       ));
       const [first, second] = screen.getAllByTestId('to-approve-card');
-      expect(first).toHaveTextContent(/Message from your conversation.*It goes into the thread of Mia’s message \(2h ago\)\. Everybody in the space can read it once you send it\./);
+      expect(first).toHaveTextContent(/Message from your conversation.*It goes into the thread of Mia’s message \(2h ago\)\. Everybody in the space can read it once it is sent\./);
       expect(second).toHaveTextContent('It goes into the thread of your message (2h ago). Everybody in the channel');
       expect(second).toHaveTextContent('It takes the place of an earlier message that you did not send.');
       expect(second).not.toHaveTextContent('The last try');

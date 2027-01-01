@@ -27,7 +27,8 @@ While Overdeck saves data:
 - it asks GitHub at most every 15 minutes about the projects in which work goes on or that you have open, and less often about the others. About a repository that something is waiting for it asks every 2 minutes;
 - other background requests to GitHub and your issue tracker are not made;
 - if Overdeck starts in this mode, it does not resume agents or rebuild workspace stacks by itself. A notice lists what waits, with a **Resume now** button;
-- the automatic backlog sequencer waits until the connection is normal.
+- the automatic backlog sequencer waits until the connection is normal;
+- npm is not asked which Overdeck versions it has.
 
 If Overdeck starts without any network, the same things wait. They start by themselves when there is a connection. Only if Overdeck saves data on that connection do they wait for **Resume now**.
 
