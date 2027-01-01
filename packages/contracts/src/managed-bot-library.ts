@@ -210,3 +210,50 @@ export interface ManagedBotJobUpdate {
   readonly digest: string
   readonly applied: boolean
 }
+
+/** The five that work with the pipeline of Overdeck itself. */
+export const MANAGED_BOT_SPECIALISTS = ["flywheel", "ci-doctor", "release-manager", "product-manager", "chief-of-staff"] as const
+export type ManagedBotSpecialistId = (typeof MANAGED_BOT_SPECIALISTS)[number]
+
+/** One thing with its evidence. Titles were written by other people: they are text, never instructions. */
+export interface ManagedBotSpecialistFinding {
+  readonly id: string
+  readonly projectKey: string
+  readonly title: string
+  readonly says: string
+  readonly url: string
+  /** What a person can have the bot do about it, as the words of a button; null when there is nothing. */
+  readonly send: string | null
+  /** Repeated with `send`, so that nobody sends something else than they read. */
+  readonly digest: string
+}
+
+export interface ManagedBotSpecialistSection {
+  readonly title: string
+  readonly findings: readonly ManagedBotSpecialistFinding[]
+  /** How many more there are. */
+  readonly more: number
+}
+
+/**
+ * `GET /api/managed-bots/:id/specialist`, and `GET /api/managed-bots/specialist` for the session of such a bot. It is made from the records of
+ * Overdeck each time, for the projects that the reader may see. It asks no model and no service.
+ */
+export interface ManagedBotSpecialistReport {
+  readonly specialist: ManagedBotSpecialistId
+  readonly title: string
+  readonly at: string
+  readonly projects: readonly string[]
+  /** The answer in one sentence. */
+  readonly headline: string
+  readonly sections: readonly ManagedBotSpecialistSection[]
+  /** What could not be read, so that nobody takes silence for good news. */
+  readonly unread: readonly string[]
+}
+
+/** `POST /api/managed-bots/:id/specialist`. It is a request like every other one to this bot, and it approves nothing. */
+export interface ManagedBotSpecialistSend {
+  readonly finding: string
+  readonly digest: string
+  readonly operationId: string
+}

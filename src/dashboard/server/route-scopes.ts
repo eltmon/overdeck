@@ -459,6 +459,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/managed-bots/work', scope: 'read:state' },
   { method: 'GET', path: '/api/managed-bots/work/:id', scope: 'read:state' },
   { method: 'POST', path: '/api/managed-bots/work/:id/stop', scope: 'operate' },
+  // PAN-8199: the report of a specialist, with the projects that the caller may use. The service decides; sending a finding approves nothing.
+  { method: 'GET', path: '/api/managed-bots/specialist', scope: 'read:state' },
+  { method: 'GET', path: '/api/managed-bots/:id/specialist', scope: 'read:state' },
+  { method: 'POST', path: '/api/managed-bots/:id/specialist', scope: 'tell' },
   // PAN-8192: `services/managed-bots/automation-rules.ts` decides who reads and changes a rule. Only the operator in person confirms one.
   { method: 'GET', path: '/api/managed-bots/rules', scope: 'read:state' },
   { method: 'GET', path: '/api/managed-bots/rules/rooms', scope: 'read:state' },

@@ -1,7 +1,7 @@
 /**
  * PAN-8199 WI-1: browse the ready-made jobs, and make a bot from one. See docs/managed-bots/library.md.
  *
- * A job is data that ships with Overdeck (`src/lib/managed-bots/starter-jobs.ts`). This service has no way of its own to write a bot: the
+ * A job is data that ships with Overdeck (`starter-jobs.ts` and `specialist-jobs.ts` in `src/lib/managed-bots`). This service has no way of its own to write a bot: the
  * profile goes through `identity-directory.ts`, the instructions through `memory-storage.ts` and the rule through `automation-rules.ts`, with the
  * credential of the person and with the checks of a blank bot. So a job can do nothing that the person could not do by hand.
  *
@@ -40,6 +40,8 @@ import {
   type ManagedBotRuleDetail,
   type ManagedBotRuleTrigger,
   managedBotRuleWhen,
+  type ManagedBotSpecialistId,
+  type ManagedBotSpecialistReport,
   type PlaybookPreview,
   presetToCron,
   type SchedulePreset,
@@ -47,6 +49,7 @@ import {
 
 import { pricingOfModel } from '../../../../lib/cloister/factory-limits-store.js';
 import { canonicalVendor, vendorLabel, vendorOfToolkit, vendorsOfServer } from '../../../../lib/fleet/owner-vendors.js';
+import { SPECIALIST_JOBS } from '../../../../lib/managed-bots/specialist-jobs.js';
 import { STARTER_JOBS } from '../../../../lib/managed-bots/starter-jobs.js';
 import { type ConnectedServer, connectedServers, projectRoot } from '../../../../lib/mcp/connected-servers.js';
 import { defaultScheduleTimeZone, nextRunsAfter } from '../../../../lib/overdeck/conversation-schedule-recurrence.js';
@@ -70,6 +73,7 @@ import { type ManagedBotAdmission, type ManagedBotCaller, managedBotRefusals as 
 import type { ManagedBotRules } from './automation-rules.js';
 import { chatAnswer as answer } from './chats-binding.js';
 import type { ManagedBotAnswer, ManagedBotDirectory } from './identity-directory.js';
+import { reportManagedBotSpecialist } from './library-specialists.js';
 import { type ManagedBotMemoryStorage, managedBotNoteText } from './memory-storage.js';
 import { defaultManagedBotSuggestDeps, type ManagedBotLookSources, readManagedBotLookSources } from './upkeep-suggest.js';
 
@@ -84,6 +88,8 @@ export interface ManagedBotLibraryDeps {
   /** Which of these skills can be read on this computer. */
   installed: (skills: readonly string[], projectKey: string | null) => Promise<readonly string[]>;
   look: () => ManagedBotLookSources;
+  /** The report of a specialist, for the operator and these projects. */
+  report: (specialist: ManagedBotSpecialistId, projects: readonly string[]) => Promise<ManagedBotSpecialistReport>;
   /** What an answer of this bot has cost on average. */
   usdPerAnswer: (botId: string) => number | null;
   /** Who would get the steps of a playbook now. It starts nothing. */
@@ -336,7 +342,8 @@ export function catalogManagedBotLibrary(admission: Pick<ManagedBotAdmission, 'i
       if (all.length === 0) problems.push({ field: 'projects', says: 'There is no project on this computer yet. Add one first.' });
 
       // It looks as the bot would, which has no items of its own yet.
-      const looked = job.look.length === 0 || projects.length === 0 ? null : await readManagedBotLookSources({ id: '', projects: [...projects] } as unknown as ManagedBotProfile, job.look, deps.look(), deps.now());
+      const looked = job.look.length === 0 || projects.length === 0 ? null : await readManagedBotLookSources({ id: '', projects }, job.look, deps.look(), deps.now());
+      const report = job.kind === 'specialist' && projects.length > 0 ? await deps.report(job.id as ManagedBotSpecialistId, projects) : null;
       const installed = await deps.installed(job.skills, projects[0] ?? null);
       const playbook = job.playbook === null ? null : await deps.playbook(credential, job.playbook, projects[0] ?? null);
       const view: ManagedBotJobPreview = {
@@ -348,8 +355,11 @@ export function catalogManagedBotLibrary(admission: Pick<ManagedBotAdmission, 'i
         instructions,
         rule: { name: job.rule.name, task: job.rule.task, when: managedBotRuleWhen(triggerOf(job, people, deps.timeZone())), actions: job.rule.actions.map((action) => MANAGED_BOT_RULE_ACTION_LABELS[action]) },
         first: {
-          example: job.example, isPartial: looked?.isPartial ?? false,
-          evidence: (looked?.findings ?? []).slice(0, EVIDENCE_SHOWN).map(({ title, evidence, url }) => ({ title, says: evidence, url })),
+          example: job.example, isPartial: (looked?.isPartial ?? false) || (report?.unread.length ?? 0) > 0,
+          evidence: [
+            ...(looked?.findings ?? []).map(({ title, evidence, url }) => ({ title, says: evidence, url })),
+            ...(report?.sections ?? []).flatMap(({ findings }) => findings.map(({ title, says, url }) => ({ title, says, url }))),
+          ].slice(0, EVIDENCE_SHOWN),
         },
         cost: found && costOf(job, found.runtime.model, listManagedBots()),
         playbook: playbook && { text: job.playbook!, file: `~/.overdeck/context/playbooks/${playbook.playbook?.id ?? job.id}.yaml`, preview: playbook },
@@ -450,7 +460,7 @@ export function defaultManagedBotLibraryDeps(): ManagedBotLibraryDeps {
     now: () => Date.now(),
     selfId: defaultManagedBotSuggestDeps().selfId,
     timeZone: defaultScheduleTimeZone,
-    jobs: STARTER_JOBS,
+    jobs: [...STARTER_JOBS, ...SPECIALIST_JOBS],
     projects: async () => (await listProjectsAsync()).map(({ key }) => key),
     servers: connectedServers,
     async installed(skills, projectKey) {
@@ -458,6 +468,7 @@ export function defaultManagedBotLibraryDeps(): ManagedBotLibraryDeps {
       return (await findSkills(skills, root === null ? null : { key: projectKey!, root })).filter(({ userInvoked }) => !userInvoked).map(({ name }) => name);
     },
     look: () => (look ??= defaultManagedBotSuggestDeps().sources),
+    report: (specialist, projects) => reportManagedBotSpecialist().view(specialist, { bot: { id: '', projects }, isOperator: true }),
     usdPerAnswer: managedBotUsdPerAnswer,
     async playbook(credential, text, projectKey) {
       const { playbookRuns } = await import('../playbooks-service.js');

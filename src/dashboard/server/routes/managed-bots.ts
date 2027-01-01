@@ -160,6 +160,11 @@
  * - `POST /api/managed-bots/library/:id/create` `ManagedBotJobChoices` and `operationId`: a bot, its instructions and a draft of its rule.
  * - `POST /api/managed-bots/:id/library` `{}` or `{ digest, operationId }`: how the bot stands to its job, and the update that was shown; 409 `stale-version`.
  *
+ * The report of a specialist (PAN-8199, `services/managed-bots/library-specialists.ts`), also for a teammate, with the projects that the caller may use:
+ *
+ * - `GET /api/managed-bots/:id/specialist` (`read:state`) `ManagedBotSpecialistReport`, and `GET /api/managed-bots/specialist` for the session of such a bot.
+ * - `POST /api/managed-bots/:id/specialist` (`tell`) `ManagedBotSpecialistSend`: a finding as work for the bot, or for the agent that runs; 409 `stale-version`.
+ *
  * The three doors for a linked computer whose bot works here are in `services/managed-bots/chats-host.ts`.
  *
  * Adopting, the four writes, the grant, the budget, what a bot suggests, how it tidies, where it is connected, its accounts, the connected messengers and the library have no row in `route-scopes.ts`: an `admin` credential only, and the services
@@ -198,6 +203,7 @@ import { directoryManagedBotIdentity, type ManagedBotAnswer, type ManagedBotDire
 import { commitmentsManagedBotItems, type ManagedBotCommitments } from '../services/managed-bots/items-commitments.js';
 import { defaultManagedBotItemResumeDeps, type ManagedBotItemResume, resumeManagedBotItems } from '../services/managed-bots/items-resume.js';
 import { catalogManagedBotLibrary, type ManagedBotLibraryService } from '../services/managed-bots/library-catalog.js';
+import { type ManagedBotSpecialists, releasedWorkOnly, specialistsManagedBotLibrary } from '../services/managed-bots/library-specialists.js';
 import { type ManagedBotMemoryStorage, storageManagedBotMemory } from '../services/managed-bots/memory-storage.js';
 import { dispatchManagedBotWork, type ManagedBotWorkDispatch } from '../services/managed-bots/work-dispatch.js';
 import { defaultManagedBotWorkSuperviseDeps, type ManagedBotWorkSupervision, superviseManagedBotWork, withOpenWork } from '../services/managed-bots/work-supervise.js';
@@ -498,6 +504,14 @@ export function makeManagedBotLibraryRouteLayer(library: ManagedBotLibraryServic
   );
 }
 
+export function makeManagedBotSpecialistsRouteLayer(specialists: ManagedBotSpecialists) {
+  return Layer.mergeAll(
+    HttpRouter.add('GET', '/api/managed-bots/specialist', read((credential) => specialists.own(credential))),
+    HttpRouter.add('GET', '/api/managed-bots/:id/specialist', read((credential, _query, id) => specialists.read(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/specialist', write((credential, id, body) => specialists.send(credential, id, body))),
+  );
+}
+
 export function makeManagedBotHostRouteLayer(host: ManagedBotChatHost) {
   return Layer.mergeAll(
     HttpRouter.add('POST', '/api/machines/work/bot-turns', write((credential, _id, body) => host.turn(credential, body))),
@@ -517,7 +531,7 @@ export const managedBotWorkSupervision = superviseManagedBotWork(admission, defa
 export const managedBotReply = replyManagedBotRoutes(admission, defaultManagedBotReplyDeps());
 const effects = effectsManagedBotAuthority(admission, {
   ...effectsDeps,
-  executors: { [MANAGED_BOT_THREAD_FILE]: managedBotReply.fileExecutor, ...withOpenWork(effectsDeps.executors, managedBotWorkSupervision), [MANAGED_BOT_TOOL_CALL]: managedBotToolExecutor(abilitiesDeps), [MANAGED_BOT_APP_CONNECT]: managedBotApps.askExecutor, ...managedBotWorkSupervision.executors },
+  executors: { [MANAGED_BOT_THREAD_FILE]: managedBotReply.fileExecutor, ...withOpenWork(effectsDeps.executors, managedBotWorkSupervision), [MANAGED_BOT_TOOL_CALL]: managedBotToolExecutor(abilitiesDeps), [MANAGED_BOT_APP_CONNECT]: managedBotApps.askExecutor, ...releasedWorkOnly(managedBotWorkSupervision.executors) },
 });
 /** `main.ts` starts it on the one server that may talk to agents. */
 export const managedBotChatResume = resumeManagedBotChats(admission, effects);
@@ -558,6 +572,7 @@ export const managedBotTidying = tidyManagedBotUpkeep(admission);
 
 const directory = directoryManagedBotIdentity();
 const memory = storageManagedBotMemory(admission);
+const work = dispatchManagedBotWork(admission, chats);
 const rules = rulesManagedBotAutomation(admission, defaultManagedBotRulesDeps(managedBotRuns.wake, managedBotChatResume.stopMessage));
 
 export const managedBotsRouteLayer = Layer.mergeAll(
@@ -571,9 +586,10 @@ export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotAbilitiesRouteLayer(abilitiesManagedBotMemory(admission, abilitiesDeps)),
   makeManagedBotAppsRouteLayer(managedBotApps),
   makeManagedBotItemsRouteLayer(items, managedBotItemResume),
-  makeManagedBotWorkRouteLayer(dispatchManagedBotWork(admission, chats), managedBotWorkSupervision),
+  makeManagedBotWorkRouteLayer(work, managedBotWorkSupervision),
   makeManagedBotRulesRouteLayer(rules),
   makeManagedBotLibraryRouteLayer(catalogManagedBotLibrary(admission, { directory, memory, rules })),
+  makeManagedBotSpecialistsRouteLayer(specialistsManagedBotLibrary(admission, work)),
   makeManagedBotLimitsRouteLayer(limitsManagedBotUpkeep(admission)),
   makeManagedBotLookRouteLayer(managedBotSuggestions),
   makeManagedBotTidyRouteLayer(managedBotTidying),
