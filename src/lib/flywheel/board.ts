@@ -132,8 +132,9 @@ export function formatClock(iso: string): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
-/** PAN-8174: a start that Docker refuses a network, with the time of the next try. */
-function waitsForDockerText(workStart: { nextRetryAt?: string }): string {
+/** PAN-8174: a start that Docker refuses a network, with the time of the next try unless the Deacon holds it. */
+function waitsForDockerText(workStart: { nextRetryAt?: string; held?: boolean }): string {
+  if (workStart.held) return 'waits for room in Docker, held while the Deacon is frozen';
   return `waits for room in Docker${workStart.nextRetryAt ? `, retrying at ${formatClock(workStart.nextRetryAt)}` : ''}`;
 }
 

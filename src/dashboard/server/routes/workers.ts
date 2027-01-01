@@ -5,7 +5,8 @@
  * Auth: `rejectUnsafeDashboardMutationRequest` (a credential, a JSON content
  * type, and CSRF for cookie credentials; a Bearer token skips CSRF). The
  * route-scope table maps it to `operate`. Body: `issueId` and `prompt`
- * (required), optional `model`, `harness`, `effort`, `readOnly`, `name`. It
+ * (required), optional `model`, `harness`, `effort`, `readOnly`, `name`, and
+ * `repo` for one repository of a workspace with several (PAN-8191). It
  * calls the same `startWorker()` core as `pan worker run`, in process, with
  * `parentId: null` (D-4649-11). 200 `{ id, cwd, branch }`; an invalid body or
  * a `startWorker` error answers 400 with the error text `pan worker run`
@@ -15,6 +16,11 @@
  * With `a2a` (PAN-8205) the brief goes to a registered external agent instead
  * (`a2a-workers.ts`): `freshContext`, `parentId` and `name` are then the only
  * other options, and the caller comes from the credential.
+ *
+ * With `capabilities`, `target` or `taskType` (PAN-8208) the work goes to whoever has all the capabilities,
+ * a local worker or an external agent: `startMatchedWorker`, which `POST /api/self/workers` and
+ * `POST /api/fleet/workers` call too. It takes one snapshot of the fleet policy (PAN-8209) for the match, the brief and the
+ * log; an error in the policy that concerns the work answers 409 `policy-invalid`. Every other door refuses the three fields, so none ignores them.
  *
  * PAN-4651 D-4651-4: two owner routes let a linked machine follow a worker it
  * delegated here. `GET /api/workers/:id/status?after=<seq>` (`read:state`)
@@ -26,7 +32,7 @@
  * `unknown-worker` for an id without a `worker.json`. The stop also ends the run
  * of an external agent, for this computer's own callers.
  */
-import { isEffortLevel } from '@overdeck/contracts';
+import { type DelegationTarget, isEffortLevel } from '@overdeck/contracts';
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
@@ -36,17 +42,24 @@ import { idleAgeMs, isAlive, isConfirmedDead, type LivenessVerdict } from '../..
 import { readWorkerFacts, type WorkerFacts } from '../../../lib/agents/worker/facts.js';
 import { readRemoteStandIn } from '../../../lib/agents/worker/remote-standin.js';
 import { listWorkerReports, type WorkerReport } from '../../../lib/agents/worker/report.js';
-import { startWorker, type StartWorkerOptions } from '../../../lib/agents/worker/start.js';
+import { PARENT_ID_RE, startWorker, type StartWorkerOptions } from '../../../lib/agents/worker/start.js';
 import { budgetRefusalResponse, type BudgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate.js';
 import { isClientRun, stopClientRun } from '../../../lib/fleet/client-send.js';
 import { ledgerLog } from '../../../lib/fleet/log-ledger.js';
-import { openDelegation } from '../../../lib/fleet/log-open.js';
+import { openDelegation, recordAnswer } from '../../../lib/fleet/log-open.js';
+import { guardMatch, MatchRefusedError, refusesAtWorkerDoor } from '../../../lib/fleet/match-guard.js';
+import { requiredTags } from '../../../lib/fleet/match-resolve.js';
+import { applyPolicy, FleetPolicyError, type PolicyJob, policyRefusalResponse, type PolicySnapshot } from '../../../lib/fleet/policy-apply.js';
+import { normalizeTag, TagError } from '../../../lib/fleet/tags-catalog.js';
 import type { RuntimeName } from '../../../lib/runtimes/types.js';
 import { jsonResponse } from '../http-helpers.js';
 import { AGENT_FENCED } from '../link-fence.js';
-import { clientFileResponse, handleA2aWorkerPost } from './a2a-workers.js';
+import { type SelfCallerDeps, selfCallerFromCredential, workerParentOf } from '../self-caller.js';
+import { buildTargetDirectory } from '../services/agent-directory-targets.js';
+import { clientFileResponse, handleA2aWorkerPost, handleA2aWorkerStart } from './a2a-workers.js';
 import { type DashboardCredential, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
+import type { SelfRouteResult } from './self-jobs.js';
 import { isWorkerId } from '../../../lib/agents/worker/ids.js';
 
 /** The `pan worker run --harness` set (`src/cli/commands/worker.ts`). */
@@ -58,7 +71,9 @@ export type ParsedStartWorkerBody = { ok: true; value: StartWorkerOptions } | { 
 export function parseStartWorkerBody(body: unknown): ParsedStartWorkerBody {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, error: 'body must be a JSON object' };
   const input = body as Record<string, unknown>;
-  const { issueId, prompt, model, harness, effort, readOnly, name } = input;
+  // `startMatchedWorker` takes these out first. A door that does not call it must not start work as if nothing was required.
+  if (asksForMatch(input)) return { ok: false, error: 'capabilities, target and taskType cannot be used here: start the work on the computer whose agents have the capabilities' };
+  const { issueId, prompt, model, harness, effort, readOnly, name, repo } = input;
   if (typeof issueId !== 'string' || !issueId.trim()) return { ok: false, error: 'issueId must be a non-empty string' };
   if (typeof prompt !== 'string' || !prompt.trim()) return { ok: false, error: 'prompt must be a non-empty string' };
   if (model !== undefined && typeof model !== 'string') return { ok: false, error: 'model must be a string' };
@@ -70,6 +85,7 @@ export function parseStartWorkerBody(body: unknown): ParsedStartWorkerBody {
   }
   if (readOnly !== undefined && typeof readOnly !== 'boolean') return { ok: false, error: 'readOnly must be a boolean' };
   if (name !== undefined && typeof name !== 'string') return { ok: false, error: 'name must be a string' };
+  if (repo !== undefined && (typeof repo !== 'string' || !repo.trim())) return { ok: false, error: 'repo must be the key of a repository' };
 
   const value: StartWorkerOptions = { issueId: issueId.trim(), prompt, parentId: null };
   if (model !== undefined) value.model = model;
@@ -77,12 +93,14 @@ export function parseStartWorkerBody(body: unknown): ParsedStartWorkerBody {
   if (effort !== undefined) value.effort = effort;
   if (readOnly !== undefined) value.readOnly = readOnly;
   if (name !== undefined) value.name = name;
+  if (repo !== undefined) value.repo = repo;
   return { ok: true, value };
 }
 
 export type StartWorkerRouteResult =
   | { status: 200; body: { id: string; cwd: string; branch: string | null } }
   | { status: 400; body: { error: string } }
+  | NonNullable<ReturnType<typeof policyRefusalResponse>>
   | BudgetRefusalResponse;
 
 /** Validate and start one worker; `start` is injectable for tests. */
@@ -91,11 +109,13 @@ export async function startWorkerFromBody(
   start: (options: StartWorkerOptions) => Promise<{ id: string; cwd: string; branch: string | null }> = startWorker,
   /** The agent or conversation whose token asks, for the delegation log; null is the operator. */
   actorId: string | null = null,
+  /** PAN-8191: what the log keeps instead, when `start` knows more than the body. */
+  logged: Partial<Pick<Parameters<typeof openDelegation>[0], 'parentId' | 'task' | 'inputs'>> = {},
 ): Promise<StartWorkerRouteResult> {
   const parsed = parseStartWorkerBody(body);
   if (!parsed.ok) return { status: 400, body: { error: parsed.error } };
   try {
-    const { id, cwd, branch } = await start(actorId === null ? parsed.value : { ...parsed.value, delegationId: await openDelegation({ ...parsed.value, task: parsed.value.prompt, actorId }) });
+    const { id, cwd, branch } = await start(actorId === null ? parsed.value : { ...parsed.value, delegationId: await openDelegation({ ...parsed.value, task: parsed.value.prompt, actorId, ...logged }) });
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',
@@ -106,7 +126,7 @@ export async function startWorkerFromBody(
     });
     return { status: 200, body: { id, cwd, branch } };
   } catch (error: unknown) {
-    const refusal = budgetRefusalResponse(error);
+    const refusal = budgetRefusalResponse(error) ?? policyRefusalResponse(error);
     if (refusal) return refusal;
     return { status: 400, body: { error: error instanceof Error ? error.message : String(error) } };
   }
@@ -116,6 +136,126 @@ export async function startWorkerFromBody(
 export function tokenActor(credential: DashboardCredential | null): string | null {
   if (credential?.kind !== 'token' || !credential.agentId) return null;
   return credential.agentKind === 'conversation' ? `conv-${credential.agentId}` : credential.agentId;
+}
+
+const MATCH_FIELDS = ['capabilities', 'target', 'taskType'] as const;
+
+/** Whether a request says what its target must be able to do, or names it by its id (PAN-8208). */
+export function asksForMatch(body: unknown): boolean {
+  return typeof body === 'object' && body !== null && MATCH_FIELDS.some((field) => (body as Record<string, unknown>)[field] !== undefined);
+}
+
+/** The inputs of a matched request that the delegation log has no field for. */
+export const matchInputs = ({ effort, name, freshContext, taskType, repo }: Record<string, unknown>): unknown[] => [effort, name, freshContext === true, taskType, repo].map((value) => value ?? null);
+
+export interface MatchedWorkerDeps {
+  caller?: SelfCallerDeps;
+  /** What the credential may see now. */
+  targets?: (credential: DashboardCredential | null) => Promise<readonly DelegationTarget[]>;
+  policy?: (job: PolicyJob) => Promise<PolicySnapshot>;
+  start?: (options: StartWorkerOptions) => Promise<{ id: string }>;
+  startA2a?: typeof handleA2aWorkerStart;
+  /**
+   * PAN-8191: for a door that starts work later, for a session that sees no agents itself. `credential` then only gives the view.
+   * `actorId` is who asked, in the log. `job` tells its request apart from the same one of somebody else.
+   */
+  onBehalf?: { readonly actorId: string | null; readonly job: string };
+}
+
+/** Placement chooses a computer by its own tags, and a Chrome helper is one certain worker. */
+const NOT_MATCHED = ['machine', 'needs', 'chrome', 'cwd'] as const;
+const LOCAL_OPTIONS = ['model', 'harness', 'effort', 'readOnly', 'repo'] as const;
+const given = (value: unknown): boolean => value !== undefined && value !== null && value !== false;
+
+/**
+ * Starts one worker at a target that has every required capability (PAN-8208). `fleet/match-guard.ts` decides, now and
+ * again just before the start. An agent with its own token works on its own issue and is the parent; nothing in the body
+ * can change that, and nothing in it is an exception.
+ */
+export async function startMatchedWorker(
+  credential: DashboardCredential | null,
+  body: Record<string, unknown>,
+  deps: MatchedWorkerDeps = {},
+  /** The row of the door before this one in the delegation log. */
+  openedAs?: string | null,
+): Promise<SelfRouteResult> {
+  const bad = (error: string, code = 'bad-request'): SelfRouteResult => ({ status: 400, body: { code, error } });
+  const { capabilities = [], target, taskType, a2a, freshContext = false, issueId, prompt, name, model, harness, effort, readOnly, repo } = body;
+  const blocked = NOT_MATCHED.filter((field) => given(body[field]));
+  if (blocked.length > 0) return bad(`capabilities, target and taskType cannot be combined with ${blocked.join(', ')}`);
+  if (!Array.isArray(capabilities)) return bad('capabilities must be a list of tags');
+  for (const [field, value] of [['target', target], ['a2a', a2a]] as const) {
+    if (value !== undefined && (typeof value !== 'string' || !value.trim())) return bad(`${field} must be the id of an agent`);
+  }
+  if (typeof freshContext !== 'boolean') return bad('freshContext must be true or false');
+  const named = typeof a2a === 'string' ? `a2a/${a2a.trim()}` : typeof target === 'string' ? target.trim() : null;
+  if (typeof a2a === 'string' && typeof target === 'string' && target.trim() !== named) return bad('a2a and target name two agents');
+  const kind = taskType === undefined ? null : typeof taskType === 'string' ? normalizeTag(taskType) : undefined;
+  if (kind === undefined || (taskType !== undefined && kind === null)) return bad('taskType is one or two words, for example review');
+  let tags: string[];
+  try {
+    tags = requiredTags(capabilities);
+  } catch (error) {
+    if (error instanceof TagError) return bad(error.message, error.code);
+    throw error;
+  }
+  const parsed = parseStartWorkerBody({ issueId, prompt, name, model, harness, effort, readOnly, repo });
+  if (!parsed.ok) return bad(parsed.error);
+  const worker = parsed.value;
+
+  let parentId = body['parentId'] ?? null;
+  if (parentId !== null && (typeof parentId !== 'string' || !PARENT_ID_RE.test(parentId))) return bad('parentId must be an agent id or conversation');
+  let ownIssue = true;
+  if (credential?.kind === 'token' && credential.agentId) {
+    const resolved = selfCallerFromCredential(credential, deps.caller);
+    if (!resolved.ok) return { status: resolved.status, body: resolved.body };
+    parentId = workerParentOf(resolved.caller);
+    ownIssue = resolved.caller.issueId?.toUpperCase() === worker.issueId.toUpperCase();
+  }
+
+  const { onBehalf } = deps;
+  const request = { issueId: worker.issueId, parentId: parentId as string | null, actorId: onBehalf ? onBehalf.actorId : tokenActor(credential), task: worker.prompt, capabilities: tags, target: named, model: worker.model, harness: worker.harness, readOnly: worker.readOnly };
+  const delegationId = openedAs !== undefined ? openedAs : await openDelegation({ ...request, inputs: [...matchInputs(body), ...(onBehalf ? [onBehalf.job] : [])] });
+  return recordAnswer(delegationId, async (): Promise<SelfRouteResult> => {
+    if (!ownIssue) return { status: 403, body: { code: 'not-your-issue', error: 'An agent asks for work only for its own issue.' } };
+    const directory = buildTargetDirectory();
+    const targets = deps.targets ?? directory.list;
+    let policy: PolicySnapshot;
+    try {
+      policy = await (deps.policy ?? ((job) => applyPolicy(job, { directory: directory.policyTargets })))({ issueId: worker.issueId, task: kind });
+    } catch (error) {
+      if (!(error instanceof FleetPolicyError)) throw error;
+      return { status: 409, body: { code: error.code, error: error.message, delegationId } };
+    }
+    const needed = [...new Set([...tags, ...policy.requires])].sort();
+    const guarded = await guardMatch({
+      delegationId,
+      seenBy: tokenActor(credential),
+      match: { tags: needed, taskType: kind, targetId: named, refuses: refusesAtWorkerDoor(LOCAL_OPTIONS.filter((field) => given(worker[field])), freshContext) },
+      job: { ...request, by: onBehalf?.job ?? tokenActor(credential) ?? credential?.kind ?? null, effort: worker.effort, name: worker.name, repo: worker.repo, freshContext },
+    }, { targets: () => targets(credential), policy: () => policy.match });
+    if (!guarded.ok) {
+      const { code, error, missing, target: refused } = guarded.refusal;
+      return { status: code === 'nothing-asked' ? 400 : code === 'unknown-target' ? 404 : 409, body: { code, error, missing, target: refused && { id: refused.id, name: refused.name }, delegationId } };
+    }
+    const { choice, confirm } = guarded;
+    const matched = { target: { id: choice.target.id, name: choice.target.name }, capabilities: choice.tags, rule: choice.rule, reason: choice.reason, policyVersion: policy.revision, delegationId };
+    if (choice.target.kind === 'a2a') {
+      const agent = choice.target.id.slice('a2a/'.length);
+      const sent = await (deps.startA2a ?? handleA2aWorkerStart)(credential, { a2a: agent, prompt: worker.prompt, issueId: worker.issueId, parentId, freshContext, ...(worker.name === undefined ? {} : { name: worker.name }) }, {}, delegationId, confirm, policy);
+      return sent.status === 200 ? { status: 200, body: { ...sent.body as Record<string, unknown>, ...matched } } : { status: sent.status, body: { ...sent.body as Record<string, unknown>, delegationId } };
+    }
+    try {
+      const { id } = await (deps.start ?? startWorker)({ ...worker, parentId: parentId as string | null, delegationId, confirm, policy });
+      emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'timeline', message: `Started worker ${id} for ${worker.issueId}`, issueId: worker.issueId, details: JSON.stringify({ workerId: id }) });
+      return { status: 200, body: { id, remote: false, message: 'started on this computer', ...matched } };
+    } catch (error) {
+      const refusal = budgetRefusalResponse(error) ?? policyRefusalResponse(error);
+      if (refusal) return { status: refusal.status, body: { ...refusal.body } };
+      if (error instanceof MatchRefusedError) return { status: 409, body: { code: error.code, error: error.message, delegationId } };
+      return { status: 400, body: { error: error instanceof Error ? error.message : String(error) } };
+    }
+  }, (answer) => answer);
 }
 
 const postWorkersRoute = HttpRouter.add(
@@ -135,6 +275,10 @@ const postWorkersRoute = HttpRouter.add(
     }
     const credential = resolveRequestCredential(request);
     return yield* Effect.promise(async () => {
+      if (asksForMatch(body)) {
+        const matched = await startMatchedWorker(credential, body as Record<string, unknown>);
+        return jsonResponse(matched.body, { status: matched.status });
+      }
       const external = typeof body === 'object' && body !== null && !Array.isArray(body) && 'a2a' in body;
       const result = external ? await handleA2aWorkerPost(credential, body as Record<string, unknown>) : await startWorkerFromBody(body, startWorker, tokenActor(credential));
       return jsonResponse(result.body, { status: result.status });

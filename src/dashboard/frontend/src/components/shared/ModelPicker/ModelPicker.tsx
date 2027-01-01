@@ -9,7 +9,7 @@ import type { DisplayCurrency } from '@overdeck/contracts';
 import { CostWarningBadge, costWarningLevel } from '../costWarning';
 import { HarnessLogo, PROVIDER_BRANDS, ProviderLogo } from '../branding';
 import { formatPrice } from '../../../lib/displayCurrency';
-import { forgetModelCatalogReads, readAvailableModels, readHarnessPolicy, readOpenRouterModels } from '../../../lib/modelCatalogRead';
+import { forgetModelCatalogReads, onModelCatalogChange, readAvailableModels, readHarnessPolicy, readOpenRouterModels } from '../../../lib/modelCatalogRead';
 import { forgetSettingsRead, readSettings } from '../../../lib/settingsRead';
 import { RetiredModelNotice, storedModelName } from '../RetiredModelNotice';
 import styles from './ModelPicker.module.css';
@@ -165,8 +165,19 @@ export function invalidateAvailableModelsCache(): void {
   forgetSettingsRead();
 }
 
+// Before any picker subscribes, so that it runs first. It must not forget the shared reads: the pickers after it join them.
+onModelCatalogChange(() => {
+  availableModelsCache = null;
+  availableModelsPromise = null;
+});
+
+type Catalog = Pick<AvailableModelsState, 'groups' | 'harnessPolicy'>;
+
+/** From the last model list that arrived. It stands in when a later read fails. */
+let lastCatalog: Catalog | null = null;
+
 /** The model groups and what each harness may run, in as few requests as the pickers need together. */
-async function loadCatalog(): Promise<Pick<AvailableModelsState, 'groups' | 'harnessPolicy'>> {
+async function loadCatalog(): Promise<Catalog> {
   const [availRes, orRes] = await Promise.allSettled([
     readAvailableModels<Record<string, Array<{ id: string; name: string; costPer1MTokens: number | null; harness?: string }>>>(),
     readOpenRouterModels<{
@@ -174,6 +185,7 @@ async function loadCatalog(): Promise<Pick<AvailableModelsState, 'groups' | 'har
       favorites: string[];
     }>(),
   ]);
+  if (availRes.status === 'rejected' && lastCatalog) return lastCatalog;
   const avail = availRes.status === 'fulfilled' ? availRes.value : {};
   const orData = orRes.status === 'fulfilled' ? orRes.value : { models: [], favorites: [] };
   let newGroups: ModelGroup[] = [];
@@ -215,8 +227,10 @@ async function loadCatalog(): Promise<Pick<AvailableModelsState, 'groups' | 'har
   const groups = newGroups.length > 0 ? newGroups : FALLBACK_GROUPS;
   const modelIds = groups.flatMap((group) => group.models.map((model) => model.id));
   // Asked for as soon as the ids are known, as the chat picker does, so that both share the request.
-  const policy = await readHarnessPolicy<{ decisions?: HarnessPolicyDecisions }>(modelIds).catch(() => ({ decisions: {} }));
-  return { groups, harnessPolicy: policy.decisions ?? {} };
+  const policy = await readHarnessPolicy<HarnessPolicyDecisions[string]>(modelIds).catch(() => ({ decisions: {} }));
+  const catalog = { groups, harnessPolicy: policy.decisions };
+  if (availRes.status === 'fulfilled') lastCatalog = catalog;
+  return catalog;
 }
 
 async function loadAvailableModelsState(): Promise<AvailableModelsState> {
@@ -263,11 +277,21 @@ export function useAvailableModels(): AvailableModelsState & { defaultModel: str
   );
 
   useEffect(() => {
-    let canceled = false;
-    void loadAvailableModelsState().then((loaded) => {
-      if (!canceled) setState(loaded);
-    });
-    return () => { canceled = true; };
+    // An older load can end after a newer one.
+    let newest = 0;
+    const load = () => {
+      newest += 1;
+      const mine = newest;
+      void loadAvailableModelsState().then((loaded) => {
+        if (mine === newest) setState(loaded);
+      });
+    };
+    load();
+    const unsubscribe = onModelCatalogChange(load);
+    return () => {
+      newest = 0;
+      unsubscribe();
+    };
   }, []);
 
   const defaultModel = getDefaultConversationModel() || FALLBACK_DEFAULT_CONVERSATION_MODEL;

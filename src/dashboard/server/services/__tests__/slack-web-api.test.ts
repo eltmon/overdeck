@@ -600,6 +600,25 @@ describe('listSlackMembers (PAN-6603 WI-2)', () => {
   });
 });
 
+describe('hasPosted (PAN-8192)', () => {
+  const look = () => createSlackWebApi(deps()).hasPosted('T1', { ...THREAD, words: 'run 0123456789ab', sinceMs: 1_700_000_000_000 });
+  const page = (messages: object[], next = '') => ({ ok: true, messages, response_metadata: { next_cursor: next } });
+
+  it('finds only what the app posted itself, on every page of the thread', async () => {
+    answer(page([{ ts: '1700000001.000100', user: 'U1', text: 'is run 0123456789ab done?' }], 'more'));
+    answer(page([{ ts: '1700000002.000100', user: BOT, text: '*Report* (Ops, run 0123456789ab)' }]));
+    expect(await look()).toBe(true);
+    expect(form(1)).toMatchObject({ channel: THREAD.channel, ts: THREAD.threadTs, oldest: '1700000000', cursor: 'more' });
+    answer(page([{ ts: '1700000001.000100', user: 'U1', text: 'run 0123456789ab' }]));
+    expect(await look()).toBe(false);
+  });
+
+  it('says that it cannot tell when the thread does not end', async () => {
+    for (let index = 0; index < 10; index += 1) answer(page([], `c${index}`));
+    expect(await failure(look())).toMatchObject({ code: 'unavailable' });
+  });
+});
+
 describe('listSlackChannels (PAN-6603 WI-3)', () => {
   it('asks for the public and private channels that are not archived, and returns them by name', async () => {
     answer({

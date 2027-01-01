@@ -3,12 +3,13 @@
  * is running, what needs the operator, what waits in the pipeline — and
  * `/agents?view=history` opens the Agents Directory (History), where finished
  * agents live. `?view=log` opens the delegation log (PAN-8211),
- * `?view=capabilities` who is good for what (PAN-8207). `?view=directory`
+ * `?view=capabilities` who is good for what (PAN-8207), `?view=policy` who gets
+ * which work (PAN-8209). `?view=directory`
  * is the old name for History; any other `view` value opens Live. The Grid, Table and Timeline views are gone (D2).
  *
  * The header shows the Live view's section counts in the state-glyph
  * vocabulary (zero counts dimmed; a nonzero "need you" is the loudest thing on
- * the bar and scrolls to its section), the four views with the open one marked,
+ * the bar and scrolls to its section), the five views with the open one marked,
  * the preview toggle, and Start agent when the page can navigate to the issues board.
  */
 import { useCallback, useEffect, useState, type MouseEvent } from 'react';
@@ -20,13 +21,14 @@ import TopBar from '../primitives/TopBar';
 import { openInApp } from '../analytics/AppLink';
 import { AgentsDirectory } from './directory/AgentsDirectory';
 import { ViewLog } from './directory/log-view';
+import { OwnershipPolicy } from './directory/policy-ownership';
 import { DiscoverTags } from './directory/tags-discover';
 import { GLYPH_FONT, LIVE_GLYPH } from './live/LiveAgentRow';
 import { LiveAgentsView, type LiveCounts } from './live/LiveAgentsView';
 
-type AgentsViewMode = 'live' | 'history' | 'log' | 'capabilities';
+type AgentsViewMode = 'live' | 'history' | 'log' | 'capabilities' | 'policy';
 
-const VIEW_LABEL: Record<AgentsViewMode, string> = { live: 'Live', history: 'History', log: 'Delegations', capabilities: 'Capabilities' };
+const VIEW_LABEL: Record<AgentsViewMode, string> = { live: 'Live', history: 'History', log: 'Delegations', capabilities: 'Capabilities', policy: 'Policy' };
 const VIEWS = Object.keys(VIEW_LABEL) as AgentsViewMode[];
 
 /**
@@ -35,14 +37,14 @@ const VIEWS = Object.keys(VIEW_LABEL) as AgentsViewMode[];
  */
 const BAR = cn(
   'sm:[&>[data-component=top-bar-segmented-control]]:ml-auto sm:[&>[data-component=top-bar-actions]]:ml-0',
-  "max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-0 max-sm:pt-2 max-sm:before:order-1 max-sm:before:w-full max-sm:before:content-['']",
+  "max-sm:h-auto max-sm:px-4 max-sm:flex-wrap max-sm:gap-y-0 max-sm:pt-2 max-sm:before:order-1 max-sm:before:w-full max-sm:before:content-['']",
   'max-sm:[&>[data-component=top-bar-breadcrumb]]:min-h-[18px] max-sm:[&>[data-component=top-bar-segmented-control]]:order-2 max-sm:[&>[data-component=top-bar-actions]]:order-2',
 );
 
 function readViewMode(): AgentsViewMode {
   if (typeof window === 'undefined') return 'live';
   const view = new URLSearchParams(window.location.search).get('view');
-  if (view === 'log' || view === 'capabilities') return view;
+  if (view === 'log' || view === 'capabilities' || view === 'policy') return view;
   return view === 'history' || view === 'directory' ? 'history' : 'live';
 }
 
@@ -131,7 +133,7 @@ export function FleetAgentsView({ onNavigateToIssues }: { onNavigateToIssues?: (
         meta={meta || undefined}
         className={BAR}
         segmentedControl={
-          <nav aria-label="Agents views" className="flex items-stretch gap-4 max-sm:gap-3">
+          <nav aria-label="Agents views" className="flex items-stretch gap-4 max-sm:gap-2">
             {VIEWS.map((view) => (
               <a
                 key={view}
@@ -150,7 +152,7 @@ export function FleetAgentsView({ onNavigateToIssues }: { onNavigateToIssues?: (
           </nav>
         }
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 max-sm:gap-0">
             {viewMode === 'live' && (
               <button
                 type="button"
@@ -165,9 +167,9 @@ export function FleetAgentsView({ onNavigateToIssues }: { onNavigateToIssues?: (
               </button>
             )}
             {onNavigateToIssues && (
-              <Button size="sm" variant="ghost" className="shrink-0 whitespace-nowrap" onClick={onNavigateToIssues}>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="mr-[6px]"><path d="M5 4 19 12 5 20Z" fill="currentColor" /></svg>
-                Start<span className="whitespace-pre max-sm:sr-only"> agent</span>
+              <Button size="sm" variant="ghost" className="shrink-0 whitespace-nowrap max-sm:h-11 max-sm:w-11 max-sm:px-0" onClick={onNavigateToIssues}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="mr-[6px] max-sm:mr-0"><path d="M5 4 19 12 5 20Z" fill="currentColor" /></svg>
+                <span className="max-sm:sr-only">Start agent</span>
               </Button>
             )}
           </div>
@@ -183,7 +185,7 @@ export function FleetAgentsView({ onNavigateToIssues }: { onNavigateToIssues?: (
               onPreviewHiddenChange={setPreviewHidden}
             />
           )
-          : viewMode === 'log' ? <ViewLog /> : viewMode === 'capabilities' ? <DiscoverTags /> : <AgentsDirectory />}
+          : viewMode === 'log' ? <ViewLog /> : viewMode === 'capabilities' ? <DiscoverTags /> : viewMode === 'policy' ? <OwnershipPolicy /> : <AgentsDirectory />}
       </div>
     </section>
   );

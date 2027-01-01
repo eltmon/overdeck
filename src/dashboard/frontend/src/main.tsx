@@ -11,6 +11,7 @@ import { installRecovery, RootErrorBoundary } from './recovery';
 import { useDesignLanguage } from './hooks/useDesignLanguage';
 import { useColorTheme } from './hooks/useColorTheme';
 import { installQueryRecovery } from './lib/queryRecovery';
+import { installModelCatalogRefresh } from './lib/modelCatalogRead';
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from './lib/queryClientOptions';
 import { LinkPullRequestDialogHost } from './components/chat/LinkPullRequestDialog';
 import { AskBotDialogHost } from './components/bots/chats-ask';
@@ -92,6 +93,7 @@ installRecovery();
 installSettingsPathToasts();
 
 const queryClient = new QueryClient({ defaultOptions: DEFAULT_QUERY_CLIENT_OPTIONS });
+installModelCatalogRefresh(queryClient);
 
 // PAN-4560: the render profiler applies synthetic stream deltas through the
 // query cache. Vite replaces MODE at build time, so normal builds drop this.

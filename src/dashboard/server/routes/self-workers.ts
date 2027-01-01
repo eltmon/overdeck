@@ -12,6 +12,8 @@
  *   door: only an agent on this machine may start one.
  *   `a2a: <agent>` with `freshContext` (PAN-8205) sends the task to a registered
  *   external agent (`a2a-workers.ts`) and never reaches the fleet door either.
+ *   `capabilities`, `target` and `taskType` (PAN-8208) choose who gets the task by what it can do:
+ *   `workers.ts` `startMatchedWorker`, which also starts it.
  *   The request gets its row in the delegation log (PAN-8211) before any check,
  *   and the id goes on to the door that starts the work.
  * - `POST /api/self/workers/:id/stop` (`operate`, PAN-8205) ends a run at an
@@ -61,6 +63,7 @@ import { openReservationOf } from '../../../lib/cloister/budget-reservations.js'
 import { budgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate.js';
 import { stopClientRun } from '../../../lib/fleet/client-send.js';
 import { openDelegation, recordAnswer } from '../../../lib/fleet/log-open.js';
+import { policyRefusalResponse } from '../../../lib/fleet/policy-apply.js';
 
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -74,7 +77,7 @@ import { isolatedLaunchRefusal } from '../isolated-agent-fence.js';
 import { refuseFleetRequest } from './machines-fleet.js';
 import { readJsonResponse } from './machines-work.js';
 import { parseWaitTimeoutMs, type SelfRouteResult } from './self-jobs.js';
-import { parseStartWorkerBody } from './workers.js';
+import { asksForMatch, type MatchedWorkerDeps, matchInputs, parseStartWorkerBody, startMatchedWorker } from './workers.js';
 
 export const NO_ISSUE = { code: 'no-issue', error: 'delegate_task needs an issue; use start_conversation' } as const;
 export const UNKNOWN_WORKER = { code: 'unknown-worker', error: 'no such worker' } as const;
@@ -119,6 +122,7 @@ export interface SelfWorkerStartDeps {
   startFleetWorker?: (body: Record<string, unknown>, caller: FleetCaller) => Promise<HttpServerResponse.HttpServerResponse>;
   startChromeHelper?: (options: StartWorkerOptions) => Promise<{ id: string }>;
   startA2aWorker?: typeof handleA2aWorkerStart;
+  matched?: Omit<MatchedWorkerDeps, 'caller'>;
 }
 
 async function startChromeHelper(body: Record<string, unknown>, parentId: string, delegationId: string | null, deps: SelfWorkerStartDeps): Promise<SelfRouteResult> {
@@ -131,7 +135,7 @@ async function startChromeHelper(body: Record<string, unknown>, parentId: string
     const { id } = await (deps.startChromeHelper ?? startWorker)({ ...parsed.value, parentId, chrome: true, delegationId });
     return { status: 200, body: { workerId: id, remote: false, reason: null, next: { tool: 'task_wait', arguments: { workerId: id } } } };
   } catch (error) {
-    const refusal = budgetRefusalResponse(error);
+    const refusal = budgetRefusalResponse(error) ?? policyRefusalResponse(error);
     if (refusal) return { status: refusal.status, body: { ...refusal.body } };
     return { status: 400, body: { error: error instanceof Error ? error.message : String(error) } };
   }
@@ -151,9 +155,9 @@ export async function handleSelfWorkerStart(
   const task = input['task'];
   // Before the first check, so that a refusal has a row too. A request without a task asks for nothing.
   // Field by field: the body must not say who asks. Only the credential does.
-  const { model, harness, machine, needs, a2a, readOnly, chrome } = input;
+  const { model, harness, machine, needs, a2a, readOnly, chrome, capabilities, target } = input;
   const delegationId = typeof task === 'string' && task.trim()
-    ? await openDelegation({ issueId: caller.issueId, parentId: workerParentOf(caller), task, model, harness, machine, needs, a2a, readOnly, chrome })
+    ? await openDelegation({ issueId: caller.issueId, parentId: workerParentOf(caller), task, model, harness, machine, needs, a2a, readOnly, chrome, capabilities, target, ...(asksForMatch(input) ? { inputs: matchInputs(input) } : {}) })
     : null;
   return recordAnswer(delegationId, () => startSelfWorker(credential, caller, input, delegationId, deps), (answer) => answer);
 }
@@ -174,6 +178,13 @@ async function startSelfWorker(
   const body: Record<string, unknown> = { issueId: caller.issueId, prompt: task, parentId: workerParentOf(caller) };
   for (const field of PASSED_FIELDS) {
     if (input[field] !== undefined) body[field] = input[field];
+  }
+  if (asksForMatch(input)) {
+    const { capabilities, target, taskType, a2a, freshContext, chrome } = input;
+    const answer = await startMatchedWorker(credential, { ...body, capabilities, target, taskType, a2a, freshContext, chrome }, { ...deps.matched, caller: deps.caller }, delegationId);
+    if (answer.status !== 200) return answer;
+    const { id, ...started } = answer.body as { id: string };
+    return { status: 200, body: { workerId: id, ...started, next: { tool: 'task_wait', arguments: { workerId: id } } } };
   }
   if (input['a2a'] !== undefined || input['freshContext'] !== undefined) {
     const answer = await (deps.startA2aWorker ?? handleA2aWorkerStart)(credential, { ...body, a2a: input['a2a'], freshContext: input['freshContext'], chrome: input['chrome'] }, {}, delegationId);

@@ -24,6 +24,8 @@ import { A2aError } from '../../../lib/fleet/client-transport.js';
 import { listClientAgents } from '../../../lib/fleet/client-register.js';
 import { DelegationCanceledError } from '../../../lib/fleet/log-ledger.js';
 import { openDelegation, recordAnswer } from '../../../lib/fleet/log-open.js';
+import { MatchRefusedError } from '../../../lib/fleet/match-guard.js';
+import { policyRefusalResponse, type PolicySnapshot } from '../../../lib/fleet/policy-apply.js';
 import { contentDisposition, DOWNLOAD_CSP } from '../../../lib/http/download-headers.js';
 import { requireIssueProjectPath, requireStartableIssue } from '../../../lib/issue-home.js';
 import { getConversationByTmuxSession } from '../../../lib/overdeck/conversations.js';
@@ -87,6 +89,10 @@ export async function handleA2aWorkerStart(
   overrides: A2aWorkerDeps = {},
   /** The row of the door before this one in the delegation log. */
   openedAs?: string | null,
+  /** Whether the agent may still get this work, for a request that was matched by capabilities (PAN-8208). */
+  confirm?: () => Promise<void>,
+  /** The policy that it was matched with (PAN-8209). */
+  policy?: PolicySnapshot,
 ): Promise<SelfRouteResult> {
   const deps = { ...defaults, ...overrides };
   const bad = (error: string): SelfRouteResult => ({ status: 400, body: { error } });
@@ -102,7 +108,7 @@ export async function handleA2aWorkerStart(
 
   const caller = await deps.identify(credential);
   const delegationId = openedAs !== undefined ? openedAs : await openDelegation({ issueId, parentId, stranger: strangerOf(caller), task: prompt, a2a });
-  const run: A2aStart = { agentId: a2a, task: prompt, issueId, parentId, freshContext, delegationId, ...(name ? { name } : {}) };
+  const run: A2aStart = { agentId: a2a, task: prompt, issueId, parentId, freshContext, delegationId, ...(name ? { name } : {}), ...(confirm ? { confirm } : {}), ...(policy ? { policy } : {}) };
   return recordAnswer(delegationId, () => startA2aRun(caller, run, deps), (answer) => answer);
 }
 
@@ -130,10 +136,10 @@ async function startA2aRun(caller: ManagedBotCaller | null, run: A2aStart, deps:
     emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'timeline', message: `Sent worker ${id} to the external agent ${agentId}`, issueId: issueId.toUpperCase(), details: JSON.stringify({ workerId: id }) });
     return { status: 200, body: { id, a2a: agentId, state: 'waiting', message: `sent to ${agentId}, waiting` } };
   } catch (error) {
-    const refusal = budgetRefusalResponse(error);
+    const refusal = budgetRefusalResponse(error) ?? policyRefusalResponse(error);
     if (refusal) return { status: refusal.status, body: { ...refusal.body } };
     if (error instanceof IssueHomeMissingError) return { status: 409, body: { code: 'issue-home-missing', error: error.message } };
-    if (error instanceof DelegationCanceledError) return { status: 409, body: { code: error.code, error: error.message } };
+    if (error instanceof DelegationCanceledError || error instanceof MatchRefusedError) return { status: 409, body: { code: error.code, error: error.message } };
     if (!(error instanceof A2aError)) throw error;
     return refusalOf(error, run.agentId);
   }

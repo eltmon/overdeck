@@ -2883,7 +2883,9 @@ dismisses it.
 - A due `pending` head whose conversation is still limited with a known future reset is re-armed
   to that reset without counting an attempt.
 - Otherwise the row is claimed atomically (`pending → sending`). An ended conversation, or one
-  whose harness process is gone, is resumed first through `handleConversationResume`; a failed
+  whose harness process is gone, is resumed first through `handleConversationResume`.
+  `conversationStarts` (`src/lib/overdeck/keyed-turns.ts`) lets one resume or restart of a terminal
+  session run at a time, so a second one waits and then finds the process alive (PAN-8376). A failed
   resume puts the row back to `pending` for the next tick and counts an attempt. A blocking
   choice menu in the pane defers the row; the pane is read through `resolveAgentPaneIo`, so the
   check works on Herdr and tmux. A throw inside the claimed section never leaves the row in
@@ -2953,6 +2955,13 @@ start; an unclear or failed probe launches. A missing agent that Overdeck can in
 metered connection, and where automatic installs are off, the person gets the Install button instead.
 An OpenAI model needs the ChatGPT sign-in of Codex, also when Claude Code or another agent runs it. The person then
 gets the sign-in of Codex, and Overdeck installs Codex first when it is missing.
+Two gaps have a line and no button, because nothing in the dashboard closes them (PAN-8248):
+
+- `kimiCode.binaryPath` or `acp.kimi.binaryPath` is set and names no program that can run: "The path to Kimi Code in
+  your Overdeck configuration does not work". Overdeck looks nowhere else, so an install would not help.
+- An OpenAI model runs on Oh My Pi, whose own ChatGPT sign-in is missing or expired: "Overdeck finds no ChatGPT sign-in
+  for Oh My Pi. Use another coding agent for this model". The launch refuses in the same case.
+
 A project can sign Claude Code in by itself, with Bedrock, a gateway token or a key in its Claude settings or with its
 `secrets_file`. So `claude auth status` runs in the folder of the conversation with the environment of its launch and the
 sign-in variables of those settings (`src/lib/claude-code/sign-in-status.ts`, PAN-8132). While npm installs an agent,
@@ -2962,8 +2971,18 @@ its program counts as missing, because npm puts a placeholder at its place first
 (`services/kept-start-service.ts`). It checks a waiting conversation every 5 s, and every 30 s once it has waited
 5 minutes for a person. The first delivery joins the kept messages in order with a blank line into one paste of at
 most 50 000 characters. A message that starts with `/` is never joined. The rest become ordinary queued messages. A
-launch that fails although nothing is missing is tried again after 5 s and 30 s; then the row is `failed`. A peer
+launch that fails although nothing is missing is tried again after 5 s and 30 s; then the row is `failed`. A message
+that arrives in the pause, or while the failing launch still runs, does not shorten the pause; **Try again** does. A peer
 dashboard starts only the conversations it created.
+
+The driver checks that the start is still its own, closes the old pane and launches the new one under one file lock,
+`pane.lock` in the conversation's state folder. So a start that another process replaced never closes the terminal of
+the start that replaced it. The lock counts as abandoned after 75 s, because Herdr can take 60 s to detect the agent.
+
+A queued message after the first one is confirmed by an answer of the agent that is newer than the paste, and the next
+one goes out then. `readDeliveryOutcome` (`conversation-usage-limit.ts`) reads Claude Code's transcript from its end,
+which also finds a new usage limit, and every other transcript with the parser of the page. Without an answer the message
+counts as delivered after 10 minutes.
 
 **Crash rule.** A message is claimed (`pending → sending`) in the moment before the paste. A claimed message is
 never sent again before the old session is stopped and its transcript is read (`kept-start-evidence.ts`):
@@ -2975,12 +2994,23 @@ never sent again before the old session is stopped and its transcript is read (`
 
 At boot the driver takes over every attempt token that another process left, and settles it by the same rule.
 
+When the message is delivered, the session is gone and no kept message is left, the driver finishes the start and resumes
+the session once. The agent is told that Overdeck resumed it (`system`), or that a person did (`operator`) when a person
+resumed a stopped start. A message that is left resumes the session by its own delivery. During a shutdown nothing resumes.
+
 **What the pages get.** Each waiting row of `GET /api/conversations` has `startWait`
 (`packages/contracts/src/start-wait.ts`): a state, one line, and at most one action for a person (`tool`, `sign-in`,
 `settings`, `retry`). `StartWaitNotice.tsx` renders it. The raw reason of a failed launch stays in `spawn_error`.
 **Try again** is `POST /api/conversations/:name/resume`. To add a message, `POST` it to
 `/api/conversations/:name/scheduled-messages` with `forStart: true`. It answers 409 `already-started` when the start has begun
 to send, and the composer then uses the ordinary send. An agent's message to a waiting conversation gets a retryable 409.
+The composer sends a `clientMessageId` with it, and the same one again when the answer got lost. An id that the
+conversation has stored already adds nothing: the answer is the stored row, also after the start (PAN-8248).
+
+`GET /api/conversations/:name/scheduled-messages` has `firstStartText`: the text of the first kept message as it is now,
+also after its delivery, or null when there is none. The browser's copy of a first message
+(`src/dashboard/frontend/src/lib/firstMessage.ts`) goes when that text is another one. With null it goes only when the
+conversation still waits, or when the copy has the mark `kept`, which says that this server version stored the message.
 
 **A resume keeps no message (PAN-8132).** Herdr starts again beside Overdeck after a restart of the computer. So
 `POST /api/conversations/:name/resume` of a conversation that has started before waits up to 60 seconds for the tools,
@@ -3760,7 +3790,7 @@ before `W`. An operator turn found inside the window resolves everything
 before it too, so the scan skips the carry entirely for that turn.
 
 **Detection.** `src/dashboard/server/services/needs-you-push-service.ts` feeds
-one dispatcher from four sources:
+one dispatcher from five sources:
 
 1. `agent.enrichment_changed` events: agent questions (including `pan ask`
    decisions, whose `toolUseId` starts with `operator-decision:`), plan
@@ -3788,12 +3818,16 @@ one dispatcher from four sources:
    event (`readRecordedAgentStopAt` with `beforeSequence`) sends nothing
    (PAN-5074), so a planning agent ended by finalize never pushes "The agent
    stopped responding."
+5. Open questions from Codex's own tool (PAN-8359), read from `agent_questions`
+   in the same 5 s scan as source 2. The subject is `question:<id>` and the key
+   `auq:<id>`. A row that is being sent still counts as waiting, because
+   resuming a conversation can take longer than the grace time.
 
 It runs only when `isPeerDashboardProcess()` is false; a peer would send every
 push twice.
 
 **Keys and priming** (`src/lib/push/dispatcher.ts`). Each subject
-(`agent:<id>`, `conv:<name>`) keeps a set of pending keys: `auq:<toolUseId>`,
+(`agent:<id>`, `conv:<name>`, `question:<id>`) keeps a set of pending keys: `auq:<toolUseId>`,
 `plan:<toolUseId>`, `perm:<signature>` (`perm:pending` without a signature). A
 key notifies on its rising edge and is forgotten when it disappears, so the
 next prompt notifies again. `auq:` and `plan:` keys are globally unique, so a
@@ -4086,7 +4120,11 @@ a file on disk. Writes that keep `/popout/pane` apply as usual. Every new
 message carries `deckKey` and `paneId`. `PaneWindowInbox` carries out
 `stage-api` through the deck's mounted `StageApi` (registered by
 `usePaneWindowHost` as `DeckOpenHandlers.api`) or, when the deck's Stage is not
-mounted, at store level; `toggleTerminal` only ever opens the drawer. The
+mounted, at store level; `toggleTerminal` only ever opens the drawer. Timelapse
+follows both rules (PAN-8079): the row on a detached Home calls `api.openPane`,
+and `useOpenTimelapse` in a window without deck navigation (the Folder tab of an
+issue window) opens the tab in the window's private deck, from which the window
+sends it to the dashboard as `adopt`. The
 dashboard-action kinds only raise the window: showing the deck after them would
 replace the route they just wrote. `open-path` is refused unless the path
 starts with one `/` and not with `/popout/`. The window keeps its tab in the
@@ -4210,6 +4248,8 @@ review or merge code reads it. The rules are in
 - An answer first claims the row (`open` → `sending`), so of two tabs only the
   first counts. It is then delivered as a normal message. A failed delivery
   opens the question again with the reason.
+- Answers to one asker go in one after the other, as they arrived (PAN-8376).
+  A waiting answer is already `sending`.
 - A delivered answer is `sent` until the asker's transcript shows it, and then
   the card goes. When the conversation moved to a new session, that transcript
   is read too. The operator can dismiss a `sent` card. A harness without a transcript receipt closes at delivery.
@@ -4233,6 +4273,28 @@ review or merge code reads it. The rules are in
   operator chose it for the asker.
 - The question of a managed bot's conversation has no such place: only an item
   can take its answer.
+
+A question can also come from Codex's own tool `request_user_input_async`
+(PAN-8359). Its row has the source `codex`:
+
+- The Codex host stores it (`src/lib/codex/async-questions.ts`), not the
+  dashboard server, so a question asked while the server is down is kept. Its id
+  comes from the asker, the call id and the index, so a repeated notification
+  adds nothing. The same question asked again replaces the open one.
+- It has no context, and its choices have no effect line. `AcceptRecommendations`
+  leaves it out, because Codex cannot mark a question as careful.
+- When the conversation has ended, the feed says `answerResumes` instead of
+  `askerEnded`; the list reads the stored status only. An answer resumes such a
+  conversation first, and also one whose status is active but whose process is
+  gone, and is then delivered as the normal message. A failed resume
+  opens the question again with the reason; the answer never becomes a comment.
+  For an ended pipeline agent, the Flywheel and a managed bot's conversation the
+  rules of PAN-8361 above apply instead.
+- **Edit from here** ends the questions that were asked after that message.
+- The questions of an archived conversation are not listed until it is back.
+- `PendingAgentRequestCards` pins the open card in the conversation itself. It can
+  be dismissed while it is open, because Codex cannot tell that a message in the
+  chat was the answer.
 
 On the page a question is a non-blocking `Decision` with its own field
 `agentQuestion`; its id is the question's, so it never folds into another item
@@ -4354,11 +4416,18 @@ The conversation header lives in `src/dashboard/frontend/src/components/chat/hea
 
 | File | Owns |
 |---|---|
-| `ConversationHeader.tsx` | both header rows, the title/rename state and mutations, the Pi abort mutation, the ⋯ open state, the `useEditorOpenFavoriteShortcut` call, the Stage gate |
+| `ConversationHeader.tsx` | both header rows, the rename state, the ⋯ open state, the `useEditorOpenFavoriteShortcut` call, the Stage gate; `useConversationHeaderActions` has the project and the rename, retitle and Pi abort mutations that the phone's header uses too |
 | `ConversationHeaderMenu.tsx` | the ⋯ `MenuSurface` body: view toggles, open folder, copy ids, copy link, open in new window, favorite/retitle/PR, hand-off and export, Advanced → delivery method, archive, stop |
 | `ConversationStatusLine.tsx` | row 2 in words, plus `abbreviateHome` and the commit/file label helpers |
 | `headerChanges.tsx` | `useHeaderChanges`, `StageHeaderChanges` and `HeaderDockButtons` (Changes + Files) |
 | `OpenFolderMenuItems.tsx` | one "Open folder in …" item per editor, sharing `PanOpenInPicker`'s launch helpers |
+
+**The phone's header (PAN-8340).** `ConversationPanel` takes `renderHeader(header, about)`; with it, the panel
+draws neither `ConversationHeader` nor the About drawer, and the caller's header reads the panel's questions
+and bookmarks. Only `MobileConversations` passes it, so a narrow desktop window keeps the desktop's header.
+`mobile/PhoneConversationHeader.tsx` is one bar, portaled above the panel, and one `PhoneSheet` behind "⋯".
+`ConversationHeaderMenu` draws its entries into that sheet through `renderSurface`, so a new menu entry
+reaches the phone without a second list. A new control of the desktop's header needs a row in the sheet.
 
 **Stage gate.** Change data appears only inside a Stage. `ConversationHeader`
 reads `useStageDeck()`; only when it offers `openDock` does it mount
@@ -4603,7 +4672,7 @@ After the version, left to right, the bar holds:
    run of idle conversations only; the tooltip names the cause and the loss time. Click opens `RestartRecoveryDialog` through
    `useRestartRecoveryDialogStore.openDialog()`. It shares the offer query
    (`BACKEND_RESTART_RECOVERY_QUERY_KEY`), so it adds no polling.
-6. **Exception chips**, each rendered only while its condition is true:
+6. **Exception chips** (in a full bar they are in the health menu, see "What gives way"), each rendered only while its condition is true:
    **Auto-resume frozen** (`DeaconFrozenChip`, while Deacon is paused; click to
    resume), **N stopped** (`StoppedAgentsBanner variant="pill"`), **Low-cost
    mode** (`LowCostModePill`, while cheap mode is on, which is the default; below
@@ -4623,18 +4692,65 @@ After the version, left to right, the bar holds:
    its words from 1500 px (`topbar-signal-slot`, always kept; see "Degraded mode"). It is a
    button in every state, loading and fetch errors included. Its popover holds first
    the notices (connection, new build, network: `NetworkMenuNotice`), then
-   the System-health section, then the sections AppChrome passes as children:
+   **More from the top bar** (`App/topbar/MovedControls.tsx`, only while the bar
+   does not show something), then the System-health section, then the sections AppChrome passes as children:
    GitHub quota (`GitHubQuotaSection`), Auto-resume (`DeaconPauseToggle`),
    Stopped agents (`StoppedAgentsBanner variant="section"`, only when some
    exist), Old Claude account (`ClaudeAccountBanner variant="section"`, only
    while sessions are listed; the same list as the chip's popover) and System
    controls (`CloisterStatusBar`).
-8. **Theme toggle.**
+8. **Sound, theme and Activity feed**: the text-to-speech control
+   (`components/tts/TtsControl.tsx`, PAN-6650), the theme toggle and the
+   Activity feed button (both in `App/topbar/BarButtons.tsx`). The bar shows
+   them while it has room.
+
+**What gives way (PAN-8332).** The signs at the right of the bar do not shrink,
+and whether the bar has room depends on which signs show, their counts, the
+theme's font and a touch screen, so width rules cannot decide it. The bar
+measures itself (`useBarFit` in `App/topbar/barFit.ts`). It has room when the
+signs end inside its 12 px padding and the crumb's texts fit the crumb. While it
+has no room, it takes the next step of `BAR_STEPS`; on each change it starts
+from none. A bar with room takes no step and looks as it always did. The steps,
+each added to those before it, are the words in the bar's `data-out`:
+
+1. `chip-words`: the word "Overdeck" beside the logo goes (the logo stays), the
+   network notice is cut at 140 px, and **Low-cost mode** shows only its icons.
+   The word shows from 1024 px, so without this a wider window could show fewer
+   buttons than a narrower one.
+2. `rate`: the token graph and rate leave the agents button; its menu has both.
+3. `padding`: the agents button, the three signs (**Needs you**, **To approve**,
+   **Resume N**) and the gaps between them get tighter. It removes nothing, so it
+   comes before anything leaves.
+4. `quiet`: sound and theme move into the health menu.
+5. `feed`: the Activity feed button moves there.
+6. `chips`: the exception chips move there, and the cloud at the health dot
+   stands for the network notice.
+7. `agents-words`: the agents button shows its dot and number, as on a phone.
+8. `sign-words`: the three signs show dot and number, as on a phone.
+
+A bar that took a step also makes real room in the middle: the search box keeps
+26 px (42 px from 900 px), and from 768 px the crumb keeps 80 px.
+
+The steps are applied by CSS (`group-data-[out~=<step>]/topbar:`). `useBarFit`
+writes what left the bar to the store `useBarOut` (`quiet`, `feed`, `chips`),
+which `MovedControls` reads; `AppChrome` never subscribes to it. It measures
+when the bar or its signs change size and when the bar's content changes, not
+for a change inside an open menu or dialog, and always before the paint.
+
+To add a control to the bar: put it where it belongs, then decide the step that
+takes it out or makes it smaller, and add that step's class. A new step goes
+into `BAR_STEPS`. A control that leaves the bar needs a row in `MovedControls`
+and a field in `useBarOut`. The health menu is inside the bar, so put a hiding
+class on a wrapper in the bar, or pass it as `className`, never on the control
+itself: it would hide the menu's copy too. `tests/pan-8332-full-bar.spec.ts`
+measures the full bar in a browser.
 
 **Phone width (PAN-5585).** Below 640 px (`max-sm:`) the wordmark, the crumb,
 the search box's placeholder text and keycap, and the exception chips
 are hidden. The old-account notice stays reachable there: its section in the
-health popover shows at every width. So does the network state; its
+health popover shows at every width. The other chips that the phone hides (**Low-cost
+mode**, **Build behind main**, **Indexing**) are in the health menu's **More from
+the top bar** (PAN-8332). So does the network state; its
 chip already goes below 900 px, and a small sign on the health dot stands for it
 (`NetworkSign`, PAN-7408). The Agents, Needs-you and Resume triggers keep their accessible
 name/text content (the Agents trigger's accessible name stays
@@ -4652,8 +4768,10 @@ store selector: each count lives in its own leaf component.
 
 **Health-dot close rule.** The popover closes on Escape, a second click on the
 dot, a click inside it that changes the URL (a stopped-agent row, an
-old-account session row, Cloister's Settings), and a pointer-down outside the
-dot's wrapper. A pointer-down is
+old-account session row, Cloister's Settings), a click inside `[data-closes-menu]`
+(the Activity feed row, without moving the focus), and a pointer-down outside the
+dot's wrapper. An Escape that a popover over the menu already used (its event is
+prevented, as by the sound popover) closes only that popover. A pointer-down is
 ignored while any `[role="alertdialog"]` is mounted, and when its target is
 inside a `[role="dialog"]` or `[role="alertdialog"]` outside the wrapper, which
 covers Cloister's portaled restart popover and its restart-config modal.

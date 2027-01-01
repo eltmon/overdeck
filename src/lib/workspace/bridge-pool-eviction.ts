@@ -15,9 +15,9 @@
  *   (D3). Only `rebuildWorkspaceStack` calls it (D2).
  * - FR-3 victim gate: a stopped (no running, restarting or paused container)
  *   workspace stack of another issue, owned by its registered workspace, not
- *   pinned, not merging, on a network from Docker's address pool, and with
- *   every live agent pane idle or done (PAN-8174). Any unreadable fact means no
- *   eviction at all.
+ *   pinned, not merging, on a network from Docker's address pool that no other
+ *   stack uses, and with every live agent pane idle or done (PAN-8174). Any
+ *   unreadable fact means no eviction at all.
  * - D5: the longest idle stack goes first: the oldest newest
  *   `State.FinishedAt`, ties by project name.
  * - D6: any project's `<prefix>-feature-<issue>` stack qualifies (the pool is
@@ -52,7 +52,12 @@ import { type DockerNetworkRow, listDockerNetworkRows } from './orphan-networks.
 import { hasIssueToken, tryComposeProjectNameForWorkspace } from './stack-health.js';
 import { isStackPinned, workspacePathForIssue } from './stack-idle-config.js';
 import { issueMerging, readMergeSlotHolders } from './stack-merge-run.js';
-import { ACTIVE_CONTAINER_STATES, releaseStackNetworks, type StackNetworkRelease } from './stack-network-release.js';
+import {
+  ACTIVE_CONTAINER_STATES,
+  releaseStackNetworks,
+  type StackNetworkRelease,
+  usedByAnotherStack,
+} from './stack-network-release.js';
 import {
   type ComposeContainer,
   listComposeContainers,
@@ -173,6 +178,8 @@ function stoppedForeignProjects(input: {
     const networks = input.networkRows.filter((row) => row.inPool && row.composeProject === project).map((row) => row.name);
     if (networks.length === 0) continue;
     if (containers.some((container) => ACTIVE_CONTAINER_STATES.has(container.state))) continue;
+    // Checked before the `down`: afterwards the containers would be gone and the network would stay.
+    if (usedByAnotherStack(project, input.networkRows)) continue;
     projects.set(project, { issueId, containers, networks });
   }
   return projects;

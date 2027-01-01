@@ -9,13 +9,15 @@ import type { AgentQuestionRoute } from '@overdeck/contracts';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import type { EndedAnswer } from '../agent-question-route.js';
 // Loaded here, not in a test: the server modules behind it can take longer than one test's limit.
-import { answerLanded, type AskerFacts, makeAgentQuestionService, type QuestionDelivery } from '../agent-questions.js';
-import { claimAgentQuestion } from '../../../../lib/overdeck/agent-question-records.js';
+import { answerLanded, type AskerFacts, makeAgentQuestionService, type QuestionDelivery, resumeStoppedConversation } from '../agent-questions.js';
+import { claimAgentQuestion, getAgentQuestion, insertCodexQuestion } from '../../../../lib/overdeck/agent-question-records.js';
 import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
+import { operatorAnsweredBetween, resetOperatorAnswers } from '../../../../lib/push/operator-answers.js';
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 
 vi.mock('../../../../lib/overdeck/conversations.js', async (original) => ({
   ...(await original<typeof import('../../../../lib/overdeck/conversations.js')>()),
-  getConversationByName: (name: string) => (['flywheel', 'other', 'agent-pan-1', 'mbot-1'].includes(name) ? { name, cwd: '/w', tmuxSession: `conv-${name}`, issueId: null } : null),
+  getConversationByName: (name: string) => (['flywheel', 'other', 'agent-pan-1', 'mbot-1'].includes(name) ? { name, cwd: '/w', tmuxSession: `conv-${name}`, issueId: null, status: 'active' } : null),
 }));
 
 const T0 = Date.parse('2026-12-24T08:00:00.000Z');
@@ -45,13 +47,22 @@ let routed: EndedAnswer[];
 let routing: () => Promise<string | null>;
 let now: number;
 let lookups: number;
+/** What the asker lookup waits for, or null. */
+let lookupWait: () => Promise<void> | null;
+/** What starting a stopped conversation again answers: null, or why it did not start. */
+let resume: (name: string) => Promise<string | null>;
+/** Resumes and deliveries, in their order. */
+let steps: string[];
 
 beforeEach(() => {
   oldHome = process.env.OVERDECK_HOME;
   home = mkdtempSync(join(tmpdir(), 'pan-7201-'));
   process.env.OVERDECK_HOME = home;
   closeOverdeckDatabase();
-  facts = { issueId: 'PAN-1', label: 'Flywheel', ended: false };
+  facts = { issueId: 'PAN-1', label: 'Flywheel', ended: false, archived: false };
+  resume = async () => null;
+  steps = [];
+  resetOperatorAnswers();
   delivery = async () => ({ ok: true, receipt: RECEIPT });
   sent = [];
   landed = false;
@@ -60,6 +71,7 @@ beforeEach(() => {
   routing = async () => null;
   now = T0;
   lookups = 0;
+  lookupWait = () => null;
 });
 
 afterEach(() => {
@@ -75,8 +87,9 @@ async function service() {
     now: () => now,
     newId: () => `q-0000000${++n}`,
     isAgent: (id) => id === 'agent-pan-1',
-    asker: async () => { lookups += 1; return facts; },
-    deliver: async (_asker, message) => { sent.push(message); return delivery(); },
+    asker: async () => { lookups += 1; const found = facts; await lookupWait(); return found; },
+    resume: async (name) => { steps.push(`resume ${name}`); return resume(name); },
+    deliver: async (_asker, message) => { steps.push('deliver'); sent.push(message); return delivery(); },
     landed: async () => { if (landed instanceof Error) throw landed; return landed; },
     routes: { forList: () => async () => route, send: async (answer) => { routed.push(answer); return routing(); } },
   });
@@ -239,8 +252,180 @@ describe('closing without an answer', () => {
   });
 });
 
+describe('a question from Codex\'s own tool (PAN-8359)', () => {
+  const ID = 'q-0c0de001';
+  const codex = (change: Partial<Parameters<typeof insertCodexQuestion>[0]> = {}) => insertCodexQuestion({
+    id: ID, askerKind: 'conversation', askerId: 'flywheel', issueId: null, title: 'Which color?', options: ['Red', 'Blue'], recommended: 0, createdAtMs: T0, ...change,
+  });
+  const ended = (change: Partial<AskerFacts> = {}) => { facts = { issueId: null, label: 'Flywheel', ended: true, archived: false, ...change }; };
+  const questions = async (s: Awaited<ReturnType<typeof service>>) => ((await s.list(ROOT)).body as unknown as Listed).questions;
+
+  it('says where it came from, and that an answer starts an ended conversation again', async () => {
+    const s = await service();
+    codex();
+    const [running] = await questions(s);
+    expect(running).toMatchObject({ id: ID, source: 'codex', askerEnded: false, context: '', choices: [{ label: 'Red', effect: '' }, { label: 'Blue', effect: '' }] });
+    expect(running).not.toHaveProperty('answerResumes');
+    ended();
+    expect(await questions(s)).toMatchObject([{ id: ID, source: 'codex', askerEnded: false, answerResumes: true }]);
+  });
+
+  it('has none of these fields for a question from pan ask', async () => {
+    const s = await service();
+    await s.ask(FLYWHEEL, QUESTION);
+    ended();
+    const [question] = await questions(s);
+    expect(question).toMatchObject({ askerEnded: true });
+    expect(question).not.toHaveProperty('source');
+    expect(question).not.toHaveProperty('answerResumes');
+  });
+
+  it('starts an ended conversation once, then sends the answer, and notes it for the push history', async () => {
+    const s = await service();
+    codex();
+    ended();
+    expect(await s.answer(ROOT, ID, { answer: 'Blue' })).toEqual({ status: 200, body: { id: ID, status: 'sent' } });
+    expect(steps).toEqual(['resume flywheel', 'deliver']);
+    expect(sent).toEqual([`Operator answered your question (${ID}):\n\nQ: Which color?\nA: Blue`]);
+    expect(operatorAnsweredBetween(`auq:${ID}`, T0, T0, T0)).toBe(true);
+  });
+
+  it('opens again with the reason when the conversation does not start, and sends nothing', async () => {
+    const s = await service();
+    codex();
+    ended();
+    resume = async () => 'Codex is not signed in';
+    expect(await s.answer(ROOT, ID, { answer: 'Blue' })).toMatchObject({ status: 502, body: { code: 'delivery-failed' } });
+    expect(sent).toEqual([]);
+    expect(await questions(s)).toMatchObject([{ status: 'open', answer: null, lastError: 'Not sent: the conversation did not start again: Codex is not signed in' }]);
+    expect(operatorAnsweredBetween(`auq:${ID}`, T0, T0, T0)).toBe(false);
+  });
+
+  it('is not listed and not answered while its conversation is archived', async () => {
+    const s = await service();
+    codex();
+    ended({ archived: true });
+    expect(await questions(s)).toEqual([]);
+    expect((await s.answer(ROOT, ID, { answer: 'Blue' })).body.code).toBe('asker-ended');
+    expect(steps).toEqual([]);
+    ended();
+    expect(await questions(s)).toHaveLength(1);
+  });
+
+  it("sends the answer of an ended pipeline agent on by PAN-8361's way, and notes it for the push history", async () => {
+    const s = await service();
+    codex({ askerKind: 'agent', askerId: 'agent-pan-1' });
+    ended();
+    const [question] = await questions(s);
+    expect(question).toMatchObject({ askerEnded: true, source: 'codex', answerRoute: route });
+    expect(question).not.toHaveProperty('answerResumes');
+    expect((await s.answer(ROOT, ID, { answer: 'Blue' })).body.code).toBe('comment-not-confirmed');
+    expect(operatorAnsweredBetween(`auq:${ID}`, T0, T0, T0)).toBe(false);
+    expect((await s.answer(ROOT, ID, { answer: 'Blue', commentOn: 'PAN-1' })).body.status).toBe('received');
+    expect(routed).toHaveLength(1);
+    expect(steps).toEqual([]);
+    expect(operatorAnsweredBetween(`auq:${ID}`, T0, T0, T0)).toBe(true);
+  });
+
+  it.each(['conv-flywheel', 'mbot-1'])('does not start %s again for an answer', async (askerId) => {
+    const s = await service();
+    codex({ askerId });
+    ended();
+    const [question] = await questions(s);
+    expect(question).toMatchObject({ askerEnded: true });
+    expect(question).not.toHaveProperty('answerResumes');
+    expect((await s.answer(ROOT, ID, { answer: 'Blue' })).status).toBe(409);
+    expect(steps).toEqual([]);
+  });
+
+  it('never sends the answer of a conversation to another place, also when it ended before it read one', async () => {
+    const s = await service();
+    codex();
+    await s.answer(ROOT, ID, { answer: 'Blue' });
+    ended();
+    const [question] = await questions(s);
+    expect(question).toMatchObject({ status: 'open', answer: null, answerResumes: true, askerEnded: false });
+    expect(question).not.toHaveProperty('answerRoute');
+    expect((await s.answer(ROOT, ID, { answer: 'Blue' })).body.status).toBe('sent');
+    expect(steps).toEqual(['resume flywheel', 'deliver', 'resume flywheel', 'deliver']);
+    expect(routed).toEqual([]);
+  });
+
+  const second = () => codex({ id: 'q-0c0de002', title: 'And the size?', options: ['Small', 'Wait'], createdAtMs: T0 + 1 });
+
+  it('two answers at the same time start the conversation once and arrive in their order', async () => {
+    const s = await service();
+    codex();
+    second();
+    ended();
+    // The door as it is: it reads "not running", takes its time, and only then has a process.
+    let running = false;
+    let starts = 0;
+    let open!: () => void;
+    const starting = new Promise<void>((done) => { open = done; });
+    resume = async () => {
+      if (!running) { await starting; running = true; starts += 1; }
+      return null;
+    };
+
+    const first = s.answer(ROOT, ID, { answer: 'Blue' });
+    const next = s.answer(ROOT, 'q-0c0de002', { answer: 'Wait' });
+    await eventually(async () => expect((await questions(s)).map((q) => q['status'])).toEqual(['sending', 'sending']));
+    open();
+
+    expect((await Promise.all([first, next])).map((result) => result.status)).toEqual([200, 200]);
+    expect(starts).toBe(1);
+    expect(sent.map((message) => /A: (\w+)/.exec(message)?.[1])).toEqual(['Blue', 'Wait']);
+  });
+
+  it('sends the next answer also when the first one does not start the conversation', async () => {
+    const s = await service();
+    codex();
+    second();
+    ended();
+    let open!: () => void;
+    const starting = new Promise<void>((done) => { open = done; });
+    let calls = 0;
+    resume = async () => {
+      calls += 1;
+      if (calls > 1) return null;
+      await starting;
+      return 'it has no free slot';
+    };
+
+    const first = s.answer(ROOT, ID, { answer: 'Blue' });
+    const next = s.answer(ROOT, 'q-0c0de002', { answer: 'Wait' });
+    await eventually(async () => expect((await questions(s)).map((q) => q['status'])).toEqual(['sending', 'sending']));
+    expect(steps).toEqual(['resume flywheel']);
+    open();
+
+    expect((await Promise.all([first, next])).map((result) => result.status)).toEqual([502, 200]);
+    expect(steps).toEqual(['resume flywheel', 'resume flywheel', 'deliver']);
+  });
+
+  it('asks the door for a conversation whose status says active, and the door looks at the process', async () => {
+    const s = await service();
+    codex();
+    const order: string[] = [];
+    resume = (name) => resumeStoppedConversation(name, {
+      resume: async (asked) => { order.push(`start ${asked}`); return { status: 200, body: {} }; },
+    });
+    delivery = async () => { order.push('deliver'); return { ok: true, receipt: null }; };
+    expect((await s.answer(ROOT, ID, { answer: 'Red' })).status).toBe(200);
+    expect(order).toEqual(['start flywheel', 'deliver']);
+  });
+
+  it.each([
+    ['the reason of the refusal', async () => ({ status: 409, body: { error: 'It is being restarted' } }), 'It is being restarted'],
+    ['the status without a reason', async () => ({ status: 500, body: {} }), 'HTTP 500'],
+    ['the error', async () => { throw new Error('no terminal'); }, 'no terminal'],
+  ])('tells %s when the start fails', async (_name, start, reason) => {
+    expect(await resumeStoppedConversation('flywheel', { resume: start })).toBe(reason);
+  });
+});
+
 describe('a question whose asker has ended (PAN-8361)', () => {
-  const ENDED: AskerFacts = { issueId: 'PAN-1', label: 'Release chat', ended: true };
+  const ENDED: AskerFacts = { issueId: 'PAN-1', label: 'Release chat', ended: true, archived: false };
   const listed = async (s: Awaited<ReturnType<typeof service>>) => ((await s.list(ROOT)).body as unknown as Listed).questions;
   const asked = async () => {
     const s = await service();
@@ -277,6 +462,25 @@ describe('a question whose asker has ended (PAN-8361)', () => {
     expect(await listed(s)).toMatchObject([{ status: 'open', answer: null, lastError: reason }]);
     routing = async () => null;
     expect((await s.answer(ROOT, 'q-00000001', { answer: 'Wait', commentOn: 'PAN-1' })).status).toBe(200);
+  });
+
+  it('takes the answers in the order in which they arrived, also when the first lookup ends last', async () => {
+    let open!: () => void;
+    const slow = new Promise<void>((done) => { open = done; });
+    const s = await asked();
+    await s.ask(FLYWHEEL, { ...QUESTION, title: 'And the second one?' });
+    facts = null;
+    const later = lookups;
+    lookupWait = () => (lookups === later + 1 ? slow : null);
+
+    const first = s.answer(ROOT, 'q-00000001', { answer: 'Merge now', commentOn: 'PAN-1' });
+    const next = s.answer(ROOT, 'q-00000002', { answer: 'Wait', commentOn: 'PAN-1' });
+    await eventually(() => expect(getAgentQuestion('q-00000002')?.status).toBe('sending'));
+    expect(routed).toEqual([]);
+    open();
+
+    expect((await Promise.all([first, next])).map((result) => result.status)).toEqual([200, 200]);
+    expect(routed.map((answer) => answer.answer)).toEqual(['Merge now', 'Wait']);
   });
 
   it('claims nothing when there is no place at all', async () => {

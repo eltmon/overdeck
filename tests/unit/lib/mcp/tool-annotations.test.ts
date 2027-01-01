@@ -12,6 +12,7 @@ import { toolHints } from '../../../../src/lib/mcp/tool.js';
 import { APPROVE_TOOLS } from '../../../../src/lib/mcp/tools-approve.js';
 import { BROWSER_TOOLS } from '../../../../src/lib/mcp/tools-browser.js';
 import { BROWSER_OBSERVE_TOOLS } from '../../../../src/lib/mcp/tools-browser-observe.js';
+import { OWN_RULE_TOOLS } from '../../../../src/lib/mcp/tools-bot-rules.js';
 import { BOT_TASK_TOOLS } from '../../../../src/lib/mcp/tools-bot-tasks.js';
 import { CHAT_TOOLS } from '../../../../src/lib/mcp/tools-chat.js';
 import { DELEGATE_TOOLS } from '../../../../src/lib/mcp/tools-delegate.js';
@@ -107,6 +108,7 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   send_bot_task: { method: 'POST', path: '/api/bot-tasks' },
   list_bot_tasks: { method: 'GET', path: '/api/bot-tasks/inbox' },
   list_agents: { method: 'GET', path: '/api/agent-directory/targets' },
+  match_capability: { method: 'GET', path: '/api/agent-directory/match' },
   list_bots: { method: 'GET', path: '/api/managed-bots' },
   claim_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/claim' },
   report_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/report' },
@@ -117,6 +119,16 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   list_bot_items: { method: 'GET', path: '/api/managed-bots/items' },
   add_bot_item: { method: 'POST', path: '/api/managed-bots/me/items' },
   update_bot_item: { method: 'POST', path: '/api/managed-bots/items/mbi_1/state' },
+  start_bot_issue: { method: 'POST', path: '/api/managed-bots/effects' },
+  start_bot_workers: { method: 'POST', path: '/api/managed-bots/effects' },
+  read_bot_work: { method: 'GET', path: '/api/managed-bots/work' },
+  // PAN-8192: the rules of managed bots.
+  list_bot_rules: { method: 'GET', path: '/api/managed-bots/rules' },
+  save_bot_rule: { method: 'POST', path: '/api/managed-bots/mb_1/rules' },
+  change_bot_rule: { method: 'POST', path: '/api/managed-bots/rules/mbr_1/change' },
+  list_my_rules: { method: 'GET', path: '/api/managed-bots/rules' },
+  propose_rule: { method: 'POST', path: '/api/managed-bots/me/rules' },
+  pause_my_rule: { method: 'POST', path: '/api/managed-bots/rules/mbr_1/change' },
 };
 
 describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
@@ -128,12 +140,14 @@ describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
       expect(tool.audience, tool.name).toBe('agent');
     }
     expect(SELF_TOOLS.length).toBeGreaterThan(0);
+    expect(OWN_RULE_TOOLS.map((tool) => [tool.name, tool.audience])).toEqual([['list_my_rules', 'managed-bot'], ['propose_rule', 'managed-bot'], ['pause_my_rule', 'managed-bot']]);
     // PAN-6363 D-11: the sender tool is for agents, the inbox tools for bots.
     expect(Object.fromEntries(BOT_TASK_TOOLS.map((tool) => [tool.name, tool.audience]))).toEqual({
       send_bot_task: 'agent', list_bots: 'any', list_bot_tasks: 'bot', claim_bot_task: 'bot', report_bot_task: 'bot',
       // PAN-8189: for the session of a managed bot.
       list_bot_abilities: 'managed-bot', read_bot_skill: 'managed-bot', use_connected_tool: 'managed-bot', suggest_bot_note: 'managed-bot',
       list_bot_items: 'managed-bot', add_bot_item: 'managed-bot', update_bot_item: 'managed-bot',
+      start_bot_issue: 'managed-bot', start_bot_workers: 'managed-bot', read_bot_work: 'managed-bot',
     });
   });
 
@@ -293,6 +307,7 @@ const EXPECTED_TITLES: Record<string, string> = {
   send_bot_task: 'Send task to bot',
   list_bot_tasks: 'List my Overdeck tasks',
   list_agents: 'List agents by capability',
+  match_capability: 'Match capabilities',
   list_bots: 'List bots',
   claim_bot_task: 'Claim an Overdeck task',
   report_bot_task: 'Report an Overdeck task',
@@ -304,6 +319,13 @@ const EXPECTED_TITLES: Record<string, string> = {
   list_bot_items: 'List my items',
   add_bot_item: 'Add an item',
   update_bot_item: 'Update an item',
+  start_bot_issue: 'Ask to start an issue',
+  start_bot_workers: 'Ask for workers',
+  read_bot_work: 'Read the work of this chat',
+  // PAN-8192
+  list_bot_rules: 'List bot rules',
+  save_bot_rule: 'Save bot rule',
+  change_bot_rule: 'Change bot rule',
 };
 
 describe('tools/list titles and hints (PAN-6237)', () => {

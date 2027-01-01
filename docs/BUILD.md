@@ -532,6 +532,40 @@ Each `dist:*` command also stamps the generated `latest*.yml`/`beta*.yml` manife
 - **`deps.neverBundle: ["electron"]`** — Electron is provided by the runtime, never bundled
 - **`deps.alwaysBundle`**: `@overdeck/*` workspace packages (contracts etc.)
 
+### Start check on the Mac
+
+After `desktop-build.yml` has packed the Mac app, its job `desktop (mac)` starts `Overdeck.app` once, before the upload
+(PAN-8390). `apps/desktop/scripts/check-app-starts.mjs` drives it with Playwright's `_electron`. It makes a fresh home
+folder, gives the app a short environment with no variable of the runner's secrets, and runs six steps. Each prints
+`ok <name>`, and a failed one prints `::error title=Mac app start::<name>: <reason>` and ends the check with code 1:
+
+| Step | Limit | Proves |
+| --- | --- | --- |
+| `port 7825 is free` | 10 s | no other dashboard can answer in place of the app |
+| `the app launches` | 60 s | the process starts, and its user data folder is inside the fresh home |
+| `the window appears` | 120 s | Electron reports a window as visible |
+| `the window shows the dashboard` | 45 s | that window shows the Home composer from `http://127.0.0.1:`, so not an error page or an empty window |
+| `the app quits` | 15 s | after `app.quit()` the process ends with code 0 and no signal |
+| `no process of the app is left` | 10 s | no program that runs from the app folder is left |
+
+The artifact `mac-app-start-<attempt>` is kept for 7 days, after green and red runs. It holds `app.log` (what the app
+printed, and the reason of a failed step), the dashboard's log files, `window.png` (the page) and `screen.png` (the
+screen).
+
+The check does not prove that a downloaded app passes Gatekeeper, and it starts no agent: with `CI` set, the app
+installs no tools.
+
+To run it by hand on a Mac, quit Overdeck first (port 7825 must be free), then from the repository root:
+
+```bash
+bun run build && bun run build:desktop:mac
+node apps/desktop/scripts/check-app-starts.mjs apps/desktop/dist/mac-arm64/Overdeck.app/Contents/MacOS/Overdeck /tmp/mac-app-start
+```
+
+A `tmux` server that the app started stays running afterwards, as after any quit of the app. It belongs to the fresh
+home, not to your own Overdeck. The script also runs on the unpacked Linux AppImage (`squashfs-root/overdeck`) where
+there is a display.
+
 ### Windows installer
 
 electron-builder's NSIS template unpacks the app into `$PLUGINSDIR\7z-out` in Temp and then copies every file into the target folder. The app has more than 10,000 files, so that writes all of them twice, and Defender reads both copies. An update runs the old uninstaller first, so the target folder is empty then too, and the copy protects nothing (PAN-8227).

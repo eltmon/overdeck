@@ -30,6 +30,41 @@ export interface DelegationCandidate {
 /** How the target was found: named by the caller, by required capabilities, or by the configured default. */
 export type DelegationSelectionKind = "override" | "matched" | "policy"
 
+/** `by-description`: the caller named the target and required no capability, so nothing was matched. */
+export type DelegationMatchRule = "named-target" | "only-match" | "policy-preference" | "lowest-id" | "by-description" | "operator-exception"
+
+/** The decision about a target at the time it was made (PAN-8208). It is kept as it was, whatever the tags or the policy say later. */
+export interface DelegationMatch {
+  /** Null when no target could get the work. */
+  readonly rule: DelegationMatchRule | null
+  readonly ruleVersion: number
+  /** The version of the fleet policy (PAN-8209); 0 is none. */
+  readonly policyVersion: number
+  /** The required capabilities, normalized. */
+  readonly tags: readonly string[]
+  readonly taskType: string | null
+  /** Who got the work, by its id in the list of agents. */
+  readonly target: { readonly id: string; readonly label: string } | null
+  readonly missing: readonly string[]
+  /** Null for a reader who may not see what the decision was made from. */
+  readonly reason: string | null
+  readonly exception: { readonly by: string; readonly at: string; readonly reason: string; readonly missing: readonly string[] } | null
+  /** Candidates that the record has no room for. */
+  readonly candidatesLeftOut: number
+  /** Whose view of the agents it was: an agent or conversation, or null for the operator's. */
+  readonly seenBy: string | null
+}
+
+/** The fleet policy that a delegation started with (PAN-8209). It stays as it was when the policy changes. */
+export interface DelegationPolicyReceipt {
+  /** The version of the policy; 0 when there was only the standard one. */
+  readonly revision: number
+  /** The route: a kind of work, `*`, or null. */
+  readonly route: string | null
+  /** The names of the house rules in the brief, never their text. */
+  readonly rules: readonly string[]
+}
+
 export interface DelegationSelection {
   readonly kind: DelegationSelectionKind
   readonly rule: string
@@ -39,6 +74,36 @@ export interface DelegationSelection {
   readonly candidates: readonly DelegationCandidate[]
   /** The review routing decision behind the caller, as `review-route:<id>` (PAN-7867). */
   readonly routeRef: string | null
+  /** Only for work that names a target or requires capabilities (PAN-8208). */
+  readonly match?: DelegationMatch
+  /** Absent when nothing was started or sent (PAN-8209). */
+  readonly policy?: DelegationPolicyReceipt
+  /** The decisions of earlier tries, oldest first. */
+  readonly earlier?: ReadonlyArray<{ readonly match: DelegationMatch; readonly candidates: readonly DelegationCandidate[] }>
+}
+
+/** What the operator can allow, or allowed, after a named target was refused for a missing capability (PAN-8208). */
+export interface DelegationExceptionView {
+  /** The name of the target. */
+  readonly target: string
+  readonly missing: readonly string[]
+  /** `allowed` waits for the same request to come again; it is good for one start, until `until`. */
+  readonly state: "not-allowed" | "allowed" | "used" | "expired"
+  readonly by: string | null
+  readonly reason: string | null
+  readonly until: string | null
+}
+
+/** One delegation, opened. */
+export interface DelegationLogDetail {
+  readonly record: DelegationLogRecord
+  /** The whole task; null when it is not kept. */
+  readonly text: string | null
+  readonly exception: DelegationExceptionView | null
+  /** Whether this reader can allow the exception. */
+  readonly mayAllow: boolean
+  /** The review route behind the caller, in words. */
+  readonly reviewRoute: string | null
 }
 
 /** One answer about a delegation, oldest first. `failed` is a request that was admitted and then reached no worker. */

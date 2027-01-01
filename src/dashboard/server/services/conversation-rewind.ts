@@ -33,6 +33,7 @@ import {
   RewindTranscriptError,
   type RewindTranscriptDeps,
 } from '../../../lib/conversations/rewind-transcript.js';
+import { endCodexQuestionsSince } from '../../../lib/overdeck/agent-question-records.js';
 import { getConversationByName, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { conversationWriteRefusal } from '../../../lib/overdeck/conversation-release.js';
 import { decomposeSentMessage } from '../../../lib/overdeck/sent-message-decompose.js';
@@ -49,6 +50,8 @@ export interface ConversationRewindDeps {
   restoreFiles: (conv: LegacyConversation, snapshotId: string) => Promise<{ safetyRef: string }>;
   rewindTranscript: (conv: LegacyConversation, input: Parameters<typeof rewindConversationTranscript>[1]) => Promise<void>;
   attachmentDir: (name: string) => string;
+  /** PAN-8359: ends the questions Codex asked from this time on, because that part of the conversation is gone. */
+  endQuestions: (name: string, sinceMs: number) => void;
 }
 
 export const defaultConversationRewindDeps: ConversationRewindDeps = {
@@ -62,6 +65,7 @@ export const defaultConversationRewindDeps: ConversationRewindDeps = {
     await rewindConversationTranscript(conv, input, deps);
   },
   attachmentDir: getConversationAttachmentDir,
+  endQuestions: (name, sinceMs) => endCodexQuestionsSince(name, sinceMs, Date.now()),
 };
 
 function attachmentUrl(name: string, path: string): string {
@@ -190,6 +194,12 @@ export async function performRewind(name: string, body: RewindRequestBody, deps:
       }
       if (error instanceof RewindTranscriptError) return jsonResponse({ error: message, code: error.code }, { status: error.status });
       return jsonResponse({ error: message, code: 'transcript-failed' }, { status: 500 });
+    }
+    const sinceMs = Date.parse(target.createdAt);
+    try {
+      if (Number.isFinite(sinceMs)) deps.endQuestions(conv.name, sinceMs);
+    } catch (error) { // the rewind itself is done
+      console.warn(`[conversations] questions of ${conv.name} could not be ended after a rewind:`, error);
     }
     return jsonResponse({ filesRestored: safetyRef !== undefined, ...(safetyRef ? { safetyRef } : {}), ...(headMoved !== undefined ? { headMoved } : {}) });
   } finally {

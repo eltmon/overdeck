@@ -84,7 +84,7 @@ export async function fetchLastAssistantMessageFromDashboard(id: string): Promis
   return null;
 }
 
-async function defaultResolveTranscriptPath(id: string): Promise<string | null> {
+export async function workerTranscriptPath(id: string): Promise<string | null> {
   try {
     const raw = await readFile(join(workerDir(id), 'state.json'), 'utf8');
     const workspace = (JSON.parse(raw) as { workspace?: string }).workspace ?? '';
@@ -118,7 +118,7 @@ export async function waitForWorkerReport(id: string, options: WaitOptions = {},
   const isAlive = deps.isAlive ?? ((agentId: string) => defaultIsAlive(agentId));
   const idleAge = deps.idleAgeMs ?? defaultIdleAgeMs;
   const fetchLast = deps.fetchLastAssistantMessage ?? fetchLastAssistantMessageFromDashboard;
-  const resolvePath = deps.resolveTranscriptPath ?? defaultResolveTranscriptPath;
+  const resolvePath = deps.resolveTranscriptPath ?? workerTranscriptPath;
   const pollMs = options.pollMs ?? WAIT_POLL_MS;
   const idleGraceMs = options.idleGraceMs ?? WAIT_IDLE_GRACE_MS;
   const startupGraceMs = options.startupGraceMs ?? WAIT_STARTUP_GRACE_MS;

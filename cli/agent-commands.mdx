@@ -146,9 +146,17 @@ This command:
 
 `--steer` interrupts the running turn and sends now. `--when-limit-resets` queues the
 message on the server until a conversation's usage limit resets. `--force` delivers to a
-critic or verifier lane that already filed its verdict. When a message cannot be
-delivered, the command says why and exits 1; the text may be saved under
-`~/.overdeck/agents/<agent>/mail/`.
+critic or verifier lane that already filed its verdict.
+
+When a message does not reach the agent now, the command says why and exits 1. It also says
+what happens to the text:
+
+- `Message saved, not delivered now: <agent> gets it when it is resumed.` The agent is stopped
+  or paused. The text goes in with the first turn after the next resume. After 7 days, or when
+  more than 10 newer messages are saved, the agent only sees that a message is waiting.
+- `A copy is in ~/.overdeck/agents/<agent>/mail/. Overdeck does not send it again.` The text was
+  typed but no turn followed, or it was meant for a conversation. Check the agent, then send it
+  again yourself.
 
 ### A conversation on a linked machine
 

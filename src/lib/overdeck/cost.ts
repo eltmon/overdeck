@@ -15,7 +15,6 @@ import {
   createBudget as createBudgetImpl,
   deleteBudget as deleteBudgetImpl,
 } from '../cost.js';
-import { councilIdOfWorker } from '../agents/worker/ids.js';
 import type { CostBudget } from '../cost.js';
 import { parseOhmypiSessionCostResultSync } from '../cost-parsers/ohmypi-parser.js';
 import { getOverdeckHome } from '../paths.js';
@@ -23,6 +22,7 @@ import { readLaunchEfforts } from '../session-history.js';
 import { deriveTieredAgentCostRole } from '../agents/tier-metrics.js';
 import { lookupFileReconcileState, recordFileReconcileState, resolveIncrementalOffset, type SkipVerdict } from '../costs/skip-cache.js';
 import { collectCodexCostEvents } from '../costs/codex-collector.js';
+import { issueIdFromAgentName, ohmypiSessionCostEvents } from '../costs/ohmypi-collector.js';
 import { collectPrimeAgentCostEvents } from '../costs/prime-agent-collector.js';
 import { collectGrokCostEvents } from '../costs/grok-collector.js';
 import { collectAntigravityCostEvents } from '../costs/antigravity-collector.js';
@@ -258,11 +258,6 @@ function toRollup(key: string, r: TokenRow & { cost: number | null }, role?: str
   return { key, ...(role ? { role } : {}), cost: r.cost ?? 0, tokens: toTokens(r) };
 }
 
-function issueIdFromAgentName(agentName: string): IssueIdType | null {
-  const match = agentName.match(/(?:^|-)((?:pan|min|aud|krux|cli)-\d+)(?:-|$)/i);
-  return (match?.[1]?.toUpperCase() ?? councilIdOfWorker(agentName)) as IssueIdType | null;
-}
-
 function inferIssueFromPath(path: string | undefined): IssueIdType | null {
   if (!path) return null;
   const match = path.match(/(?:feature[-/])?(pan|min|aud|krux|cli)[-/](\d+)/i);
@@ -271,16 +266,6 @@ function inferIssueFromPath(path: string | undefined): IssueIdType | null {
 
 function inferIssueFromPiEncodedRootName(name: string): IssueIdType | null {
   return inferIssueFromPath(name.replace(/--+/g, '/'));
-}
-
-function inferPiProvider(model: string, provider: string | null): string | null {
-  if (provider) return provider;
-  const lower = model.toLowerCase();
-  if (lower.includes('kimi') || lower.startsWith('minimax')) return 'custom';
-  if (lower.includes('claude')) return 'anthropic';
-  if (lower.includes('gpt')) return 'openai';
-  if (lower.includes('gemini')) return 'google';
-  return null;
 }
 
 // ── CostResolver — the read door ──────────────────────────────────────────────
@@ -882,50 +867,22 @@ export const CostWriterLive = Layer.effect(
                 continue;
               }
 
-              const events = parsed.usageEvents ?? [];
-              if (events.length === 0) {
+              const sessionEvents = ohmypiSessionCostEvents(parsed, { file: sessionFile, agentName: root.agentName, issueId: root.issueId, effortFor });
+              if (sessionEvents.length === 0) {
                 markSkipped(sessionFile, 'no-usage');
                 recordVerdict(sessionFile, st, 'no-usage');
                 continue;
               }
-              const unpricedWarnings = parsed.unpricedModels ?? [];
-              if (unpricedWarnings.length) markSkipped(sessionFile, 'unpriced-model');
-
-              const sessionEvents: CostEvent[] = [];
-              for (const usage of events) {
-                const derivedWarnings = unpricedWarnings
-                  .filter(warning => warning.model === usage.model && warning.provider === usage.provider)
-                  .map(warning => ({ type: 'unpriced-model' as const, ...warning }));
-                const eventWarnings = usage.warnings?.length ? usage.warnings : derivedWarnings;
-                for (const warning of eventWarnings) {
-                  markWarning({ file: sessionFile, reason: warning.reason, provider: warning.provider, model: warning.model });
-                }
-                sessionEvents.push({
-                  ts:          new Date(usage.timestamp),
-                  issueId:     root.issueId,
-                  agentId:     root.agentName,
-                  sessionId:   usage.sessionId,
-                  sessionType: root.sessionType,
-                  provider:    inferPiProvider(usage.model, usage.provider),
-                  model:       usage.model,
-                  input:       usage.input,
-                  output:      usage.output,
-                  cacheRead:   usage.cacheRead,
-                  cacheWrite:  usage.cacheWrite,
-                  cost:        usage.cost,
-                  requestId:   usage.requestId,
-                  sourceFile:  sessionFile,
-                  warnings:    eventWarnings.length > 0 ? eventWarnings : undefined,
-                  effort:      effortFor(usage.sessionId) ?? null,
-                  accountKey:  'unknown',
-                  costBasis:   usage.costBasis ?? null,
-                });
+              const unpriced = (parsed.unpricedModels ?? []).length > 0;
+              if (unpriced) markSkipped(sessionFile, 'unpriced-model');
+              for (const warning of sessionEvents.flatMap((event) => event.warnings ?? [])) {
+                markWarning({ file: sessionFile, reason: warning.reason, provider: warning.provider, model: warning.model });
               }
               const r = yield* recordAll(sessionEvents, { dryRun: opts?.dryRun, pacer });
               imported += r.inserted;
               duplicatesSkipped += r.duplicates;
               noteImportedRange(r.earliestEventTs, r.latestEventTs);
-              recordVerdict(sessionFile, st, unpricedWarnings.length ? 'unpriced-model' : 'imported');
+              recordVerdict(sessionFile, st, unpriced ? 'unpriced-model' : 'imported');
               continue;
             }
 

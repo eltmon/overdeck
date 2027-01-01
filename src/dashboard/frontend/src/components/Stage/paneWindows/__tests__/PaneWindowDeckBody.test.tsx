@@ -208,6 +208,19 @@ describe('PaneWindowDeckBody: Home (PAN-6404)', () => {
     expect(open).not.toHaveBeenCalled()
   })
 
+  it('the Timelapse row posts stage-api openPane and writes no deck storage (PAN-8079)', async () => {
+    mocks.realHome = true
+    const { post } = mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Open timelapse' }))
+    expect(posted(post).filter((m) => m.kind === 'stage-api')).toEqual([{
+      kind: 'stage-api',
+      deckKey: DECK,
+      paneId: 'p1',
+      call: { method: 'openPane', spec: { paneType: 'timelapse', label: 'Timelapse', timelapseKind: 'project', timelapseId: DECK, timelapseRootId: `project:${DECK}` } },
+    }])
+    expect(localStorage.getItem(`pan-panes:${DECK}`)).toBe(STORED)
+  })
+
   it('opening the wiki posts stage-api openPane with the wiki tab', () => {
     const { post } = mount()
     act(() => home().onOpenWiki?.(WIKI))

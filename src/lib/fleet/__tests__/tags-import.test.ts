@@ -188,10 +188,12 @@ describe('the look each hour', () => {
     await approve();
     requests = [];
     respond = () => new Response(null, { status: 304 });
-    const stop = startRegistryRefresh(deps);
+    const looked = vi.fn(async () => {});
+    const stop = startRegistryRefresh(deps, looked);
     await vi.advanceTimersByTimeAsync(REGISTRY_REFRESH_MS + 60_000);
     expect(requests.map(({ headers }) => (headers as Record<string, string>)['if-none-match'])).toEqual(['"v1"']);
     expect(importTags.view()).toMatchObject({ revision: 1, problem: null });
+    expect(looked).toHaveBeenCalledTimes(1);
 
     respond = () => new Response(null, { status: 500 });
     const waits: number[] = [];

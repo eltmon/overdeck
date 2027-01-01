@@ -10,7 +10,7 @@
 import { useEffect } from 'react';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import type { ChatMessage, FirstMessageStatus, ScheduledMessage } from './chat-types';
-import { firstMessageSaved, firstMessageText, forgetFirstMessage, useFirstMessageRecord } from '../../lib/firstMessage';
+import { firstMessageSaved, firstMessageText, forgetFirstMessage, useFirstMessageRecord, type FirstMessageRecord } from '../../lib/firstMessage';
 import { isWithinSpawnWindow } from './sessionStartSignal';
 
 export function firstMessageStatus(conversation: Conversation, hasServerMessages: boolean): FirstMessageStatus {
@@ -22,14 +22,21 @@ export function firstMessageStatus(conversation: Conversation, hasServerMessages
   return !conversation.endedAt && isWithinSpawnWindow(conversation.createdAt) ? 'starting' : 'missing';
 }
 
+/** The server's first kept text is another one, or it is gone. An older server names no text, so only the wait tells (PAN-8248). */
+function firstMessageReplaced(record: FirstMessageRecord, kept: { awaitingStart: boolean; firstStartText?: string | null }): boolean {
+  if (kept.firstStartText === undefined) return kept.awaitingStart;
+  if (kept.firstStartText === null) return record.kept === true || kept.awaitingStart;
+  return !firstMessageSaved(record, [{ role: 'user', text: kept.firstStartText }]);
+}
+
 export function useFirstMessage(
   conversation: Conversation,
   serverMessages: ChatMessage[],
   { hasOlder, readPending, kept }: {
     hasOlder: boolean;
     readPending: boolean;
-    /** The server's queue: its messages, and whether the conversation waited for its start when it was read. */
-    kept: { messages: readonly ScheduledMessage[]; awaitingStart: boolean };
+    /** The server's queue: its messages, whether the conversation waited for its start when it was read, and the first kept text. */
+    kept: { messages: readonly ScheduledMessage[]; awaitingStart: boolean; firstStartText?: string | null };
   },
 ): ChatMessage | null {
   const record = useFirstMessageRecord(conversation.name);
@@ -37,7 +44,7 @@ export function useFirstMessage(
   const saved = record !== null && (hasOlder || firstMessageSaved(record, serverMessages));
   const isKept = record !== null && firstMessageSaved(record, kept.messages.map(({ text }) => ({ role: 'user', text })));
   // The first message was changed or cancelled before the start: its old text must not come back later.
-  const replaced = record !== null && kept.awaitingStart && !isKept;
+  const replaced = record !== null && !isKept && firstMessageReplaced(record, kept);
   useEffect(() => {
     if (saved || replaced) forgetFirstMessage(conversation.name);
   }, [saved, replaced, conversation.name]);

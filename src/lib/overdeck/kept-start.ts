@@ -29,6 +29,7 @@ import {
 } from './conversations.js';
 import {
   claimScheduledMessage,
+  findByClientMessageId,
   finishStartMessages,
   insertFirstStartMessage,
   insertStartMessage,
@@ -74,16 +75,24 @@ export function createKeptConversation(opts: CreateConversationOptions, text: st
 
 export type KeepResult = InsertStartMessageResult | { status: 'not-waiting' };
 
-/** Adds a message behind the kept ones. On a failed conversation it also starts a new try. */
-export function keepMessageForStart(name: string, text: unknown): KeepResult {
+/**
+ * Adds a message behind the kept ones. On a failed conversation it also starts a new try.
+ * A `clientMessageId` that is stored already adds nothing: the page sent the message again because
+ * the answer got lost. That comes first, because the conversation can have started since (PAN-8248).
+ */
+export function keepMessageForStart(name: string, text: unknown, clientMessageId?: string): KeepResult {
+  let added = false;
   const result = inTransaction((): KeepResult => {
+    const stored = clientMessageId === undefined ? null : findByClientMessageId(name, clientMessageId);
+    if (stored) return { status: 'kept', message: stored };
     const conv = getConversationByName(name);
     if (!conv?.awaitingStart || conv.status !== 'active' || conv.archivedAt) return { status: 'not-waiting' };
-    const inserted = insertStartMessage(name, text, Date.now());
-    if (inserted.status === 'kept' && conv.awaitingStart === FAILED) retryStart(name);
+    const inserted = insertStartMessage(name, text, Date.now(), clientMessageId);
+    added = inserted.status === 'kept';
+    if (added && conv.awaitingStart === FAILED) retryStart(name);
     return inserted;
   });
-  if (result.status === 'kept') wakeKeptStart(name);
+  if (added) wakeKeptStart(name);
   return result;
 }
 

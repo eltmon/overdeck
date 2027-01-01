@@ -17,6 +17,8 @@ import type { DelegationTarget, ManagedBotEntry, TargetReachability } from '@ove
 
 import { scopeSatisfies } from '../../../lib/access-tokens.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
+import { type MatchPolicy, type MatchRequest, type MatchResult, resolveMatch } from '../../../lib/fleet/match-resolve.js';
+import type { PolicyTarget } from '../../../lib/fleet/policy-compile.js';
 import { catalogTags, type TagEditor, type TargetAccess, type TargetCandidate } from '../../../lib/fleet/tags-catalog.js';
 import { isolatedCallerOf } from '../isolated-agent-fence.js';
 import { credentialScopes, type DashboardCredential } from '../routes/dashboard-auth.js';
@@ -53,8 +55,12 @@ export interface TargetDirectoryDeps {
 export interface TargetDirectory {
   /** Every target, whoever asks. For Overdeck itself: `tags-import.ts` finds the names of a registry in it. */
   candidates(): Promise<TargetCandidate[]>;
+  /** Every target with its tags, to check the fleet policy (PAN-8209). For Overdeck itself: no caller gets it as it is. */
+  policyTargets(): Promise<PolicyTarget[]>;
   /** The targets this caller may see. */
   list(credential: DashboardCredential | null): Promise<DelegationTarget[]>;
+  /** Who gets a piece of work, of the targets this caller may see now (PAN-8208). It starts nothing. */
+  match(credential: DashboardCredential | null, request: MatchRequest, policy?: MatchPolicy): Promise<MatchResult>;
   /** The operator behind this credential, or null when it may not edit tags. */
   editor(credential: DashboardCredential | null): Promise<TagEditor | null>;
 }
@@ -97,14 +103,24 @@ export function buildTargetDirectory(deps: TargetDirectoryDeps = defaultTargetDi
     }
   }
 
+  async function list(credential: DashboardCredential | null): Promise<DelegationTarget[]> {
+    const caller = credential === null ? null : await deps.admission.identify({ via: 'credential', credential });
+    if (credential === null || caller === null || caller.parentJobId !== null) return [];
+    return catalogTags.list(await candidates(), (target) => accessOf(credential, caller, target));
+  }
+
+  async function policyTargets(): Promise<PolicyTarget[]> {
+    const everything = await candidates();
+    const starts = new Set(LOCAL_ROLES.flatMap(({ role, takesWork }) => (takesWork ? [role] : [])));
+    return catalogTags.list(everything, () => ({ visible: true, denied: null }))
+      .map(({ id, kind, name, hostLabel, tags }) => ({ id, kind, name, hostLabel, tags: tags.map(({ tag }) => tag), takesWork: kind === 'a2a' || (kind === 'role' && starts.has(name)) }));
+  }
+
   return {
     candidates,
-
-    async list(credential) {
-      const caller = credential === null ? null : await deps.admission.identify({ via: 'credential', credential });
-      if (credential === null || caller === null || caller.parentJobId !== null) return [];
-      return catalogTags.list(await candidates(), (target) => accessOf(credential, caller, target));
-    },
+    policyTargets,
+    list,
+    match: async (credential, request, policy) => resolveMatch(request, await list(credential), policy),
 
     async editor(credential) {
       const caller = credential === null ? null : await deps.admission.identify({ via: 'credential', credential });

@@ -224,7 +224,13 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
   const decisionRow = (decision: Decision) => {
     // PAN-7201: a question the agent asked without stopping, with its choices.
     if (decision.agentQuestion) {
-      return <div key={decision.id} data-subject-id={decision.id}><AgentQuestionCard question={decision.agentQuestion} className="rounded-none border-0 px-4 py-3" /></div>;
+      // PAN-8359: a notification names the question, so its card is open and in view.
+      const isSubject = decision.id === subjectRow?.id;
+      return (
+        <div key={decision.id} ref={isSubject ? expandedRef : undefined} data-subject-id={decision.id}>
+          <AgentQuestionCard key={isSubject ? 'subject' : 'row'} question={decision.agentQuestion} startOpen={isSubject} className="rounded-none border-0 px-4 py-3" />
+        </div>
+      );
     }
     const pending = answerableQuestion(decision);
     const open = pending !== null && decision.id === openId;

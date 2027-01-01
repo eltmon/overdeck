@@ -1,0 +1,609 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T21:47:29.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8267: CodeRabbit follow-up for PAN-8204 (PR #8240): 6 unsettled finding(s)",
+    "updated": "2026-12-31T21:48:06.755Z"
+  },
+  "plan": {
+    "id": "pan-8267",
+    "title": "CodeRabbit follow-up for PAN-8204 (PR #8240): 6 unsettled finding(s)",
+    "status": "running",
+    "uid": "828c65d9-85b5-4522-9651-5f0b6582b549",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T21:47:29.000Z",
+    "updated": "2026-12-31T21:48:06.755Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8267",
+        "label": "PAN-8267",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "coderabbit",
+      "gateways",
+      "settings",
+      "cost"
+    ],
+    "narratives": {
+      "Problem": "Six CodeRabbit findings on the custom gateways of PAN-8204 were still open when PR #8240 merged, and all six hold on the current code.",
+      "Proposal": "Fix all six: form and answer identity in the gateways panel, batched policy requests, one refresh event for mounted pickers, model lists that do not wait for a gateway, and a cost sweep that covers conversations.",
+      "NonGoals": "- No settings autosave, OpenRouter change or model preset refreshes mounted pickers; only a gateway save, a finished check and a finished discovery do.\n- The cap of 100 gateway models in the pickers and the server limit of 250 ids per policy request do not change.\n- No timer asks a gateway for its models; a discovery starts only when somebody reads the lists.\n- The Cloister cost sweep and the pi collector do not change, and sessions/ is not added to findPiTranscriptFiles.\n- GET /api/agent-directory writes nothing and starts no sweep.\n- A refresh never changes the selected model of a conversation; only the reselect at mount that waits for a gateway may end later.\n- No new setting, flag or environment variable."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix all six findings instead of closing the two that CodeRabbit marks as heavy lift.",
+        "rationale": "Each one holds on the current code and none needs a new subsystem (PRD \"Requirements\")."
+      },
+      {
+        "summary": "Batch the policy requests in the browser instead of computing a smaller gateway allowance.",
+        "rationale": "PRD D-2, D-3"
+      },
+      {
+        "summary": "Tell the browser about an incomplete list with a response header and one wait read.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "A stored gateway model stays selected while its gateway is still being asked.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Collect conversation costs in the DB worker and record them on the main thread.",
+        "rationale": "PRD D-5"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "mounted-pickers-refresh",
+          "expected": "A model picker that is already on the screen shows the models of a gateway as soon as the gateway is saved.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Refresh mounted shared model pickers."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "picker-refresh",
+            "criterion": "picker-refresh.ac1"
+          }
+        },
+        {
+          "id": "other-form-stays-open",
+          "expected": "When a save ends, only its own form closes.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A completed gateway save can close another gateway's open form."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "gateway-form-saves",
+            "criterion": "gateway-form-saves.ac1"
+          }
+        },
+        {
+          "id": "slow-check-keeps-save",
+          "expected": "A \"Check again\" that ends after a save never brings the old list back.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A slow \"Check again\" can overwrite a newer gateway save."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "gateway-form-saves",
+            "criterion": "gateway-form-saves.ac3"
+          }
+        },
+        {
+          "id": "usage-without-native-agent",
+          "expected": "The usage of a gateway conversation appears without a native Pi agent and without a manual reconcile.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Gateway conversation usage stays unknown until a native Pi agent runs or someone reconciles."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "gateway-cost-sweep",
+            "criterion": "gateway-cost-sweep.ac1"
+          }
+        },
+        {
+          "id": "policy-for-combined-list",
+          "expected": "Every listed model has its harness policy, however long the combined list is.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Apply the policy limit to the combined model list."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "policy-batches",
+            "criterion": "policy-batches.ac1"
+          }
+        },
+        {
+          "id": "ready-lists-at-once",
+          "expected": "The model lists that are ready show at once while a gateway is still being asked.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Do not make ready model lists wait for gateway discovery."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ready-lists",
+            "criterion": "ready-lists.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "One follow-up issue with six small findings of one review. The file count comes from tests, docs and one-line callers; the expected change is about 1050 lines, and the picker items share files, so sibling issues would conflict with each other.",
+      "integrationChecks": [
+        {
+          "interface": "model catalog change event",
+          "owner": "ready-lists",
+          "check": "A mounted shared picker and a mounted chat picker first get a list without the rows of a slow gateway; when the wait read ends with rows, both show them after one modelCatalogChanged() call, and each list is requested once"
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8267-coderabbit-follow-up-for-pan-8204-pr-8240-6-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "gateway-form-saves",
+        "title": "Overlapping saves and checks keep the open form and the newest gateway list",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T21:47:29.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8267",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/GatewaysPanel.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/__tests__/gateway-usage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Agents/directory/__tests__/gateway-usage.test.tsx"
+          ],
+          "expected_outputs": [
+            "gateway-usage.test.tsx passes with the four new overlap tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-8267.md: give each open form an identity, and drop answers that can be older than a finished save."
+        },
+        "items": [
+          {
+            "id": "gateway-form-saves.ac1",
+            "title": "Given the save of gateway A is pending, when the user cancels A, edits gateway B and A then finishes, the panel preserves the form of B, its typed text and the focus",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-form-saves.ac2",
+            "title": "Given the save of a new gateway is pending, when the user cancels it and opens a second new form, the finished save preserves the second form and its text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-form-saves.ac3",
+            "title": "Given a \"Check again\" began before a save and its answer arrives after the save, the panel shows the saved address and never the old one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-form-saves.ac4",
+            "title": "When two saves overlap and the first one started is the last to answer, the panel shows the changes of both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-form-saves.ac5",
+            "title": "When a save finishes and its own form is still open, the form closes and the focus moves to the Edit button of that gateway, as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "policy-batches",
+        "title": "Harness policy decisions for a model list of any length",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T21:47:29.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8267",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/modelCatalogRead.ts",
+            "src/dashboard/frontend/src/lib/__tests__/modelCatalogRead.test.ts",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/usePlanningModels.ts",
+            "src/lib/fleet/gateway-catalog.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/modelCatalogRead.test.ts src/components/PlanDialog.test.tsx"
+          ],
+          "expected_outputs": [
+            "modelCatalogRead.test.ts passes with the batch tests",
+            "PlanDialog.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-8267.md: cut the policy request of the pickers into batches within the server limits and join the answers."
+        },
+        "items": [
+          {
+            "id": "policy-batches.ac1",
+            "title": "Given 251 different model ids, readHarnessPolicy sends two requests with at most 200 ids each and returns the decisions of all 251 models",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-batches.ac2",
+            "title": "Given 200 ids of 190 characters, each request contains at most 8,000 characters of encoded ids",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-batches.ac3",
+            "title": "Given two readers with the same 251 ids in another order, readHarnessPolicy sends two requests in total",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-batches.ac4",
+            "title": "The plan window requests its policy through readHarnessPolicy, so a list above 250 models returns decisions there as well",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "picker-refresh",
+        "title": "Mounted model pickers read the lists again after a gateway save",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T21:47:29.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8267",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/modelCatalogRead.ts",
+            "src/dashboard/frontend/src/lib/__tests__/modelCatalogRead.test.ts",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.render.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/GatewaysPanel.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/__tests__/gateway-usage.test.tsx",
+            "src/dashboard/frontend/src/main.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/modelCatalogRead.test.ts src/components/shared/ModelPicker/ModelPicker.render.test.tsx src/components/Agents/directory/__tests__/gateway-usage.test.tsx"
+          ],
+          "expected_outputs": [
+            "the three named test files pass with the new refresh tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ],
+          "foundationFor": [
+            "ready-lists"
+          ],
+          "owns": [
+            "tell mounted pickers that the model lists changed"
+          ],
+          "interfaces": [
+            {
+              "name": "model catalog change event",
+              "expects": "modelCatalogChanged() in src/dashboard/frontend/src/lib/modelCatalogRead.ts drops the browser caches of the model lists and then makes every mounted picker and the [available-models] query read them again"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-8267.md: add the model catalog change event and subscribe the shared picker and the query cache to it."
+        },
+        "items": [
+          {
+            "id": "picker-refresh.ac1",
+            "title": "Given the gateways panel and a shared model picker are mounted together, when a gateway is saved, the picker shows its model without a new mount",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picker-refresh.ac2",
+            "title": "Given two mounted shared pickers, one modelCatalogChanged() call sends one request for each model list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picker-refresh.ac3",
+            "title": "Given an older load of the picker ends after the newer one, the picker still shows the newer list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picker-refresh.ac4",
+            "title": "When only invalidateAvailableModelsCache() runs, as after a settings autosave, a mounted picker sends no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picker-refresh.ac5",
+            "title": "When modelCatalogChanged() runs in the dashboard, the [available-models] query of the role, workhorse and plan pickers is marked stale and sends a new request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ready-lists",
+        "title": "Model lists answer at once while a gateway is still being asked",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T21:47:29.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8267",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/fleet/gateway-catalog.ts",
+            "src/lib/fleet/__tests__/gateway-catalog.test.ts",
+            "src/lib/settings-model-catalog.ts",
+            "src/dashboard/server/routes/settings.ts",
+            "src/dashboard/frontend/src/lib/modelCatalogRead.ts",
+            "src/dashboard/frontend/src/lib/__tests__/modelCatalogRead.test.ts",
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ModelPicker.test.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposer.test.tsx",
+            "src/dashboard/frontend/src/components/usePlanningModels.ts",
+            "src/dashboard/frontend/src/components/Settings/RolesPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/WorkhorsePanel.tsx",
+            "configuration/model-routing.mdx",
+            "docs/agent-fleets/gateway.md",
+            "changelog.d/pan-8267.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/fleet/__tests__/gateway-catalog.test.ts src/lib/__tests__/settings-model-catalog.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/modelCatalogRead.test.ts src/components/chat/__tests__/ModelPicker.test.tsx src/components/home/__tests__/HomeComposer.test.tsx src/components/shared/ModelPicker/ModelPicker.render.test.tsx src/components/Agents/directory/__tests__/gateway-usage.test.tsx src/components/Settings/__tests__/RolesPanel.test.tsx src/components/Settings/__tests__/WorkhorsePanel.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "gateway-catalog.test.ts and settings-model-catalog.test.ts pass",
+            "the seven named frontend test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "owns": [
+            "answer the model lists without waiting for a gateway"
+          ],
+          "excludes": [
+            "tell mounted pickers that the model lists changed"
+          ],
+          "interfaces": [
+            {
+              "name": "model catalog change event",
+              "expects": "modelCatalogChanged() in src/dashboard/frontend/src/lib/modelCatalogRead.ts drops the browser caches of the model lists and then makes every mounted picker and the [available-models] query read them again"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/pan-8267.md: answer the ready and last known rows at once, mark the answer as incomplete, and refresh the pickers when the gateway has answered."
+        },
+        "items": [
+          {
+            "id": "ready-lists.ac1",
+            "title": "Given a configured gateway that never answers, GET /api/settings/available-models returns the built-in models and the models of gateways that list theirs without waiting for it, with the header x-overdeck-gateways-pending: 1; with ?wait=gateways it returns after the discovery has ended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ready-lists.ac2",
+            "title": "Given a gateway answered more than 60 seconds ago, the next read returns its last known models at once and starts one new discovery; when that discovery fails, the following read returns none of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ready-lists.ac3",
+            "title": "Given an incomplete first answer, when the gateway answers with other models, mounted shared and chat pickers show them without a reload; when its models are the same, no picker sends a second list request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ready-lists.ac4",
+            "title": "Given a stored custom: model and a gateway that is still being asked, the Home box and the chat picker show that model at once, preserve it when the discovery ends with it, and fall back to the default when the discovery ends without it; the late list replaces no model that the user picked meanwhile",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ready-lists.ac5",
+            "title": "Step 3 of \"Run a role on your own gateway\" in configuration/model-routing.mdx no longer contains the 5-second wait and says that the other models show at once; docs/agent-fleets/gateway.md contains the header, the wait read and the refresh event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gateway-cost-sweep",
+        "title": "The periodic cost sweep reads the transcripts of Pi-family conversations",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T21:47:29.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8267",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/ohmypi-collector.ts",
+            "src/lib/overdeck/cost.ts",
+            "src/dashboard/server/services/dashboard-db-task.ts",
+            "src/dashboard/server/services/dashboard-db-worker.ts",
+            "src/dashboard/server/services/cost-reconcile-service.ts",
+            "src/dashboard/server/services/__tests__/cost-reconcile-service.test.ts",
+            "tests/unit/dashboard/cost-reconcile-sweep-job.test.ts",
+            "src/lib/fleet/__tests__/gateway-cost.test.ts",
+            "docs/agent-fleets/gateway.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/fleet/__tests__/gateway-cost.test.ts src/dashboard/server/services/__tests__/cost-reconcile-service.test.ts tests/unit/dashboard/cost-reconcile-sweep-job.test.ts tests/unit/lib/overdeck/cost-reconcile.test.ts src/lib/overdeck/__tests__/cost-ohmypi-skip-cache.test.ts"
+          ],
+          "expected_outputs": [
+            "the five named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/pan-8267.md: add an ohmypi collector to the 5-minute cost sweep, read in the worker and recorded on the main thread."
+        },
+        "items": [
+          {
+            "id": "gateway-cost-sweep.ac1",
+            "title": "Given only a gateway conversation on Pi runs and no native agent, when the 5-minute sweep ticks, its replies are stored in the cost ledger and the Agents Directory entry shows its tokens and cost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-cost-sweep.ac2",
+            "title": "Given a transcript that the sweep has recorded, a second sweep skips the unchanged file, and a Cloister ohmypi reconcile of the same transcript creates no further row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-cost-sweep.ac3",
+            "title": "Given one live conv- pane, an interval tick sends an ohmypi sweep limited to the recently live agent ids; the start and hourly sweeps cover all agent folders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-cost-sweep.ac4",
+            "title": "When the ohmypi step fails, the later steps of the tick still run and the next tick covers all agent folders again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-cost-sweep.ac5",
+            "title": "Given the same transcript, the collector produces rows that equal those of CostWriter.reconcile, cost_basis and request id included",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "gateway-form-saves",
+        "to": "picker-refresh",
+        "type": "blocks"
+      },
+      {
+        "from": "policy-batches",
+        "to": "picker-refresh",
+        "type": "blocks"
+      },
+      {
+        "from": "picker-refresh",
+        "to": "ready-lists",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-cost-sweep",
+        "to": "ready-lists",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

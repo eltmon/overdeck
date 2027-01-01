@@ -192,7 +192,7 @@ pan context validate
 | `pan context edit` | Opens a context layer in `$EDITOR` | `--layer global\|project\|workspace` (default `global`) |
 | `pan context sync` | Refreshes Overdeck-managed session context artifacts | none |
 | `pan context diff` | Shows what each harness would receive after templating | `--harness claude\|pi` |
-| `pan context validate` | Lints layer templates for unclosed or unknown harness blocks | none |
+| `pan context validate` | Checks the layer templates for harness blocks that are not closed or not known, and every `fleet.yaml` ([fleet policy](/configuration/fleet-policy)) | none |
 | `pan context migrate` | One-shot migration from the deprecated `sync.devroot` model | `--yes` (registers every discovered project without prompting) |
 | `pan context detach` | Explicitly removes historical Overdeck managed regions from native instruction files | `--dry-run` (previews the files and blocks without changing anything), `--apply` (backs up each file and removes only an unambiguous managed block) |
 

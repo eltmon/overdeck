@@ -50,6 +50,7 @@ import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps,
 import { hasLoadableFile } from './chat-files.js';
 import { everybodyAllowed } from './chat-place-people.js';
 import { approvedQuote, isQuoteAlone, waitingQuote } from './chat-request.js';
+import { registerChatRooms } from './chat-rooms.js';
 import { chatStatusLines, type ChatStatusLines } from './chat-status-line.js';
 import { emptyChatRecord } from './chat-threads.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
@@ -63,7 +64,7 @@ import { SlackAskWatch } from './slack-ask-watch.js';
 import { SlackAsks } from './slack-asks.js';
 import { parseAskValue, plainSlackText, plainSlackThread, readSlackRequest, shownSlackText, SLACK_BUTTONS_MAX, SLACK_NAME, SLACK_TEXT, slackSyntax, type SlackRequest, type SlackStart } from './slack-request.js';
 import type { ChatTieRunner } from './chat-tie-runner.js';
-import { slackStatusPost, slackTiePort, startSlackThreadRelay } from './slack-thread-relay.js';
+import { slackChatRooms, slackStatusPost, slackTiePort, startSlackThreadRelay } from './slack-thread-relay.js';
 import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from './slack-threads.js';
 import { createSlackWebApi, isSlackTransient, loadSlackFile, SlackApiError, type SlackWebApi } from './slack-web-api.js';
 
@@ -340,8 +341,10 @@ export function startSlackDelegation({ tokens, handlers, installs, chatTies }: {
   const unregister = handlers.register(handler);
   const relay = startSlackThreadRelay({ store, api, isStarting: handler.isStarting, asks: new SlackAskWatch({ ...shared, asks, newId: randomUUID }) });
   const untie = chatTies?.register('slack', slackTiePort(api));
+  const closeRooms = registerChatRooms('slack', slackChatRooms({ api, store, installs }));
   return () => {
     unregister();
+    closeRooms();
     untie?.();
     relay.stop();
   };

@@ -146,6 +146,13 @@ async function answersAsOperator(agentId = process.env.OVERDECK_AGENT_ID): Promi
   return row !== null && !isIsolatedTokenRole(conversationTokenRole(row, await readConversationPaneRole(agentId), agentId));
 }
 
+/** PAN-8371: what happens to the saved copy of a message that did not reach the agent. */
+function savedCopyLine(agentId: string, outcome: { queuedToMail: boolean; savedForResume?: true }): string | null {
+  if (outcome.savedForResume) return `The message is saved: ${agentId} gets it when it is resumed.`;
+  if (outcome.queuedToMail) return `A copy is in ~/.overdeck/agents/${agentId}/mail/. Overdeck does not send it again.`;
+  return null;
+}
+
 export async function tellCommand(id: string, message: string, options: TellOptions = {}): Promise<void> {
   if (id.startsWith('@')) {
     const code = await tellRemote(id, message, options);
@@ -201,11 +208,12 @@ export async function tellCommand(id: string, message: string, options: TellOpti
       // PAN-4650: --message-id is the delivery door's idempotency key, so a repeat lands once.
       ...(options.messageId ? { dedupKey: options.messageId } : {}),
     });
+    const copyLine = savedCopyLine(agentId, outcome);
     if (outcome.inputTargetRefusal) {
       console.error(chalk.red(`Message NOT delivered to ${agentId}: Claude Code's typed input could not be moved to the main agent.`));
       console.error(chalk.dim(`  "${message}"`));
       console.error(chalk.dim(`  ${outcome.inputTargetRefusal.reason}`));
-      console.error(chalk.dim(`  The text is saved under ~/.overdeck/agents/${agentId}/mail/ for manual delivery.`));
+      if (copyLine) console.error(chalk.dim(`  ${copyLine}`));
       return exitCli(1);
     }
     if (outcome.landedInSubagent) {
@@ -215,15 +223,21 @@ export async function tellCommand(id: string, message: string, options: TellOpti
       ));
       console.error(chalk.dim(`  "${message}"`));
       console.error(chalk.dim(`  ${outcome.reason ?? 'no reason reported'}`));
+      if (copyLine) console.error(chalk.dim(`  ${copyLine}`));
+      return exitCli(1);
+    }
+    if (!outcome.delivered && outcome.savedForResume) {
+      console.error(chalk.yellow(`Message saved, not delivered now: ${agentId} gets it when it is resumed.`));
+      console.error(chalk.dim(`  "${message}"`));
+      console.error(chalk.dim(`  ${outcome.reason ?? 'no reason reported'}`));
+      console.error(chalk.dim(`  If that takes more than 7 days, ${agentId} only sees that a message is waiting.`));
       return exitCli(1);
     }
     if (!outcome.delivered) {
       console.error(chalk.red(`Message NOT delivered to ${agentId}`));
       console.error(chalk.dim(`  "${message}"`));
       console.error(chalk.dim(`  ${outcome.reason ?? 'no reason reported'}`));
-      if (outcome.queuedToMail) {
-        console.error(chalk.dim(`  The text is saved under ~/.overdeck/agents/${agentId}/mail/ for manual delivery.`));
-      }
+      if (copyLine) console.error(chalk.dim(`  ${copyLine}`));
       return exitCli(1);
     }
     // PAN-4383: a delivered operator message answers the agent's open `pan ask` decision.

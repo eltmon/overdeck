@@ -153,18 +153,18 @@ export function AgentsMenu() {
       onPointerEnter={endCardHold}
       onPointerLeave={endCardHold}
       onBlur={endCardHold}
-      className="chrome-control inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent"
+      className="chrome-control inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent group-data-[out~=padding]/topbar:gap-1 group-data-[out~=padding]/topbar:px-1.5"
     >
       <span
         data-testid="agents-menu-dot"
         aria-hidden="true"
         className={`h-1.5 w-1.5 shrink-0 rounded-full ${count > 0 ? 'bg-state-live' : 'bg-state-waiting'}`}
       />
-      <span className="max-sm:hidden">{label}</span>
-      <span className="sm:hidden" aria-hidden="true">{count}</span>
+      <span className="max-sm:hidden group-data-[out~=agents-words]/topbar:hidden">{label}</span>
+      <span className="sm:hidden group-data-[out~=agents-words]/topbar:inline" aria-hidden="true">{count}</span>
       {prefs.tokenRate && (
         // Not from 1024 px (lg): there the breadcrumb needs this room (pan-6977-responsive.spec.ts).
-        <span className="relative hidden items-center gap-[7px] min-[1100px]:inline-flex">
+        <span className="relative hidden items-center gap-[7px] min-[1100px]:inline-flex group-data-[out~=rate]/topbar:hidden">
           <span className={`inline-flex max-xl:hidden ${connection ? RATE_COVERED : ''}`}><TokenRateGraph view={view} width={48} height={16} /></span>
           {/* Room for the widest rate, "999k/min": a rate that changes or goes stale moves nothing. */}
           <span data-testid="token-rate-value" className={`min-w-[6.75ch] text-right tabular-nums text-muted-foreground ${connection ? RATE_COVERED : ''}`}>
@@ -178,7 +178,7 @@ export function AgentsMenu() {
           )}
         </span>
       )}
-      <ChevronDown className="h-3.5 w-3.5 text-muted-foreground max-sm:hidden" aria-hidden="true" />
+      <ChevronDown className="h-3.5 w-3.5 text-muted-foreground max-sm:hidden group-data-[out~=agents-words]/topbar:hidden" aria-hidden="true" />
     </button>
   );
 

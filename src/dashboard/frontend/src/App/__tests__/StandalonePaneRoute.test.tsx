@@ -33,6 +33,7 @@ vi.mock('../../components/Stage/paneWindows/PaneWindowDeckBody', () => ({
 
 import { ADOPT_CONFIRM_MS, StandalonePaneRoute } from '../StandalonePaneRoute';
 import { useStageDeckActions } from '../../components/Stage/StageDeckContext';
+import { openTimelapsePane } from '../../components/timelapse/openTimelapsePane';
 import { useFileOverlayStore } from '../../lib/fileOverlayStore';
 import { flushPanesPersistence, usePanesStore } from '../../lib/panesStore';
 import { draftKey, useCodeDrafts } from '../../components/explorer/code/code-drafts';
@@ -211,6 +212,17 @@ describe('StandalonePaneRoute (PAN-6387)', () => {
     expect(link.posted.filter((m) => m.kind === 'adopt')).toHaveLength(1);
     expect(popoutPanes().filter((p) => p.paneType !== 'home').map((p) => p.paneId)).toEqual(['p1']);
     expect(screen.getByTestId('pane-body').textContent).toBe('overview.md');
+  });
+
+  it('forwards a timelapse opened in the window, with its target (PAN-8079)', async () => {
+    await renderRoute();
+    act(() => {
+      openTimelapsePane('popout:p1', { kind: 'workspace', workspaceId: 'ws-1' }, 'issue:PAN-1', 'Timelapse · feature-pan-1');
+    });
+    expect(link.posted.filter((m) => m.kind === 'adopt')).toEqual([
+      { kind: 'adopt', deckKey: 'proj', spec: expect.objectContaining({ paneType: 'timelapse', timelapseKind: 'workspace', timelapseId: 'ws-1', timelapseRootId: 'issue:PAN-1' }) },
+    ]);
+    expect(localStorage.getItem('pan-panes:proj')).toBe(SEEDED);
   });
 
   it('posts closed when the local pane is closed', async () => {

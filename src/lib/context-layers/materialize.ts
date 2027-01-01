@@ -9,10 +9,10 @@ import type { Harness } from '@overdeck/contracts';
 import { getOverdeckHome, isDevMode } from '../paths.js';
 import { renderManagedMemorySections } from '../memory/facts/render.js';
 import { overdeckInstructionsBlock } from '../mcp/agent-instructions.js';
-import { findProjectByPath } from '../projects.js';
+import { findProjectByPath, listProjectsSync } from '../projects.js';
 import { workspaceContextWithoutProjectLayer } from './assemble.js';
 import { renderForHarness } from './harness.js';
-import { resolveWorkspaceContextFile } from './layers.js';
+import { fleetPolicyTableFile, resolveWorkspaceContextFile } from './layers.js';
 import { renderGlobalLayer, renderProjectLayer } from './render.js';
 
 const SECTION_SEPARATOR = '\n\n---\n\n';
@@ -37,6 +37,10 @@ export function renderManagedLaunchContext(workspace: string, harness: Harness, 
   const sections: string[] = [renderGlobalLayer(harness, isDevMode())];
   const project = findProjectByPath(workspace);
   if (project) sections.push(renderProjectLayer(project.path, harness));
+  // PAN-8209: who gets which work. A project without a policy of its own has the operator's.
+  const projectKey = listProjectsSync().find(({ config }) => config.path === project?.path)?.key ?? null;
+  const policyTable = [projectKey, null].map(fleetPolicyTableFile).find((file) => existsSync(file));
+  if (policyTable) sections.push(readFileSync(policyTable, 'utf8'));
   // PAN-3957: curated facts, harness-neutral, read from the primary checkout.
   sections.push(renderManagedMemorySections(project?.path ?? null));
 

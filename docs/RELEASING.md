@@ -53,7 +53,7 @@ This verifies:
 - a clean install of the packed package has no unlisted "deprecated" line and no unlisted critical or high finding ([the list](#the-clean-install-is-refused))
 - CI on `main` is green for these files (PAN-7810)
 - the release command is present in the built CLI
-- the desktop app was built from these files on macOS, Windows and Linux
+- the desktop app was built from these files on macOS, Windows and Linux, and the packed Mac app started
 - the installed Windows app ran a conversation, built from these files (PAN-8242)
 
 The test suite never runs on your computer: the green run of `ci.yml` on `main` is the proof. The newest finished run
@@ -69,6 +69,13 @@ that was started by hand. When there is none, it prints the files that changed s
 `main` and is red until the run is green, about 30 minutes later: then run the check again. The run builds without
 signing, and publishes nothing. When the run is red, look at it first: a failed run is never started again by the check.
 `pan release stable` and `pan release canary` make no tag without a green one (PAN-7790).
+
+A green run also means that the Mac app was started once: the packed `Overdeck.app` opened a window with the dashboard
+and quit without leaving a process of it (PAN-8390). The Windows and Linux apps are built, not started. A red step
+"Start the packaged app" means that the app a release would publish does not do this: its `::error` line names the step,
+and the artifact `mac-app-start-<attempt>` holds the app's log and a picture
+([BUILD.md](BUILD.md#start-check-on-the-mac)). The release workflow runs the same step on the signed app before it
+uploads anything, so a red start there stops the release with nothing published.
 
 The Windows trial is asked for in the same way. The `windows-conversation` workflow runs for a pull request and on `main`
 only when a file of the installer, the tools or the first conversation changed ([BUILD.md](BUILD.md#when-the-windows-and-desktop-workflows-run)),
