@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7650",
   "created": "2027-01-01T16:20:29.227Z",
-  "updated": "2027-01-01T16:26:39.285Z",
+  "updated": "2027-01-01T16:27:43.531Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -39,6 +39,14 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-7650",
       "claimedAt": "2027-01-01T16:26:39.285Z"
+    },
+    "desktop-without-package.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:27:43.531Z"
+    },
+    "desktop-without-package.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T16:27:43.531Z"
     }
   }
 }
