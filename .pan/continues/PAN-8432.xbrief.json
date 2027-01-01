@@ -2,12 +2,23 @@
   "version": "1",
   "issueId": "PAN-8432",
   "created": "2027-01-01T21:07:38.998Z",
-  "updated": "2027-01-01T21:51:35.493Z",
+  "updated": "2027-01-01T23:52:43.454Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2027-01-01T23:51Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2027-01-01T23:51:55.176Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2027-01-01T23:52Z] verification-gate → FAILED — seq 2",
+      "timestamp": "2027-01-01T23:52:43.454Z"
+    }
+  ],
   "items": {
     "spoken-permission": {
       "status": "completed",
@@ -167,5 +178,21 @@
       "status": "completed",
       "doneAt": "2027-01-01T21:51:35.492Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2027-01-01T23:51:55Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8432\n\nPull request: https://github.com/eltmon/overdeck/pull/8486 (head `4907d51d`)\n\nSource: check_run:test-frontend (3/3)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-frontend (3/3)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164802437063/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/53217979980/job/164802437063  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/Agents/directory/__tests__/queue-controls.test.tsx\u001b[2m > \u001b[22mcontrols.ac1: the place in the line, and who can cancel\u001b[2m > \u001b[22mshows each waiting job with its place and its end, and follows the line\n\u001b[31m\u001b[1mTestingLibraryElementError\u001b[22m\u001b[39m: Unable to find an element with the text: /^Next in line for phone, 1 of 1 at work\\. It waits until \\d/. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.\n\nIgnored nodes: comments, script, style\n\u001b[36m<body>\u001b[39m\n  \u001b[36m<div>\u001b[39m\n    \u001b[36m<div\u001b[39m\n      \u001b[33maria-label\u001b[39m=\u001b[32m\"Waiting work\"\u001b[39m\n      \u001b[33mclass\u001b[39m=\u001b[32m\"text-[12px] focus:outline-none\"\u001b[39m\n      \u001b[33mdata-component\u001b[39m=\u001b[32m\"queue-controls\"\u001b[39m\n      \u001b[33mrole\u001b[39m=\u001b[32m\"group\"\u001b[39m\n      \u001b[33mtabindex\u001b[39m=\u001b[32m\"-1\"\u001b[39m\n    \u001b[36m>\u001b[39m\n      \u001b[36m<div\u001b[39m\n        \u001b[33mclass\u001b[39m=\u001b[32m\"mx-auto max-w-[760px]\"\u001b[39m\n      \u001b[36m>\u001b[39m\n        \u001b[36m<ul\u001b[39m\n          \u001b[33mclass\u001b[39m=\u001b[32m\"max-h-40 overflow-y-auto\"\u001b[39m\n        \u001b[36m>\u001b[39m\n          \u001b[36m<li\u001b[39m\n            \u001b[33mclass\u001b[39m=\u001b[32m\"flex items-center gap-3 border-t border-border py-1.5\"\u001b[39m\n            \u001b[33mdata-component\u001b[39m=\u001b[32m\"waiting-job\"\u001b[39m\n          \u001b[36m>\u001b[39m\n            \u001b[36m<span\u001b[39m\n              \u001b[33mclass\u001b[39m=\u001b[32m\"min-w-0 flex-1 [overflow-wrap:anywhere]\"\u001b[39m\n            \u001b[36m>\u001b[39m\n              \u001b[36m<span\u001b[39m\n                \u001b[33mclass\u001b[39m=\u001b[32m\"line-clamp-1 text-foreground\"\u001b[39m\n                \u001b[33mtitle\u001b[39m=\u001b[32m\"Brief of first.\"\u001b[39m\n              \u001b[36m>\u001b[39m\n                \u001b[0mBrief of first.\u001b[0m\n              \u001b[36m</span>\u001b[39m\n              \u001b[36m<span\u001b[39m\n                \u001b[33mclass\u001b[39m=\u001b[32m\"block text-muted-foreground\"\u001b[39m\n              \u001b[36m>\u001b[39m\n                \u001b[0mNext in line for pho\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m567 passed\u001b[39m\u001b[22m\u001b[90m (568)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2027-01-01T23:52:43Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-8432 (attempt 1/3):\n\nFailed check: test\n\nVerification FAILED at test (0ms).\n\nFull gate output: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8432/.overdeck/verification/2027-01-01T23-43-04-669Z-4907d51d.json\n\n## REQUIRED: Fix the failing check, push, and request a new review\n\n1. Read the complete gate output at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-8432/.overdeck/verification/2027-01-01T23-43-04-669Z-4907d51d.json` carefully\n2. Fix the code causing the failure\n3. Run the failing check locally to verify it passes\n4. Commit every change\n5. Invoke the /rebase-and-submit skill for PAN-8432 — this is an atomic task. Because verification already ran once (a PR exists), the skill will push your branch and run `pan review request PAN-8432 -m \"Fixed test\"` for you. NEVER curl `/api/review/...` or any dashboard endpoint — `pan review request` is the only supported re-entry point.\n\n`pan review request` returns as soon as the request is accepted. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals — Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, reconcile the failure and try again."
+    }
+  ]
 }
