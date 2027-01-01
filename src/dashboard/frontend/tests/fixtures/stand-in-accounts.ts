@@ -9,6 +9,7 @@
  */
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
+import { EFFORT_LEVELS } from '../../../../../packages/contracts/src/effort.js';
 import { MANAGED_TOOLS } from '../../../../lib/managed-tools/pins.js';
 import type { IsolatedDashboard } from './isolated-dashboard.js';
 import { claudeProjectsRoot } from '../../../../lib/runtimes/storage/claude-code.js';
@@ -121,7 +122,7 @@ log('starts', args.join(' '));
 const models = ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen'];
 const chosen = { model: models[0], thought_level: 'high' };
 const option = (id, category, values) => ({ id, name: id, category, type: 'select', currentValue: chosen[id], options: values.map((value) => ({ value, name: value })) });
-const configOptions = () => [option('model', 'model', models), option('thought_level', 'thought_level', ['low', 'medium', 'high'])];
+const configOptions = () => [option('model', 'model', models), option('thought_level', 'thought_level', ${JSON.stringify(EFFORT_LEVELS)})];
 const say = (message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\\n');
 const answers = {
   initialize: () => ({ protocolVersion: 1, agentCapabilities: { loadSession: true }, agentInfo: { name: 'agy', version: '1.4.0' }, authMethods: [{ id: 'oauth-personal', name: 'Google' }] }),
