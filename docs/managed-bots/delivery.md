@@ -6,6 +6,85 @@ The result is in [Managed bots: what is proved](parity.md).
 **A test with a stand-in is no proof of the real service.** Each capability in the matrix stays unverified until somebody has tried it with the real thing and has written down the host, the
 time, what was done and where the redacted evidence is.
 
+**A requester is not an approver.** A requester is the person or bot a job started from, and supplies input only. An approver is the operator in person, signed in with a credential that
+has `approve`. Every suite below tries to get from the one to the other, and has to fail. See [Managed bot authority](authority.md#authorization).
+
+## The four suites
+
+| Item | Helper | Tests | What only this suite shows |
+| --- | --- | --- | --- |
+| matrix | `matrixManagedBotDelivery` in `tests/integration/managed-bots/delivery-matrix.ts` | `tests/integration/managed-bots/__tests__/delivery-matrix.test.ts` | Each feature of the campaign has a capability with a passed test. A change of the product or of the reference that no row knows fails. |
+| incident | `incidentManagedBotDelivery` in `tests/integration/managed-bots/delivery-incident.ts` | `tests/integration/managed-bots/__tests__/delivery-incident.test.ts` | One failed check becomes one job, one worker and one report in the thread it began in, also after a restart. Nothing pushes, merges, releases or deploys. |
+| privacy | `privacyManagedBotDelivery` in `tests/integration/managed-bots/delivery-privacy.ts` | `tests/integration/managed-bots/__tests__/delivery-privacy.test.ts` | Two homes with a database each and the real encrypted channel. A mail and a calendar stay with the owner, a room gets the summary the owner wrote, and the share ends with the link. |
+| journey | `JourneyManagedBotDelivery` in `src/dashboard/frontend/src/components/bots/__tests__/acceptance/delivery-journey.tsx` | `__tests__/delivery-journey.test.tsx` beside it, and `src/dashboard/frontend/tests/pan-8185-bot-journey.spec.ts` against the built server | A fresh profile without an account gets a useful preview. The phone opens the same job with its question. A link shows nothing to somebody without access, to a removed device, or after its time. |
+
+The services in these suites are the real ones. GitHub, Slack, Google, the agents and the words of a bot are stand-ins with made-up people.
+
+## State ownership
+
+The suites own no state of the product. Each makes its own home, and the tables belong to the modules that the page of each feature names.
+
+| State | Owner | Notes |
+| --- | --- | --- |
+| The capabilities, the live checks and the behaviors of the reference | `tests/integration/managed-bots/delivery-matrix-rows.ts` | Written by hand. One row for each thing a person can do. |
+| The results of the tests, and what somebody tried live | `tests/integration/managed-bots/delivery-evidence.json` | `record-evidence.ts` writes `fixtures` from the reports. Only a person writes `live`. |
+| [parity.md](parity.md) | `managedBotMatrixPage` in `delivery-matrix.ts` | Made from the two above. The matrix test fails when it is older. |
+| Grants, jobs, steps and receipts | `src/lib/overdeck/managed-bot-authority-records.ts` and `managed-bot-effect-records.ts` | See [Managed bot authority](authority.md#state-ownership). |
+| Rules and their runs | `src/lib/overdeck/managed-bot-automation-records.ts` | See [Managed bot automation](automation.md#state-ownership). |
+| Chats, items and sent work | `managed-bot-chat-records.ts`, `managed-bot-item-records.ts`, `managed-bot-work-records.ts` in the same folder | See [chats](chats.md), [items](items.md) and [work](work.md). |
+
+## Authorization checks
+
+| Who tries | What they try | What they get | Suite |
+| --- | --- | --- | --- |
+| A person who may ask | To approve the step that their own request led to | 403 `operator-in-person` | incident, privacy |
+| The session of a bot, or another agent of the same bot | To approve, or to go on after the access was taken away | 403 `operator-in-person`, or 409 `job-stopped` | incident |
+| A viewer in a room | To let a mail out | 403 | privacy |
+| A linked computer | To read more than the question that was handed to it, or anything after the link ended | Nothing else is sent. Later: 409 `host-not-linked` | privacy |
+| The operator, with the digest of an older step, a second time, or too late | To approve | 409. Nothing is sent. | privacy |
+| A teammate without a grant | To open the link of a step, an item, a job or a chat | 403, and no name or text in an answer or on the page | journey |
+| A phone that was removed | The same | 401 and the page for pairing | journey |
+
+## Run it again
+
+You need a checkout with its packages and no account.
+
+1. Run the files that [the matrix names for each capability](parity.md#tests-of-each-capability), at most ten in one run, each with a JSON report: `--reporter=json --outputFile.json=<report>`.
+   For Playwright, run `npm run build`, set `PLAYWRIGHT_JSON_OUTPUT_NAME=<report>` and pass `--reporter=json`.
+2. Run `npx tsx tests/integration/managed-bots/record-evidence.ts <reports>`.
+3. Run `npx vitest run tests/integration/managed-bots/__tests__/delivery-matrix.test.ts -u`, and read the difference of `parity.md` before you commit it.
+
+### Record a live check
+
+Do this with accounts and devices that are there for tests. Never use the data of a real user.
+
+1. For `iphone`, `android`, `push` and `messages`, ask the owner of the device first. Say what will be sent, read and kept. Without their yes, do not start: the matrix refuses such an entry without
+   `ownerAgreed`.
+2. Do what the check says in [the list of open checks](parity.md#live-checks-that-are-open). For `push`: let a bot ask for a step while the phone is locked. The notification must name no bot and no text, and a tap
+   must open that step. For `messages`: send yourself one message to the bot, and read its one answer.
+3. Make the evidence free of names, addresses, numbers and sign-ins. Then add it to `live` in `delivery-evidence.json`:
+
+```json
+{ "check": "push", "host": "iOS 26.2, a test phone", "at": "2027-01-15T10:00:00Z", "operations": ["received it on the lock screen", "opened its step"], "evidence": "<where the redacted picture is>", "ownerAgreed": true }
+```
+
+A row is verified live when all of its checks are there. An entry that names a mail address or holds a credential does not count.
+
+## When something goes wrong
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| `undocumented-change` | The product has a job, channel, app, import or agent that no row knows. | Add a row with its tests, or take the thing out. |
+| `missing-from-product` | A row promises something that is gone. | Take the row out, and tell the users on the page of the feature. |
+| `unproved` | A test of the row failed, or has no result. | Run it, repair what it found, and record it again. Never edit the numbers. |
+| `bad-live-evidence` | An entry says too little, too much, or not that the owner agreed. | The message says which. Until it is right, the row stays unverified. |
+| The snapshot of `parity.md` differs | The rows or the evidence changed. | Make it again with step 3. |
+
+## What nobody has tried
+
+There is no live evidence yet: `live` is empty. All capabilities are tested with stand-ins only, and [the open checks](parity.md#live-checks-that-are-open) say what is missing. That includes each chat service, Google,
+real phones, native notifications, Messages on a Mac, two real computers, and Claude Code behind a bot.
+
 ## Known differences
 
 Most differences from the reference stand on the page of their feature, and [the matrix](parity.md#differences-from-the-reference) links each of them. These have no page of their own:

@@ -1,7 +1,7 @@
 {
   "recorded": {
-    "at": "2027-01-01T20:35:28.481Z",
-    "commit": "e473243aab78f31c68cf76ba20fbc4351c75380d",
+    "at": "2027-01-01T20:38:08.396Z",
+    "commit": "035f47cae11e0fe639cdb3f74d21b9349bd4de2c",
     "host": "Linux 7.0.0, Node 22.22.0"
   },
   "fixtures": {

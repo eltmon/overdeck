@@ -2,7 +2,7 @@
 
 This page is made by `tests/integration/managed-bots/__tests__/delivery-matrix.test.ts`. Do not edit it. What the words mean and how to make it again is in [Managed bot delivery](delivery.md).
 
-The tests ran on 2027-01-01 on Linux 7.0.0, Node 22.22.0, at commit `e473243aab78`. The reference is the public documentation of Orca Bots, v1.4.328, read on 2027-01-01.
+The tests ran on 2027-01-01 on Linux 7.0.0, Node 22.22.0, at commit `035f47cae11e`. The reference is the public documentation of Orca Bots, v1.4.328, read on 2027-01-01.
 
 **No required behavior is missing.** Of 73 capabilities, 0 are verified live, 71 are tested with stand-ins only, 0 are blocked, 0 are not proved and 2 are not supported.
 
