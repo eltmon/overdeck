@@ -29,7 +29,7 @@
  * project and the thread that the owner saw. Both decide with `plan`, as `start` and `steer` do, so the
  * card and the work cannot differ. Nobody but the owner is ever asked for a project.
  *
- * PAN-8192: a message that passed is also handed to the rules of the managed bots (`noteForRules`), beside what it does here.
+ * PAN-8192: a message that passed is also handed to the rules of the managed bots (`chat-rule-events.ts`), beside what it does here.
  *
  * The files of a message (PAN-7891) are loaded on the thread's chain, just before it goes to the conversation
  * or the agent, and forgotten when that work is over. The thread hears which ones did not go along.
@@ -52,9 +52,10 @@ import { missingHomeForOutside } from '../../../lib/issue-home.js';
 import type { ChatPlaceRef, offerPlace } from '../../../lib/overdeck/chat-place-records.js';
 import { resolveTiedConversation } from '../../../lib/overdeck/conversation-successor.js';
 import { listProjectsAsync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
-import { currentManagedBotEvents, type ManagedBotIncomingEvent } from './managed-bots/automation-event-port.js';
+import type { ManagedBotIncomingEvent } from './managed-bots/automation-event-port.js';
 import type { ApprovedMessage, Passed, RunResult } from './approval-gate.js';
 import { approvedWriter } from './approved-writer.js';
+import { noteChatForRules, tellManagedBotRules } from './chat-rule-events.js';
 import { afterDoor, chatFileDoors, noteFiles, type ChatFileDoors } from './chat-file-delivery.js';
 import { allLeft, chatFileKey, chatFileRefs, chatFiles, NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet } from './chat-files.js';
 import {
@@ -251,9 +252,7 @@ export function defaultChatDeps(): Omit<ChatDelegationDeps<ChatThreadRecord>, 's
     createConversation: defaultCreateConversation,
     messageConversation: defaultMessageConversation,
     conversationLastMessageId,
-    async noteEvent(event) {
-      await currentManagedBotEvents()?.receive(event);
-    },
+    noteEvent: tellManagedBotRules,
     now: Date.now,
     newId: randomUUID,
     log: (line) => console.info(line),
@@ -353,7 +352,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     if (plan.kind === 'drop') return this.done(ask, 'dropped');
     // For example `no-model`: no model would have read it, and something changed since. The event comes again.
     if (ask.passed?.by !== 'owner' && ask.passed?.by !== 'approval') throw new Error('this message has to wait for the owner');
-    await this.noteForRules(ask, plan);
+    await noteChatForRules(this.deps, this.port.provider, ask, plan);
     switch (plan.kind) {
       case 'issue':
         await this.claim(ask, null, (startId) => this.startIssue(ask, plan.issueId, startId));
@@ -370,21 +369,6 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
       case 'ask':
         return this.askForProject(ask, projects);
     }
-  }
-
-  /**
-   * PAN-8192: a message that the gate let through is also an event for the rules of the managed bots, in the project it is about.
-   * It comes before the claim: when it cannot be stored, the event comes again and nothing has run.
-   */
-  private async noteForRules(ask: A, plan: ChatPlan): Promise<void> {
-    const projectOf = (issueId: string | undefined): string | null => (issueId === undefined ? null : this.deps.resolveProject(issueId)?.projectKey ?? null);
-    const projectKey = plan.kind === 'issue' ? projectOf(plan.issueId) : plan.kind === 'conversation' ? plan.projectKey : plan.kind === 'reply' ? plan.record.projectKey ?? projectOf(plan.record.issue?.issueId) : null;
-    if (projectKey === null) return;
-    const { provider } = this.port;
-    await this.deps.noteEvent?.({
-      source: 'chat', key: JSON.stringify([provider, ask.installationId, ask.eventId]), place: { projectKey }, text: ask.text,
-      subject: { event: 'message.received', actor: `${provider}:${ask.requester}`, ref: null, branch: null, head: null, url: null },
-    });
   }
 
   /**

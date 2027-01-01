@@ -94,7 +94,7 @@ To stop it all, pause or archive the bot: nothing of its rules begins. For a pau
 | `rules`: who reads, writes and confirms | `src/dashboard/server/services/managed-bots/automation-rules.ts` |
 | `rules`: times and runs, the driver | `src/dashboard/server/services/managed-bots/automation-runs.ts`, started in `src/dashboard/server/main.ts` |
 | `events`: filters and runs | `src/dashboard/server/services/managed-bots/automation-events.ts`; GitHub is read in `automation-github-events.ts`; the port is `automation-event-port.ts` |
-| `events`: where they come in | `src/dashboard/server/routes/webhooks.ts`, `src/lib/triggers`, `src/dashboard/server/services/chat-thread-relay.ts` |
+| `events`: where they come in | `src/dashboard/server/routes/webhooks.ts`, `src/lib/triggers`, `src/dashboard/server/services/chat-rule-events.ts` |
 | `history`: the answer for a connected chat | `src/dashboard/server/services/managed-bots/automation-delivery.ts`, and the threads in `src/dashboard/server/services/chat-rooms.ts` |
 | `history`: the page | `src/dashboard/frontend/src/components/bots/automation-history.tsx`, `automation-form.tsx`, `managedBotRulesApi.ts` |
 | MCP tools | `src/lib/mcp/tools-bot-rules.ts` |

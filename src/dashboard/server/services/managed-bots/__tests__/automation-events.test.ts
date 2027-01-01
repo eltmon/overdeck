@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../../../tests/helpers/eventually.js';
 import type { ManagedBotRuleEventTrigger } from '@overdeck/contracts';
 import type { DashboardCredential } from '../../../routes/dashboard-auth.js';
 import type { KnownPullRequest, ManagedBotItemSources } from '../items-commitments.js';
@@ -163,7 +164,7 @@ describe('events.ac1', () => {
     setCurrentManagedBotEvents({ ...events, receiveGitHub: async () => { throw new Error('disk full'); } });
     expect(await gitHub(review())).toBe(503);
     setCurrentManagedBotEvents(events);
-    await vi.waitFor(async () => expect(await gitHub(review())).toBe(200));
+    await eventually(async () => expect(await gitHub(review())).toBe(200));
     expect(runsOf(id)).toHaveLength(1);
   });
 
