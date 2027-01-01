@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8402",
   "created": "2027-01-01T16:50:54.675Z",
-  "updated": "2027-01-01T18:07:04.527Z",
+  "updated": "2027-01-01T18:08:11.676Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,9 +88,38 @@
       "doneAt": "2027-01-01T18:07:03.375Z"
     },
     "landing-draft": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8402",
-      "claimedAt": "2027-01-01T18:07:04.527Z"
+      "claimedAt": "2027-01-01T18:07:04.527Z",
+      "doneAt": "2027-01-01T18:08:11.676Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Draft pull request https://github.com/eltmon/overdeck-landing/pull/53. The rebuilt published text matched https://overdeck.ai/privacy (render-legal --check printed ok) before the change, and the pull request says so. PAN-8162 has a comment with P189 to P194 in place of P168 to P173."
+      }
+    },
+    "landing-draft.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:08:11.676Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Draft pull request https://github.com/eltmon/overdeck-landing/pull/53. The rebuilt published text matched https://overdeck.ai/privacy (render-legal --check printed ok) before the change, and the pull request says so. PAN-8162 has a comment with P189 to P194 in place of P168 to P173."
+      }
+    },
+    "landing-draft.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:08:11.676Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Draft pull request https://github.com/eltmon/overdeck-landing/pull/53. The rebuilt published text matched https://overdeck.ai/privacy (render-legal --check printed ok) before the change, and the pull request says so. PAN-8162 has a comment with P189 to P194 in place of P168 to P173."
+      }
+    },
+    "landing-draft.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T18:08:11.676Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Draft pull request https://github.com/eltmon/overdeck-landing/pull/53. The rebuilt published text matched https://overdeck.ai/privacy (render-legal --check printed ok) before the change, and the pull request says so. PAN-8162 has a comment with P189 to P194 in place of P168 to P173."
+      }
     }
   }
 }
