@@ -19,7 +19,7 @@ vi.mock('../../../../lib/projects.js', async (original) => ({
 
 const { closeOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
 const { approvalGate: gate } = await import('../approval-gate.js');
-const { admitTeamRequest, startText, teamAdmissionAnswer, teamDoor, teamMessagesOf } = await import('../team-door.js');
+const { admitTeamRequest, answerText, startText, teamAdmissionAnswer, teamDoor, teamMessagesOf } = await import('../team-door.js');
 type TeamDoorDeps = import('../team-door.js').TeamDoorDeps;
 
 const PAGE = { kind: 'root-session' } as never;
@@ -35,7 +35,7 @@ let fresh: boolean;
 let members: Array<{ memberUserId: string; orgId: string }>;
 let audit: TeamAuditEntry[];
 let auditFails: boolean;
-let doors: { start: ReturnType<typeof vi.fn<TeamDoorDeps['start']>>; message: ReturnType<typeof vi.fn<TeamDoorDeps['message']>> };
+let doors: { start: ReturnType<typeof vi.fn<TeamDoorDeps['start']>>; message: ReturnType<typeof vi.fn<TeamDoorDeps['message']>>; answer: ReturnType<typeof vi.fn<TeamDoorDeps['answer']>> };
 let unregister: () => void;
 
 beforeEach(() => {
@@ -50,7 +50,7 @@ beforeEach(() => {
   members = [MATE, OTHER].map(({ userId, orgId }) => ({ memberUserId: userId, orgId }));
   audit = [];
   auditFails = false;
-  doors = { start: vi.fn(async () => ({ status: 200, body: { success: true } })), message: vi.fn(async () => ({ status: 200, body: { success: true } })) };
+  doors = { start: vi.fn(async () => ({ status: 200, body: { success: true } })), message: vi.fn(async () => ({ status: 200, body: { success: true } })), answer: vi.fn(async () => ({ status: 200, body: { success: true } })) };
   unregister = gate.register(teamDoor({
     accessDeps: () => ({
       effectiveRole: () => (fresh ? { fresh: true, linked: true, role } : { fresh: false }),
@@ -80,6 +80,11 @@ const start = (issueId = 'ALP-1', member = MATE, projectKey = 'alpha') =>
   admitTeamRequest({ kind: 'start', member, projectKey, issueId, agentId: null, requestPath: '/start' }, startText(issueId), 'ed');
 const message = (text = 'please rebase', member = MATE) =>
   admitTeamRequest({ kind: 'message', member, projectKey: 'alpha', issueId: 'ALP-1', agentId: 'agent-alp-1', requestPath: '/message' }, text, 'ed');
+const DB = { question: 'Which DB?', context: 'For the new table' };
+const answers = (given: string[] = ['Postgres'], questions: Array<{ question: string; context?: string }> = [DB]) => {
+  const request = { kind: 'answer', member: MATE, projectKey: 'alpha', issueId: 'ALP-1', agentId: 'agent-alp-1', requestPath: '/answer', decisionId: 'toolu_1', questions, answers: given } as const;
+  return admitTeamRequest(request, answerText(request), 'ed');
+};
 const feed = async () => (await gate.list(PAGE)).body as ToApproveFeed;
 const waiting = async () => {
   const [entry] = (await feed()).entries;
@@ -93,6 +98,7 @@ const approve = async (body: Record<string, unknown> = {}) => {
 const nothingRan = () => {
   expect(doors.start).not.toHaveBeenCalled();
   expect(doors.message).not.toHaveBeenCalled();
+  expect(doors.answer).not.toHaveBeenCalled();
 };
 
 describe('a request waits', () => {
@@ -186,6 +192,92 @@ describe('after the yes', () => {
     expect(await approve()).toMatchObject({ status: 502, body: { error: expect.stringContaining('team audit log could not be written') } });
     nothingRan();
   });
+});
+
+describe('an answer', () => {
+  const FROM = 'Teammate mate, approved by the owner of this Overdeck,';
+
+  it('waits with the question and the agent that asked, and is given once in the name of the member', async () => {
+    await answers();
+    expect(await waiting()).toMatchObject({ text: 'Postgres', quoted: 'Which DB?\nFor the new table', quotedWriter: 'agent-alp-1', writerName: 'mate' });
+    nothingRan();
+    expect((await approve()).status).toBe(200);
+    expect(doors.answer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ decisionId: 'toolu_1', member: MATE }), ['Postgres'], FROM);
+  });
+
+  it('that the owner edits is given as edited', async () => {
+    await answers();
+    await approve({ text: 'SQLite' });
+    expect(doors.answer.mock.calls[0]?.slice(1)).toEqual([['SQLite'], FROM]);
+  });
+
+  it('with several parts shows each question, and is given as it was or not at all', async () => {
+    await answers(['Postgres', 'Friday'], [DB, { question: 'When?' }]);
+    expect(await waiting()).toMatchObject({ text: 'Q: Which DB?\nA: Postgres\n\nQ: When?\nA: Friday', quoted: 'Which DB?\nFor the new table\n\nWhen?' });
+    const error = 'Not sent: Several answers cannot be edited here. Approve them unchanged, or decline them.';
+    expect(await approve({ text: 'Q: Which DB?\nA: SQLite\n\nQ: When?\nA: Friday' })).toMatchObject({ status: 502, body: { error } });
+    expect(await waiting()).toMatchObject({ status: 'waiting', lastError: error });
+    nothingRan();
+    expect((await approve()).status).toBe(200);
+    expect(doors.answer.mock.calls[0]?.[1]).toEqual(['Postgres', 'Friday']);
+  });
+
+  it('that became a command is refused', async () => {
+    await answers();
+    expect(await approve({ text: '/clear' })).toMatchObject({ status: 502, body: { error: 'Not sent: An answer of a teammate cannot start with /.' } });
+    nothingRan();
+  });
+
+  it.each([
+    ['decision-closed', 'The question was already answered or withdrawn, so this answer was not used.'],
+    ['owned-by-other', 'Somebody else owns this task now, so this answer was not used.'],
+  ])('that comes too late (%s) ends the entry and says so, also to the member', async (code, text) => {
+    await answers();
+    doors.answer.mockResolvedValueOnce({ status: 409, body: { error: 'x', code } });
+    expect(await approve()).toMatchObject({ status: 200, body: { status: 'sent', nothingStarted: text } });
+    expect((await feed()).entries).toEqual([]);
+    expect(teamMessagesOf(MATE, 'alpha')).toEqual([expect.objectContaining({ kind: 'answer', state: 'ended', status: text })]);
+  });
+
+  it('that did not reach the agent waits again', async () => {
+    await answers();
+    doors.answer.mockResolvedValueOnce({ status: 502, body: { error: 'pane gone', code: 'delivery-failed' } });
+    expect(await approve()).toMatchObject({ status: 502, body: { error: 'Not sent: pane gone' } });
+    expect(await waiting()).toMatchObject({ status: 'waiting' });
+  });
+
+  it('that a countdown let through does not say that the owner approved it', async () => {
+    await answers();
+    gate.switchOn(PAGE, (await waiting()).id, { seconds: 5 });
+    for (let second = 0; second < 6; second++) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      await gate.tick();
+    }
+    expect(doors.answer.mock.calls[0]?.[2]).toBe(`Teammate overdeck.ai user ${MATE.userId} ("mate"), let through automatically by a rule of the owner, who may not have read it,`);
+  });
+});
+
+it('a start, a message and an answer of one member wait together, and each yes runs only its own action in their name', async () => {
+  const ids: string[] = [];
+  for (const ask of [start, message, answers]) {
+    ids.push(((await ask()) as { waits: string }).waits);
+    await vi.advanceTimersByTimeAsync(1_000);
+  }
+  expect((await feed()).entries.map(({ id }) => id)).toEqual(ids);
+  const counts = () => [doors.start, doors.message, doors.answer].map((door) => door.mock.calls.length);
+  const yes = async (id: string | undefined) => {
+    const entry = (await feed()).entries.find((one) => one.id === id)!;
+    expect((await gate.approve(PAGE, entry.id, { revision: entry.revision })).status).toBe(200);
+  };
+  await yes(ids[2]);
+  expect(counts()).toEqual([0, 0, 1]);
+  await yes(ids[0]);
+  expect(counts()).toEqual([1, 0, 1]);
+  await yes(ids[1]);
+  expect(counts()).toEqual([1, 1, 1]);
+  expect(doors.start.mock.calls[0]?.[1]).toBe(`operator:member:${MATE.userId}`);
+  expect(doors.message.mock.calls[0]?.[2].sender).toEqual({ id: 'member:mate' });
+  expect(doors.answer.mock.calls[0]?.[2]).toMatch(/^Teammate mate,/);
 });
 
 describe('who may still act at the yes', () => {

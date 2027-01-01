@@ -246,11 +246,11 @@ const DOORS = new Map<string, string>([
   ['lib/overdeck/scheduled-message-delivery.ts|return decodeDoorResponse(await handleConversationMessage(name, { message: text }, {', 'open: PAN-7886'],
   ['dashboard/server/routes/agents/messaging.ts|const outcome = await messageAgent(id, await inAgentSkillForm(id, message), label, { ...(options.steer ? { steer: true } : {}), sender: options.from.sender });', 'open: PAN-7886'],
   ['dashboard/server/routes/agents/messaging.ts|const outcome = yield* Effect.promise(() => messageAgent(id, pokeMsg, \'internal\', { sender: from.caller.sender }));', 'open: PAN-7886'],
-  ['dashboard/server/routes/agents/permissions.ts|const delivery = await deliverAgentMessage(id, message, \'ask-user-question-answer\');', 'open: PAN-7885, PAN-7886'],
-  ['dashboard/server/routes/agents/permissions.ts|const result = await deliverAgentMessage(id, message, \'operator-decision-answer\');', 'open: PAN-7885, PAN-7886'],
+  ['dashboard/server/routes/agents/permissions.ts|const delivery = await deliverAgentMessage(id, message, \'ask-user-question-answer\');', 'open: PAN-7886'],
+  ['dashboard/server/routes/agents/permissions.ts|const result = await deliverAgentMessage(id, message, \'operator-decision-answer\');', 'open: PAN-7886'],
 ]);
 
-const DOOR_WORD = /^(owner|system|gated|not-held|open: PAN-788[56](, PAN-788[56])?)$/;
+const DOOR_WORD = /^(owner|system|gated|not-held|open: PAN-7886)$/;
 const DOOR_ROOTS = ['lib', 'cli', 'dashboard/server'];
 const DOOR_NAMES = new Set([
   'handleConversationMessage', 'handleConversationCreate', 'spawnIssueAgentForRoute', 'startWorker', 'launchIssueCommand', 'launchOwnedLane',

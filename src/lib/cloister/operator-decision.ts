@@ -34,7 +34,8 @@ const ANSWER_MAX_CHARS = 2000;
 
 export type { OperatorDecision };
 
-export type OperatorDecisionAnswerVia = 'dashboard-answer' | 'dashboard-message' | 'pan-tell';
+/** `teammate-answer`: a team member answered, and the owner approved it (PAN-7885). */
+export type OperatorDecisionAnswerVia = 'dashboard-answer' | 'teammate-answer' | 'dashboard-message' | 'pan-tell';
 
 export function isOperatorDecisionToolId(toolId: string | undefined | null): boolean {
   return typeof toolId === 'string' && toolId.startsWith(OPERATOR_DECISION_TOOL_ID_PREFIX);

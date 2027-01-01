@@ -1,5 +1,5 @@
 /**
- * The door of teams at the approval gate (PAN-7885): a start and a message of a teammate wait in "To approve" until the
+ * The door of teams at the approval gate (PAN-7885): a start, a message and an answer of a teammate wait in "To approve" until the
  * owner of this Overdeck approves them. The routes check a request as before, and then ask `admitTeamRequest` instead of
  * acting. The operator's own requests never come here.
  *
@@ -7,7 +7,8 @@
  *
  * At the yes the door asks again whether the member still has a credential and may act in the project. A stale team list
  * is no answer, so the entry waits again. What then runs, runs in the member's name, between an intent line and an
- * outcome line of the team audit. Nobody can reach a member, so `tell` posts nothing: `/team` reads the records
+ * outcome line of the team audit. An answer goes through the claim door (`submitDecisionAnswer`), which writes these
+ * lines itself and claims the task only then. Nobody can reach a member, so `tell` posts nothing: `/team` reads the records
  * (`teamMessagesOf`).
  *
  * The services that a start needs exist only in the server's layers: `routes/team-door-layer.ts` makes the live deps and
@@ -23,7 +24,7 @@ import { memberMessageCaller, type MessageCaller } from '../message-caller.js';
 import { authorizeWorkspace, type Principal, type TeamAccessDeps, type TeamResource } from '../team-access.js';
 import { approvalGate, isPassed, WRITER_TEXT, type ApprovalGate, type ApprovedMessage, type GateDoor, type RunResult } from './approval-gate.js';
 import { writerStatusOf, type WriterStatus } from './approval-writer-status.js';
-import { approvedWriter } from './approved-writer.js';
+import { approvedWriter, safeWriterName } from './approved-writer.js';
 
 const SERVICE = 'team';
 const DECIDED_SHOWN = 5;
@@ -39,8 +40,16 @@ interface RequestOf<Kind extends string, AgentId> {
   readonly requestPath: string;
 }
 
+export interface TeamAnswer extends RequestOf<'answer', string> {
+  readonly decisionId: string;
+  /** As they were when the member answered. */
+  readonly questions: ReadonlyArray<{ readonly question: string; readonly context?: string }>;
+  /** One for each question. */
+  readonly answers: readonly string[];
+}
+
 /** What the gate stores of a request, besides its text. Plain data, which survives a restart. */
-export type TeamRequest = RequestOf<'start', null> | RequestOf<'message', string>;
+export type TeamRequest = RequestOf<'start', null> | RequestOf<'message', string> | TeamAnswer;
 
 export type TeamAdmission = { readonly waits: string } | { readonly refused: 'writer_limit' | 'list_full' };
 
@@ -62,11 +71,23 @@ export interface TeamDoorDeps {
   start(issueId: string, startedBy: string): Promise<DoorAnswer>;
   /** Refuses every composer command. */
   message(agentId: string, text: string, from: MessageCaller): Promise<DoorAnswer>;
+  /** The claim door, in the member's name. `answeredBy` is how the agent reads who answered. */
+  answer(request: TeamAnswer, answers: readonly string[], answeredBy: string): Promise<DoorAnswer>;
   appendTeamAudit(entry: TeamAuditEntry): Promise<void>;
 }
 
 /** The whole text of a start: no word of the member reaches the agent. */
 export const startText = (issueId: string): string => `Start ${issueId}.`;
+
+/** One answer is the text itself. Several need their questions beside them. */
+export const answerText = ({ questions, answers }: Pick<TeamAnswer, 'questions' | 'answers'>): string =>
+  answers.length === 1 ? answers[0] ?? '' : answers.map((answer, index) => `Q: ${questions[index]?.question ?? ''}\nA: ${answer}`).join('\n\n');
+
+/** An answer that came too late is taken and changes nothing. */
+const NOT_USED: Readonly<Record<string, string>> = {
+  'decision-closed': 'The question was already answered or withdrawn, so this answer was not used.',
+  'owned-by-other': 'Somebody else owns this task now, so this answer was not used.',
+};
 
 const resourceOf = ({ projectKey, issueId, agentId }: TeamRequest): TeamResource =>
   agentId === null ? { kind: 'issue', projectKey, issueId } : { kind: 'agent', projectKey, agentId };
@@ -108,6 +129,24 @@ function textFor({ text, writer }: ApprovedMessage): string {
   return writer.automatic ? `This message is from a teammate: ${approvedWriter('overdeck.ai', writer)}.\n\n${text}` : text;
 }
 
+/** Stands before "answered the pending question". */
+function answeredBy(login: string, writer: ApprovedMessage['writer']): string {
+  return writer.automatic
+    ? `Teammate ${approvedWriter('overdeck.ai', writer)},`
+    : `Teammate ${safeWriterName(login) ?? writer.id}, approved by the owner of this Overdeck,`;
+}
+
+async function giveAnswer(request: TeamAnswer, as: ApprovedMessage, deps: TeamDoorDeps): Promise<RunResult> {
+  const several = request.answers.length > 1;
+  // One edited text cannot be split into its answers safely.
+  if (several && as.text !== answerText(request)) return { ok: false, reason: 'Several answers cannot be edited here. Approve them unchanged, or decline them.' };
+  if (as.text.trim().startsWith('/')) return { ok: false, reason: 'An answer of a teammate cannot start with /.' };
+  const answer = await deps.answer(request, several ? request.answers : [as.text], answeredBy(request.member.login, as.writer));
+  if (answer.status < 400) return { ok: true };
+  const notUsed = NOT_USED[String((answer.body as { code?: unknown } | null)?.code)];
+  return notUsed === undefined ? { ok: false, reason: errorOf(answer) } : { ok: true, nothingStarted: notUsed };
+}
+
 export function teamDoor(deps: TeamDoorDeps): GateDoor<TeamRequest> {
   return {
     name: SERVICE,
@@ -135,10 +174,16 @@ export function teamDoor(deps: TeamDoorDeps): GateDoor<TeamRequest> {
         case 'message':
           if (as.text.trim().startsWith('/')) return { ok: false, reason: 'A message of a teammate cannot start with /.' };
           return audited(request, 'team.message', deps, () => deps.message(request.agentId, textFor(as), memberMessageCaller(member.login)));
+        case 'answer':
+          return giveAnswer(request, as, deps);
       }
     },
   };
 }
+
+/** What the owner reads above the answer. */
+const questionsOf = ({ questions }: TeamAnswer): string =>
+  questions.map(({ question, context }) => (context ? `${question}\n${context}` : question)).join('\n\n');
 
 /** Keeps a request of a member for the owner. It was checked already, and nothing has happened yet. */
 export async function admitTeamRequest(request: TeamRequest, text: string, ownerName: string | null, gate: Pick<ApprovalGate, 'admit'> = approvalGate): Promise<TeamAdmission> {
@@ -154,8 +199,9 @@ export async function admitTeamRequest(request: TeamRequest, text: string, owner
       return {
         target: { issueId, conversation: null, projectKey, projects: [] },
         place: { key: projectKey, label: `${project} · ${issueId}` },
-        threadKey: [kind, projectKey, agentId ?? issueId].join(':'),
+        threadKey: [kind, projectKey, request.kind === 'answer' ? request.decisionId : agentId ?? issueId].join(':'),
         text,
+        ...(request.kind === 'answer' ? { context: async () => ({ quoted: questionsOf(request), quotedWriter: request.agentId }) } : {}),
       };
     },
   });
