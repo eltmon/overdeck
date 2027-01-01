@@ -78,6 +78,8 @@ for (const { name, width, phone } of [{ name: 'desktop', width: 1440, phone: fal
     const card = page.locator('[data-entry-id="m-1"]');
     await expect(card.getByTestId('to-approve-new-ones')).toHaveText('New messages like this go out by themselves. This one waits from before.');
     await expect(page.getByText('Messages of other people, and answers that you asked to see first.', { exact: false }).first()).toBeVisible();
+    // Nothing covers the page any more, such as the start screen of the phone.
+    await card.getByRole('button', { name: 'Edit' }).click({ trial: true });
     await card.evaluate((element) => element.scrollIntoView({ block: 'center' }));
     expect(await fitsThePage(page)).toBe(true);
     await page.screenshot({ path: `${SHOT_DIR}/${name}-card.png` });
