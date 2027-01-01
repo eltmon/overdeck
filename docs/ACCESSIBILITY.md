@@ -77,6 +77,19 @@ PAN_A11Y_WRITE=1 npx playwright test tests/pan-7942-phone-themes.spec.ts -g PAN-
 
 A row is `<count> <page>|<rule>`, for contrast `<count> <page>|color-contrast@<theme>-<mode>`. A commit that raises a count must name an issue in its message, or `npm run lint:ratchet-audit` rejects it.
 
+### What it costs
+
+Measured in CI on 2027-01-01. The limits are 90 s for the first test and 20 s for the second.
+
+| Test | Seconds | Job | Longer by |
+| --- | --- | --- | --- |
+| `pan-7927-axe.spec.ts` | 52 | `test-e2e-shard (6/6)` | about 26 s |
+| "axe finds nothing new on the phone screens" | 13 | `test-e2e-shard (3/6)` | about 6 s |
+
+A job runs two tests at a time, so it gets longer by about half of the seconds. The other four jobs get nothing. When the tests are divided differently among the jobs, the same seconds move to another one.
+
+The first test opens four pages at a time. One after another they took 121 s, because a page needs up to 8 s until its connection sign stands still. If the test goes above 90 s again, leave out `conversations` first and then `issue-planned`: other pages show nearly the same.
+
 ## Review again
 
 The review of 2027-01-01 is in [docs/audits/pan-7927-accessibility.md](audits/pan-7927-accessibility.md): 34 findings, each with its ticket. Two tools measure what axe and lint do not see. Neither runs on pull requests. Build first with `npm run build`; both use their own dashboard with example data.
