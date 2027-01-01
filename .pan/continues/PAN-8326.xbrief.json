@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8326",
   "created": "2027-01-01T15:51:03.725Z",
-  "updated": "2027-01-01T15:53:32.730Z",
+  "updated": "2027-01-01T15:53:34.022Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "way-back.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T15:53:32.730Z"
+    },
+    "absence-offer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8326",
+      "claimedAt": "2027-01-01T15:53:34.022Z"
     }
   }
 }
