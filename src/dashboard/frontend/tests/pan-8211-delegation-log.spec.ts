@@ -132,7 +132,7 @@ for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone',
     waiting(`dlg_wait_${name}`, summary);
     await page.setViewportSize(size);
     await open(page);
-    await expect(row(page, summary)).toContainText('Waiting, number 1 in line', { timeout: 15_000 });
+    await expect(row(page, summary)).toContainText('Starting', { timeout: 15_000 });
     const cancel = log(page).getByRole('button', { name: `Cancel: ${summary}` });
     if (name === 'phone') expect((await cancel.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await cancel.focus();

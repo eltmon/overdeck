@@ -311,6 +311,36 @@ describe('PlanDialog — XTerminal rendering', () => {
   });
 });
 
+describe('PlanDialog: the short wait after the setup', () => {
+  const another = (isOpen: boolean, identifier: string) => (
+    <QueryClientProvider client={new QueryClient()}>
+      <PlanDialog issue={{ ...MOCK_ISSUE, identifier, status: 'Todo' }} isOpen={isOpen} onClose={vi.fn()} onComplete={vi.fn()} />
+    </QueryClientProvider>
+  );
+  it.each([
+    ['is gone', ({ unmount }: ReturnType<typeof renderPlanDialog>) => unmount()],
+    ['is closed', ({ rerender }: ReturnType<typeof renderPlanDialog>) => rerender(another(false, MOCK_ISSUE.identifier))],
+    ['shows another issue', ({ rerender }: ReturnType<typeof renderPlanDialog>) => rerender(another(true, 'PAN-504'))],
+  ])('ends when the window %s', async (_when, leave) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: false });
+    const start = vi.spyOn(globalThis, 'setTimeout');
+    const end = vi.spyOn(globalThis, 'clearTimeout');
+    try {
+      global.fetch = makeFetchMock('planning-pan-503', false) as unknown as typeof fetch;
+      const shown = renderPlanDialog(true, { ...MOCK_ISSUE, status: 'Todo' });
+      await vi.waitFor(() => fireEvent.click(screen.getByRole('button', { name: PLAN_WITH_ME })));
+      const wait = () => start.mock.calls.findIndex(([, ms]) => ms === 600);
+      await vi.waitFor(() => expect(wait()).toBeGreaterThanOrEqual(0));
+      const timer = start.mock.results[wait()]!.value;
+      leave(shown);
+      expect(end).toHaveBeenCalledWith(timer);
+    } finally {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('PlanDialog — portal (PAN-6321)', () => {
   beforeEach(() => {
     global.fetch = makeFetchMock() as unknown as typeof fetch;

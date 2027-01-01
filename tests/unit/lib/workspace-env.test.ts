@@ -1,6 +1,6 @@
 /**
  * PAN-5062 WI-3: parseWorkspaceEnv, readWorkspaceEnv, loadWorkspaceEnvForProject
- * and workspaceEnvLauncherLines.
+ * workspaceEnvForLaunch and workspaceEnvLauncherLines.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { execFile } from 'node:child_process';
@@ -19,6 +19,7 @@ import {
   loadWorkspaceEnvForProject,
   parseWorkspaceEnv,
   readWorkspaceEnv,
+  workspaceEnvForLaunch,
   workspaceEnvLauncherLines,
 } from '../../../src/lib/workspace-env.js';
 import type { ProjectConfig } from '../../../src/lib/workspace-config.js';
@@ -113,11 +114,11 @@ describe('loadWorkspaceEnvForProject', () => {
   });
 });
 
-describe('workspaceEnvLauncherLines', () => {
-  it('returns [] when there is no .env in workingDir, any ancestor, or no project is found', () => {
+describe('workspaceEnvForLaunch and workspaceEnvLauncherLines', () => {
+  it('returns {} when there is no .env in workingDir, any ancestor, or no project is found', () => {
     const dir = makeTempDir();
     const findProject = vi.fn(() => null);
-    expect(workspaceEnvLauncherLines(dir, findProject)).toEqual([]);
+    expect(workspaceEnvForLaunch(dir, findProject)).toEqual({});
     expect(findProject).toHaveBeenCalledWith(dir);
   });
 
@@ -130,7 +131,7 @@ describe('workspaceEnvLauncherLines', () => {
     const project = projectConfig({ path: projectPath, workspace: { env: { load: true } } });
     const findProject = vi.fn(() => project);
 
-    const lines = workspaceEnvLauncherLines(subdir, findProject);
+    const lines = workspaceEnvLauncherLines(workspaceEnvForLaunch(subdir, findProject));
 
     expect(lines).toContain("export DBT_SCHEMA='dev_pan_1'");
   });
@@ -145,7 +146,7 @@ describe('workspaceEnvLauncherLines', () => {
     const project = projectConfig({ path: '~/proj', workspace: { env: { load: true } } });
     const findProject = vi.fn(() => project);
 
-    expect(workspaceEnvLauncherLines(subdir, findProject)).toEqual([]);
+    expect(workspaceEnvForLaunch(subdir, findProject)).toEqual({});
   });
 
   it('never climbs into the project checkout\'s own .env', () => {
@@ -156,7 +157,7 @@ describe('workspaceEnvLauncherLines', () => {
     const project = projectConfig({ path: projectPath, workspace: { env: { load: true } } });
     const findProject = vi.fn(() => project);
 
-    expect(workspaceEnvLauncherLines(subdir, findProject)).toEqual([]);
+    expect(workspaceEnvForLaunch(subdir, findProject)).toEqual({});
   });
 
   it('shell-quotes a value with a single quote, an ampersand and a space, and round-trips through bash', async () => {
@@ -166,7 +167,7 @@ describe('workspaceEnvLauncherLines', () => {
     const project = projectConfig({ path: '/tmp/elsewhere', workspace: { env: { load: true } } });
     const findProject = vi.fn(() => project);
 
-    const lines = workspaceEnvLauncherLines(workspacePath, findProject);
+    const lines = workspaceEnvLauncherLines(workspaceEnvForLaunch(workspacePath, findProject));
 
     expect(lines).toContain("export DBT_SCHEMA='dev_min_574'");
     const trickyLine = lines.find(l => l.startsWith('export TRICKY='));
@@ -176,11 +177,11 @@ describe('workspaceEnvLauncherLines', () => {
     expect(stdout).toBe(tricky);
   });
 
-  it('returns [] instead of throwing when findProject rejects (e.g. malformed projects.yaml)', () => {
+  it('returns {} instead of throwing when findProject rejects (e.g. malformed projects.yaml)', () => {
     const dir = makeTempDir();
     writeFileSync(join(dir, '.env'), 'DBT_SCHEMA=dev_min_574\n');
     const findProject = vi.fn(() => { throw new Error('malformed projects.yaml'); });
 
-    expect(workspaceEnvLauncherLines(dir, findProject)).toEqual([]);
+    expect(workspaceEnvForLaunch(dir, findProject)).toEqual({});
   });
 });

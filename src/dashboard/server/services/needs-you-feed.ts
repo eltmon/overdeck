@@ -18,6 +18,7 @@ import type { FeedEntryRow, ManagedBotEffect } from '@overdeck/contracts';
 import { createSettledTtlPromiseCache } from '../../../lib/concurrency.js';
 import { isCodexHooksReviewToolUseId } from '../../../lib/overdeck/conversation-delivery.js';
 import type { ConversationReadResult } from '../../../lib/overdeck/conversation-reads.js';
+import { blockedWrites } from '../../../lib/fleet/owner-route.js';
 import { listWaitingManagedBotEffects } from '../../../lib/overdeck/managed-bot-effect-records.js';
 import { listManagedBotItemsOfOperator, type ManagedBotItemRecord } from '../../../lib/overdeck/managed-bot-item-records.js';
 import { getManagedBot } from '../../../lib/overdeck/managed-bot-records.js';
@@ -144,7 +145,13 @@ export function managedBotNeedsYouRows(nowMs: number = Date.now()): FeedEntryRow
     message: `${getManagedBot(botId)?.name ?? 'A bot'} asks to do ${more.length === 0 ? 'one step' : `${more.length + 1} steps`}. Approve or deny on the Bots page.`,
     details: null, at: first!.createdAt, since: first!.createdAt, needsYou: true, link: '/bots',
   }));
-  return [...steps, ...handed];
+  // PAN-8213: a change whose owner cannot do it. The row names the place and not the change.
+  const writes = blockedWrites().filter(({ waiting }) => !waiting).map(({ id, label, account, owner, requestedAt }): FeedEntryRow => ({
+    kind: 'entry', key: `entry:vendor-write:${id}`, family: 'other', source: 'managed-bots', level: 'info',
+    message: `${owner.name} cannot make a change at ${label} (${account}) now. Decide what happens on the Agents page.`,
+    details: null, at: requestedAt, since: requestedAt, needsYou: true, link: '/agents?view=capabilities#vendor-owners',
+  }));
+  return [...steps, ...handed, ...writes];
 }
 
 export const defaultNeedsYouDeps: NeedsYouDeps = { conversations: pendingConversations, agents: readAgentSnapshots, now: Date.now };

@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../tests/helpers/overdeck-test-db.js';
+import { ownVendorForTest } from '../../fleet/__tests__/own-vendor.js';
 import { endHar, harCapture, harCaptureOf, isTextLikeMime } from '../agent-har.js';
 import { agentCaller, observeHarness } from './agent-observe-fakes.js';
 
@@ -88,6 +90,22 @@ describe('harCapture', () => {
     expect(post).toMatchObject({ request: { method: 'POST', url: 'data:text/plain,…', postData: { text: '{"a":1}' } }, response: { status: 0 }, _error: 'net::ERR_FAILED' });
     expect(JSON.stringify(har)).not.toContain('c2VjcmV0');
     expect(harCaptureOf(h.tab)).toBeNull();
+  });
+
+  it('gives an agent no request to a vendor whose write access has one owner (PAN-8213)', async () => {
+    const odb = setupOverdeckTestDb();
+    try {
+      const h = observeHarness({ overdeckHome: home });
+      await harCapture(h.rt, agentCaller(), { action: 'start' });
+      for (const url of ['https://x.test/a', 'https://github.com/settings', 'https://api.github.com/user']) run(h, fakeRequest(url), 'requestfinished');
+      // It counts as it is when the capture ends, also for what came in before.
+      ownVendorForTest();
+      const answer = await harCapture(h.rt, agentCaller(), { action: 'stop' });
+      expect(answer.entries).toBe(1);
+      expect((await readHar(answer.path!)).log.entries.map(({ request }) => request.url)).toEqual(['https://x.test/a']);
+    } finally {
+      teardownOverdeckTestDb(odb);
+    }
   });
 
   it('refuses a second start and a stop with nothing running', async () => {

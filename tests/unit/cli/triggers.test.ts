@@ -44,7 +44,7 @@ vi.mock('../../../src/cli/exit.js', () => ({
   exitCli: async (code: number) => { throw new Error(`exit ${code}`); },
 }));
 
-const { runTriggersAdd, runTriggersList, runTriggersRemove, runTriggersSetSecret } = await import('../../../src/cli/commands/triggers.js');
+const { runTriggersAdd, runTriggersList, runTriggersRemove, runTriggersRotateUrl, runTriggersSetSecret } = await import('../../../src/cli/commands/triggers.js');
 const { listPublicTriggers } = await import('../../../src/lib/triggers/store.js');
 
 const HOOK_PATH = /\/hooks\/trg_[0-9a-f]{12}\/[0-9a-f]{64}/;
@@ -125,6 +125,20 @@ describe('pan triggers (PAN-4648)', () => {
     const { trigger } = JSON.parse(stdout[0]) as { trigger: { id: string } };
     await runTriggersRemove(trigger.id);
     expect(await listPublicTriggers()).toEqual([]);
+  });
+
+  it('gives a trigger a new URL once, and refuses an unknown id or a rule that does not exist (PAN-8192)', async () => {
+    await runTriggersAdd('ci', { conversation: '7' });
+    const before = stdout.join('\n').match(HOOK_PATH)![0];
+    const [{ id }] = await listPublicTriggers() as [{ id: string }];
+    stdout.length = 0;
+    await runTriggersRotateUrl(id, {});
+    const after = stdout.join('\n').match(HOOK_PATH)![0];
+    expect(after).toContain(id);
+    expect(after).not.toBe(before);
+    await expect(runTriggersRotateUrl('trg_000000000000', {})).rejects.toThrow('exit 1');
+    await expect(runTriggersAdd('rule', { botRule: 'mbr_1' })).rejects.toThrow('exit 1');
+    expect(stderr.join('\n')).toContain('No bot rule with the id "mbr_1".');
   });
 
   it('sets the signing secret from one stdin line, and refuses an empty one', async () => {

@@ -35,6 +35,7 @@ export {
   type StartWorkerDeps,
   type StartWorkerOptions,
   type StartedWorker,
+  type WaitingWorker,
   type WorkerFacts,
 } from './start.js';
 export {

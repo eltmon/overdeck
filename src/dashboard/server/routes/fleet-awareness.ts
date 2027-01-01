@@ -166,6 +166,17 @@ export async function buildFleetIssueActivity(issueId: string, deps: IssueActivi
   return { machines: [{ ...self, self: true, ...local }, ...remote] };
 }
 
+/** The linked machines that are a Mac, as each says itself. One that does not answer is left out (PAN-8196). */
+export async function listLinkedMacs(deps: Pick<FleetAwarenessDeps, 'links' | 'status'> & { search?: PeerSearch } = defaultFleetAwarenessDeps()): Promise<{ environmentId: string; label: string }[]> {
+  const links = await onlineLinks(deps);
+  const answers = await Promise.all(links.map((link) => askPeer(link, '/api/environment', deps.search ?? defaultPeerSearch)));
+  return links.flatMap(({ environmentId, label }, index) => {
+    const answer = answers[index]!;
+    const os = 'json' in answer ? (answer.json as { platform?: { os?: unknown } } | null)?.platform?.os : null;
+    return os === 'darwin' ? [{ environmentId, label }] : [];
+  });
+}
+
 const issueActivityRoute = HttpRouter.add(
   'GET',
   '/api/fleet/issues/:id/activity',

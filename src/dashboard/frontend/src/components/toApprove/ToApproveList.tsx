@@ -27,10 +27,10 @@ import { AutomaticSummary } from './AutomaticApproval';
 import { ToApproveCard } from './ToApproveCard';
 
 const OUTCOMES: Partial<Record<ToApproveStatus, string>> = {
-  sent: 'Approved', declined: 'Declined', withdrawn: 'Deleted by the writer', expired: 'Not answered within 7 days',
+  sent: 'Approved', declined: 'Declined', withdrawn: 'Deleted by the writer', expired: 'Not answered within 7 days', disconnected: 'Deleted, because you disconnected the account',
 };
 const ANSWER_OUTCOMES: Partial<Record<ToApproveStatus, string>> = {
-  sent: 'Sent', declined: 'Not sent', expired: 'Not answered within 7 days',
+  sent: 'Sent', declined: 'Not sent', expired: 'Not answered within 7 days', disconnected: 'Deleted, because you disconnected the account',
   // Only a message that a conversation prepared can end like this (PAN-8348).
   withdrawn: 'Replaced by a newer message',
 };
@@ -51,7 +51,7 @@ function DecidedRow({ entry, marked }: { entry: ToApproveDecided; marked: boolea
       </p>
       <div className="max-h-40 overflow-y-auto overscroll-contain">
         {entry.editedText !== null && <p className="text-muted-foreground">{answer ? 'Overdeck wrote' : `${writerOf(entry)} wrote`}</p>}
-        <p className={text}>{entry.text.trim() === '' ? '(no text)' : entry.text}</p>
+        {entry.status !== 'disconnected' && <p className={text}>{entry.text.trim() === '' ? '(no text)' : entry.text}</p>}
         {entry.editedText !== null && <><p className="mt-1.5 text-muted-foreground">Your edit</p><p className={text}>{entry.editedText}</p></>}
       </div>
       {entry.files !== undefined && entry.files.passedOn.length > 0 && <p className="break-words text-muted-foreground">{`${answer ? 'Sent' : 'Passed on'}: ${entry.files.passedOn.join(', ')}`}</p>}

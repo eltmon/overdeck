@@ -50,6 +50,8 @@ export interface ManagedBotGrant {
   readonly createdAt: string
   readonly expiresAt: string | null
   readonly revokedAt: string | null
+  /** The grant of a role in Discord that this person had when Overdeck looked last (PAN-8195). It ends with that one. */
+  readonly parentId?: string
 }
 
 /** For whom and from where a job acts. Written once, when the job is filed. */

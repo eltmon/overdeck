@@ -8,7 +8,7 @@
  *
  * The log carries ids and outcomes only, never a name of a file.
  */
-import type { DelegationProvider } from '@overdeck/contracts';
+import type { MessageService } from '@overdeck/contracts';
 
 import { type ForeignMessageRecord, getForeignMessageSetting, setForeignMessageFiles, setForeignMessageSetting } from '../../../lib/overdeck/foreign-message-records.js';
 import { withNotSent } from './chat-file-lines.js';
@@ -23,7 +23,7 @@ export const FILES_REFUSED_MS = 7 * 24 * 3_600_000;
 export type AnswerSource =
   | { readonly entryId: string }
   | {
-      readonly door: DelegationProvider;
+      readonly door: MessageService;
       readonly payload: unknown;
       readonly writer: { readonly id: string; readonly name: string | null };
       readonly place: { readonly key: string; readonly label: string };

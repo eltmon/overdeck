@@ -16,6 +16,7 @@ import { callTool, connectClient, resultJson } from '../../../../../tests/unit/l
 import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
 import { runAgentsList } from '../../../../cli/commands/agents.js';
 import type { A2aAgent } from '../../../../lib/fleet/client-transport.js';
+import { admitQueue, a2aQueueTarget, LOCAL_WORKERS } from '../../../../lib/fleet/queue-admit.js';
 import { catalogTags } from '../../../../lib/fleet/tags-catalog.js';
 import { requiredScopeFor } from '../../route-scopes.js';
 import { listRegisteredSpecialists } from '../../services/agent-directory-external.js';
@@ -159,5 +160,48 @@ describe('discover.ac2: a filter tells nothing about what the caller may not see
     expect((await save({ id: SHARED, tags: ['x'] })).status).toBe(409);
     const { changes } = await (await door('GET', `/api/agent-directory/targets/history?id=${encodeURIComponent(SHARED)}`)).json() as { changes: unknown[] };
     expect(changes).toHaveLength(2);
+  });
+});
+
+describe('how many jobs a target does at once (PAN-8212)', () => {
+  const PHONE = 'a2a/phone.example/qa';
+  const LIMIT = '/api/agent-directory/targets/limit';
+  const loads = async (credential: DashboardCredential) => {
+    auth.credential = credential;
+    const { targets } = await (await door('GET', '/api/agent-directory/targets')).json() as DelegationTargetsResponse;
+    return Object.fromEntries(targets.map(({ id, load }) => [id, load]));
+  };
+  beforeEach(() => { specialists = [external('phone.example/qa')]; });
+
+  it('counts the work of an external agent and of the local workers, and leaves a bot to its own computer', async () => {
+    for (const workerId of ['one', 'two']) admitQueue({ workerId, delegationId: null, target: a2aQueueTarget(specialists[0]!), request: { task: 'a private brief' } });
+    admitQueue({ workerId: 'three', delegationId: null, target: LOCAL_WORKERS, request: {} });
+    const seen = await loads(AGENT);
+    expect(seen[PHONE]).toMatchObject({ limit: 1, standard: 1, isSet: false, active: 1, waiting: 1, waitingSince: expect.any(String) });
+    expect(seen[`${HERE}/role:worker`]).toMatchObject({ limit: null, standard: null, active: 1, waiting: 0, waitingSince: null });
+    expect(seen[`${HERE}/role:review`]).toBeUndefined();
+    expect((await loads(OPERATOR))[SHARED]).toBeUndefined();
+    expect(JSON.stringify(seen)).not.toContain('private brief');
+  });
+
+  it('only the operator in person changes a limit and sees who did', async () => {
+    for (const credential of [ADA, AGENT, { kind: 'internal-token' } as DashboardCredential]) {
+      auth.credential = credential;
+      for (const id of [PHONE, 'nobody']) {
+        expect((await door('POST', LIMIT, { id, revision: 0, limit: 5, waitMinutes: 15 })).status).toBe(403);
+        expect((await door('GET', `${LIMIT}/history?id=${encodeURIComponent(id)}`)).status).toBe(403);
+      }
+    }
+    expect([requiredScopeFor('POST', LIMIT), requiredScopeFor('GET', `${LIMIT}/history`)]).toEqual(['admin', 'admin']);
+
+    auth.credential = OPERATOR;
+    const save = (body: object) => door('POST', LIMIT, { id: PHONE, revision: 0, limit: 3, waitMinutes: 30, ...body });
+    expect(await (await save({})).json()).toMatchObject({ limit: 3, waitMinutes: 30, revision: 1 });
+    const stale = await save({ limit: 9 });
+    expect([stale.status, await stale.json()]).toEqual([409, expect.objectContaining({ code: 'stale-revision', revision: 1 })]);
+    for (const body of [{ limit: 0 }, { limit: '4' }, { waitMinutes: 0 }, { id: SHARED }]) expect((await save({ revision: 1, ...body })).status).toBe(400);
+    expect((await save({ id: 'nobody' })).status).toBe(404);
+    expect((await loads(OPERATOR))[PHONE]).toMatchObject({ limit: 3, isSet: true, waitMinutes: 30, revision: 1 });
+    expect(await (await door('GET', `${LIMIT}/history?id=${encodeURIComponent(PHONE)}`)).json()).toEqual({ changes: [{ at: expect.any(String), revision: 1, author: 'You', limit: 3, waitMinutes: 30 }] });
   });
 });

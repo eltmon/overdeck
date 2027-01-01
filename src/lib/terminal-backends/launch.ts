@@ -257,14 +257,18 @@ export async function launchAgentPane(
       await repairWorkspaceFeatureBranchUpstreams(request.issueId, request.cwd);
     }
     await preTrustClaudeCodeCwd(request);
-    const argv = await applyCpuClass(request);
+    // PAN-8213: no credential of a vendor that one agent alone writes at, whatever harness starts or starts again here.
+    // Lazy, as above. A throw ends the launch.
+    const { guardPane } = await import('../fleet/owner-restrict.js');
+    const guarded = await guardPane({ project: await projectEnvForLaunch(request), own: request.env, argv: request.argv });
+    const argv = await applyCpuClass({ ...request, argv: guarded.argv });
     const pane = await Effect.runPromise(
       resolved.startAgent(workspace, {
         kind: request.tokens.harness,
         argv,
         // PAN-6352: an unattended pane must never stop on Claude Code's "This session belongs to another account" menu.
         // PAN-6755: an agent pane loads no claude.ai connectors. Last, so no project secret re-enables them.
-        env: { ...(await projectEnvForLaunch(request)), ...request.env, ...claudeLaunchEnv(request.tokens.harness, request.tokens.role, await claudeProgramEnv()) },
+        env: { ...guarded.env, ...claudeLaunchEnv(request.tokens.harness, request.tokens.role, await claudeProgramEnv()) },
         tokens: request.tokens,
         name: request.agentId,
         cwd: request.cwd,

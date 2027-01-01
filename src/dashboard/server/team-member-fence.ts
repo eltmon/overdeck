@@ -31,7 +31,7 @@ export interface MemberRoute {
   action: TeamAction | 'principal';
 }
 
-/** All HTTP member routes: the six of PAN-630 D-6, the three shared-queue routes of PAN-6520 D-14, the seven team-social routes of PAN-6521, and those of PAN-8187 and PAN-8188, where a grant for one bot decides. */
+/** All HTTP member routes: the six of PAN-630 D-6, the three shared-queue routes of PAN-6520 D-14, the seven team-social routes of PAN-6521, and those of PAN-8187, PAN-8188 and PAN-8198, where a grant for one bot decides. */
 export const MEMBER_ROUTES: readonly MemberRoute[] = [
   { method: 'GET', pattern: '/api/team/me', action: 'principal' },
   { method: 'GET', pattern: '/api/team/projects/:projectKey/work', action: 'read' },
@@ -62,6 +62,23 @@ export const MEMBER_ROUTES: readonly MemberRoute[] = [
   { method: 'POST', pattern: '/api/managed-bots/chats/:id/invite', action: 'principal' },
   { method: 'POST', pattern: '/api/managed-bots/chats/:id/remove', action: 'principal' },
   { method: 'POST', pattern: '/api/managed-bots/chats/:id/state', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/shared', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/shared/:id', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/invites/accept', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/:id/members', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/:id/shared', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/:id/shared', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/:id/shared/events', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/handoffs', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/handoffs', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/handoffs/:id', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/handoffs/:id/cancel', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/rooms', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/rooms/:id', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/rooms/:id/posts', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/rooms/:id/files', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/rooms/files/:id', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/rooms/:id/stop', action: 'principal' },
   { method: 'GET', pattern: '/api/managed-bots/:id/memory', action: 'principal' },
   { method: 'POST', pattern: '/api/managed-bots/:id/memory', action: 'principal' },
   { method: 'GET', pattern: '/api/managed-bots/memory/:id', action: 'principal' },
@@ -79,6 +96,12 @@ export const MEMBER_ROUTES: readonly MemberRoute[] = [
   { method: 'GET', pattern: '/api/managed-bots/work', action: 'principal' },
   { method: 'GET', pattern: '/api/managed-bots/work/:id', action: 'principal' },
   { method: 'POST', pattern: '/api/managed-bots/work/:id/stop', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/rules', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/rules/rooms', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/rules/:id', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/:id/rules/preview', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/:id/rules', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/rules/:id/change', action: 'principal' },
 ];
 
 export const TEAM_ROUTE_NOT_SHARED_MESSAGE = "A teammate's access reaches only the shared-project routes";

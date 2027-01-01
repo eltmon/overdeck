@@ -64,7 +64,7 @@ export interface PolicyDeps {
   directory?: () => Promise<readonly PolicyTarget[]>;
 }
 
-async function readDirectory(): Promise<readonly PolicyTarget[]> {
+export async function readPolicyDirectory(): Promise<readonly PolicyTarget[]> {
   const { buildTargetDirectory } = await import('../../dashboard/server/services/agent-directory-targets.js');
   return buildTargetDirectory().policyTargets();
 }
@@ -93,7 +93,7 @@ export function matchPolicyOf(routes: readonly PolicyRoute[], revision: number, 
 }
 
 /** The policy for one job, as it is now. Throws `FleetPolicyError` while an error in it concerns the job. */
-export async function applyPolicy({ issueId, scope = scopeOfIssue(issueId), task }: PolicyJob, { load = loadPolicy, directory = readDirectory }: PolicyDeps = {}): Promise<PolicySnapshot> {
+export async function applyPolicy({ issueId, scope = scopeOfIssue(issueId), task }: PolicyJob, { load = loadPolicy, directory = readPolicyDirectory }: PolicyDeps = {}): Promise<PolicySnapshot> {
   const matched = task !== undefined;
   let targets: readonly PolicyTarget[] = [];
   const { routes, rules, problems, revision } = await load(scope, async () => {

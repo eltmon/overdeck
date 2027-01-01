@@ -125,10 +125,12 @@ describe('bot task tools (PAN-6363)', () => {
     const tasks = [{ name: 'fix', brief: 'Fix it.', repo: 'api' }];
     await callTool(session, 'start_bot_issue', { issue: 'pan-12', operationId: 'operation-1' });
     await callTool(session, 'start_bot_workers', { issue: 'PAN-12', tasks, operationId: 'operation-2' });
+    await callTool(session, 'send_bot_file', { path: 'report.md', operationId: 'operation-3' });
     expect(resultJson(await callTool(session, 'read_bot_work', {}))).toEqual({ work: [] });
     expect(api.calls.map(({ path, body }) => [path, body])).toEqual([
       ['/api/managed-bots/effects', { action: 'issue.start', resource: 'PAN-12', args: {}, operationId: 'operation-1' }],
       ['/api/managed-bots/effects', { action: 'workers.start', resource: 'PAN-12', args: { tasks }, operationId: 'operation-2' }],
+      ['/api/managed-bots/effects', { action: 'thread.file', resource: 'thread', args: { path: 'report.md' }, operationId: 'operation-3' }],
       ['/api/managed-bots/work', undefined],
     ]);
   });

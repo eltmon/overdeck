@@ -1,5 +1,6 @@
 // The delegation log (PAN-8211): one record for each piece of work that one agent or person hands to another.
 import type { CostBasis, DelegationOutcome } from "./agent-directory"
+import type { DelegationQueueTicket } from "./delegation-queue"
 
 /** How a delegation ended. `refused` is Overdeck's own answer; `rejected` is the target's. */
 export type DelegationLogOutcome = DelegationOutcome | "refused"
@@ -10,8 +11,8 @@ export type DelegationLogState = "queued" | "running" | "ended"
 /** `sent`: asked for here. `received`: a linked machine asked this one. */
 export type DelegationDirection = "sent" | "received"
 
-/** Where the work runs: on this computer, on a linked machine, or at an external A2A agent. */
-export type DelegationRoute = "local" | "machine" | "a2a"
+/** Where the work runs: on this computer, on a linked machine, at an external A2A agent, or at the one bot that writes at a vendor (PAN-8213). */
+export type DelegationRoute = "local" | "machine" | "a2a" | "owner"
 
 export interface DelegationParty {
   readonly kind: string
@@ -31,7 +32,7 @@ export interface DelegationCandidate {
 export type DelegationSelectionKind = "override" | "matched" | "policy"
 
 /** `by-description`: the caller named the target and required no capability, so nothing was matched. */
-export type DelegationMatchRule = "named-target" | "only-match" | "policy-preference" | "lowest-id" | "by-description" | "operator-exception"
+export type DelegationMatchRule = "named-target" | "only-match" | "policy-preference" | "playbook-preference" | "lowest-id" | "by-description" | "operator-exception"
 
 /** The decision about a target at the time it was made (PAN-8208). It is kept as it was, whatever the tags or the policy say later. */
 export interface DelegationMatch {
@@ -65,6 +66,25 @@ export interface DelegationPolicyReceipt {
   readonly rules: readonly string[]
 }
 
+/** A change at a vendor that only its owner makes (PAN-8213). It holds no key and no argument of a step. */
+export interface DelegationWrite {
+  readonly vendor: string
+  readonly account: string
+  /** The bot that owned the account; null for a reader who may not see it. */
+  readonly owner: { readonly id: string; readonly label: string } | null
+  /** The revision of the ownership. Another one voids what was allowed under this one. */
+  readonly revision: number
+}
+
+/** The run of a playbook that a delegation is a step of (PAN-8214). */
+export interface DelegationPlaybook {
+  readonly id: string
+  /** The version that the run keeps, also after an edit of the playbook. */
+  readonly revision: number
+  readonly run: string
+  readonly step: string
+}
+
 export interface DelegationSelection {
   readonly kind: DelegationSelectionKind
   readonly rule: string
@@ -78,6 +98,8 @@ export interface DelegationSelection {
   readonly match?: DelegationMatch
   /** Absent when nothing was started or sent (PAN-8209). */
   readonly policy?: DelegationPolicyReceipt
+  /** Only for a change at a vendor that has one owner (PAN-8213). */
+  readonly write?: DelegationWrite
   /** The decisions of earlier tries, oldest first. */
   readonly earlier?: ReadonlyArray<{ readonly match: DelegationMatch; readonly candidates: readonly DelegationCandidate[] }>
 }
@@ -106,12 +128,19 @@ export interface DelegationLogDetail {
   readonly reviewRoute: string | null
 }
 
-/** One answer about a delegation, oldest first. `failed` is a request that was admitted and then reached no worker. */
+/**
+ * One answer about a delegation, oldest first. `failed` is a request that was admitted and then reached no worker.
+ * `waiting`: every place at the target was taken, so it stands in line (PAN-8212).
+ * The others belong to a change at a vendor with one owner (PAN-8213): `asked`, the operator has to decide; `decided`, a
+ * person did; `granted`, the owner got the account for one step; `wrote`, how that step ended.
+ */
 export interface DelegationDecision {
   readonly at: string
-  readonly kind: "admitted" | "refused" | "failed" | "canceled"
+  readonly kind: "waiting" | "admitted" | "refused" | "failed" | "canceled" | "asked" | "decided" | "granted" | "wrote"
   readonly code: string | null
   readonly reason: string | null
+  /** Who decided, as a role and never as a sign-in. Absent when Overdeck did. */
+  readonly by?: "operator"
 }
 
 export interface DelegationUsage {
@@ -139,15 +168,15 @@ export interface DelegationLogRecord {
   readonly targetModel: string | null
   readonly capabilities: readonly string[]
   readonly selection: DelegationSelection
-  readonly playbook: { readonly id: string; readonly step: string | null } | null
+  readonly playbook: DelegationPlaybook | null
   readonly workerId: string | null
   /** The start of the task without secrets. */
   readonly summary: string
   /** Whether the full task is stored too. */
   readonly hasText: boolean
   readonly state: DelegationLogState
-  /** 1 is next; null once it is not waiting. */
-  readonly queuePosition: number | null
+  /** Its place in the line of its target (PAN-8212); null while it is checked or started, and once it is not waiting. */
+  readonly queue: DelegationQueueTicket | null
   readonly outcome: DelegationLogOutcome | null
   readonly reason: string | null
   readonly decisions: readonly DelegationDecision[]

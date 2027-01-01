@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { OVERDECK_HOME, SYNC_SOURCES, isDevMode } from './paths.js';
 import { listProjectsSync } from './projects.js';
-import { fleetPolicyFile, resolveProjectContextFile } from './context-layers/layers.js';
+import { fleetPlaybooksDir, fleetPolicyFile, resolveProjectContextFile } from './context-layers/layers.js';
 import { summarizeSyncInputChanges } from './sync-change-summary.js';
 
 /**
@@ -63,10 +63,14 @@ function collectSyncInputs(): Record<string, string> {
 
   const operatorPolicy = fleetPolicyFile(null);
   if (existsSync(operatorPolicy)) inputs['fleet-policy'] = digestFile(operatorPolicy);
+  const operatorPlaybooks = fleetPlaybooksDir(null);
+  if (existsSync(operatorPlaybooks)) addDirectoryDigests(inputs, 'fleet-playbooks', operatorPlaybooks);
 
   for (const { key, config } of listProjectsSync()) {
     const policy = fleetPolicyFile(config.path);
     if (existsSync(policy)) inputs[`fleet-policy/${key}`] = digestFile(policy);
+    const playbooks = fleetPlaybooksDir(config.path);
+    if (existsSync(playbooks)) addDirectoryDigests(inputs, `fleet-playbooks/${key}`, playbooks);
 
     const projectMd = resolveProjectContextFile(config.path);
     if (existsSync(projectMd)) {

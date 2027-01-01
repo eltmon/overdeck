@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../tests/helpers/overdeck-test-db.js';
+import { ownVendorForTest } from '../../fleet/__tests__/own-vendor.js';
 import type { BrowserHostInternals } from '../host-types.js';
 import { agentCaller, observeHarness } from './agent-observe-fakes.js';
 
@@ -38,13 +40,13 @@ afterEach(async () => {
 });
 
 /** A download whose save the test finishes (also before the save starts). */
-function heldDownload(name: string) {
+function heldDownload(name: string, site = 'https://a.test') {
   const done = Promise.withResolvers<void>();
   return {
     finish: () => done.resolve(),
     download: {
       suggestedFilename: () => name,
-      url: () => `https://a.test/${name}`,
+      url: () => `${site}/${name}`,
       saveAs: async (target: string) => {
         await done.promise;
         await writeFile(target, 'file-bytes');
@@ -81,6 +83,22 @@ describe('download', () => {
     expect(answer).toMatchObject({ state: 'completed', fileName: 'report.csv', path: expected, sizeBytes: 10 });
     expect(await readFile(expected, 'utf8')).toBe('file-bytes');
     expect(h.tab.control.agentId).toBe('agent-pan-1');
+  });
+
+  it('gives an agent no file of a vendor whose write access has one owner (PAN-8213)', async () => {
+    const odb = setupOverdeckTestDb();
+    try {
+      ownVendorForTest();
+      const h = await harness();
+      const held = heldDownload('export.csv', 'https://github.com');
+      clickEffect.current = () => {
+        h.page.emit('download', held.download);
+        held.finish();
+      };
+      await expect(download(h.rt, agent(), { target: { ref: 'aria-ref=1-e2' } })).rejects.toMatchObject({ code: 'browser_vendor_owned' });
+    } finally {
+      teardownOverdeckTestDb(odb);
+    }
   });
 
   it('answers inProgress at the deadline, and a later call by id answers the completed item', async () => {

@@ -7,7 +7,7 @@
  * brings along whether the caller may give it work and whether it can be reached. No tag changes that.
  *
  * One target must have all the tags. Of those that have them, the policy's lowest rank wins, then its
- * tie-breaking tags, and then the lowest qualified id, never the order of the list. A request without tags
+ * tie-breaking tags, then the agent that the step of a playbook prefers (PAN-8214), and then the lowest qualified id, never the order of the list. A request without tags
  * chose its target itself, by its description; the answer says so and claims no match.
  *
  * `MatchPolicy` comes from the fleet policy (PAN-8209, `policy-apply.ts`). A target that it forbids takes no such
@@ -16,10 +16,11 @@
  */
 import type { DelegationCandidate, DelegationTarget } from '@overdeck/contracts';
 
+import { sameAgent } from './policy-compile.js';
 import { normalizeTag, parseTags } from './tags-catalog.js';
 
 /** Raise this with every change of how `resolveMatch` chooses. */
-export const MATCH_RULE_VERSION = 2;
+export const MATCH_RULE_VERSION = 3;
 
 export interface MatchPreference {
   /** A kind of work, such as `review`; null is for every kind that has no preference of its own. */
@@ -46,11 +47,13 @@ export interface MatchRequest {
   readonly taskType?: string | null;
   /** The id of the one target that the caller wants. */
   readonly targetId?: string | null;
+  /** An agent that wins only when the policy leaves several. It gives no right and never wins against the policy. */
+  readonly prefer?: string | null;
   /** Why this door cannot hand the work to a target, or null when it can. */
   readonly refuses?: (target: DelegationTarget) => string | null;
 }
 
-export type MatchRule = 'named-target' | 'only-match' | 'policy-preference' | 'lowest-id' | 'by-description';
+export type MatchRule = 'named-target' | 'only-match' | 'policy-preference' | 'playbook-preference' | 'lowest-id' | 'by-description';
 
 export type MatchRefusalCode =
   /** Neither a capability nor a target. */
@@ -102,7 +105,7 @@ const byId = (a: DelegationTarget, b: DelegationTarget): number => (a.id < b.id 
 const lacks = (target: DelegationTarget, tags: readonly string[]): string[] => tags.filter((tag) => !target.tags.some((has) => has.tag === tag));
 
 export function resolveMatch(request: MatchRequest, visible: readonly DelegationTarget[], policy: MatchPolicy = NO_PREFERENCES): MatchResult {
-  const { tags, taskType = null, targetId = null } = request;
+  const { tags, taskType = null, targetId = null, prefer = null } = request;
   const targets = [...visible].sort(byId);
   const { ranks, tieBreak = [], forbid = [] } = policy.preferences.find((preference) => taskType !== null && preference.taskType === taskType) ?? policy.preferences.find((preference) => preference.taskType === null) ?? { ranks: [] };
   const closedTo = (target: DelegationTarget): string | null => {
@@ -160,5 +163,7 @@ export function resolveMatch(request: MatchRequest, visible: readonly Delegation
   if (eligible.length === 1) return choose(targets, winner, 'only-match', `${has}, and no other agent that has this can take the work.`);
   if (preferred.length === 1) return choose(targets, winner, 'policy-preference', `${has}, and the policy prefers it.`);
   if (first.length === 1) return choose(targets, winner, 'policy-preference', `${has}. ${preferred.length} agents are equally good, and the policy then prefers ${deciding.join(', ')}.`);
+  const named = prefer === null ? undefined : first.find(({ id }) => sameAgent(prefer, id));
+  if (named) return choose(targets, named, 'playbook-preference', `${has}. ${first.length} agents are equally good for the policy, and the playbook prefers it.`);
   return choose(targets, winner, 'lowest-id', `${has}. ${first.length} agents are equally good, and its id comes first.`);
 }

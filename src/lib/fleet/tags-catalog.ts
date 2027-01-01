@@ -14,7 +14,8 @@
  * the agent says about itself. Every change is one transaction with one line of history, which two
  * triggers keep from being changed or deleted. Values that are already so change nothing.
  *
- * `write:<vendor>` says who owns the write access to a vendor. PAN-8213 derives it; nobody can type it.
+ * `write:<vendor>` says who owns the write access to a vendor. `owner-assign.ts` (PAN-8213) derives it, and the caller of `list` brings
+ * it along. Nobody can type or import it, and one that got into the table in another way is left out.
  */
 import type { DelegationTarget, TargetChange, TargetOrigin, TargetReachability, TargetTag, TargetValues } from '@overdeck/contracts';
 
@@ -102,7 +103,7 @@ export function parseTags(raw: readonly unknown[]): string[] {
     if (tag === null || (!PLAIN_WORDS.test(tag) && findSecretMatches(String(text)).length > 0)) {
       throw new TagError('invalid-tag', `A tag has letters a to z, digits and . + # -, at most ${TAG_MAX_LENGTH} characters, and at most one colon, for example mobile-qa or lang:c++.`);
     }
-    if (/^write(?::|$)/.test(tag)) throw new TagError('reserved-tag', `${tag} is reserved: who may write at a vendor is assigned, not tagged.`);
+    if (WRITE_TAG.test(tag)) throw new TagError('reserved-tag', `${tag} is reserved: who may write at a vendor is assigned, not tagged.`);
     if (spelled.has(tag)) throw new TagError('tag-collision', `${tag} is there twice${spelled.get(tag) === text ? '' : ', in two spellings'}. Keep one.`);
     spelled.set(tag, text as string);
   }
@@ -188,14 +189,15 @@ function seedFromCard(agentId: string, text: unknown, nowMs: number = Date.now()
 /** The first of these that says something describes the target. */
 const DESCRIBED_BY = ['operator', 'registry', 'profile', 'card'] as const;
 const TAGGED_BY = ['operator', 'registry'] as const;
+const WRITE_TAG = /^write(?::|$)/;
 const NOT_REACHABLE: Readonly<Record<Exclude<TargetReachability, 'reachable'>, string>> = {
   connecting: 'Overdeck is still connecting to its computer.',
   unreachable: 'It cannot be reached now.',
   'not-linked': 'Its computer is not linked to this one.',
 };
 
-/** What the caller may see, by name and then id. A target that they may not see leaves no trace. */
-function list(candidates: readonly TargetCandidate[], accessOf: (candidate: TargetCandidate) => TargetAccess): DelegationTarget[] {
+/** What the caller may see, by name and then id. A target that they may not see leaves no trace. `assigned` has the tags `write:<vendor>` by target. */
+function list(candidates: readonly TargetCandidate[], accessOf: (candidate: TargetCandidate) => TargetAccess, assigned: ReadonlyMap<string, readonly string[]>): DelegationTarget[] {
   const db = catalogDatabase();
   return candidates.flatMap((candidate): DelegationTarget[] => {
     const access = accessOf(candidate);
@@ -203,8 +205,9 @@ function list(candidates: readonly TargetCandidate[], accessOf: (candidate: Targ
     const { id, kind, hostId, hostLabel, name, reachability, closed } = candidate;
     const said = Object.fromEntries(DESCRIBED_BY.map((origin) => [origin, origin === 'profile' ? { tags: [], description: candidate.description } : valuesOf(db, id, origin)])) as Record<(typeof DESCRIBED_BY)[number], TargetValues>;
     const describedBy = DESCRIBED_BY.find((origin) => said[origin].description !== null) ?? null;
-    const tags = [...new Set(TAGGED_BY.flatMap((origin) => said[origin].tags))].sort()
+    const curated = [...new Set(TAGGED_BY.flatMap((origin) => said[origin].tags))].filter((tag) => !WRITE_TAG.test(tag))
       .map((tag): TargetTag => ({ tag, origins: TAGGED_BY.filter((origin) => said[origin].tags.includes(tag)) }));
+    const tags = [...curated, ...(assigned.get(id) ?? []).map((tag): TargetTag => ({ tag, origins: ['assignment'] }))].sort((a, b) => (a.tag < b.tag ? -1 : 1));
     const unavailable = access.denied ?? closed ?? (reachability === 'reachable' ? null : NOT_REACHABLE[reachability]);
     return [{
       id, kind, hostId, hostLabel, name, tags, reachability, unavailable,

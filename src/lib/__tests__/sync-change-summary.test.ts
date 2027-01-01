@@ -111,5 +111,6 @@ describe('summarizeSyncInputChanges', () => {
 
   it('names the fleet policy once, whoever wrote it', () => {
     expect(summarizeSyncInputChanges({}, { 'fleet-policy': 'f1', 'fleet-policy/myn': 'f2' }).summary).toBe('the fleet policy changed');
+    expect(summarizeSyncInputChanges({}, { 'fleet-playbooks/a.yaml': 'f1', 'fleet-playbooks/myn/a.yaml': 'f2' }).summary).toBe('the playbooks changed');
   });
 });

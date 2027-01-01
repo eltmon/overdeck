@@ -55,8 +55,8 @@ beforeEach(() => {
       return onPost(path, body, init.method);
     }
     if (path === '/registry') return Response.json({ registry });
-    // Its own section, with its own test (`serve-grants.test.tsx`).
-    if (path === '/serving') return Response.json({ error: 'not here' }, { status: 403 });
+    // Sections of their own, with their own tests (`serve-grants.test.tsx`, `owner-route.test.tsx`).
+    if (path === '/serving' || path === '/vendors') return Response.json({ error: 'not here' }, { status: 403 });
     if (path === '/targets/history') {
       return Response.json({ changes: [{ at: '2026-12-31T12:00:00.000Z', revision: 3, origin: 'registry', author: { kind: 'registry', id: 'r', label: 'registry.example.com' }, before: { tags: ['old'], description: null }, after: { tags: ['screenshots'], description: null } }] });
     }

@@ -13,7 +13,7 @@
  * The global layer lives under ~/.overdeck (per-machine). Project and
  * Project and workspace context live outside the permanent state plane under
  * `.overdeck/`. The global and the project layer can also hold a `fleet.yaml`,
- * the fleet policy (PAN-8209). Reads retain a `.pan/context/` compatibility fallback.
+ * the fleet policy (PAN-8209), and a `playbooks/` folder (PAN-8214). Reads retain a `.pan/context/` compatibility fallback.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
@@ -84,6 +84,16 @@ export function fleetPolicyFile(projectRoot: string | null): string {
 /** The ownership table that `lib/fleet/policy-table.ts` writes from it for launch context. Null is the operator's. */
 export function fleetPolicyTableFile(projectKey: string | null): string {
   return join(globalContextDir(), 'fleet-policy', projectKey === null ? 'operator.md' : `project-${encodeURIComponent(projectKey)}.md`);
+}
+
+/** `playbooks/` beside the global or a project's context source, one YAML file each (PAN-8214, `lib/fleet/playbooks-parse.ts`). */
+export function fleetPlaybooksDir(projectRoot: string | null): string {
+  return join(projectRoot === null ? globalContextDir() : projectContextDir(projectRoot), 'playbooks');
+}
+
+/** The list that `lib/fleet/playbooks-table.ts` writes from them for launch context. Null is the operator's. */
+export function fleetPlaybooksTableFile(projectKey: string | null): string {
+  return join(globalContextDir(), 'fleet-playbooks', projectKey === null ? 'operator.md' : `project-${encodeURIComponent(projectKey)}.md`);
 }
 
 /** `<workspace>/.overdeck/context` — a workspace's layer directory. */

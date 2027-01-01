@@ -45,6 +45,8 @@ import { callerReaches, type BrowserCaller } from './agent-caller.js';
 import { runWithActionEffects, type ActionEffectsHost, type StepCheck } from './agent-effects.js';
 import { isForeignProfileTab, type ResolveOwnerProfile } from './agent-profile.js';
 import { listNotes as listStoredNotes } from './design/note-store.js';
+import { ownedVendorRefusal } from '../fleet/owner-assign.js';
+import { canonicalVendor } from '../fleet/owner-vendors.js';
 import { BrowserAgentError } from './agent-refs.js';
 import { HUMAN_CONTROL_MESSAGE, type AgentSessions, type SessionTab } from './agent-sessions.js';
 import type { ServerTab } from './host-types.js';
@@ -128,10 +130,19 @@ export interface TargetTab extends SessionTab {
 
 const EXTENSION_PAGE = /^chrome-extension:/i;
 
+/** PAN-8213: a page where the operator may be signed in, of a vendor whose write access has one owner. Its cookies are a key. */
+export function ownedVendorError(url: string): BrowserAgentError | null {
+  if (!/^https?:/i.test(url)) return null;
+  const vendor = canonicalVendor(url);
+  const message = vendor === null ? null : ownedVendorRefusal([vendor]);
+  return message === null ? null : new BrowserAgentError('browser_vendor_owned', message, { vendor });
+}
+
 const extensionPageError = () => new BrowserAgentError('extension_page', 'Agents cannot drive extension pages.');
 
 /**
- * D-11: an agent never drives an extension page (its tab's URL now, or as the snapshot names it).
+ * D-11: an agent never drives an extension page (its tab's URL now, or as the snapshot names it), nor one of a
+ * vendor with one writer (PAN-8213).
  * Runs `work` on the live tab unless refused; the refusal is thrown after `withLiveTab` returns,
  * since errors thrown inside it come back as host errors.
  */
@@ -142,15 +153,12 @@ async function unlessExtensionPage<A>(
 ): Promise<A> {
   const snapshotUrl = target.snapshot.navStatus._tag === 'Idle' ? '' : target.snapshot.navStatus.url;
   if (target.forAgent === true && EXTENSION_PAGE.test(snapshotUrl)) throw extensionPageError();
-  let refused = false;
+  let refused: BrowserAgentError | null = null;
   const result = await withLiveTab((tab) => {
-    if (target.forAgent === true && EXTENSION_PAGE.test(tab.page.url())) {
-      refused = true;
-      return Promise.resolve(undefined as A);
-    }
-    return work(tab);
+    if (target.forAgent === true) refused = EXTENSION_PAGE.test(tab.page.url()) ? extensionPageError() : ownedVendorError(tab.page.url());
+    return refused ? Promise.resolve(undefined as A) : work(tab);
   });
-  if (refused) throw extensionPageError();
+  if (refused) throw refused as BrowserAgentError;
   return result;
 }
 

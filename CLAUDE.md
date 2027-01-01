@@ -66,6 +66,9 @@
 | Capability tags (`/agents?view=capabilities`, `pan agents list`, `list_agents`): who may edit, registry import, what a tag never grants | [docs/agent-fleets/tags.md](docs/agent-fleets/tags.md) |
 | Delegation by capability (`pan worker run --capability`, `match_capability`): the matcher, the second match before the start, the operator's exception | [docs/agent-fleets/match.md](docs/agent-fleets/match.md) |
 | Fleet policy (`fleet.yaml`, `/agents?view=policy`): routes and house rules on every delegation, versions, the ownership table | [docs/agent-fleets/policy.md](docs/agent-fleets/policy.md) |
+| Playbooks (`playbooks/*.yaml`, `/agents?view=playbooks`): work in several steps, what a run keeps, a restart, who approves a step | [docs/agent-fleets/playbooks.md](docs/agent-fleets/playbooks.md) |
+| Limits and the waiting line (`delegation_queue`, `ControlsQueue`): jobs at once for a target, what is checked when a turn comes, who keeps which limit | [docs/agent-fleets/queue.md](docs/agent-fleets/queue.md) |
+| One writer for a vendor (`write:<vendor>`, `/agents?view=capabilities`): the owner, what launches leave out, how a change reaches the owner | [docs/agent-fleets/owner.md](docs/agent-fleets/owner.md) |
 | Roles, sub-roles, agent taxonomy, review architecture | [docs/ROLES.md](docs/ROLES.md), [docs/REVIEW-AGENT-ARCHITECTURE.md](docs/REVIEW-AGENT-ARCHITECTURE.md) |
 | Dashboard server architecture, WS endpoints, terminal protocol | [docs/DASHBOARD-ARCHITECTURE.md](docs/DASHBOARD-ARCHITECTURE.md) |
 | Terminal backends (Herdr default, tmux supported) | [docs/TERMINAL-BACKENDS.md](docs/TERMINAL-BACKENDS.md) |

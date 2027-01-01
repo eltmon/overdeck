@@ -264,6 +264,7 @@ async function newContext(options: RouteOptions = {}): Promise<BrowserContext> {
           costUsd: null, source: 'overdeck', transcript: { route: 'agent', agentId: 'agent-pan-1148' },
         }],
       });
+      if (path === '/api/playbooks/runs') return json({ runs: [], mayDecide: false });
       if (path === '/api/tts/health') return json({ ok: true, queue: 0, model: 'test-tts' });
       if (path === '/api/deacon/status') return json({
         isRunning: true,

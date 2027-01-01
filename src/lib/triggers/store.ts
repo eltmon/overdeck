@@ -4,7 +4,9 @@
  * The single read/write door for `${OVERDECK_HOME}/triggers.json`. A trigger is
  * a secret URL (`/hooks/<id>/<urlSecret>`) whose events either message one
  * existing conversation, start a new conversation in a project, or (PAN-6508)
- * hand a Jira automation delivery to Jira delegation for one project. A Jira
+ * hand a Jira automation delivery to Jira delegation for one project, or (PAN-8192)
+ * start the saved job of one rule of a managed bot, or (PAN-8197) take the events of Composio for the connected apps of the
+ * managed bots, which only the Bots page sets up. A Jira
  * trigger names the label that starts work and the Jira users who may act; it
  * takes no prompt template and no signature check. An older Overdeck refuses
  * a file that holds a Jira trigger ("unexpected shape").
@@ -46,12 +48,25 @@ export interface JiraTriggerTarget {
   allowedActors: Array<{ id: string; name: string }>;
 }
 
+/** One rule of a managed bot that waits for its webhook (PAN-8192). The rule holds the task and the limits. */
+export interface BotRuleTriggerTarget {
+  kind: 'bot-rule';
+  ruleId: string;
+}
+
+/** The events of the Composio project of the operator (PAN-8197). Each names the connection it belongs to. */
+export interface BotAppsTriggerTarget {
+  kind: 'bot-apps';
+}
+
 export type TriggerTarget =
   | { kind: 'conversation'; conversation: string }
   | { kind: 'project'; projectKey: string; model?: string; harness?: string; effort?: string }
-  | JiraTriggerTarget;
+  | JiraTriggerTarget
+  | BotRuleTriggerTarget
+  | BotAppsTriggerTarget;
 
-export type TriggerVerifyKind = 'none' | 'github' | 'stripe';
+export type TriggerVerifyKind = 'none' | 'github' | 'stripe' | 'composio';
 
 export interface TriggerRecord {
   id: string;
@@ -130,6 +145,8 @@ function isTarget(value: unknown): value is TriggerTarget {
   if (t.kind === 'project') {
     return typeof t.projectKey === 'string' && isOptionalString(t.model) && isOptionalString(t.harness) && isOptionalString(t.effort);
   }
+  if (t.kind === 'bot-rule') return typeof t.ruleId === 'string';
+  if (t.kind === 'bot-apps') return true;
   if (t.kind === 'jira') {
     return (
       typeof t.projectKey === 'string' &&
@@ -161,7 +178,7 @@ function isRecord(value: unknown): value is TriggerRecord {
     /^[0-9a-f]{64}$/.test(r.secretHash) &&
     isTarget(r.target) &&
     (r.template === null || typeof r.template === 'string') &&
-    (r.verify === 'none' || r.verify === 'github' || r.verify === 'stripe') &&
+    (r.verify === 'none' || r.verify === 'github' || r.verify === 'stripe' || r.verify === 'composio') &&
     (r.signingSecret === null || typeof r.signingSecret === 'string') &&
     typeof r.createdAt === 'string' &&
     isInbox(r.inbox)
@@ -240,7 +257,12 @@ function normalizeTarget(target: TriggerTarget): TriggerTarget {
     return normalized;
   }
   if (target?.kind === 'jira') return normalizeJiraTarget(target);
-  throw new Error("Trigger target kind must be 'conversation', 'project' or 'jira'");
+  if (target?.kind === 'bot-rule') {
+    if (typeof target.ruleId !== 'string' || !/^mbr_[0-9a-f]{32}$/.test(target.ruleId)) throw new Error('Bot rule target needs the id of a rule');
+    return { kind: 'bot-rule', ruleId: target.ruleId };
+  }
+  if (target?.kind === 'bot-apps') return { kind: 'bot-apps' };
+  throw new Error("Trigger target kind must be 'conversation', 'project', 'jira' or 'bot-rule'");
 }
 
 function normalizeJiraTarget(target: JiraTriggerTarget): JiraTriggerTarget {
@@ -275,13 +297,15 @@ export async function createTrigger(input: CreateTriggerInput): Promise<CreatedT
     throw new Error('A project target needs a prompt template');
   }
   const verify = input.verify ?? 'none';
-  if (verify !== 'none' && verify !== 'github' && verify !== 'stripe') {
-    throw new Error("Verification must be 'none', 'github' or 'stripe'");
+  if ((target.kind === 'bot-apps') !== (verify === 'composio')) throw new Error('The signature of Composio belongs to the apps of the bots');
+  if (verify !== 'none' && verify !== 'github' && verify !== 'stripe' && verify !== 'composio') {
+    throw new Error("Verification must be 'none', 'github', 'stripe' or 'composio'");
   }
   let signingSecret = input.signingSecret === undefined || input.signingSecret === '' ? null : input.signingSecret;
   if (target.kind === 'jira' && (template !== null || verify !== 'none' || signingSecret !== null)) {
     throw new Error('A Jira trigger takes no prompt template and no signature check');
   }
+  if (target.kind === 'bot-rule' && template !== null) throw new Error('A bot rule has its own task; leave out the prompt template');
   if (signingSecret !== null) validateSigningSecret(signingSecret);
   let generatedSigningSecret: string | null = null;
   if (verify === 'github' && signingSecret === null) {
@@ -334,6 +358,20 @@ export function setTriggerInbox(id: string, inbox: TriggerInbox | null): Promise
     const next = [...records];
     next[index] = updated;
     return { records: next, result: toPublicTrigger(updated) };
+  });
+}
+
+/**
+ * Gives a trigger a new address and forgets the old one at once (PAN-8192). The new one is returned here and never again. Returns
+ * null when no record has that id.
+ */
+export function rotateTriggerUrlSecret(id: string): Promise<{ trigger: PublicTrigger; hookPath: string } | null> {
+  const urlSecret = randomBytes(32).toString('hex');
+  return mutate((records) => {
+    const index = records.findIndex((record) => record.id === id);
+    if (index === -1) return { records, result: null };
+    const updated: TriggerRecord = { ...records[index]!, secretHash: hashUrlSecret(urlSecret) };
+    return { records: records.with(index, updated), result: { trigger: toPublicTrigger(updated), hookPath: `/hooks/${id}/${urlSecret}` } };
   });
 }
 

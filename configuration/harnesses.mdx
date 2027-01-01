@@ -790,6 +790,9 @@ Version one supports only `acp.permissionMode: auto`: Overdeck chooses an
 allow option the ACP agent actually advertised, preferring a session-scoped
 allow and then a one-shot allow. A configured ACP route fails loudly when its
 binary or saved authentication is missing; it never falls back to Claude Code.
+A new conversation whose `acp.kimi.binaryPath` doesn't work keeps your message and
+says "The path to Kimi Code in your Overdeck configuration does not work". It starts
+by itself when the path works again.
 
 For Claude Code and Codex permission modes, see
 [Permissions and agent guardrails](/configuration/permissions).
@@ -850,7 +853,10 @@ kimiCode:
 ```
 
 `kimiCode.binaryPath` lives in `~/.overdeck/config.yaml` only. A project
-`.pan.yaml` cannot set it.
+`.pan.yaml` cannot set it. When the path doesn't name a program that can run, a new
+conversation keeps your message and says "The path to Kimi Code in your Overdeck
+configuration does not work". Overdeck then looks nowhere else. Correct the path or
+remove it, and the conversation starts by itself.
 
 Then complete the one-time interactive login before starting a `kimi-code`
 session:
@@ -1690,7 +1696,9 @@ or DashScope model, Overdeck injects the native provider env var
 `~/.overdeck.env`.
 
 OpenAI subscription (ChatGPT/Codex) models need omp's own `openai-codex` login:
-run `pan ohmypi-auth login` (or `/login` inside omp). Anthropic models on
+run `pan ohmypi-auth login` (or `/login` inside omp). When Overdeck finds no such
+login, a new conversation keeps your message and says "Overdeck finds no ChatGPT
+sign-in for Oh My Pi. Use another coding agent for this model". Anthropic models on
 oh-my-pi need Anthropic API-key auth; subscription auth is blocked (see
 [ToS rules](#tos-rules)).
 

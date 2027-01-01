@@ -35,6 +35,9 @@ import {
 } from '../agents/permission-prompt.js';
 import { waitingToolCall, type WaitingToolCall } from '../agents/permission-prompt-start.js';
 import { recordPermissionAnswer, type EmitPermissionAnswer, type RecordedPermissionAnswer } from '../permission-answer-record.js';
+import { noteOwnerDenial } from '../fleet/owner-log.js';
+import { ownedToolRefusal } from '../fleet/owner-restrict.js';
+import { vendorsNamedIn } from '../fleet/owner-vendors.js';
 import { noteGivenAnswer } from '../given-answers.js';
 import { sessionFilePath } from '../runtimes/storage/claude-code.js';
 import { findClaudeSessionFileById } from './claude-session-file-search.js';
@@ -316,6 +319,11 @@ export async function guardConversationPermissionAnswer(
   const entry = entryForPrompt(prompt, listPermissionRequests(conv.name));
   const agentKey = entry?.agentKey ?? (prompt.fromAgent === null && !prompt.clipped ? 'main' : null);
   const toolName = entry?.toolName || prompt.header;
+  const owned = choice === 'deny' ? null : await ownedToolRefusal(toolName);
+  if (owned) {
+    await noteOwnerDenial({ actorId: conv.tmuxSession, issueId: conv.issueId, vendors: vendorsNamedIn(toolName ?? ''), what: 'A tool', code: owned.code, reason: owned.error });
+    return { refusal: { body: owned, status: 409 }, answered: nothing, failed: nothing };
+  }
   const answeredAt = new Date(now()).toISOString();
   if (agentKey && choice !== 'deny') noteOverdeckAllow(conv.name, agentKey, { toolName, inputPreview: entry?.toolInputPreview || null, since, answeredAt });
   return {

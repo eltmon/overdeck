@@ -20,6 +20,8 @@ import { DirectoryDetail } from './DirectoryDetail';
 import { DirectoryList } from './DirectoryList';
 import { DirectoryTree } from './DirectoryTree';
 import { ExplainMatch } from './match-explain';
+import { TracePlaybooks } from './playbooks-trace';
+import { ControlsQueue } from './queue-controls';
 import { ServedNote } from './serve-grants';
 import { buildDirectoryTree, entriesForNode, filterRows, visibleNodes, type DirectoryNode } from './directory-tree';
 import { useAgentDirectory } from './useAgentDirectory';
@@ -54,6 +56,10 @@ export function AgentsDirectory() {
   );
   const selectedEntryId = rows.some((row) => row.entry.id === url.entryId) ? url.entryId : rows[0]?.entry.id ?? null;
   const selectedEntry = selectedEntryId ? entriesById.get(selectedEntryId) ?? null : null;
+
+  /** How a delegation names this one as whoever asked. */
+  const callerId = selectedEntry?.kind !== 'agent' && selectedEntry?.kind !== 'conversation' ? null
+    : selectedEntry.transcript?.route === 'conversation' ? `conv-${selectedEntry.transcript.conversationName}` : selectedEntry.id;
 
   const focusPane = useCallback((pane: Pane) => {
     ({ tree: treeRef, list: listRef, detail: detailRef })[pane].current?.focus();
@@ -212,6 +218,12 @@ export function AgentsDirectory() {
                 <>
                   {selectedEntry?.servedOutside && <ServedNote />}
                   {selectedEntry && (selectedEntry.role === 'worker' || selectedEntry.delegation) && <ExplainMatch workerId={selectedEntry.id} />}
+                  {selectedEntry && callerId !== null && (
+                    <>
+                      <ControlsQueue callerId={callerId} live={selectedEntry.state === 'working'} className="mt-2" />
+                      <TracePlaybooks callerId={callerId} issueId={selectedEntry.issueId} live={selectedEntry.state === 'working'} className="mt-2" />
+                    </>
+                  )}
                 </>
               )} />
           </div>

@@ -4,7 +4,7 @@
  * decides anything, and hands the id on to whoever starts the work. Never throws; null means that
  * nothing is recorded, and the work goes on.
  */
-import type { DelegationParty, DelegationSelection } from '@overdeck/contracts';
+import type { DelegationParty, DelegationPlaybook, DelegationSelection } from '@overdeck/contracts';
 
 import { getAgentState } from '../agents/agent-state-read.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
@@ -14,7 +14,7 @@ import { normalizeTag } from './tags-catalog.js';
 /** Raise this with every change of how a rule below is chosen. */
 export const DELEGATION_RULE_VERSION = 2;
 
-/** A door names each field. It never spreads a request body into this: `stranger`, `actorId` and `startedBy` say who asks. */
+/** A door names each field. It never spreads a request body into this: `stranger`, `actorId` and `startedBy` say who asks, and `playbook` is only for `playbooks-run.ts`. */
 export interface DelegationRequest {
   issueId: string | null;
   parentId: string | null;
@@ -36,6 +36,8 @@ export interface DelegationRequest {
   a2a?: unknown;
   readOnly?: unknown;
   chrome?: unknown;
+  /** The step of a playbook that this is (PAN-8214). */
+  playbook?: DelegationPlaybook | null;
   /** What else changes a request that is matched by capabilities (PAN-8208): a retry with another one is a new delegation, so one row stands for one job. */
   inputs?: readonly unknown[];
   /** The linked machine that asks this one. */
@@ -106,6 +108,7 @@ export async function openDelegation(request: DelegationRequest, ledger: Pick<Le
       capabilities: [...capabilities, ...needs, ...(request.chrome === true ? ['chrome'] : []), ...(request.readOnly === true ? ['read-only'] : [])],
       selection: { kind, rule, ruleVersion: DELEGATION_RULE_VERSION, override, candidates: [], routeRef },
       task: request.task,
+      playbook: request.playbook,
       inputs: request.inputs,
     });
   } catch (error) {
