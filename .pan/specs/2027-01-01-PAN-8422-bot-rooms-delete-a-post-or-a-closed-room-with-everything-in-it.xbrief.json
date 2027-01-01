@@ -1,0 +1,676 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T20:25:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8422: Bot rooms: delete a post, or a closed room with everything in it",
+    "updated": "2027-01-01T20:24:31.962Z"
+  },
+  "plan": {
+    "id": "pan-8422",
+    "title": "Bot rooms: delete a post, or a closed room with everything in it",
+    "status": "proposed",
+    "uid": "42f0cdd5-3ecc-497e-8296-d267532e9444",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-01T20:25:00Z",
+    "updated": "2027-01-01T20:24:31.962Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8422",
+        "label": "PAN-8422",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "managed-bots",
+      "rooms",
+      "privacy",
+      "linked-machines"
+    ],
+    "narratives": {
+      "Problem": "A post in a bot room can never be deleted, also not by its writer, and its words stay in several places on the computer of the room and on linked computers.",
+      "Proposal": "Delete one post or a closed room through one route for people only, empty every copy on this computer, ask linked computers until they confirm, and change P185 after the operator's yes.",
+      "NonGoals": "- No deletion of ordinary bot chats, and no expiry date for posts\n- No change or deletion of transcripts\n- No pan verb and no MCP tool\n- No new version of the protocol between linked computers\n- No deploy, no release, and no change in the landing repository\n- No cleanup of memory summaries that exist already"
+    },
+    "autoDecisions": [
+      {
+        "summary": "A deleted post keeps an empty row with its writer and time",
+        "rationale": "PRD D-1; without it a thread breaks and a post number is used twice."
+      },
+      {
+        "summary": "Deleting needs a person's own sign-in; the operator gets every post they can read, a writer their own",
+        "rationale": "PRD D-2; the internal token is also in the hands of agents."
+      },
+      {
+        "summary": "The answers of bots to a post are deleted with it, and replies of people stay",
+        "rationale": "PRD D-4; an answer repeats the post, a reply is somebody else's post."
+      },
+      {
+        "summary": "Later requests of a thread lose the quoted words here at once, and their copies at a bot when they are over",
+        "rationale": "PRD D-5; stopping work that nobody called off would be a surprise."
+      },
+      {
+        "summary": "Deleting a post also stops the work on it",
+        "rationale": "PRD D-6; else the bot goes on with words that are gone."
+      },
+      {
+        "summary": "Linked computers are asked every 15 minutes until they confirm or are unlinked",
+        "rationale": "PRD D-7; the issue wants them asked, and a computer can be off for weeks."
+      },
+      {
+        "summary": "The operator has no button for a direct post they cannot read; the closed room is deleted with them",
+        "rationale": "PRD D-9; a button would show that the post exists."
+      },
+      {
+        "summary": "No pan verb and no MCP tool",
+        "rationale": "PRD D-10; an agent must never delete a post."
+      },
+      {
+        "summary": "The session of a deleted post is hidden from the page Conversations, and its transcript stays",
+        "rationale": "PRD D-11; transcripts are never deleted in Overdeck, and the card and P185 say so."
+      },
+      {
+        "summary": "Sessions that answer a request write nothing into the project memory",
+        "rationale": "PRD D-12; a memory summary would keep the post in a search."
+      },
+      {
+        "summary": "The landing repository is not changed in this ticket",
+        "rationale": "PRD WI-5; a release without this change would publish wrong words."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "delete-one-post",
+          "expected": "The person who runs the computer of a room can delete one post",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The person who runs the computer that keeps a room can delete one post"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "delete-post",
+            "criterion": "delete-post.ac2"
+          }
+        },
+        {
+          "id": "delete-closed-room",
+          "expected": "The same person can delete a closed room with all its posts and files",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "can delete a closed room with all its posts and files"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "delete-room",
+            "criterion": "delete-room.ac1"
+          }
+        },
+        {
+          "id": "card-asks-once",
+          "expected": "One card names what is deleted and how many posts",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The card names what is deleted and how many posts, and asks once."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "delete-room",
+            "criterion": "delete-room.ac2"
+          }
+        },
+        {
+          "id": "writer-deletes-own",
+          "expected": "Who wrote a post can delete it",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The writer of a post can delete their own post."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "delete-post",
+            "criterion": "delete-post.ac2"
+          }
+        },
+        {
+          "id": "gone-here",
+          "expected": "The post is in no database row, folder, list or search of that computer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It is gone from the database and the folder of that computer, and no list or search shows it any more."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "delete-post",
+            "criterion": "delete-post.ac1"
+          }
+        },
+        {
+          "id": "deleted-line",
+          "expected": "The thread shows one line without the words",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "In the thread, one line says that a post was deleted, without its words."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "delete-post",
+            "criterion": "delete-post.ac3"
+          }
+        },
+        {
+          "id": "linked-asked",
+          "expected": "Linked computers delete their copies when asked",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Linked computers that got the post are asked to delete it too."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "linked-copies",
+            "criterion": "linked-copies.ac1"
+          }
+        },
+        {
+          "id": "limits-said",
+          "expected": "The page says what deletion cannot do",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The page says plainly that a computer that is off or unlinked may keep it, and that what an AI model already read stays read."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "delete-post",
+            "criterion": "delete-post.ac3"
+          }
+        },
+        {
+          "id": "no-agent",
+          "expected": "No agent and no bot can delete",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An agent or a bot can never delete a post."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "delete-post",
+            "criterion": "delete-post.ac2"
+          }
+        },
+        {
+          "id": "new-p185",
+          "expected": "P185 says the new facts, after the operator's yes, online with the release",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Then P185 changes to the new facts. Its words need the operator's yes, and they go online with the release that has this."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "privacy-words",
+            "criterion": "privacy-words.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "One new route and two doors must stand in eight lists of routes and fences, and a post has copies in the records of rooms, requests, chats, sessions and memory. Splitting would ship a deletion that leaves words behind.",
+      "canonicalFilename": "2027-01-01-PAN-8422-bot-rooms-delete-a-post-or-a-closed-room-with-everything-in-it.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "delete-post",
+        "title": "Delete one post and every copy of it on the computer of the room",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T20:25:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "code",
+          "issueLabel": "pan-8422",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/overdeck/managed-bot-delete-records.ts",
+            "src/dashboard/server/services/managed-bots/rooms-delete.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/rooms-delete.test.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/rooms-two-computers.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/rooms-posts.test.ts",
+            "src/dashboard/server/services/managed-bots/rooms-posts.ts",
+            "src/dashboard/server/services/managed-bots/rooms-handoff.ts",
+            "src/lib/overdeck/managed-bot-room-records.ts",
+            "src/lib/overdeck/managed-bot-handoff-records.ts",
+            "src/lib/overdeck/managed-bot-chat-records.ts",
+            "src/lib/overdeck/infra.ts",
+            "src/lib/overdeck/discovered-sessions.ts",
+            "src/lib/overdeck/sessions-feed.ts",
+            "tests/unit/lib/overdeck/discovered-sessions.test.ts",
+            "tests/unit/lib/overdeck/sessions-feed.test.ts",
+            "src/dashboard/server/services/conversation/transcript-index.ts",
+            "src/dashboard/server/services/conversation/__tests__/transcript-index.test.ts",
+            "src/lib/memory/conversation-identity.ts",
+            "src/lib/memory/__tests__/conversation-identity.test.ts",
+            "packages/contracts/src/managed-bot-rooms.ts",
+            "src/dashboard/server/routes/managed-bots.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/team-member-fence.ts",
+            "src/dashboard/server/__tests__/team-member-fence.test.ts",
+            "src/dashboard/frontend/src/components/bots/rooms-room.tsx",
+            "src/dashboard/frontend/src/components/bots/rooms-delete.ts",
+            "src/dashboard/frontend/src/components/bots/managedBotRoomsApi.ts",
+            "src/dashboard/frontend/src/components/bots/__tests__/rooms-room.test.tsx",
+            "src/dashboard/frontend/tests/pan-8198-bot-rooms.spec.ts",
+            "docs/managed-bots/rooms.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/rooms-delete.test.ts src/dashboard/server/services/managed-bots/__tests__/rooms-posts.test.ts src/dashboard/server/services/managed-bots/__tests__/rooms-handoff.test.ts",
+            "npx vitest run tests/unit/lib/overdeck/discovered-sessions.test.ts tests/unit/lib/overdeck/sessions-feed.test.ts src/lib/memory/__tests__/conversation-identity.test.ts src/dashboard/server/services/conversation/__tests__/transcript-index.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/team-member-fence.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/rooms-room.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8198-bot-rooms.spec.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "typecheck has no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-6",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "linked-copies",
+            "delete-room"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8422.md: add the deletion records, the service with its driver for this computer, the route, the page part, the tests and docs/managed-bots/rooms.md. Read 'Places that break without care' first."
+        },
+        "items": [
+          {
+            "id": "delete-post.ac1",
+            "title": "Given a post with a file and an answer of a bot on the same computer, and a marker word found in every place of the PRD table of copies, when it is deleted, then no text column of overdeck.db and no file under OVERDECK_HOME except transcripts contains a marker word of the post, its file name or the answer, and the transcript file is unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delete-post.ac2",
+            "title": "Given each credential of PRD D-2, when it asks to delete one post, then the server accepts the operator in person for every post they can read and the writer for their own, and refuses an internal token, an agent token, a connector and a bot session; for a room on a linked computer the refusal sends nothing to that computer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delete-post.ac3",
+            "title": "The card shows the number of posts, the writer, the computer and both limits and asks once; after the yes the thread shows 'A post by <name> was deleted.' without the words, and its replies stay under it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delete-post.ac4",
+            "title": "Given a request that is made while its post is deleted, or an answer that comes later, when the driver runs, then the request is called off and the answer is not stored.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delete-post.ac5",
+            "title": "The session of a deleted post is in no list, search or count of the page Conversations, its cost stays in the sums, and the memory pipeline stores nothing from a session that answers a request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linked-copies",
+        "title": "Linked computers are asked to delete their copies until they confirm",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T20:25:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "code",
+          "issueLabel": "pan-8422",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/managed-bot-delete-records.ts",
+            "src/dashboard/server/services/managed-bots/rooms-delete.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/rooms-delete.test.ts",
+            "src/dashboard/server/services/managed-bots/rooms-handoff.ts",
+            "src/dashboard/server/services/managed-bots/chats-host.ts",
+            "src/dashboard/server/services/managed-bots/rooms-unlink.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/chats-away.test.ts",
+            "src/lib/overdeck/managed-bot-chat-records.ts",
+            "src/dashboard/server/routes/managed-bots.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/frontend/src/components/bots/rooms-delete.ts",
+            "src/dashboard/frontend/src/components/bots/__tests__/rooms-room.test.tsx",
+            "configuration/linked-machines.mdx",
+            "docs/managed-bots/rooms.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/rooms-delete.test.ts src/dashboard/server/services/managed-bots/__tests__/rooms-handoff.test.ts src/dashboard/server/services/managed-bots/__tests__/chats-away.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/team-member-fence.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/rooms-room.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "lint:docs has no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8422.md: add the two doors between linked computers, send the kept asks with their pauses, end them on unlink, and describe it in configuration/linked-machines.mdx."
+        },
+        "items": [
+          {
+            "id": "linked-copies.ac1",
+            "title": "Given a linked computer whose bot got the post, when the post is deleted, then that computer stops the work, and no text column of its overdeck.db and no file under its OVERDECK_HOME except transcripts contains a marker word of the post.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-copies.ac2",
+            "title": "Given that computer is off or has an Overdeck without the door, when the post is deleted, then the line names it as not confirmed, and after it is back or updated the next ask deletes the copy and the sentence goes away.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-copies.ac3",
+            "title": "Given the ask arrives before the request, when the request arrives later, then that computer stores no words and starts no bot.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-copies.ac4",
+            "title": "Given a third computer that the bot asked, or on which its agent runs, when the post is deleted, then that computer deletes its copy too; a computer that asks for a request it did not send gets a refusal or an empty confirmation, and nothing of others changes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-copies.ac5",
+            "title": "Given the computer is unlinked before it confirmed, when the thread is read, then the line shows that the computer is not linked any more and may keep its copy, and no further ask is sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "delete-room",
+        "title": "Delete a closed room with its posts and files",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T20:25:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "code",
+          "issueLabel": "pan-8422",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/managed-bot-delete-records.ts",
+            "src/dashboard/server/services/managed-bots/rooms-delete.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/rooms-delete.test.ts",
+            "src/dashboard/server/services/managed-bots/rooms-posts.ts",
+            "src/lib/overdeck/managed-bot-room-records.ts",
+            "packages/contracts/src/managed-bot-rooms.ts",
+            "src/dashboard/frontend/src/components/bots/rooms-room.tsx",
+            "src/dashboard/frontend/src/components/bots/rooms-delete.ts",
+            "src/dashboard/frontend/src/components/bots/managedBotRoomsApi.ts",
+            "src/dashboard/frontend/src/components/bots/__tests__/rooms-room.test.tsx",
+            "src/dashboard/frontend/tests/pan-8198-bot-rooms.spec.ts",
+            "src/dashboard/frontend/src/components/bots/rooms-list.tsx",
+            "docs/managed-bots/rooms.md",
+            "configuration/linked-machines.mdx",
+            "changelog.d/pan-8422.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/rooms-delete.test.ts src/dashboard/server/services/managed-bots/__tests__/rooms-posts.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/rooms-room.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8198-bot-rooms.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "lint:docs has no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8422.md: delete a closed room in one transaction, keep its asks, add the number of posts, the button and the card, and write the changelog entry."
+        },
+        "items": [
+          {
+            "id": "delete-room.ac1",
+            "title": "Given a closed room with a file, a loose file and a direct post, when the operator deletes it, then its folder and its rows of posts, runs, members and files are gone, no list shows it, and another room is unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delete-room.ac2",
+            "title": "The card shows the name of the room and the number of posts from the server, direct and planned ones included, says that direct posts go too, shows both limits and asks once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delete-room.ac3",
+            "title": "An open room returns 409 room-open, and a teammate, the operator of a linked computer, an internal token and an agent get a refusal that deletes nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delete-room.ac4",
+            "title": "Given a linked computer that is off, when the room is deleted, then the notice names it as asked, and the ask is sent and confirmed after it is back although the room is gone.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words-approval",
+        "title": "The operator answers whether the new words of P185 may go online with the release",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T20:25:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "decision",
+          "issueLabel": "pan-8422",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh issue view 8422 --repo eltmon/overdeck --comments"
+          ],
+          "expected_outputs": [
+            "the comment with old and new words, and the operator's answer"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8422.md: compare the proposal with the finished code, post old and new words, ask with pan ask PAN-8422 and wait. Make no commit."
+        },
+        "items": [
+          {
+            "id": "words-approval.ac1",
+            "title": "A comment on PAN-8422 and the question of pan ask show the old and the new words of P185 in full, and the comment shows for each sentence of the new words the file that proves it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words-approval.ac2",
+            "title": "Given the operator said yes, when the item is closed, then its result records the id of the answer, the day and the option; without a yes, also after Change the words, the item stays open and git log shows no commit that changes docs/legal/privacy.md.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "privacy-words",
+        "title": "P185 and its proof say the new facts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T20:25:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8422",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md",
+            "docs/CONNECT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts passes",
+            "lint:docs has no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8422.md: write the approved words into P185, renew its proof and the change table, and correct the two release steps in docs/CONNECT-SERVICE.md. Do not touch the landing repository."
+        },
+        "items": [
+          {
+            "id": "privacy-words.ac1",
+            "title": "docs/legal/privacy.md contains P185 exactly as the operator approved it, and docs/legal/EVIDENCE.md shows its proof paths, the id of the answer and a row for PAN-8422 that says approved and not online.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "privacy-words.ac2",
+            "title": "The release list in docs/CONNECT-SERVICE.md shows that landing pull request 53 is rendered again from the privacy.md of the release commit before the page goes online, and node scripts/render-legal.mjs accepts the file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "delete-post",
+        "to": "linked-copies",
+        "type": "blocks"
+      },
+      {
+        "from": "linked-copies",
+        "to": "delete-room",
+        "type": "blocks"
+      },
+      {
+        "from": "delete-room",
+        "to": "words-approval",
+        "type": "blocks"
+      },
+      {
+        "from": "words-approval",
+        "to": "privacy-words",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
