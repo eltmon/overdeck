@@ -1341,4 +1341,11 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   so `deliverAgentMessage` is refused there; feedback goes into the menu's last row by paste. The number of rows in
   that menu differs between versions and modes, so pick a row by its label.
 
+- **`pan` in an agent asks the dashboard first** (probed planning PAN-8445) — with `OVERDECK_AGENT_TOKEN_FILE` set, every verb is posted to
+  `/api/self/cli` (`src/cli/isolated-forward.ts`), and a 403 ends the CLI. The fence of a managed bot refuses that route, so until PAN-8445
+  lands `pan mcp serve` never starts for a bot and it has no Overdeck tools. Tests with stand-ins did not show it.
+- **Managed bots answer only in a primary dashboard** (probed planning PAN-8445) — with `OVERDECK_DISABLE_DEACON=1`, as in the Playwright
+  fixture, messages are stored and never answered. A test home can be a primary without the cleaners for the whole computer: `cloister.toml` with
+  `[startup] auto_start = false`.
+
 <!-- last-verified: 2026-11-04 -->
