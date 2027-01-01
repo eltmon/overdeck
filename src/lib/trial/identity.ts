@@ -53,19 +53,23 @@ export function isTrialProcess(env: NodeJS.ProcessEnv = process.env): boolean {
   return trialFolder(env) !== null;
 }
 
-/** The commands of `MANAGED_TOOLS` and `SETUP_INSTALL_TARGETS`, which this leaf cannot import; a test compares them. */
-export const PROGRAMS_OVERDECK_INSTALLS: readonly string[] = [
+/**
+ * The commands of `MANAGED_TOOLS` and `SETUP_INSTALL_TARGETS`, and of every program that can hold a conversation. This
+ * leaf cannot import them; a test compares them.
+ */
+export const PROGRAMS_HIDDEN_FROM_TRIAL: readonly string[] = [
   'node', 'git', 'tmux', 'herdr', 'gh', 'glab', 'mkcert', 'ttyd', 'cliproxy', 'agy',
-  'socat', 'claude', 'codex', 'pi', 'opencode',
+  'socat', 'claude', 'codex', 'pi', 'opencode', 'omp', 'kimi', 'muse', 'prime-agent', 'grok',
 ];
 
 /**
- * True for a program that a trial must not find: one that Overdeck installs, outside the folder of the trial.
- * Otherwise a computer that has everything would show no part being loaded. Always false outside a trial.
+ * True for a program that a trial must not find: one of the list above, outside the folder of the trial.
+ * Otherwise a computer that has everything would show no part being loaded. `PATH` alone does not do it, because the
+ * server puts the folder of its own Node there, and npm programs of the person can be in it. Always false outside a trial.
  */
 export function isHiddenFromTrial(program: string, env: NodeJS.ProcessEnv = process.env): boolean {
   const folder = trialFolder(env);
   if (folder === null) return false;
   const name = program.split(/[\\/]/).at(-1)!.replace(/\.exe$/i, '');
-  return PROGRAMS_OVERDECK_INSTALLS.includes(name) && !resolve(program).startsWith(folder + sep);
+  return PROGRAMS_HIDDEN_FROM_TRIAL.includes(name) && !resolve(program).startsWith(folder + sep);
 }

@@ -3,12 +3,12 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resolveExecutable } from '../../executable-search.js';
-import { listHarnessInstalls } from '../../harness-binary.js';
+import { HARNESS_BINARIES, listHarnessInstalls } from '../../harness-binary.js';
 import { planManagedTools } from '../../managed-tools/install.js';
 import { MANAGED_TOOLS } from '../../managed-tools/pins.js';
 import { automaticInstallAllowed, SETUP_INSTALL_TARGETS } from '../../setup-installer.js';
 import { probeHerdrAvailability } from '../../terminal-backends/select.js';
-import { isTrialProcess, PROGRAMS_OVERDECK_INSTALLS, trialFolder, trialLayout } from '../identity.js';
+import { isTrialProcess, PROGRAMS_HIDDEN_FROM_TRIAL, trialFolder, trialLayout } from '../identity.js';
 import { makeTrial, TRIAL_CLIPROXY_PORT } from './trial-fixture.js';
 
 let trial: ReturnType<typeof makeTrial>;
@@ -44,20 +44,20 @@ describe('isTrialProcess', () => {
 });
 
 describe('the programs of a trial', () => {
-  it('names every program that Overdeck installs', () => {
-    const installed = new Set<string>([...Object.keys(MANAGED_TOOLS), ...SETUP_INSTALL_TARGETS]);
+  it('names every program that Overdeck installs or that can hold a conversation', () => {
+    const installed = new Set<string>([...Object.keys(MANAGED_TOOLS), ...SETUP_INSTALL_TARGETS, ...HARNESS_BINARIES]);
     installed.delete('tools'); // the job of Node.js, Git and tmux
-    expect([...PROGRAMS_OVERDECK_INSTALLS].sort()).toEqual([...installed].sort());
+    expect([...PROGRAMS_HIDDEN_FROM_TRIAL].sort()).toEqual([...installed].sort());
   });
 
   it('finds none of them outside its folder, and the others as always', async () => {
     const bin = join(trial.root, 'person', 'bin');
-    for (const name of [...PROGRAMS_OVERDECK_INSTALLS, 'ps']) program(join(bin, name));
+    for (const name of [...PROGRAMS_HIDDEN_FROM_TRIAL, 'ps']) program(join(bin, name));
     const search = { pathValue: bin, allowLoginShell: false, runCommand: async () => join(trial.root, 'person') };
     expect(await resolveExecutable('claude', search)).toBe(join(bin, 'claude'));
 
     enterTrial();
-    for (const name of PROGRAMS_OVERDECK_INSTALLS) expect(await resolveExecutable(name, search), name).toBeNull();
+    for (const name of PROGRAMS_HIDDEN_FROM_TRIAL) expect(await resolveExecutable(name, search), name).toBeNull();
     expect(await resolveExecutable('ps', search)).toBe(join(bin, 'ps'));
     expect(await listHarnessInstalls('claude-code', search)).toEqual([]);
     expect((await probeHerdrAvailability({ pathEnv: bin })).binary).toBeNull();
