@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ToApproveFeed } from '@overdeck/contracts';
+import type { SharedSubmitReason, ToApproveFeed } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../approval-gate-facts.js', () => ({
@@ -14,7 +14,7 @@ vi.mock('../../../../lib/overdeck/conversations.js', async (original) => ({
   getConversationByName: (name: string) => (name === 'otter' ? { title: 'Fix the login' } : null),
 }));
 
-const { closeOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
+const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
 const { listForeignMessagePeople } = await import('../../../../lib/overdeck/foreign-message-records.js');
 const { approvalGate: gate } = await import('../approval-gate.js');
 const { endPromptsWithoutShare, endSharedPrompts, guestPromptGate, sharedSessionDoor } = await import('../shared-session-door.js');
@@ -29,7 +29,7 @@ const WAITS = "Your message waits for ed's approval. No model has read it.";
 
 const fakeHub = () => ({
   standingOf: vi.fn((): boolean | null => true),
-  enqueueApproved: vi.fn((_prompt: unknown, text: string, _note: string | null) => {
+  enqueueApproved: vi.fn((_prompt: unknown, text: string, _note: string | null, _onFailed?: (reason: SharedSubmitReason) => void) => {
     const reason = sharedPromptRefusal(text);
     return reason === null ? { ok: true as const, position: 1 } : { ok: false as const, reason };
   }),
@@ -148,7 +148,7 @@ describe('what the owner decides', () => {
     await press();
     expect((await approve()).status).toBe(200);
     expect(hub.enqueueApproved).toHaveBeenCalledExactlyOnceWith(
-      { clientId: 'c1', source: 'contributor', writer: MIA, draft: null, shortCode: 'BCDFGHJK', conversation: 'otter', excerpt: 'Run the tests' }, 'Run the tests', null,
+      { clientId: 'c1', source: 'contributor', writer: MIA, draft: null, shortCode: 'BCDFGHJK', conversation: 'otter', excerpt: 'Run the tests' }, 'Run the tests', null, expect.any(Function),
     );
     expect((await told()).at(-1)).toMatchObject({ state: 'approved', text: 'Ed approved your message. Overdeck works on it now.' });
   });
@@ -166,7 +166,7 @@ describe('what the owner decides', () => {
     expect(await approve({ text: '/clear' })).toMatchObject({ status: 502, body: { error: expect.stringContaining('cannot be empty, start with /') } });
     expect(await waiting()).toMatchObject({ status: 'waiting', text: 'Run the tests', lastError: expect.stringContaining('start with /') });
     expect((await approve({ text: 'Run two tests' })).status).toBe(200);
-    expect(hub.enqueueApproved).toHaveBeenLastCalledWith(expect.anything(), 'Run two tests', null);
+    expect(hub.enqueueApproved).toHaveBeenLastCalledWith(expect.anything(), 'Run two tests', null, expect.any(Function));
   });
 
   it('keeps the entry when the queue is full', async () => {
@@ -187,6 +187,7 @@ describe('what the owner decides', () => {
     expect(hub.enqueueApproved).toHaveBeenCalledExactlyOnceWith(
       expect.anything(), 'Run the tests',
       'This prompt is from a guest of the shared session: GitHub user 7 ("mia"), let through automatically by a rule of the owner, who may not have read it.',
+      expect.any(Function),
     );
     expect((await told()).map(({ state }) => state)).toEqual(['waits', 'waits', 'approved']);
   });
@@ -243,6 +244,88 @@ describe('what a guest reads again after a reconnect', () => {
     expect(statuses(BEN.githubId).map(({ excerpt }) => excerpt)).toEqual(['of ben']);
     expect(statuses(MIA.githubId, 'LMNPQRST').map(({ excerpt }) => excerpt)).toEqual(['elsewhere']);
     expect(statuses(ED.githubId)).toEqual([]);
+  });
+});
+
+describe('an approved prompt that is not delivered (PAN-8439)', () => {
+  const NOT_TAKEN = 'The prompt was not delivered, because the conversation did not take it.';
+  const statuses = () => guestPromptGate('BCDFGHJK', 'otter').statuses(MIA.githubId);
+  /** What the hub calls when the delivery of the nth approved prompt fails. */
+  const failed = (reason: SharedSubmitReason, nth = 0) => hub.enqueueApproved.mock.calls[nth]?.[3]?.(reason);
+
+  it.each([
+    ['delivery_refused', NOT_TAKEN],
+    ['delivery_unknown', 'The prompt may not have reached the agent, because its delivery broke off.'],
+    ['grant_revoked', 'The prompt was not delivered, because its writer may not send prompts any more.'],
+  ] as const)('stores for %s the sentence that the writer and the owner read', async (reason, text) => {
+    await press();
+    await approve();
+    await gate.idle();
+    failed(reason);
+    expect(statuses()).toEqual([{ clientId: 'c1', excerpt: 'Run the tests', state: 'ended', text }]);
+    expect((await feed()).decided).toEqual([expect.objectContaining({ status: 'sent', reason: text })]);
+  });
+
+  it('is the last one that ended, also when another prompt was approved after it', async () => {
+    await press({ text: 'one' });
+    await approve();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await press({ text: 'two' });
+    await approve();
+    await vi.advanceTimersByTimeAsync(1_000);
+    failed('delivery_refused');
+    expect(statuses()).toEqual([{ clientId: 'c1', excerpt: 'one', state: 'ended', text: NOT_TAKEN }]);
+  });
+
+  it('tells a controller, with what they wrote and not the edit of the owner, and leaves a contributor to the ack', async () => {
+    await press({ source: 'controller', draft: { ...BEN, text: 'my idea' }, text: 'my better idea' });
+    await approve({ text: 'the words of ed' });
+    await gate.idle();
+    hub.tellWriter.mockClear();
+    failed('delivery_unknown');
+    expect(hub.tellWriter.mock.calls).toEqual([[
+      expect.objectContaining({ clientId: 'c1', writer: MIA }),
+      { state: 'ended', text: 'The prompt may not have reached the agent, because its delivery broke off.', excerpt: 'my better idea' },
+    ]]);
+
+    await press();
+    await approve();
+    await gate.idle();
+    hub.tellWriter.mockClear();
+    failed('delivery_refused', 1);
+    expect(hub.tellWriter).not.toHaveBeenCalled();
+  });
+
+  it('tells the controller although the sentence cannot be stored, and logs no person, code or text', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await press({ source: 'controller' });
+    await approve();
+    await gate.idle();
+    hub.tellWriter.mockClear();
+    getOverdeckDatabase().exec('ALTER TABLE foreign_messages RENAME TO foreign_messages_gone');
+    failed('delivery_refused');
+    expect(warn.mock.calls).toEqual([['[to-approve] the failed delivery of a shared prompt could not be stored']]);
+    expect(hub.tellWriter).toHaveBeenCalledExactlyOnceWith(expect.anything(), { state: 'ended', text: NOT_TAKEN, excerpt: 'Run the tests' });
+  });
+
+  it('says nothing more of a prompt whose entry was deleted in the meantime', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await press({ source: 'controller' });
+    await approve();
+    await gate.idle();
+    hub.tellWriter.mockClear();
+    getOverdeckDatabase().exec('DELETE FROM foreign_messages');
+    failed('delivery_refused');
+    expect(warn).not.toHaveBeenCalled();
+    expect(hub.tellWriter).toHaveBeenCalledTimes(1);
+  });
+
+  it('says what is left of a countdown when the guest connects again', async () => {
+    await press();
+    await gate.tick();
+    expect(gate.switchOn(PAGE, (await waiting()).id, { seconds: 30 })).toMatchObject({ status: 200 });
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(statuses()).toEqual([expect.objectContaining({ state: 'waits', text: 'Your message goes on in 1 second unless ed stops it. No model has read it.' })]);
   });
 });
 

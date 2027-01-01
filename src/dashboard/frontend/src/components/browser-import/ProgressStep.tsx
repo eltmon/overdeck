@@ -27,7 +27,7 @@ export function ProgressStep({ check, status: initial, onStatus, onCancel }: Pro
     <div className="flex flex-col gap-3 text-[13px]">
       <p className="text-body-foreground">Importing {formatCount(total)} cookies…</p>
       <div
-        role="progressbar"
+        role="progressbar" aria-label="Cookie import progress"
         aria-valuenow={percent}
         aria-valuemin={0}
         aria-valuemax={100}

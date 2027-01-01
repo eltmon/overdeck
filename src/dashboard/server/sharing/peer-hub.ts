@@ -177,8 +177,8 @@ export interface HostHub {
   sendFromController(input: SendSharePromptRequest, controller: ShareIdentity | null): ControllerSendResult;
   /** Whether this guest may still send prompts this way; null while no snapshot says it (PAN-7885). */
   standingOf(githubId: number, source: GuestPromptInput['source']): boolean | null;
-  /** Queues a prompt that the data owner approved. `note` goes in front of its text. */
-  enqueueApproved(prompt: GuestPromptInput, text: string, note: string | null): ControllerSendResult;
+  /** Queues a prompt that the data owner approved. `note` goes in front of its text; `onFailed` hears a later failure. */
+  enqueueApproved(prompt: GuestPromptInput, text: string, note: string | null, onFailed?: (reason: SharedSubmitReason) => void): ControllerSendResult;
   /** Tells the writer what became of a prompt; nothing when they are not connected. */
   tellWriter(prompt: GuestPromptInput, status: Omit<PromptStatus, 'kind' | 'clientId'>): void;
   /** The host's effective controller (D-2); null before the first snapshot. */
@@ -379,9 +379,9 @@ export class PeerHub implements HostHub {
     return source === 'controller' || participant.contributor;
   }
 
-  enqueueApproved({ clientId, source, writer, draft }: GuestPromptInput, text: string, note: string | null): ControllerSendResult {
+  enqueueApproved({ clientId, source, writer, draft }: GuestPromptInput, text: string, note: string | null, onFailed?: (reason: SharedSubmitReason) => void): ControllerSendResult {
     const { githubId, login, avatarUrl } = draft ?? writer;
-    const result = this.queue.enqueue({ clientId, source, author: { githubId, login, avatarUrl }, text, note });
+    const result = this.queue.enqueue({ clientId, source, author: { githubId, login, avatarUrl }, text, note, onFailed });
     if (!result.ok) return result;
     // While the prompt waited, its author may have begun another suggestion.
     if (draft && this.drafts.list().some((d) => d.githubId === draft.githubId && d.text === draft.text)) this.clearDraft(draft.githubId);
@@ -773,6 +773,8 @@ export class PeerHub implements HostHub {
   }
 
   private onOutcome(item: QueuedPrompt, outcome: 'sent' | SharedSubmitReason): void {
+    // Before the returns below: it is stored also when nobody is connected to hear it.
+    if (outcome !== 'sent') item.onFailed?.(outcome);
     if (item.source !== 'contributor' || !item.author || item.clientId === null) return;
     const entry = this.peers.get(item.author.githubId);
     if (!entry) return;
