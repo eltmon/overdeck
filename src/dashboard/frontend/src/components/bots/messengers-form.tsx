@@ -84,6 +84,8 @@ export function MessengerTokenForm({ messenger, onSaved, onClose }: MessengerTok
   const isTaken = found !== null && messenger === null && found.isConnected;
 
   useEffect(() => formRef.current?.querySelector<HTMLElement>('select, input')?.focus(), []);
+  // An effect runs after the result is on the page. An animation frame can come before it, and then the keyboard stays where it was.
+  useEffect(() => { if (found) resultRef.current?.focus(); }, [found]);
 
   function begin(change: () => void) {
     change();
@@ -105,7 +107,6 @@ export function MessengerTokenForm({ messenger, onSaved, onClose }: MessengerTok
       return setError(sentence(answer.failure.error));
     }
     setFound(answer.value);
-    requestAnimationFrame(() => resultRef.current?.focus());
   }
 
   async function connect() {

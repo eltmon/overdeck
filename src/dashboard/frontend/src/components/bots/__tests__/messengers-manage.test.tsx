@@ -176,6 +176,15 @@ describe('the setup', () => {
     expect(JSON.stringify(client.getQueryCache().getAll().map(({ state }) => state.data)) + window.location.href + document.body.innerHTML).not.toContain(TOKEN);
   });
 
+  it('moves the keyboard to the result also when the browser draws before the result is there', async () => {
+    show('/bots?view=accounts&messenger=new');
+    await giveToken();
+    vi.stubGlobal('requestAnimationFrame', (draw: FrameRequestCallback) => { draw(0); return 0; });
+    await click('Check the token');
+    const found = await screen.findByRole('group', { name: 'Whose token this is' });
+    await waitFor(() => expect(document.activeElement).toBe(found));
+  });
+
   it('keeps the operation when an answer got lost, and begins a new one for another token', async () => {
     show('/bots?view=accounts&messenger=new');
     await giveToken();
