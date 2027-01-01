@@ -5,7 +5,7 @@ import type { DelegationTarget, FleetPolicyProblem, FleetPolicyView } from '@ove
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { compilePolicy, type PolicyTarget } from '../../../../../../../lib/fleet/policy-compile';
-import type { LoadedPolicy } from '../../../../../../../lib/fleet/policy-load';
+import type { LoadedPolicy, PolicyVersion } from '../../../../../../../lib/fleet/policy-load';
 import { matchPolicyOf } from '../../../../../../../lib/fleet/policy-apply';
 import { policyMarkdown, policyTable } from '../../../../../../../lib/fleet/policy-table';
 import { resolveMatch } from '../../../../../../../lib/fleet/match-resolve';
@@ -29,12 +29,13 @@ let targets: PolicyTarget[];
 let sees: (target: PolicyTarget) => boolean;
 let refuse: number | 'offline' | null;
 let asked: string[];
+let lastValid: PolicyVersion | null;
 
 /** What the server does with one look at the files and the directory. */
 function look(): { loaded: LoadedPolicy; view: FleetPolicyView; markdown: string } {
   const compiled = compilePolicy({ operator: { file: FILE, text }, project: null }, targets);
-  const loaded: LoadedPolicy = { ...compiled, scope: { projectKey: null, projectPath: null }, revision: 4, checked: true };
-  const table = policyTable(loaded, targets, sees);
+  const loaded: LoadedPolicy = { ...compiled, scope: { projectKey: null, projectPath: null }, history: { projectKey: null, projectPath: null }, revision: 4, checked: true };
+  const table = policyTable(loaded, targets, sees, () => lastValid);
   const mine = sees(targets[1]!);
   const problems: readonly FleetPolicyProblem[] | null = mine ? compiled.problems : null;
   return {
@@ -45,7 +46,7 @@ function look(): { loaded: LoadedPolicy; view: FleetPolicyView; markdown: string
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/agents?view=policy');
-  [text, targets, sees, refuse, asked] = [POLICY, start(), () => true, null, []];
+  [text, targets, sees, refuse, asked, lastValid] = [POLICY, start(), () => true, null, [], null];
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     asked.push(input);
     if (refuse === 'offline') throw new TypeError('Failed to fetch');
@@ -102,9 +103,12 @@ describe('ownership.ac1: the page and the text come from one look', () => {
   });
 
   it('says which kind is blocked, and where the operator corrects it', async () => {
+    const { routes, rules } = look().loaded;
+    lastValid = { revision: 3, checkedAt: '2026-12-31T00:00:00.000Z', policy: { routes, rules } };
     text = POLICY.replace('[mobile-qa]', '[holograms]');
     show();
-    expect(await screen.findByRole('alert')).toHaveTextContent('The policy has an error. Work of a blocked kind does not start.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The policy has an error. Work of a blocked kind does not start. It is shown as in version 3, the last valid one, if it was there.');
+    expect((await row('phone-test'))[0]).toBe('mobile-qa');
     expect(within(screen.getByRole('region', { name: 'To correct' })).getByText(/No agent has the tag "holograms"/)).toHaveTextContent(`${FILE}:4:30`);
     expect(screen.getByRole('rowheader', { name: /phone-test/ })).toHaveTextContent('Blocked by an error');
     expect(screen.getByRole('rowheader', { name: /review/ })).not.toHaveTextContent('Blocked');

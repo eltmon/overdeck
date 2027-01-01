@@ -17,8 +17,15 @@ export interface FleetPolicyStepOptions {
   directory?: () => Promise<readonly PolicyTarget[]>;
 }
 
-export async function fleetPolicyStep(log: (line: string) => void, { write, directory = readDirectory }: FleetPolicyStepOptions): Promise<{ errors: number; warnings: number }> {
-  const count = { errors: 0, warnings: 0 };
+export interface FleetPolicyStepResult {
+  errors: number;
+  warnings: number;
+  /** False when the files could not be checked or the table not written. An error in a policy is no failure: its table says so. */
+  done: boolean;
+}
+
+export async function fleetPolicyStep(log: (line: string) => void, { write, directory = readDirectory }: FleetPolicyStepOptions): Promise<FleetPolicyStepResult> {
+  const count = { errors: 0, warnings: 0, done: true };
   try {
     const shown = new Set<string>();
     for (const { scope, problems, revision } of write ? await writePolicyTables(directory) : (await loadPolicies(directory)).loaded) {
@@ -39,6 +46,7 @@ export async function fleetPolicyStep(log: (line: string) => void, { write, dire
     }
   } catch (error) {
     count.errors += 1;
+    count.done = false;
     log(chalk.red(`✗ The fleet policy could not be checked: ${error instanceof Error ? error.message : String(error)}`));
   }
   return count;

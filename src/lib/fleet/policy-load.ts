@@ -28,6 +28,8 @@ export interface PolicyScope {
 
 export interface LoadedPolicy extends CompiledPolicy {
   readonly scope: PolicyScope;
+  /** Whose versions count: those of the project only while it has a file. */
+  readonly history: PolicyScope;
   /** 0 when there is no file. Null while an error concerns every delegation. */
   readonly revision: number | null;
   /** Whether the tags and agents in it were compared with the directory. */
@@ -102,13 +104,14 @@ async function read(file: string): Promise<PolicyFile | null> {
  */
 export async function loadPolicy(scope: PolicyScope, directory: () => Promise<readonly PolicyTarget[]>, matched = true): Promise<LoadedPolicy> {
   const [operator, project] = await Promise.all([read(fleetPolicyFile(null)), scope.projectPath === null ? null : read(fleetPolicyFile(scope.projectPath))]);
-  if (operator === null && project === null) return { ...compilePolicy({ operator, project }, null), scope, revision: 0, checked: true };
+  if (operator === null && project === null) return { ...compilePolicy({ operator, project }, null), scope, history: OPERATOR_SCOPE, revision: 0, checked: true };
   const unchecked = matched ? null : compilePolicy({ operator, project }, null);
   const checked = unchecked === null || unchecked.routes.some(({ task }) => task === EVERY_TASK);
   const compiled = checked ? compilePolicy({ operator, project }, await directory()) : unchecked;
   const valid = checked && !compiled.problems.some(({ severity }) => severity === 'error');
   const whole = blockersOf(compiled.problems, undefined).length === 0;
-  return { ...compiled, scope, revision: whole ? publish(keyOf(project ? scope.projectKey : null), compiled, valid) : null, checked };
+  const history = project ? scope : OPERATOR_SCOPE;
+  return { ...compiled, scope, history, revision: whole ? publish(keyOf(history.projectKey), compiled, valid) : null, checked };
 }
 
 /** The newest version of a scope that had no error. Its own file can be gone or wrong by now. */

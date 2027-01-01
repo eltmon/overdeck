@@ -77,7 +77,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function state({ revision, lastValid, errorCount, rows }: FleetPolicyView): { text: string; wrong: boolean } {
   if (revision === null) return { wrong: true, text: `The policy has an error, so no delegation starts.${lastValid ? ` Below is version ${lastValid.revision}, the last valid one.` : ''}` };
-  if (errorCount > 0) return { wrong: true, text: 'The policy has an error. Work of a blocked kind does not start.' };
+  if (errorCount > 0) return { wrong: true, text: `The policy has an error. Work of a blocked kind does not start.${lastValid ? ` It is shown as in version ${lastValid.revision}, the last valid one, if it was there.` : ''}` };
   if (revision === 0) return { wrong: false, text: 'There is no policy yet, so no kind of work has a preferred agent. The standard house rules go along with every task.' };
   return { wrong: false, text: `Version ${revision}. It counts for the next delegation.${rows.length === 0 ? ' No kind of work has a route.' : ''}` };
 }

@@ -19,7 +19,7 @@ import type { FleetPolicyAgent, FleetPolicyRow, FleetPolicyVendor, FleetPolicyVi
 import { fleetPolicyFile, fleetPolicyTableFile } from '../context-layers/layers.js';
 import { listProjectsSync } from '../projects.js';
 import { matchPolicyOf } from './policy-apply.js';
-import { EVERY_TASK, type PolicyTarget, sameAgent } from './policy-compile.js';
+import { EVERY_TASK, type PolicyTarget } from './policy-compile.js';
 import { lastValidPolicy, type LoadedPolicy, loadPolicy, OPERATOR_SCOPE, type PolicyScope } from './policy-load.js';
 
 const RESTRICTED: FleetPolicyAgent = { id: null, name: null, hostLabel: null };
@@ -29,16 +29,22 @@ const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1
 export type PolicyTable = Pick<FleetPolicyView, 'revision' | 'lastValid' | 'rows' | 'rules' | 'vendors' | 'uncovered' | 'errorCount'>;
 
 /** `targets` is the look at the directory that `loaded` was checked with. */
-export function policyTable(loaded: LoadedPolicy, targets: readonly PolicyTarget[], sees: (target: PolicyTarget) => boolean): PolicyTable {
+export function policyTable(loaded: LoadedPolicy, targets: readonly PolicyTarget[], sees: (target: PolicyTarget) => boolean, lastValid = lastValidPolicy): PolicyTable {
   const whole = loaded.revision !== null;
-  const last = whole ? null : lastValidPolicy(loaded.scope);
-  const { routes, rules } = last?.policy ?? loaded;
+  const errors = loaded.problems.filter(({ severity }) => severity === 'error');
+  const blocked = (task: string): boolean => !whole || errors.some((problem) => problem.task === null || problem.task === task);
+  const newest = errors.length > 0 ? lastValid(loaded.history) : null;
+  // The same version can turn invalid when a tag goes. Then there is nothing to compare it with.
+  const last = newest?.revision === loaded.revision ? null : newest;
+  // An error that stops everything shows the whole last valid version, one in a route only that route of it.
+  const routes = !last ? loaded.routes : !whole ? last.policy.routes
+    : loaded.routes.map((route) => (blocked(route.task) && last.policy.routes.find(({ task }) => task === route.task)) || route);
+  const { rules } = !whole && last ? last.policy : loaded;
   const show = (target: PolicyTarget): FleetPolicyAgent => (sees(target) ? { id: target.id, name: target.name, hostLabel: target.hostLabel } : RESTRICTED);
   const { preferences } = matchPolicyOf(routes, 0, targets);
-  const errors = loaded.problems.filter(({ severity }) => severity === 'error');
 
   const inRoutes = new Set<string>();
-  const rows = routes.map(({ task, requires, forbid }): FleetPolicyRow => {
+  const rows = routes.map(({ task, requires }): FleetPolicyRow => {
     const every = task === EVERY_TASK;
     const { ranks, tieBreak = [], forbid: closed = [] } = preferences.find(({ taskType }) => taskType === (every ? null : task))!;
     const rankOf = ({ id }: PolicyTarget): number => ranks.find(({ targetId }) => targetId === id)?.rank ?? ranks.length + 1;
@@ -52,8 +58,8 @@ export function policyTable(loaded: LoadedPolicy, targets: readonly PolicyTarget
     const [specialist, ...fallback] = owners.map(show);
     return {
       task, requires, specialist: specialist ?? null, fallback,
-      forbidden: targets.filter(({ id }) => forbid.some((other) => sameAgent(other, id))).sort(byId).map(show),
-      blocked: !whole || errors.some((problem) => problem.task === null || problem.task === task),
+      forbidden: targets.filter(({ id }) => closed.includes(id)).sort(byId).map(show),
+      blocked: blocked(task),
     };
   });
 
@@ -85,7 +91,7 @@ export function policyMarkdown(table: PolicyTable): string {
   const { revision, rows, rules, vendors, uncovered, lastValid } = table;
   const state = revision === null
     ? `The policy has an error, so no delegation starts until the operator corrects it.${lastValid ? ` This is version ${lastValid.revision}, the last valid one.` : ''}`
-    : `Policy version ${revision} when this text was written.`;
+    : `Policy version ${revision} when this text was written.${lastValid ? ` A kind of work that is blocked by an error is shown as in version ${lastValid.revision}, the last valid one, if it was there.` : ''}`;
   const lines = [
     '## Fleet policy: who gets which work',
     '',

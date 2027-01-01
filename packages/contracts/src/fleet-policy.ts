@@ -38,6 +38,7 @@ export interface FleetPolicyRow {
   readonly specialist: FleetPolicyAgent | null
   /** Who gets it when the ones before cannot, best first. */
   readonly fallback: readonly FleetPolicyAgent[]
+  /** Who never gets it, by this route or by `*`. */
   readonly forbidden: readonly FleetPolicyAgent[]
   /** The route has an error, so work of this kind does not start. */
   readonly blocked: boolean
@@ -65,6 +66,7 @@ export interface FleetPolicyView {
   readonly projects: ReadonlyArray<{ readonly key: string; readonly name: string }>
   /** 0 without a file. Null while an error stops every delegation; `rows` and `rules` are then the last valid ones. */
   readonly revision: number | null
+  /** With an error, the version to compare with: the whole policy while `revision` is null, otherwise only the blocked rows. */
   readonly lastValid: { readonly revision: number; readonly checkedAt: string } | null
   readonly rows: readonly FleetPolicyRow[]
   readonly rules: readonly FleetPolicyRule[]

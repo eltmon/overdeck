@@ -25,7 +25,7 @@ The shapes are in `packages/contracts/src/fleet-policy.ts`.
    workspace decides nothing.
 2. `compilePolicy` returns routes, rules and problems. An unknown field is an error, so a typing mistake never drops a rule. A project can only add limits: what goes against the operator's file is refused, not ignored.
 3. `applyPolicy` throws `FleetPolicyError` (`policy-invalid`) while an error concerns the job. `blockersOf` says which do: one in a route concerns that kind of work, every other one concerns all. The last valid version is only
-   shown. No job starts with it.
+   shown: all of it while nothing starts, otherwise the routes that are blocked. No job starts with it.
 4. `resolveMatch` ([match](./match.md)) gets the preferences. Rank, then `tie_break`, then the id.
 5. `requireAllowed` runs again just before the start, with the target that was chosen in any way.
 6. `briefFor` takes every block of house rules and every single marker out of the task and adds the one that counts. A linked computer replaces the block with its own, so the operator's rules of the sender stand before it. An external agent gets the

@@ -28,7 +28,7 @@ import type { DelegationTarget, FleetPolicyOrigin, FleetPolicyProblem, FleetPoli
 import { isMap, isScalar, isSeq, LineCounter, type Node, type Pair, parseDocument } from 'yaml';
 
 import { findSecretMatches, redactSensitiveText } from '../secret-redaction.js';
-import { normalizeTag, parseTags, TagError } from './tags-catalog.js';
+import { parseTags, TagError } from './tags-catalog.js';
 
 export const POLICY_FORMAT = 1;
 export const POLICY_FILE_MAX = 65_536;
@@ -118,6 +118,16 @@ interface ParsedFile {
 
 const EMPTY: Omit<ParsedFile, 'report'> = { routes: new Map(), rules: [] };
 const show = (value: unknown): string => `"${redactSensitiveText(String(value)).replace(/\s+/g, ' ').slice(0, 100)}"`;
+/** A tag, a kind of work or the name of a house rule, normalized. Null when it is none, or looks like a credential. */
+function nameOf(raw: string): string | null {
+  try {
+    return parseTags([raw])[0]!;
+  } catch (error) {
+    if (error instanceof TagError) return null;
+    throw error;
+  }
+}
+const wrongName = (raw: string): FleetPolicyProblemCode => (findSecretMatches(raw).length > 0 ? 'credential' : 'invalid-value');
 const textOf = (node: unknown): string | null => (isScalar(node) && typeof node.value === 'string' ? node.value : null);
 
 function parseFile({ file, text }: PolicyFile, origin: 'operator' | 'project', problems: FleetPolicyProblem[]): ParsedFile {
@@ -177,9 +187,9 @@ function parseFile({ file, text }: PolicyFile, origin: 'operator' | 'project', p
   const routes = new Map<string, ParsedRoute>();
   const routesField = top.find(({ name }) => name === 'routes');
   for (const { name, key, value } of routesField ? fieldsOf(routesField.value, null, routesField.key, null) : []) {
-    const task = name === EVERY_TASK ? name : normalizeTag(name);
+    const task = name === EVERY_TASK ? name : nameOf(name);
     if (task === null) {
-      report('error', 'invalid-value', `${show(name)} is no kind of work. Use one or two words, for example review, or "*" for every kind.`, key);
+      report('error', wrongName(name), `${show(name)} is no kind of work. Use one or two words, for example review, or "*" for every kind.`, key);
       continue;
     }
     if (routes.has(task)) {
@@ -223,13 +233,13 @@ function parseFile({ file, text }: PolicyFile, origin: 'operator' | 'project', p
   const ruleFields = rulesField ? fieldsOf(rulesField.value, null, rulesField.key, null) : [];
   if (ruleFields.length > RULES_MAX) report('error', 'invalid-value', `There can be at most ${RULES_MAX} house rules. An agent does not keep more in mind.`, rulesField!.key);
   for (const { name, key, value } of ruleFields) {
-    const id = normalizeTag(name);
+    const id = nameOf(name);
     const parts = isMap(value) ? new Map(fieldsOf(value, ['text', 'external'], key, null).map((field) => [field.name, field.value])) : new Map([['text', value]]);
     const raw = textOf(parts.get('text'));
     const line = raw?.replace(/[\s\p{Cc}\u202a-\u202e\u2066-\u2069]+/gu, ' ').trim() ?? '';
     const external = parts.has('external') ? parts.get('external') : false;
     const sent = external === false ? false : isScalar(external) ? external.value : null;
-    if (id === null) report('error', 'invalid-value', `${show(name)} is no name for a house rule. Use a word, for example billing.`, key);
+    if (id === null) report('error', wrongName(name), `${show(name)} is no name for a house rule. Use a word, for example billing.`, key);
     else if (line === '' || line.length > RULE_MAX) report('error', 'invalid-value', `The house rule ${id} needs a text of at most ${RULE_MAX} characters.`, key);
     else if (typeof sent !== 'boolean') report('error', 'invalid-value', `external of the house rule ${id} must be true or false.`, key);
     else if (findSecretMatches(line).length > 0) report('error', 'credential', `The house rule ${id} looks like it holds a credential. Every agent would read it.`, key);

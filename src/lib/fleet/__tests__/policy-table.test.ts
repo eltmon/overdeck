@@ -20,7 +20,7 @@ import { fleetPolicyFile, fleetPolicyTableFile } from '../../context-layers/laye
 import { renderManagedLaunchContext } from '../../context-layers/materialize.js';
 import type { PolicyTarget } from '../policy-compile.js';
 import { scopeOfProject } from '../policy-load.js';
-import { writePolicyTables } from '../policy-table.js';
+import { readPolicyTable, writePolicyTables } from '../policy-table.js';
 
 const target = (id: string, name: string, tags: string[], kind: 'role' | 'a2a'): PolicyTarget => ({ id, kind, name, hostLabel: 'host', tags, takesWork: true });
 const POLICY = `version: 1
@@ -93,6 +93,49 @@ describe('the text of pan sync', () => {
     await writePolicyTables(everything);
     expect(text()).toContain(`no delegation starts until the operator corrects it. This is version ${version}, the last valid one.`);
     expect(text()).toContain('| build (blocked by an error) |');
+  });
+});
+
+describe('the table', () => {
+  const table = async (scope = scopeOfProject('shop')) => (await readPolicyTable(scope, everything, () => true)).table;
+  const row = (of: Awaited<ReturnType<typeof table>>, task: string) => of.rows.find((one) => one.task === task)!;
+
+  it('says for each kind of work who never gets it, also by the route for every kind', async () => {
+    write(null, POLICY.replace('routes:', 'routes:\n  "*": { forbid: [role:worker] }'));
+    const review = row(await table(), 'review');
+    expect(review).toMatchObject({ specialist: { id: 'a2a/gw.example/reviewer' }, fallback: [], forbidden: [{ id: 'env/role:worker' }] });
+  });
+
+  it('shows a blocked kind as it was in the last valid version, and the others as they are', async () => {
+    write(null, POLICY);
+    const { revision } = await table();
+    write(null, POLICY.replace('requires: [code-review]', 'requires: [code-reveiw]').replace('requires: [code] }', 'requires: [code], tie_break: [code-review] }').replace('billing service', 'invoices'));
+    const now = await table();
+    expect(now).toMatchObject({ lastValid: { revision } });
+    expect(now.revision).toBeGreaterThan(revision!);
+    expect(row(now, 'review')).toMatchObject({ requires: ['code-review'], specialist: { id: 'a2a/gw.example/reviewer' }, blocked: true });
+    expect(row(now, 'build').blocked).toBe(false);
+    expect(now.rules.find(({ id }) => id === 'billing')?.text).toContain('invoices');
+  });
+
+  it('compares with no version when a tag went and the files stayed', async () => {
+    write(null, POLICY);
+    await table();
+    targets = targets.map((one) => ({ ...one, tags: ['code'] }));
+    expect(await table()).toMatchObject({ lastValid: null, errorCount: 2 });
+  });
+
+  it('goes back to the version of the operator when the project has no file any more', async () => {
+    write(null, POLICY);
+    write(shop, 'version: 1\nhouse_rules: { old: From the old project file. }');
+    await table();
+    rmSync(fleetPolicyFile(shop));
+    write(null, POLICY.replace('billing service', 'invoices'));
+    const { revision } = await table();
+    write(null, 'version: 9');
+    const now = await table();
+    expect(now).toMatchObject({ revision: null, lastValid: { revision } });
+    expect(now.rules.map(({ id }) => id)).not.toContain('old');
   });
 });
 

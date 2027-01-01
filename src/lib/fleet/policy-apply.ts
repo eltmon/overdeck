@@ -127,7 +127,21 @@ const OPEN = '<!-- overdeck:house-rules -->';
 const CLOSE = '<!-- /overdeck:house-rules -->';
 /** Any marker that is left without its pair. With one in the task, a linked computer would cut out the rules between it and its pair. */
 const MARKER = /<!-- \/?overdeck:house-rules -->/g;
-const BLOCK = /\s*<!-- overdeck:house-rules -->[\s\S]*?<!-- \/overdeck:house-rules -->\s*/g;
+
+/** The task without any block of house rules. One pass, because a task can be long and the dashboard waits for this. */
+function withoutRules(task: string): string {
+  const parts: string[] = [];
+  let from = 0;
+  for (;;) {
+    const open = task.indexOf(OPEN, from);
+    const close = open < 0 ? -1 : task.indexOf(CLOSE, open);
+    if (close < 0) break;
+    parts.push(task.slice(from, open).trim());
+    from = close + CLOSE.length;
+  }
+  parts.push(task.slice(from).trim());
+  return parts.filter(Boolean).join('\n\n').replace(MARKER, ' ').trim();
+}
 
 /** An external agent gets the standard rules and those that are marked for it. */
 const rulesFor = ({ rules }: PolicySnapshot, recipient: BriefRecipient): HouseRule[] => rules.filter(({ external }) => external || recipient !== 'external');
@@ -136,7 +150,7 @@ const listed = (rules: readonly HouseRule[]): string => rules.map(({ text }) => 
 
 /** The task with the house rules, once. */
 export function briefFor(policy: PolicySnapshot, task: string, recipient: BriefRecipient): string {
-  const own = task.replace(BLOCK, '\n\n').replace(MARKER, ' ').trim();
+  const own = withoutRules(task);
   const rules = rulesFor(policy, recipient);
   // A linked computer replaces the block with its own. The rules of the operator here are not in it, so they stand before it.
   const ours = recipient === 'machine' ? rules.filter(({ origin }) => origin === 'operator') : [];

@@ -165,7 +165,7 @@ vi.mock('../../../src/lib/isolation-prereqs/step.js', () => ({
   isolationPrerequisitesReady: vi.fn().mockResolvedValue(true),
 }));
 // PAN-8209: the fleet policy step reads the agent directory; policy-compile.test.ts and policy-table.test.ts cover it.
-vi.mock('../../../src/cli/commands/fleet-policy-step.js', () => ({ fleetPolicyStep: vi.fn(async () => ({ errors: 0, warnings: 0 })) }));
+vi.mock('../../../src/cli/commands/fleet-policy-step.js', () => ({ fleetPolicyStep: vi.fn(async () => ({ errors: 0, warnings: 0, done: true })) }));
 // PAN-6336: the browser engine step would download Chromium; no test reaches a real download.
 vi.mock('../../../src/lib/browser/engine-install-step.js', () => ({ ensureBrowserEngineStep: vi.fn(async () => {}) }));
 
@@ -396,6 +396,18 @@ describe('syncCommand — layered sync (PAN-1201)', () => {
     expect(mockStartupSyncNeeded).not.toHaveBeenCalled();
     expect(mockRefreshCache).toHaveBeenCalledTimes(1);
     expect(mockMirrorProjectSkills).toHaveBeenCalledWith(process.cwd());
+  });
+
+  it('PAN-8209: records the inputs only when the ownership table is written, so the next start tries again', async () => {
+    const { writeSyncManifest } = await import('../../../src/lib/sync.js');
+    const { fleetPolicyStep } = await import('../../../src/cli/commands/fleet-policy-step.js');
+    const { syncCommand } = await import('../../../src/cli/commands/sync.js');
+    vi.mocked(writeSyncManifest).mockClear();
+    vi.mocked(fleetPolicyStep).mockResolvedValueOnce({ errors: 0, warnings: 0, done: false });
+    await syncCommand({});
+    expect(writeSyncManifest).not.toHaveBeenCalled();
+    await syncCommand({});
+    expect(writeSyncManifest).toHaveBeenCalledTimes(1);
   });
 
   it('PAN-5743: makes the Overdeck home owner-only on every sync', async () => {

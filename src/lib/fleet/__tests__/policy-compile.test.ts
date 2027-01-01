@@ -79,6 +79,13 @@ describe('compile.ac1: a problem says what and where', () => {
     expect(JSON.stringify([problems, rules])).not.toContain('A1b2C3d4');
   });
 
+  it('takes no credential as the name of a route or a house rule', () => {
+    const key = ['sk', 'ant', 'api03', 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6'].join('-');
+    const compiled = compile(`version: 1\nroutes: { ${key}: { requires: [code] } }\nhouse_rules: { ${key}: Be kind. }`);
+    expect(compiled.problems.filter(({ severity }) => severity === 'error').map(({ code, line }) => [code, line])).toEqual([['credential', 2], ['credential', 3]]);
+    expect(JSON.stringify(compiled)).not.toContain('a1b2c3d4');
+  });
+
   it('checks no names without a directory, and all the rest', () => {
     expect(found(routes('qa: { requires: [holograms], prefer: [a2a/gone/x] }'), null, null)).toEqual([]);
     expect(found(routes('qa: { requires: [holograms], prefer: [a2a/gone/x], forbid: [a2a/gone/x] }'), null, null)).toEqual([['contradiction', '/o/fleet.yaml:3:41', 'qa']]);
@@ -181,12 +188,14 @@ describe('compile.ac2: which version counts', () => {
 
   it('pan sync and pan context validate say what is wrong, each problem once', async () => {
     const lines: string[] = [];
-    expect(await fleetPolicyStep((line) => lines.push(line), { write: false, directory: async () => DIRECTORY })).toEqual({ errors: 0, warnings: 0 });
+    expect(await fleetPolicyStep((line) => lines.push(line), { write: false, directory: async () => DIRECTORY })).toEqual({ errors: 0, warnings: 0, done: true });
     expect(lines).toEqual([]);
     write(null, OPERATOR.replace('[mobile-qa]', '[holograms]'));
     write(project, 'version: 1');
-    expect(await fleetPolicyStep((line) => lines.push(line), { write: false, directory: async () => DIRECTORY })).toMatchObject({ errors: 3 });
+    expect(await fleetPolicyStep((line) => lines.push(line), { write: false, directory: async () => DIRECTORY })).toMatchObject({ errors: 3, done: true });
     expect(lines.filter((line) => line.includes('No agent has the tag "holograms"'))).toHaveLength(1);
     expect(lines.join('\n')).toContain(`${fleetPolicyFile(null)}:4:16`);
+    // `pan sync` must come back to a table that it could not write.
+    expect(await fleetPolicyStep((line) => lines.push(line), { write: true, directory: async () => { throw new Error('locked'); } })).toMatchObject({ done: false });
   });
 });

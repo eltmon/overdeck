@@ -285,6 +285,25 @@ describe('apply.ac2: every brief has the rules once, and nobody else sets them',
     expect(times(briefs[0]!, '<!-- overdeck:house-rules -->')).toBe(1);
   });
 
+  it('reads a long task in one pass', () => {
+    const policy = { revision: 0, route: null, requires: [], forbid: [], rules: STANDARD_RULES, match: {} } as unknown as PolicySnapshot;
+    const began = performance.now();
+    for (const long of [' '.repeat(200_000), '<!-- overdeck:house-rules -->'.repeat(7_000), `${FORGED} `.repeat(2_000)]) expect(briefFor(policy, `Do${long}it.`, 'local')).toContain('it.');
+    // With a pattern that goes back, the spaces alone took more than 30 seconds.
+    expect(performance.now() - began).toBeLessThan(2_000);
+  });
+
+  it('role:worker closes the workers of linked computers too, and the full id only the one here', async () => {
+    const here = { directory: async () => DIRECTORY };
+    write('routes:', '  "*": { forbid: [role:worker] }');
+    const short = await applyPolicy({ issueId: 'PAN-9' }, here);
+    expect(() => requireAllowed(short, 'env-desk/role:worker')).toThrow(FleetPolicyError);
+    write('routes:', '  "*": { forbid: [here/role:worker] }');
+    const full = await applyPolicy({ issueId: 'PAN-9' }, here);
+    expect(() => requireAllowed(full, 'role:worker')).toThrow(FleetPolicyError);
+    expect(() => requireAllowed(full, 'env-desk/role:worker')).not.toThrow();
+  });
+
   it('no field of a request is a policy, and no rule approves something', async () => {
     write('routes:', '  "*": { forbid: [role:worker] }');
     const using = deps();
