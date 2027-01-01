@@ -1,0 +1,291 @@
+# Managed bots: what is proved
+
+This page is made by `tests/integration/managed-bots/__tests__/delivery-matrix.test.ts`. Do not edit it. What the words mean and how to make it again is in [Managed bot delivery](delivery.md).
+
+The tests ran on 2027-01-01 on Linux 7.0.0, Node 22.22.0, at commit `dfab5cf1d759`. The reference is the public documentation of Orca Bots, v1.4.328, read on 2027-01-01.
+
+**No required behavior is missing.** Of 73 capabilities, 0 are verified live, 71 are tested with stand-ins only, 0 are blocked, 0 are not proved and 2 are not supported.
+
+## Capabilities
+
+### PAN-8186: create a persistent identity on a chosen machine
+
+| Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| `identity.create` | Create a bot with a lasting id on a chosen computer | Tested with stand-ins, not verified live | nothing | none | Linux, macOS, a linked computer | `linked-computers` |
+| `identity.recover` | Pause, archive and restore a bot, and find it again after a restart | Tested with stand-ins, not verified live | `identity.create` | none | Linux, macOS | `claude-code` |
+| `identity.external` | An outside client stays a connected bot: it gets a task with a file and sends one report | Tested with stand-ins, not verified live | nothing | none | Linux, macOS | `external-client` |
+| `bots.switch-off` | One switch that turns all bots off. There is no switch for all bots. Each bot is paused or archived by itself. | Not supported | nothing | none | nowhere | none |
+
+### PAN-8187: separate requesting work from approving sensitive actions
+
+| Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| `authority.request` | Only people with a grant may ask | Tested with stand-ins, not verified live | `identity.create` | claude-code | Linux, macOS | `teammate` |
+| `authority.approve` | Only the operator in person approves one exact step, once | Tested with stand-ins, not verified live | `authority.request` | claude-code | Linux, macOS | `claude-code` |
+| `authority.revoke` | Access that is taken away stops the open work | Tested with stand-ins, not verified live | `authority.request` | claude-code | Linux, macOS | `teammate` |
+
+### PAN-8188: keep Home and task chats separate across restarts and agent changes
+
+| Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| `chats.home` | A private Home and side chats with histories of their own | Tested with stand-ins, not verified live | `identity.create` | claude-code | Linux, macOS, a linked computer | `claude-code`, `linked-computers` |
+| `chats.recover` | A chat goes on after a restart and with another agent | Tested with stand-ins, not verified live | `chats.home` | claude-code | Linux, macOS, a linked computer | `claude-code`, `linked-computers` |
+| `chats.commands` | Commands in a chat that empty or shorten its session. A chat has no commands such as `!new`. A new side chat starts with an empty session. | Not supported | nothing | none | nowhere | none |
+
+### PAN-8189: give each bot editable instructions, private memory, skills and tools
+
+| Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| `memory.shared` | A fact of a project reaches every chat about it, and a private note reaches nobody else | Tested with stand-ins, not verified live | `chats.home` | claude-code | Linux, macOS | `claude-code` |
+| `memory.abilities` | Skills and connected tools, each allowed by the operator | Tested with stand-ins, not verified live | `authority.approve` | claude-code | Linux, macOS | `claude-code`, `mcp-vendor` |
+
+### PAN-8190: track commitments, questions, waiting work and replies
+
+| Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| `items.track` | Promises, questions and waiting work outlive the chat and the agent | Tested with stand-ins, not verified live | `chats.home` | claude-code | Linux, macOS | `claude-code`, `forge` |
+
+### PAN-8191: send issues and pull requests to bots and supervise workers
+
+| Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| `work.send` | Send an issue or a pull request to a bot | Tested with stand-ins, not verified live | `chats.home` | claude-code | Linux, macOS, a linked computer | `forge`, `linked-computers` |
+| `work.isolated` | Workers in worktrees of their own, whose reports come back to the bot | Tested with stand-ins, not verified live | `work.send`, `authority.approve` | claude-code | Linux, macOS | `claude-code`, `forge` |
+
+### PAN-8192: schedule work and react to filtered events and webhooks
+
+| Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| `rules.time` | Rules at a time, which run once and make up for the last time they missed | Tested with stand-ins, not verified live | `chats.home` | claude-code | Linux, macOS | `claude-code` |
+| `rules.event` | Rules for events of GitHub, chats and webhooks | Tested with stand-ins, not verified live | `rules.time` | claude-code | Linux, macOS | `claude-code`, `forge` |
+
+### PAN-8193: suggest next steps, maintain memory and enforce spending limits
+
+| Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| `upkeep.limits` | A budget for each bot, which stops work when it is used up | Tested with stand-ins, not verified live | `chats.home` | claude-code | Linux, macOS | `claude-code` |
+| `upkeep.look` | The bot looks around and suggests what to do next, and changes nothing | Tested with stand-ins, not verified live | `upkeep.limits` | claude-code | Linux, macOS | `claude-code` |
+| `upkeep.tidy` | The bot tidies its memory, with an undo | Tested with stand-ins, not verified live | `upkeep.limits`, `memory.shared` | claude-code | Linux, macOS | `claude-code` |
+
+### PAN-8194: route Slack, Google Chat, GitHub and Linear threads to named bots
+
+| Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| `channel.slack` | Ask a named bot from Slack, and get the answer in the same thread | Tested with stand-ins, not verified live | `chats.home`, `authority.request` | claude-code | Linux, macOS | `slack` |
+| `channel.google-chat` | Ask a named bot from Google Chat, and get the answer in the same thread | Tested with stand-ins, not verified live | `chats.home`, `authority.request` | claude-code | Linux, macOS | `google-chat` |
+| `channel.github` | Ask a named bot from GitHub, and get the answer in the same thread | Tested with stand-ins, not verified live | `chats.home`, `authority.request` | claude-code | Linux, macOS | `forge` |
+| `channel.linear` | Ask a named bot from Linear, and get the answer in the same thread | Tested with stand-ins, not verified live | `chats.home`, `authority.request` | claude-code | Linux, macOS | `linear` |
+
+### PAN-8195: connect Telegram and Discord chats, topics and roles
+
+| Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| `channel.telegram` | Ask a named bot from Telegram, and get the answer in the same thread | Tested with stand-ins, not verified live | `chats.home`, `authority.request` | claude-code | Linux, macOS | `telegram` |
+| `channel.discord` | Ask a named bot from Discord, and get the answer in the same thread | Tested with stand-ins, not verified live | `chats.home`, `authority.request` | claude-code | Linux, macOS | `discord` |
+
+### PAN-8196: support Feishu, Lark and macOS Messages on the bot host
+
+| Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| `channel.feishu` | Ask a named bot from Feishu, and get the answer in the same thread | Tested with stand-ins, not verified live | `chats.home`, `authority.request` | claude-code | Linux, macOS | `feishu` |
+| `channel.lark` | Ask a named bot from Lark, and get the answer in the same thread | Tested with stand-ins, not verified live | `chats.home`, `authority.request` | claude-code | Linux, macOS | `lark` |
+| `channel.imessage` | Ask a named bot from Messages, and get the answer in the same thread | Tested with stand-ins, not verified live | `chats.home`, `authority.request` | claude-code | macOS | `messages` |
+
+### PAN-8197: connect Google Workspace, MCP tools and Composio apps
+
+| Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| `apps.google` | Mail, calendars and files of a Google account | Tested with stand-ins, not verified live | `memory.abilities` | claude-code | Linux, macOS | `google` |
+| `apps.composio` | An app through Composio | Tested with stand-ins, not verified live | `memory.abilities` | claude-code | Linux, macOS | `composio` |
+| `apps.host` | An MCP server of this computer | Tested with stand-ins, not verified live | `memory.abilities` | claude-code | Linux, macOS | `mcp-vendor` |
+
+### PAN-8198: share access and coordinate bots in rooms across paired machines
+
+| Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| `rooms.share` | Share a bot with one named person, and take it back | Tested with stand-ins, not verified live | `authority.revoke` | claude-code | Linux, macOS, a linked computer | `teammate`, `linked-computers` |
+| `rooms.handoff` | One bot asks another one, also on a linked computer | Tested with stand-ins, not verified live | `rooms.share`, `upkeep.limits` | claude-code | Linux, macOS, a linked computer | `claude-code`, `linked-computers` |
+| `rooms.posts` | People and bots in one room | Tested with stand-ins, not verified live | `rooms.handoff` | claude-code | Linux, macOS, a linked computer | `teammate`, `linked-computers` |
+
+### PAN-8199: offer 24 starter jobs, Overdeck specialists and safe imports
+
+| Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| `job.bug-investigation` | Starter job "bug-investigation" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.ci-failures` | Starter job "ci-failures" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.daily-standup` | Starter job "daily-standup" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.pull-request-review` | Starter job "pull-request-review" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.release-notes` | Starter job "release-notes" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.docs-upkeep` | Starter job "docs-upkeep" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.deploy-watch` | Starter job "deploy-watch" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.bug-intake` | Starter job "bug-intake" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.github-issue-triage` | Starter job "github-issue-triage" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.support-triage` | Starter job "support-triage" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.feedback-digest` | Starter job "feedback-digest" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.backlog-cleanup` | Starter job "backlog-cleanup" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.dependency-updates` | Starter job "dependency-updates" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.security-check` | Starter job "security-check" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.release-readiness` | Starter job "release-readiness" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.incident-notes` | Starter job "incident-notes" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.on-call-handoff` | Starter job "on-call-handoff" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.replies-owed` | Starter job "replies-owed" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.email-digest` | Starter job "email-digest" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.meeting-prep` | Starter job "meeting-prep" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.project-briefing` | Starter job "project-briefing" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.spec-drafting` | Starter job "spec-drafting" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.unreviewed-work` | Starter job "unreviewed-work" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `job.workspace-cleanup` | Starter job "workspace-cleanup" | Tested with stand-ins, not verified live | `identity.create`, `rules.time` | claude-code | Linux, macOS | `claude-code` |
+| `specialist.flywheel` | Specialist "Flywheel" | Tested with stand-ins, not verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | `claude-code`, `forge` |
+| `specialist.ci-doctor` | Specialist "CI Doctor" | Tested with stand-ins, not verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | `claude-code`, `forge` |
+| `specialist.release-manager` | Specialist "Release Manager" | Tested with stand-ins, not verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | `claude-code`, `forge` |
+| `specialist.product-manager` | Specialist "Product Manager" | Tested with stand-ins, not verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | `claude-code`, `forge` |
+| `specialist.chief-of-staff` | Specialist "Chief of Staff" | Tested with stand-ins, not verified live | `identity.create`, `items.track` | claude-code | Linux, macOS | `claude-code`, `forge` |
+| `import.overdeck` | Take over a bot from the export of another Overdeck | Tested with stand-ins, not verified live | `identity.create`, `memory.shared` | none | Linux, macOS | `other-tool` |
+| `import.openclaw` | Take over a bot from OpenClaw | Tested with stand-ins, not verified live | `identity.create`, `memory.shared` | none | Linux, macOS | `other-tool` |
+| `import.hermes` | Take over a bot from Hermes | Tested with stand-ins, not verified live | `identity.create`, `memory.shared` | none | Linux, macOS | `other-tool` |
+| `import.openbot` | Take over a bot from OpenBot | Tested with stand-ins, not verified live | `identity.create`, `memory.shared` | none | Linux, macOS | `other-tool` |
+
+### PAN-8200: organize the dashboard and run bot work from a phone
+
+| Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| `surfaces.desk` | Folders, search and one page for each bot | Tested with stand-ins, not verified live | `identity.create` | none | Linux, macOS | `claude-code` |
+| `surfaces.phone` | Work with a bot and decide its steps on a phone | Tested with stand-ins, not verified live | `surfaces.desk`, `authority.approve` | none | Linux, macOS | `iphone`, `android` |
+| `surfaces.notify` | A notification opens exactly the step that waits, and names nothing private | Tested with stand-ins, not verified live | `surfaces.phone` | none | Linux, macOS | `push` |
+
+### PAN-8213: scope write credentials to one owner agent for each vendor
+
+| Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| `fleet.owner` | One writer for each vendor also holds for the tools of a bot | Tested with stand-ins, not verified live | `memory.abilities` | claude-code | Linux, macOS | `mcp-vendor` |
+
+### PAN-8214: named workflows in several steps, routed by capability
+
+| Key | Capability | Standing | Needs | Agent | Runs on | Open live checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| `fleet.playbook` | A starter job with several steps has a playbook that the runner takes | Tested with stand-ins, not verified live | `work.isolated` | none | Linux, macOS | `claude-code` |
+
+## Live checks that are open
+
+Until somebody does a check and records it, every capability in its row stays unverified.
+
+| Check | What has to be tried | Capabilities |
+| --- | --- | --- |
+| `claude-code` | A running Claude Code answers in a chat of a bot and keeps to its boundary | 45 |
+| `linked-computers` | Two real computers with a link between them | 7 |
+| `teammate` | A real second person with a sign-in of their own | 4 |
+| `forge` | A real repository at GitHub, with its issues, pull requests and checks | 10 |
+| `slack` | A real Slack workspace | 1 |
+| `google-chat` | A real Google Chat space | 1 |
+| `linear` | A real Linear team | 1 |
+| `telegram` | A real Telegram bot, in a direct chat and a forum | 1 |
+| `discord` | A real Discord application on a server | 1 |
+| `feishu` | A real company in Feishu | 1 |
+| `lark` | A real company in Lark | 1 |
+| `messages` | A Mac that is signed in to iMessage, after its owner agreed | 1 |
+| `google` | A real Google account, connected through a client of the operator | 1 |
+| `composio` | A real Composio project | 1 |
+| `mcp-vendor` | A real MCP server of a vendor | 3 |
+| `other-tool` | A bot folder that the other tool wrote itself | 4 |
+| `external-client` | A hosted client such as Grok Bot, signed in over the public address | 1 |
+| `iphone` | A real iPhone with the app, after its owner agreed | 1 |
+| `android` | A real Android phone with the app, after its owner agreed | 1 |
+| `push` | A notification through the push services of Apple and Google, after the owner of the phone agreed | 1 |
+
+## Differences from the reference
+
+| The reference | Overdeck | Page |
+| --- | --- | --- |
+| Bots run with many coding agents, also with custom ones. | Only Claude Code can work behind a bot, because Overdeck can hold no other agent to the boundary of a bot. | [configuration/bots.mdx](../../configuration/bots.mdx#managed-bots) |
+| Bots live on a computer with macOS, Windows or Linux. | Bots on Windows are not promised, because the sandbox for agents is missing there. | [docs/WINDOWS.md](../../docs/WINDOWS.md#what-is-missing) |
+| One setting turns all bots off and keeps their data. | There is no switch for all bots. Each bot is paused or archived by itself. | [docs/managed-bots/delivery.md](../../docs/managed-bots/delivery.md#known-differences) |
+| A message to a busy bot joins its turn, or waits when that is chosen. | A message waits by default. "Send now" gives it to the running turn. | [features/conversations.mdx](../../features/conversations.mdx#while-the-bot-works) |
+| Commands in a chat start afresh or shorten a long one. | A chat has no commands such as `!new`. A new side chat starts with an empty session. | [docs/managed-bots/delivery.md](../../docs/managed-bots/delivery.md#known-differences) |
+| Automations run hourly, daily, on weekdays, weekly, by cron or by RRULE, and can be checked by a command first. | There is no RRULE and no command as a check. A rule can look at open items or at one issue or pull request first. | [configuration/triggers.mdx](../../configuration/triggers.mdx#what-can-start-a-rule) |
+| The bot looks around every four hours on weekdays, without changing anything. | It is off until the operator has seen its times and its cost and switches it on. | [features/conversations.mdx](../../features/conversations.mdx#let-the-bot-look-around) |
+| The memory is tidied each night, with an undo. | It is off until the operator sets it up, and it proposes changes before it makes them. | [configuration/memory.mdx](../../configuration/memory.mdx#let-the-bot-tidy-its-memory) |
+| Whoever asked can approve. | Whoever asked cannot approve. Only the operator can. | [configuration/bots.mdx](../../configuration/bots.mdx#who-may-ask-it-and-who-approves) |
+| Each bot has a Slack app of its own, and questions can be answered on cards there. | One Slack app serves all bots, and no question or step is settled in Slack. | [configuration/slack.mdx](../../configuration/slack.mdx#ask-a-named-bot) |
+| A shared Discord app passes mentions to the bot. | The bot of Discord is one of the operator, and no cloud of Overdeck takes part. | [configuration/bots.mdx](../../configuration/bots.mdx#let-people-ask-it-from-telegram-or-discord) |
+| A bot is shared by a link. | There is no link that works for anybody. Each invitation is a code for one person. | [configuration/shared-sessions.mdx](../../configuration/shared-sessions.mdx#share-a-bot-with-named-people) |
+| A bot of another app is taken over without its keys, with its automations paused, and again later. | Overdeck reads OpenClaw, Hermes, OpenBot and its own export, and no folder that another tool wrote on request. | [configuration/bots.mdx](../../configuration/bots.mdx#take-over-a-bot-from-another-tool) |
+| On the phone a bot can be made, changed, asked and answered. | A bot is made and changed only on the computer. | [configuration/phone.mdx](../../configuration/phone.mdx#your-bots-on-the-phone) |
+| The command line lists bots and their chats, and changes the model of a bot. | `pan bot` lists and changes bots and rules. Chats are on the page only. | [docs/managed-bots/delivery.md](../../docs/managed-bots/delivery.md#known-differences) |
+| A setting keeps the computer awake for schedules. | Overdeck does not keep the computer awake. It makes up for the last time a rule missed, for a day. | [docs/managed-bots/delivery.md](../../docs/managed-bots/delivery.md#known-differences) |
+
+## Tests of each capability
+
+| Key | Command |
+| --- | --- |
+| `identity.create` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/identity-profiles.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/identity-create.test.tsx` |
+| `identity.recover` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/identity-profiles.test.ts src/dashboard/server/services/managed-bots/__tests__/identity-directory.test.ts` |
+| `identity.external` | `npx vitest run tests/integration/mcp-relay/bot-tasks-loopback.test.ts src/dashboard/server/routes/__tests__/bot-tasks.test.ts src/dashboard/server/services/managed-bots/__tests__/identity-directory.test.ts` |
+| `authority.request` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/authority-admission.test.ts` |
+| `authority.approve` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/authority-effects.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/authority-review.test.tsx` |
+| `authority.revoke` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/authority-admission.test.ts src/dashboard/server/services/managed-bots/__tests__/authority-effects.test.ts` |
+| `chats.home` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/chats-binding.test.ts src/dashboard/server/services/managed-bots/__tests__/chats-away.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/chats-inbox.test.tsx` |
+| `chats.recover` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/chats-resume.test.ts src/dashboard/server/services/managed-bots/__tests__/chats-away.test.ts` |
+| `memory.shared` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/memory-storage.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/memory-editor.test.tsx` |
+| `memory.abilities` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/memory-abilities.test.ts src/lib/mcp/__tests__/remote-tools.test.ts` |
+| `items.track` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/items-commitments.test.ts src/dashboard/server/services/managed-bots/__tests__/items-resume.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/items-board.test.tsx` |
+| `work.send` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/work-dispatch.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/work-send.test.tsx` |
+| `work.isolated` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/work-supervise.test.ts src/dashboard/server/services/managed-bots/__tests__/work-launch.test.ts src/lib/workspaces/__tests__/worker-worktrees.test.ts` |
+| `rules.time` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/automation-rules.test.ts src/dashboard/server/services/managed-bots/__tests__/automation-delivery.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/automation-history.test.tsx` |
+| `rules.event` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/automation-events.test.ts src/dashboard/server/services/managed-bots/__tests__/automation-delivery.test.ts` |
+| `upkeep.limits` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/upkeep-limits.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/upkeep-budget.test.tsx` |
+| `upkeep.look` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/upkeep-suggest.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/upkeep-look.test.tsx` |
+| `upkeep.tidy` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/upkeep-tidy.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/upkeep-tidy.test.tsx` |
+| `channel.slack` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/routes-thread.test.ts src/dashboard/server/services/managed-bots/__tests__/routes-reply.test.ts` |
+| `channel.google-chat` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/routes-thread.test.ts src/dashboard/server/services/managed-bots/__tests__/routes-reply.test.ts` |
+| `channel.github` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/routes-tracker.test.ts src/dashboard/server/services/managed-bots/__tests__/routes-reply.test.ts` |
+| `channel.linear` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/routes-tracker.test.ts src/dashboard/server/services/managed-bots/__tests__/routes-reply.test.ts` |
+| `channel.telegram` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/messengers-telegram.test.ts src/dashboard/server/services/managed-bots/__tests__/messengers-door.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/messengers-manage.test.tsx` |
+| `channel.discord` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/messengers-discord.test.ts src/dashboard/server/services/managed-bots/__tests__/messengers-door.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/messengers-manage.test.tsx` |
+| `channel.feishu` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/localchat-lark.test.ts src/dashboard/server/services/managed-bots/__tests__/messengers-disconnect.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/localchat-health.test.tsx` |
+| `channel.lark` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/localchat-lark.test.ts src/dashboard/server/services/managed-bots/__tests__/messengers-disconnect.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/localchat-health.test.tsx` |
+| `channel.imessage` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/localchat-messages.test.ts src/dashboard/server/services/managed-bots/__tests__/messengers-disconnect.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/localchat-health.test.tsx` |
+| `apps.google` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/apps-google.test.ts src/dashboard/server/services/managed-bots/__tests__/apps-google-parts.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/apps-cards.test.tsx` |
+| `apps.composio` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/apps-grants.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/apps-cards.test.tsx` |
+| `apps.host` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/apps-grants.test.ts src/lib/mcp/__tests__/remote-tools.test.ts` |
+| `rooms.share` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/rooms-membership.test.ts` |
+| `rooms.handoff` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/rooms-handoff.test.ts` |
+| `rooms.posts` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/rooms-posts.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/rooms-room.test.tsx` |
+| `job.bug-investigation` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.ci-failures` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.daily-standup` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.pull-request-review` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.release-notes` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.docs-upkeep` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.deploy-watch` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.bug-intake` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.github-issue-triage` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.support-triage` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.feedback-digest` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.backlog-cleanup` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.dependency-updates` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.security-check` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.release-readiness` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.incident-notes` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.on-call-handoff` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.replies-owed` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.email-digest` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.meeting-prep` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.project-briefing` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.spec-drafting` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.unreviewed-work` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `job.workspace-cleanup` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `specialist.flywheel` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-specialists.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `specialist.ci-doctor` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-specialists.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `specialist.release-manager` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-specialists.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `specialist.product-manager` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-specialists.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `specialist.chief-of-staff` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-specialists.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `import.overdeck` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-import.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `import.openclaw` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-import.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `import.hermes` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-import.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `import.openbot` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-import.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/library-gallery.test.tsx` |
+| `surfaces.desk` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/surfaces-layout.test.ts src/dashboard/server/services/managed-bots/__tests__/surfaces-habits.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/surfaces-navigation.test.tsx src/components/bots/__tests__/surfaces-detail.test.tsx` |
+| `surfaces.phone` | `cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/surfaces-phone.test.tsx src/components/mobile/__tests__/PhoneHome.test.tsx` |
+| `surfaces.notify` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/items-resume.test.ts`<br />`cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/surfaces-phone.test.tsx` |
+| `fleet.owner` | `npx vitest run src/lib/fleet/__tests__/owner-assign.test.ts src/dashboard/server/services/managed-bots/__tests__/apps-grants.test.ts` |
+| `fleet.playbook` | `npx vitest run src/dashboard/server/services/managed-bots/__tests__/library-catalog.test.ts` |
