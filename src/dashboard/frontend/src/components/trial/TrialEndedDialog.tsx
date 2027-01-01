@@ -28,6 +28,9 @@ export function TrialEndedDialog() {
   const follows = useFollowsTrial();
   const state = useTrial(follows);
   const asksDelete = useTrialView((view) => view.asksDelete);
+  const isOver = state?.kind === 'ended' || state?.kind === 'left' || state?.kind === 'none';
+  // The window of the desktop app cannot see that its trial is gone.
+  useEffect(() => { if (isOver) window.overdeckBridge?.closeTrial?.(); }, [isOver]);
   if (state?.kind === 'ended') return <Question title="Your trial has ended" made={state.made} />;
   if (state?.kind === 'left' && asksDelete) return <Question title="Delete the trial?" made={state.made} />;
   return null;
