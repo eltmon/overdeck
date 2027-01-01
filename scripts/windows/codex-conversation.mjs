@@ -174,6 +174,19 @@ await trial(async () => {
     answeredOnce('second message');
   });
 
+  await step('ChatGPT, the only account that is signed in, becomes the default of new conversations', async () => {
+    const report = async () => JSON.parse(await request('GET', '/api/prerequisites?refresh=1'));
+    const { startAccount, codingAgents } = await report();
+    if (startAccount?.becomesDefault !== 'chatgpt') throw new Error(`the report says ${JSON.stringify(startAccount)} for ${codingAgents?.defaultModel}`);
+    // Home sends this as soon as it reads that report.
+    const { model } = JSON.parse(await request('POST', '/api/start-account', { account: 'chatgpt' }));
+    const after = await report();
+    if (after.codingAgents.defaultHarness !== 'codex' || after.codingAgents.defaultModel !== model || after.startAccount.becomesDefault) {
+      throw new Error(`afterwards it says ${JSON.stringify([after.startAccount, after.codingAgents.defaultModel, after.codingAgents.defaultHarness])}`);
+    }
+    return model;
+  });
+
   await step('a command writes a file into that folder, and neither the user nor a reviewer is asked', () => commandWrites(projects));
 
   await step('the page shows a question of Codex, and the answer given there arrives', async () => {

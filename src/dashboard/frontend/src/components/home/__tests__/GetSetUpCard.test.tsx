@@ -166,6 +166,35 @@ describe('GetSetUpCard', () => {
       expect(hasRequiredFailing(asReport(report))).toBe(false);
     });
 
+    it.each([
+      ['Use ChatGPT', 'Signed in with ChatGPT'],
+      ['Use Codex', 'Signed in'],
+    ])('offers the account that is signed in before the install: %s (PAN-8322)', async (button, signInDetail) => {
+      const report = caseReport('A');
+      const agents = report.codingAgents.agents.map((agent) => (agent.harness === 'codex' ? { ...agent, signInDetail } : agent));
+      const fetchMock = renderCard({
+        ...report,
+        codingAgents: { ...report.codingAgents, agents },
+        startAccount: { account: 'chatgpt', signedIn: true, asks: false, offered: ['claude', 'chatgpt'] },
+      });
+      const row = within(await findRow('Your default model needs Claude. Ready now: Codex'));
+      expect(row.getAllByRole('button').map((element) => element.textContent)).toEqual([button, 'Install']);
+      fireEvent.click(row.getByRole('button', { name: button }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/start-account', expect.objectContaining({
+        method: 'POST', body: JSON.stringify({ account: 'chatgpt' }),
+      })));
+    });
+
+    it('says when the account could not become the default (PAN-8322)', async () => {
+      const report = { ...caseReport('A'), startAccount: { account: 'chatgpt', signedIn: true, asks: false, offered: ['chatgpt'] } };
+      const fetchMock = renderCard(report);
+      const button = await screen.findByRole('button', { name: 'Use Codex' });
+      fetchMock.mockImplementation(async (url: string) => (url === '/api/start-account' ? new Response('{}', { status: 500 }) : Response.json(report)));
+      fireEvent.click(button);
+      expect(await screen.findByText('That did not work. Try again.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Use Codex' })).toBeEnabled();
+    });
+
     it('case B: no coding agent is a note with one Install button for each program, never a failure', async () => {
       const report = caseReport('B');
       const { posted } = renderWithInstalls(report, installTargets());

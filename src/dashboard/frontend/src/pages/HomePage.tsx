@@ -46,6 +46,7 @@ import { StatusLine } from '../components/home/sheet/StatusLine';
 import { useHomeKeys } from '../components/home/useHomeKeys';
 import { useHomePopupHold } from '../components/home/useHomePopupHold';
 import { homeGroups, useHomePlaces } from '../components/home/useHomePlaces';
+import { useOnlyAccountAsDefault } from '../components/home/useOnlyAccountAsDefault';
 import { useHomeRowFacts } from '../components/home/useHomeRowFacts';
 import { ListChanges } from '../components/shared/ListChanges';
 import { HomeNeedsYouSection } from '../components/home/sections/HomeNeedsYouSection';
@@ -81,6 +82,7 @@ function FullHome({ onOpenSettings }: HomePageProps) {
   const memoryFailure = useDashboardStore(selectLatestMemoryFailure);
   const home = useHomeDerivations();
   const setup = useGetSetUpReport();
+  useOnlyAccountAsDefault(setup.report);
   const needsYouGaps = useNeedsYouGaps();
   const projectsQuery = useQuery({ queryKey: ['command-deck-projects'], queryFn: fetchProjects, staleTime: 30_000, retry: false });
 

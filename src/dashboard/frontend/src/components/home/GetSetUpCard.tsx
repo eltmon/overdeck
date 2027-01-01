@@ -7,6 +7,7 @@ import { SetUpRow, type SetUpRowData } from './SetUpRow';
 import { useSetupInstalls, type SetupInstallTargets } from './useSetupInstalls';
 import type { SetupTerminal } from './useSetupTerminals';
 import { toolAction } from './setUpActions';
+import { ACCOUNT_NAMES, firstProgram } from './simple/simpleAccount';
 import type { CodingAgentStatus, CodingAgentsReport, GetSetUpReport, PrerequisiteCheck } from './setUpReport';
 
 /**
@@ -62,6 +63,16 @@ function accountRow(id: string, platform: string): AccountRow | undefined {
 }
 
 const isSetupTerminal = (id: string): id is SetupTerminal => ['claude', 'codex', 'grok', 'agy', 'pi'].includes(id);
+
+/** The account that is signed in although the default model belongs to another one. */
+function accountToUse(report: GetSetUpReport, defaultAgent: CodingAgentStatus): SetUpRowData['use'] {
+  const start = report.startAccount;
+  const program = firstProgram(report);
+  if (!start?.account || !start.signedIn || !program || program === defaultAgent) return undefined;
+  // Codex and Antigravity can also be ready with an API key; then the button names the program.
+  const byAccount = program.signInDetail === accountRow(program.prerequisiteId, 'win32')?.signInDetail;
+  return { account: start.account, name: byAccount ? ACCOUNT_NAMES[start.account] : program.shortLabel };
+}
 
 /** PAN-6202: the sign-in row (for the sign-in harness) and the coding-agent rows. */
 function codingAgentRows(
@@ -130,6 +141,7 @@ function codingAgentRows(
         .replace('{name}', defaultAgent.shortLabel)
         .replace('{names}', readyNames),
       action: toolAction(defaultAgent.prerequisiteId),
+      use: accountToUse(report, defaultAgent),
     });
   } else if (codingAgents.state === 'ready') {
     rows.push({ id: 'coding-agent', done: true, label: S.codingAgentReady.replace('{names}', readyNames) });

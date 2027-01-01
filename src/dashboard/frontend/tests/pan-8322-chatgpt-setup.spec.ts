@@ -22,13 +22,15 @@ const BLOCKED: readonly string[] = ['tmux', 'socat', 'pi', 'opencode'];
 const STARTED = '2027-01-01T10:00:00.000Z';
 const RUNNING: SetupInstallJob = { state: 'running', trigger: 'button', startedAt: STARTED, detail: null, missing: null };
 
-type ChatGpt = 'missing' | 'installed' | 'signed-in';
+/** `signed-in`: and it is the default. `other-default`: the person chose a model of Claude before. */
+type ChatGpt = 'missing' | 'installed' | 'signed-in' | 'other-default';
 
 /** What the server answers on Windows with a default model of Claude and no other program than Codex. */
 function prerequisites(chatGpt: ChatGpt) {
   const found = (id: string) => id === 'codex' && chatGpt !== 'missing';
-  const signIn = { missing: 'unchecked', installed: 'missing', 'signed-in': 'ok' }[chatGpt];
-  const detail = { missing: null, installed: 'Not signed in', 'signed-in': 'Signed in with ChatGPT' }[chatGpt];
+  const signedIn = chatGpt === 'signed-in' || chatGpt === 'other-default';
+  const signIn = signedIn ? 'ok' : chatGpt === 'installed' ? 'missing' : 'unchecked';
+  const detail = signedIn ? 'Signed in with ChatGPT' : chatGpt === 'installed' ? 'Not signed in' : null;
   return {
     platform: 'win32',
     allRequiredFound: true,
@@ -41,19 +43,20 @@ function prerequisites(chatGpt: ChatGpt) {
     backend: { name: 'herdr', available: true, reason: null },
     memory: { availableGb: 31.2, warnGb: 4, low: false },
     codingAgents: {
-      state: { missing: 'none-installed', installed: 'needs-sign-in', 'signed-in': 'ready' }[chatGpt],
-      defaultModel: 'claude-sonnet-5-5',
-      defaultHarness: 'claude-code',
-      signInHarness: chatGpt === 'installed' ? 'codex' : null,
+      state: signedIn ? 'ready' : chatGpt === 'installed' ? 'needs-sign-in' : 'none-installed',
+      defaultModel: chatGpt === 'signed-in' ? 'gpt-6-luna' : 'claude-sonnet-5-5',
+      defaultHarness: chatGpt === 'signed-in' ? 'codex' : 'claude-code',
+      signInHarness: chatGpt === 'installed' || chatGpt === 'signed-in' ? 'codex' : null,
       agents: AGENTS.map(([id, harness, name]) => ({
         harness, label: name, shortLabel: name, prerequisiteId: id, installed: found(id),
         signIn: id === 'codex' ? signIn : 'unchecked',
         signInDetail: id === 'codex' ? detail : null,
         signInCommands: id === 'codex' && chatGpt === 'installed' ? ['codex login'] : [],
         signInHint: null,
-        ready: id === 'codex' && chatGpt === 'signed-in',
+        ready: id === 'codex' && signedIn,
       })),
     },
+    ...(signedIn ? { startAccount: { account: 'chatgpt', signedIn: true, asks: false, offered: ['claude', 'chatgpt', 'google'] } } : {}),
   };
 }
 
@@ -72,6 +75,10 @@ async function openHome(page: Page, baseUrl: string, server: { chatGpt: ChatGpt;
     if (!pathname.endsWith('/installs/codex')) return route.abort();
     server.targets.codex = { block: null, job: RUNNING };
     return route.fulfill({ status: 202, json: server.targets.codex });
+  });
+  await page.route('**/api/start-account', (route) => {
+    server.chatGpt = 'signed-in';
+    return route.fulfill({ json: { model: 'gpt-6-luna', waiting: null } });
   });
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
   await page.goto(`${baseUrl}/`);
@@ -132,7 +139,26 @@ for (const width of [1440, 390]) {
       server.chatGpt = 'signed-in';
       await expect(signIn).toContainText('You are signed in with ChatGPT', { timeout: 15_000 });
       await expect(signIn.getByRole('button')).toHaveCount(0);
+      await expect(card).toContainText('Coding agent ready: Codex');
+      await expect(card).not.toContainText('Claude');
       await picture(page, info, 'signed-in');
+    });
+
+    test('a default model of Claude that the person chose', async ({ page }, info) => {
+      const server = { chatGpt: 'installed' as ChatGpt, targets: targets(), posts: [] as string[] };
+      const card = await openHome(page, dashboard.baseUrl, server);
+      await card.locator('[data-setup-row="sign-in"]').getByRole('button', { name: 'Sign in' }).click();
+      server.chatGpt = 'other-default';
+      // Nothing was installed in this visit, so the card shrinks to the line at the bottom of Home.
+      const strip = page.getByTestId('home-setup-strip');
+      await expect(strip).toContainText('Default model needs Claude', { timeout: 15_000 });
+      await strip.getByRole('button', { name: 'Set up', exact: true }).click();
+      const row = card.locator('[data-setup-row="coding-agent"]');
+      await expect(row).toContainText('Your default model needs Claude');
+      await expect(row.getByRole('button')).toHaveText(['Use ChatGPT', 'Install']);
+      await picture(page, info, 'other-default');
+      await row.getByRole('button', { name: 'Use ChatGPT' }).click();
+      await expect(row).toContainText('Coding agent ready: Codex');
     });
 
     test('without a working Codex there is no button', async ({ page }, info) => {

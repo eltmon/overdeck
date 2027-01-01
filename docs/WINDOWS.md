@@ -202,7 +202,8 @@ in `C:\ProgramData\OpenAI\Codex\config.toml`, which Codex reads too. The steps:
 4. The sign-in route opens a pane that shows an address at `auth.openai.com`. The
    script closes the pane.
 5. The script writes a made-up ChatGPT sign-in to `~/.codex/auth.json`. The kept
-   message is answered once, and then a second message.
+   message is answered once, and then a second message. ChatGPT becomes the default of
+   new conversations.
 6. A command writes a file into the folder of the conversation. Neither the user nor
    Codex's reviewer model is asked.
 7. Codex asks a question, the dashboard shows it, and the answer given there

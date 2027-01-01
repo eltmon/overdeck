@@ -96,6 +96,8 @@ export function startAccountReport(input: {
   readonly codingAgents: Pick<CodingAgentsReport, 'agents' | 'defaultHarness' | 'defaultModel'>;
   readonly targets: InstallTargets;
   readonly chosen: StartAccount | null;
+  /** A person, or an earlier choice, wrote a default model into the settings. */
+  readonly defaultModelSet: boolean;
 }): StartAccountReport {
   const { agents, defaultHarness, defaultModel } = input.codingAgents;
   const facts = accountFacts(agents);
@@ -104,7 +106,16 @@ export function startAccountReport(input: {
   const decision = decideStartAccount({ rowAccount, chosen: input.chosen, facts, offered });
   if (decision.kind === 'ask') return { account: null, signedIn: false, asks: true, offered };
   const account = decision.kind === 'use' ? decision.account : rowAccount;
-  return { account, signedIn: account !== null && facts[account] === 'signed-in', asks: false, offered };
+  // `unclear` counts as signed in here: that account may be the one of the built-in model.
+  const only = START_ACCOUNTS.filter((candidate) => facts[candidate] !== 'signed-out').length === 1;
+  const becomesDefault = decision.kind === 'use' && only && !input.chosen && !input.defaultModelSet;
+  return {
+    account,
+    signedIn: account !== null && facts[account] === 'signed-in',
+    asks: false,
+    offered,
+    ...(becomesDefault ? { becomesDefault: decision.account } : {}),
+  };
 }
 
 /** The program and the model for an account. The current default model stays when it is of that account. */
