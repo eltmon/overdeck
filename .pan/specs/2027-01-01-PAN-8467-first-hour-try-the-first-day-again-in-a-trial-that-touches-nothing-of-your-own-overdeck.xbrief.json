@@ -1,0 +1,805 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T22:21:23Z",
+    "author": "overdeck/0.104.1",
+    "description": "Plan for PAN-8467: try the first day again, in a trial that touches nothing of your own Overdeck",
+    "updated": "2027-01-01T22:25:19.960Z"
+  },
+  "plan": {
+    "id": "pan-8467",
+    "title": "First hour: try the first day again, in a trial that touches nothing of your own Overdeck",
+    "status": "proposed",
+    "uid": "7e18f8c9-3793-40ee-bb69-cfdc1de5ab6a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-01T22:21:23Z",
+    "updated": "2027-01-01T22:25:19.960Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8467",
+        "label": "PAN-8467",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "first-hour",
+      "trial",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "The operator wants to go through the first hour again and again, and a computer that has programs and sign-ins never shows it.",
+      "Proposal": "One entry opens a trial: a second process of the installed Overdeck with its own data, its own home folder and its own programs. It shares no sign-in, port or cookie with the person's Overdeck, ends with it, and is deleted or kept on request.",
+      "NonGoals": "- Steps of the first day that are only played\n- A trial that changes, ends or replaces a sign-in, program, file, port or cookie of the person\n- More than one trial at a time, or a trial that starts with the computer\n- A Deacon, tracker polling, merging, updates, machine links, phone messages or the vault in a trial\n- A copy of the person's settings, keys or projects in a trial\n- A new setting or flag for the person\n- Changes to the way back and to the offer after a long time away, which are in main"
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "trial-first-day",
+          "expected": "A second, empty Overdeck opens in a window of its own",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "opens a second, empty Overdeck in a window of its own"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "trial-pages",
+            "criterion": "trial-pages.ac1"
+          }
+        },
+        {
+          "id": "trial-line",
+          "expected": "The trial says at the top that it is one",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "This is a trial. Your own Overdeck is not touched."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "trial-pages",
+            "criterion": "trial-pages.ac3"
+          }
+        },
+        {
+          "id": "trial-for-real",
+          "expected": "Parts are loaded and an account is asked for on a computer that has everything",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "There, everything happens for real: the parts are loaded, the account is chosen, the sign-in happens, a thing is made."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "proof",
+            "criterion": "proof.ac1"
+          }
+        },
+        {
+          "id": "trial-touches-nothing",
+          "expected": "Sign-ins, programs, files and running work stay as they were",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It never signs the person out and never removes or replaces a program, a file or a sign-in of theirs."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "proof",
+            "criterion": "proof.ac2"
+          }
+        },
+        {
+          "id": "trial-shared-sign-in",
+          "expected": "A sign-in that belongs to the computer is not started, and the step says so",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Where a trial could overwrite a real sign-in, it says so and skips that step."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "shared-doors",
+            "criterion": "shared-doors.ac1"
+          }
+        },
+        {
+          "id": "trial-one",
+          "expected": "One trial at a time, on a free port",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One trial at a time. Its port is free and is not 3011 or 7825."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-and-end",
+            "criterion": "start-and-end.ac1"
+          }
+        },
+        {
+          "id": "trial-ends",
+          "expected": "The end stops everything and asks",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "\"End the trial\" stops it, and then asks: \"Delete the trial\" or \"Keep it\"."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "trial-pages",
+            "criterion": "trial-pages.ac4"
+          }
+        },
+        {
+          "id": "trial-delete",
+          "expected": "Only the marked folder is deleted, and the page says first what was made",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "\"Delete the trial\" removes only the folder that the trial made and marked, and says first what was made in it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-and-end",
+            "criterion": "start-and-end.ac4"
+          }
+        },
+        {
+          "id": "trial-again",
+          "expected": "After a trial was deleted, the next one is empty again",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It can be done again as often as the person likes."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "proof",
+            "criterion": "proof.ac2"
+          }
+        },
+        {
+          "id": "trial-crash",
+          "expected": "A crash leaves no program and no half-deleted folder",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A crash or a restart in the middle of a trial leaves no program running and no half-deleted folder."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-and-end",
+            "criterion": "start-and-end.ac3"
+          }
+        }
+      ],
+      "sizeJustification": "The ticket asks for the trial as one pull request, and its parts are not safe alone: a trial that can start before the shared doors are shut would reach the sign-ins, the fixed ports and the cookie of the person. Most changes to the existing files replace one check.",
+      "integrationChecks": [
+        {
+          "interface": "TrialState of GET /api/trial",
+          "owner": "proof",
+          "check": "The browser test walks none, running, inside, ended, none, and a kept trial, against the real route"
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-8467-first-hour-try-the-first-day-again-in-a-trial-that-touches-nothing-of-your-own-overdeck.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The finished design of #8326 is taken over; only errors are corrected",
+        "rationale": "The ticket says so."
+      },
+      {
+        "summary": "A trial refuses the sound daemon and the key proxy and never uses those of the person",
+        "rationale": "PRD D-8"
+      }
+    ],
+    "items": [
+      {
+        "id": "trial-identity",
+        "title": "The trial knows what it is",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T22:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8467",
+          "files_scope": [
+            "src/lib/trial/identity.ts",
+            "src/lib/trial/environment.ts",
+            "src/lib/trial/__tests__/identity.test.ts",
+            "src/lib/trial/__tests__/environment.test.ts",
+            "src/lib/trial/__tests__/services.test.ts",
+            "src/lib/boot-gates.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/services/conversation-sweeps.ts",
+            "src/dashboard/server/services/conversation-idle-settle-service.ts",
+            "src/dashboard/server/services/conversation-lifecycle.ts",
+            "src/dashboard/server/services/usage-limit-hold.ts",
+            "src/dashboard/server/services/connection-break.ts",
+            "src/dashboard/server/services/kept-start-service.ts",
+            "src/dashboard/server/services/scheduled-message-patrol.ts",
+            "src/dashboard/server/services/agent-requests.ts",
+            "src/lib/overdeck/conversation-sign-in-resume.ts",
+            "src/lib/setup-installer.ts",
+            "src/lib/executable-search.ts",
+            "src/lib/managed-tools/install.ts",
+            "src/lib/cliproxy-endpoint.ts",
+            "src/lib/cliproxy.ts",
+            "src/dashboard/server/routes/dashboard-auth.ts",
+            "src/lib/harness-binary.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/trial/__tests__/identity.test.ts src/lib/trial/__tests__/environment.test.ts src/lib/trial/__tests__/services.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9",
+            "NFR-3"
+          ],
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "shared-doors",
+            "start-and-end"
+          ],
+          "parallelSafeReason": "It is the first item; nothing runs beside it."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8467.md: one module that answers \"is this a trial\", its environment as a list, the services of a first start, its own program search, CLIProxy port and cookie names."
+        },
+        "items": [
+          {
+            "id": "trial-identity.ac1",
+            "title": "Given a parent environment with API keys, CODEX_HOME, CLAUDE_CONFIG_DIR, SSH_AUTH_SOCK and OVERDECK_* variables, when the environment of a trial is made, then it holds exactly the names of D-4 and none of those",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-identity.ac2",
+            "title": "Given OVERDECK_TRIAL without a mark, or with another OVERDECK_HOME or home folder, when a process asks whether it is a trial, then the answer is no",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-identity.ac3",
+            "title": "Given a trial, a peer and a normal dashboard, when the services start, then one table in a test shows that the trial runs the services of D-5 and no Deacon, tracker poll, merge, update or machine link, and that the peer and the normal dashboard run what they ran before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-identity.ac4",
+            "title": "Given a trial on a computer that has every program, when it looks for a program that Overdeck installs, then it finds none outside its folder, also when it looks for a newer one, and may install it, and with CI, with VITEST or as root it may not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-identity.ac5",
+            "title": "Given a trial, when CLIProxy and the session cookie are used, then the port is the one of the trial and the cookie names end in _trial",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shared-doors",
+        "title": "Doors that reach the computer stay shut in a trial",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T22:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8467",
+          "files_scope": [
+            "src/lib/trial/shared-things.ts",
+            "src/lib/trial/__tests__/shared-things.test.ts",
+            "src/dashboard/server/routes/trial-guard.ts",
+            "src/dashboard/server/routes/__tests__/trial-guard.test.ts",
+            "src/dashboard/server/services/setup-terminals.ts",
+            "src/dashboard/server/routes/antigravity-auth.ts",
+            "src/dashboard/server/routes/plan-usage-accounts.ts",
+            "src/lib/antigravity-auth.ts",
+            "src/lib/first-run-checks.ts",
+            "src/lib/claude-auth.ts",
+            "src/cli/index.ts",
+            "src/cli/commands/sync.ts",
+            "src/lib/sync-startup-gate.ts",
+            "src/dashboard/server/routes/shutdown.ts",
+            "src/dashboard/server/routes/versions-self.ts",
+            "src/dashboard/server/routes/cloister.ts",
+            "src/dashboard/server/routes/misc/meta.ts",
+            "src/dashboard/server/services/github-app-connect.ts",
+            "src/lib/access-files.ts",
+            "src/lib/openai-compatible-proxy.ts",
+            "src/dashboard/server/routes/tts.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/trial/__tests__/shared-things.test.ts src/dashboard/server/routes/__tests__/trial-guard.test.ts"
+          ],
+          "expected_outputs": [
+            "shared-things.test.ts and trial-guard.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-3"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": [],
+          "parallelSafeReason": "It shares no file with start-and-end, the only item that can run beside it."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8467.md: refuse the sign-ins, commands and routes that act on the whole computer, and skip the skills step that looks above the trial folder."
+        },
+        "items": [
+          {
+            "id": "shared-doors.ac1",
+            "title": "Given a trial, when Google or gh is to sign in on any system, or Claude on macOS, then no program of it signs in and the step shows the words of D-7, with the first sentence only when somebody is signed in there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-doors.ac2",
+            "title": "Given a trial, when somebody signs out of Google, then `agy logout` is never run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-doors.ac3",
+            "title": "Given a trial and stand-in processes on the ports 8317, 8787 and 12436, when CLIProxy of the trial stops, `pan tts stop` or `POST /api/tts/start` is called, or a model that needs the key proxy starts, then the last three are refused with the second sentence of D-7 and all three processes still run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-doors.ac4",
+            "title": "Given a trial, when a command or a route of D-9 is called, then it refuses and nothing on the computer has changed, and `pan sync` works",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-doors.ac5",
+            "title": "Given a `skills/` folder in the person's home folder, when the trial syncs, then the person's `.claude/skills` is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-and-end",
+        "title": "Start, end, keep and delete a trial",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T22:40:00Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-8467",
+          "files_scope": [
+            "src/lib/trial/processes.ts",
+            "src/lib/trial/folder.ts",
+            "src/lib/trial/__tests__/processes.test.ts",
+            "src/lib/trial/__tests__/folder.test.ts",
+            "src/dashboard/server/services/trial-service.ts",
+            "src/dashboard/server/services/__tests__/trial-service.test.ts",
+            "src/dashboard/server/routes/trial.ts",
+            "src/dashboard/server/routes/__tests__/trial-route.test.ts",
+            "packages/contracts/src/trial.ts",
+            "packages/contracts/src/index.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/link-fence.ts",
+            "src/dashboard/server/isolated-agent-fence.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/trial/__tests__/processes.test.ts src/lib/trial/__tests__/folder.test.ts src/dashboard/server/services/__tests__/trial-service.test.ts src/dashboard/server/routes/__tests__/trial-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "typecheck reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-11",
+            "NFR-3"
+          ],
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "trial-pages",
+            "desktop-window",
+            "proof"
+          ],
+          "parallelSafeReason": "It shares no file with shared-doors, the only item that can run beside it.",
+          "interfaces": [
+            {
+              "name": "TrialState of GET /api/trial",
+              "expects": "{ kind: 'unavailable' | 'none' | 'starting' | 'running' | 'left' | 'ended' | 'inside', url?, made? }; url is http://127.0.0.1:<port>"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8467.md: the service of the parent that starts one trial, ends every process of it, cleans up after a crash and deletes only the marked folder, and the routes for it."
+        },
+        "items": [
+          {
+            "id": "start-and-end.ac1",
+            "title": "Given no trial, when two starts come at once, then one trial runs on 127.0.0.1 on a free port that is none of those of D-11",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-and-end.ac2",
+            "title": "Given a running trial with a terminal server and a program that ignores the first signal, when the trial ends, then none of its processes is left after the forced end, and a browser that the trial opened still runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-and-end.ac3",
+            "title": "Given a parent that was killed, when it starts again, then no process of the trial is left and its state is `left`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-and-end.ac4",
+            "title": "Given a folder without a mark, behind a link or with a running process, when a delete is asked, then nothing is deleted; and given a delete that was interrupted, when the parent starts, then it is finished and never offered; and given a trial with a conversation and a file, then its state names both before the delete",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-and-end.ac5",
+            "title": "Given an agent, a phone, a linked machine or a page of another computer, when it calls a trial route, then it is refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "trial-pages",
+        "title": "The entry, the line and the end of a trial on the pages",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T22:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8467",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/trial.ts",
+            "src/dashboard/frontend/src/components/frame/HelpMenu.tsx",
+            "src/dashboard/frontend/src/components/palette-home-actions.ts",
+            "src/dashboard/frontend/src/components/trial/TrialLine.tsx",
+            "src/dashboard/frontend/src/components/trial/TrialEndedDialog.tsx",
+            "src/dashboard/frontend/src/components/trial/__tests__/TrialLine.test.tsx",
+            "src/dashboard/frontend/src/components/trial/__tests__/TrialEndedDialog.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftColumnFooter.test.tsx",
+            "src/dashboard/frontend/src/components/__tests__/palette-home-actions.test.tsx",
+            "src/dashboard/frontend/src/App.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/trial/__tests__/TrialLine.test.tsx src/components/trial/__tests__/TrialEndedDialog.test.tsx src/components/frame/__tests__/LeftColumnFooter.test.tsx src/components/__tests__/palette-home-actions.test.tsx"
+          ],
+          "expected_outputs": [
+            "the four test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-10",
+            "FR-11",
+            "NFR-2"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": [],
+          "interfaces": [
+            {
+              "name": "TrialState of GET /api/trial",
+              "expects": "{ kind: 'unavailable' | 'none' | 'starting' | 'running' | 'left' | 'ended' | 'inside', url?, made? }; url is http://127.0.0.1:<port>"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8467.md: the entries in the Help menu and the search window, the line at the top of the trial and the question after its end."
+        },
+        "items": [
+          {
+            "id": "trial-pages.ac1",
+            "title": "Given a page on this computer, when the Help menu or the search window opens, then it has \"Try the first day\", and not in a trial, on the phone or on a page of another computer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-pages.ac2",
+            "title": "Given a kept trial or one that a crash left, when the Help menu or the search window opens, then it has \"Go on with your trial\" and \"Delete the trial\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-pages.ac3",
+            "title": "Given a trial, when any page of it shows, the first screen too, then the line says \"This is a trial. Your own Overdeck is not touched.\" with \"End the trial\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-pages.ac4",
+            "title": "Given a trial that was ended, when the person's own page shows, then it says what was made and asks \"Delete the trial\" or \"Keep it\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-pages.ac5",
+            "title": "Given a browser that blocks the new tab, when the trial is ready, then its address shows as a link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-window",
+        "title": "The trial in a second window of the desktop app",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T22:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-8467",
+          "files_scope": [
+            "apps/desktop/src/trial-window.ts",
+            "apps/desktop/tests/trial-window.test.ts",
+            "apps/desktop/src/preload.ts",
+            "apps/desktop/src/main.ts",
+            "src/dashboard/frontend/src/types/ambient.d.ts",
+            "src/dashboard/frontend/src/lib/trial.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run tests/trial-window.test.ts"
+          ],
+          "expected_outputs": [
+            "trial-window.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": [],
+          "interfaces": [
+            {
+              "name": "TrialState of GET /api/trial",
+              "expects": "{ kind: 'unavailable' | 'none' | 'starting' | 'running' | 'left' | 'ended' | 'inside', url?, made? }; url is http://127.0.0.1:<port>"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8467.md: a window with its own session and no preload script, which closes with the trial."
+        },
+        "items": [
+          {
+            "id": "desktop-window.ac1",
+            "title": "Given the desktop app, when the trial starts, then it opens in a second window with an in-memory session and no preload script, and no address but http://127.0.0.1:<port> is accepted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-window.ac2",
+            "title": "Given the window of a trial, when the trial ends or the main window closes, then it closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "proof",
+        "title": "Proof that nothing of the person changes, pictures and docs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T22:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-8467",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8467-trial.spec.ts",
+            "src/dashboard/frontend/tests/pan-8467-trial-pictures.spec.ts",
+            "docs/design/pan-8158/trial/README.md",
+            "docs/design/pan-8158/trial/*.png",
+            "features/dashboard-views.mdx",
+            "docs/CONFIGURATION.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/SIGN-IN-PROGRAMS.md",
+            "changelog.d/pan-8467.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8467-trial.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "pan-8467-trial.spec.ts passes",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": [],
+          "parallelSafeReason": "It is the last item; nothing runs beside it."
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8467.md: the browser test that compares the person's folders before and after, the pictures, the check on Windows and macOS, the docs and the pull request."
+        },
+        "items": [
+          {
+            "id": "proof.ac1",
+            "title": "Given a computer with every stand-in program and sign-in, when a trial is opened, then the programs count as not installed and an account is asked for",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof.ac2",
+            "title": "Given a whole walk through a trial with a sync, a conversation, \"End the trial\" and \"Delete the trial\", then the question names the conversation before the delete, and the hash of every file of the person outside `trial/` is the same as before, except the parent's database and logs, the process on the stand-in port runs, and the person's page is still signed in, and \"Try the first day\" then opens a new trial without anything of the first one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof.ac3",
+            "title": "Given a new trial, when it runs from the first paint to the end of its first sync, then the bar about a changed setup is never on the page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof.ac4",
+            "title": "The pull request shows the two entries, the trial with its line, its end and a kept trial at 1440 and 390 px, lists the decisions, names each system on which the entry is not shown and why, and ends with \"Closes #8467\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof.ac5",
+            "title": "Given the docs pages and the changelog, when `npm run lint:docs` runs, then it passes, and the section Home of features/dashboard-views.mdx says how to open and end a trial, what it leaves alone and which sign-ins it cannot show",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "trial-identity",
+        "to": "shared-doors",
+        "type": "blocks"
+      },
+      {
+        "from": "trial-identity",
+        "to": "start-and-end",
+        "type": "blocks"
+      },
+      {
+        "from": "start-and-end",
+        "to": "trial-pages",
+        "type": "blocks"
+      },
+      {
+        "from": "trial-pages",
+        "to": "desktop-window",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-doors",
+        "to": "proof",
+        "type": "blocks"
+      },
+      {
+        "from": "trial-pages",
+        "to": "proof",
+        "type": "blocks"
+      },
+      {
+        "from": "desktop-window",
+        "to": "proof",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
