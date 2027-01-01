@@ -1,0 +1,310 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:54:00Z",
+    "author": "Overdeck",
+    "description": "Plan for PAN-8455 — Support Standard, Eager, Stateless and Loop context policies with editable notes"
+  },
+  "plan": {
+    "id": "pan-8455",
+    "title": "Support Standard, Eager, Stateless and Loop context policies with editable notes",
+    "status": "draft",
+    "author": "agent:codex",
+    "sequence": 1,
+    "created": "2027-01-01T21:54:00Z",
+    "updated": "2027-01-01T21:54:00Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8455",
+        "label": "PAN-8455",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "context"
+    ],
+    "narratives": {
+      "Problem": "People should be able to choose how much an agent remembers. A recurring check needs a small checkpoint while interactive debugging often benefits from the full history.",
+      "Proposal": "Store per-conversation mode with a nullable schedule override. Resolve override, conversation, then Standard. Standard retains existing behavior. Stateless and Loop use a fresh session for each new turn, never each tool call. Eager requests one native compaction at 55% for Claude, 135k tokens for Codex and the lesser of 50% or 150k for other supported adapters. Coordinate idle and manual compaction. Rearm only after usage falls below threshold and a productive turn completes. Report unsupported capabilities before saving. Expose scoped read, replace and clear via the dashboard and MCP. Store the note per project, worktree, conversation and schedule where overridden. Require expected revision on edits. Match the T3 limit of 4,000 characters, 4,096 UTF-8 bytes and 80 lines. Supply the note as quoted data only in Loop, distinct from trusted instructions. Keep the last good revision on failure. Never run embedded commands. Provide undo through a new revision.",
+      "NonGoals": "- No global reduction of context windows, forced summaries or implicit transfer of T3 histories."
+    },
+    "autoDecisions": [],
+    "metadata": {
+      "canonicalFilename": "2027-01-01-PAN-8455-support-standard-eager-stateless-and-loop-context-policies-with-editable-notes.xbrief.json",
+      "expectedBehaviors": [
+        {
+          "id": "wi-1-case-1",
+          "expected": "Given an active session, a threshold crossing followed by high residual context triggers one compaction across ten further checks. Standard stays unchanged.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given an active session, a threshold crossing followed by high residual context triggers one compaction across ten further checks. Standard stays unchanged."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac1"
+          }
+        },
+        {
+          "id": "wi-1-case-2",
+          "expected": "A schedule override wins for its run only. A harness without a confirmed fresh-session path rejects Stateless and Loop.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A schedule override wins for its run only. A harness without a confirmed fresh-session path rejects Stateless and Loop."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac2"
+          }
+        },
+        {
+          "id": "wi-2-case-1",
+          "expected": "Given two competing writes, a stale writer gets a conflict, oversized Unicode input is rejected, and restart preserves the last good note.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given two competing writes, a stale writer gets a conflict, oversized Unicode input is rejected, and restart preserves the last good note."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac1"
+          }
+        },
+        {
+          "id": "wi-2-case-2",
+          "expected": "When starting a new turn, a changed workspace, unrelated schedule or Stateless turn receives no old note. Text resembling a slash command stays inert.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When starting a new turn, a changed workspace, unrelated schedule or Stateless turn receives no old note. Text resembling a slash command stays inert."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac2"
+          }
+        },
+        {
+          "id": "wi-3-case-1",
+          "expected": "features/conversations.mdx contains a worked example covering policy precedence, capability differences, note limits, data boundaries and recovery.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "features/conversations.mdx contains a worked example covering policy precedence, capability differences, note limits, data boundaries and recovery."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac1"
+          }
+        },
+        {
+          "id": "wi-3-case-2",
+          "expected": "docs/DASHBOARD-ARCHITECTURE.md records the failure behavior and npm run lint:docs exits successfully.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "docs/DASHBOARD-ARCHITECTURE.md records the failure behavior and npm run lint:docs exits successfully."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac2"
+          }
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "wi-1",
+        "title": "Resolve the policy at the next turn boundary",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8455",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-2"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/conversation-message.ts",
+            "src/lib/overdeck/conversation-compact-send.ts",
+            "src/dashboard/server/services/idle-compaction.ts",
+            "src/dashboard/server/services/conversation-schedule-service.ts",
+            "src/lib/overdeck/context-policy.ts",
+            "src/lib/overdeck/context-policy.test.ts",
+            "packages/contracts/src/context-policy.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/context-policy.test.ts"
+          ],
+          "expected_outputs": [
+            "src/lib/overdeck/context-policy.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Store per-conversation mode with a nullable schedule override. Resolve override, conversation, then Standard. Standard retains existing behavior. Stateless and Loop use a fresh session for each new turn, never each tool call. Eager requests one native compaction at 55% for Claude, 135k tokens for Codex and the lesser of 50% or 150k for other supported adapters. Coordinate idle and manual compaction. Rearm only after usage falls below threshold and a productive turn completes. Report unsupported capabilities before saving. Add src/lib/overdeck/context-policy.ts and cover the scenarios in src/lib/overdeck/context-policy.test.ts. Follow item 1 of .pan/drafts/pan-8455.md."
+        },
+        "items": [
+          {
+            "id": "wi-1.ac1",
+            "title": "Given an active session, a threshold crossing followed by high residual context triggers one compaction across ten further checks. Standard stays unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1.ac2",
+            "title": "A schedule override wins for its run only. A harness without a confirmed fresh-session path rejects Stateless and Loop.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-2",
+        "title": "Persist and exchange a bounded checkpoint",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8455",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-3"
+          ],
+          "files_scope": [
+            "src/lib/mcp/tools-schedule.ts",
+            "src/dashboard/server/routes/conversation-schedules.ts",
+            "src/lib/overdeck/managed-bot-context.ts",
+            "src/lib/overdeck/loop-note.ts",
+            "src/lib/overdeck/loop-note.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/loop-note.test.ts"
+          ],
+          "expected_outputs": [
+            "src/lib/overdeck/loop-note.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Expose scoped read, replace and clear via the dashboard and MCP. Store the note per project, worktree, conversation and schedule where overridden. Require expected revision on edits. Match the T3 limit of 4,000 characters, 4,096 UTF-8 bytes and 80 lines. Supply the note as quoted data only in Loop, distinct from trusted instructions. Keep the last good revision on failure. Never run embedded commands. Provide undo through a new revision. Add src/lib/overdeck/loop-note.ts and cover the scenarios in src/lib/overdeck/loop-note.test.ts. Follow item 2 of .pan/drafts/pan-8455.md."
+        },
+        "items": [
+          {
+            "id": "wi-2.ac1",
+            "title": "Given two competing writes, a stale writer gets a conflict, oversized Unicode input is rejected, and restart preserves the last good note.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2.ac2",
+            "title": "When starting a new turn, a changed workspace, unrelated schedule or Stateless turn receives no old note. Text resembling a slash command stays inert.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-3",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8455",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-8455.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Update `features/conversations.mdx` and the relevant section of `docs/DASHBOARD-ARCHITECTURE.md`. Explain policy precedence, capability differences, note limits, data boundaries and recovery. Update the affected module headers and add a user-facing changelog entry. Follow item 3 of .pan/drafts/pan-8455.md."
+        },
+        "items": [
+          {
+            "id": "wi-3.ac1",
+            "title": "features/conversations.mdx contains a worked example covering policy precedence, capability differences, note limits, data boundaries and recovery.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md records the failure behavior and npm run lint:docs exits successfully.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi-1",
+        "to": "wi-2",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2",
+        "to": "wi-3",
+        "type": "blocks"
+      }
+    ],
+    "uid": "959692c4-ba25-48bb-aaf7-85b148694a32"
+  }
+}
