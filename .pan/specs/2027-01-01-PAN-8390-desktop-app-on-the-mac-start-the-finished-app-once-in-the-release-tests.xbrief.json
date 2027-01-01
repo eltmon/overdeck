@@ -1,0 +1,272 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T01:35:43.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8390: Desktop app on the Mac: start the finished app once in the release tests",
+    "updated": "2027-01-01T01:42:13.649Z"
+  },
+  "plan": {
+    "id": "pan-8390",
+    "title": "Desktop app on the Mac: start the finished app once in the release tests",
+    "status": "proposed",
+    "uid": "35a76fb3-4320-4812-bb8c-fb9b828170ed",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-01T01:35:43.000Z",
+    "updated": "2027-01-01T01:42:13.649Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8390",
+        "label": "PAN-8390",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "desktop",
+      "macos",
+      "ci",
+      "release"
+    ],
+    "narratives": {
+      "Problem": "The Mac job of desktop-build.yml packs the desktop app but nothing opens it, so a build is green although the app may not start.",
+      "Proposal": "After the packing, the same job starts the packaged app once through Playwright's Electron driver, checks window, page and quit, and keeps the log and pictures.",
+      "NonGoals": "- No change to the app itself (`apps/desktop/src`) or to anything that users see\n- No change to signing, notarization or what a release publishes\n- No start check for the Linux or Windows job, and no change to the Windows trial\n- No conversation, coding agent or tool download in the Mac check\n- No mounting or checking of the `.dmg` or the `.zip`\n- No check of the question \"Start Overdeck automatically?\" or of a saved machine link (`safeStorage`)\n- No change to Electron's version; PAN-7821 does that\n- No new required check and no new trigger for desktop-build.yml"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The check starts the packaged folder, not the .dmg",
+        "rationale": "PRD D-2; the issue allows both"
+      },
+      {
+        "summary": "Playwright drives the app; no second framework",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "CI stays set for the app, so it downloads no tools and starts no Herdr",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The auto-start question is answered in the settings file before the start",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "The step also runs, and can stop, a release",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The runs on main and on #8075 come after the merge and do not hold this issue",
+        "rationale": "PRD D-9"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "app-started",
+          "expected": "The Mac job starts the packaged app after the build",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the same job starts the packaged app once"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "mac-app-start",
+            "criterion": "mac-app-start.ac1"
+          }
+        },
+        {
+          "id": "fresh-home",
+          "expected": "The app uses a fresh home folder and nothing of the runner",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "with a fresh home folder, so nothing of the runner is used"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "mac-app-start",
+            "criterion": "mac-app-start.ac2"
+          }
+        },
+        {
+          "id": "real-page",
+          "expected": "A visible window shows a real page of the dashboard",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The window appears and shows a real page of the dashboard, not an error page and not an empty window."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "mac-app-start",
+            "criterion": "mac-app-start.ac2"
+          }
+        },
+        {
+          "id": "clean-quit",
+          "expected": "The app quits cleanly and leaves no process",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The app quits cleanly, and no process of it is left."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "mac-app-start",
+            "criterion": "mac-app-start.ac3"
+          }
+        },
+        {
+          "id": "red-with-evidence",
+          "expected": "A failed step makes the job red, is named, and leaves the log and a picture",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the job is red, names the step, and keeps the app's log and a picture of the screen as an artifact"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "mac-app-start",
+            "criterion": "mac-app-start.ac4"
+          }
+        },
+        {
+          "id": "five-minutes",
+          "expected": "The Mac job takes at most about five minutes longer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It needs at most about five more minutes in the Mac job."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "mac-app-start",
+            "criterion": "mac-app-start.ac1"
+          }
+        },
+        {
+          "id": "two-proofs",
+          "expected": "The check passes on main with today's Electron and on the branch of PAN-7821 with Electron 45",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one green run on `main` with today's Electron, and one on the branch of PAN-7821 (pull request #8075) with Electron 45."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "mac-app-start",
+            "criterion": "mac-app-start.ac5"
+          }
+        },
+        {
+          "id": "docs",
+          "expected": "The docs say what the desktop build proves",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`docs/RELEASING.md` (what the desktop build proves) and `docs/BUILD.md`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "mac-app-start",
+            "criterion": "mac-app-start.ac5"
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-8390-desktop-app-on-the-mac-start-the-finished-app-once-in-the-release-tests.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "mac-app-start",
+        "title": "The Mac job starts the packaged app once and checks window, page and quit",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T01:35:43.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-8390",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/scripts/check-app-starts.mjs",
+            "apps/desktop/tests/check-app-starts.test.ts",
+            ".github/workflows/desktop-build.yml",
+            "tests/unit/ci-workflow.test.ts",
+            "docs/RELEASING.md",
+            "docs/BUILD.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/check-app-starts.test.ts",
+            "npx vitest run tests/unit/ci-workflow.test.ts tests/unit/scripts/workflow-uploads.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "check-app-starts.test.ts passes",
+            "ci-workflow and workflow-uploads tests pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8390.md: write the start check, add its two steps to the Mac job, test both and document them. Do the checkpoint \"Before the first push\" first. Wait for the Mac job with `pan pr wait <pr> --until checks`, then look at the pictures in its artifact."
+        },
+        "items": [
+          {
+            "id": "mac-app-start.ac1",
+            "title": "Given a pull request or a release run of desktop-build.yml, when the Mac app is packed, then the job `desktop (mac)` starts Overdeck.app with a fresh home folder before its upload step, and the run on this pull request exits green with the six steps of PRD WI-1 printed as `ok`, in at most 5 more minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mac-app-start.ac2",
+            "title": "Given the started app, when the check looks at it, then it accepts only a window that Electron reports as visible and that shows the Home composer from `http://127.0.0.1:`; an error page, an empty window, a hidden window or a user data folder outside the fresh home makes it exit 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mac-app-start.ac3",
+            "title": "Given the window was accepted, when the check quits the app, then the app exits with code 0 and no signal, and no process that runs from the app bundle is left after 10 s; otherwise the check exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mac-app-start.ac4",
+            "title": "Given any step fails, then the check exits 1, so the job is red, and an `::error` line names the step and the reason; a test starts the check with a program that dies at once and finds exit code 1, the step name and the reason in `app.log`. The artifact `mac-app-start-<attempt>`, kept after green and red runs, contains `app.log` and a picture: `screen.png`, or `window.png` where the runner gives no usable picture of the screen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mac-app-start.ac5",
+            "title": "docs/RELEASING.md and docs/BUILD.md state that the Mac app is started, what the check proves, where its log and pictures are, and how to run it by hand; the pull request description lists the two runs that follow the merge (`gh workflow run desktop-build.yml --ref main`, and the next run of #8075), and a comment on #8075 names the new step that its next run shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "proposed"
+}
