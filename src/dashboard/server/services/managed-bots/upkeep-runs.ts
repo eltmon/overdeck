@@ -52,8 +52,10 @@ export interface ManagedBotUpkeepTask<Settings> {
   nextAt(settings: Settings, afterMs: number): number | null;
   /** Why the clock may not start it now. A person who asks for it is not held by this. */
   quiet?(settings: Settings, nowMs: number): ManagedBotUpkeepCode | null;
-  /** The questions, one after the other, or why there is none. Asks no model and writes to nobody. */
-  prepare(bot: ManagedBotProfile, settings: Settings | null): Promise<{ readonly questions: readonly ManagedBotUpkeepQuestion[]; readonly code: ManagedBotUpkeepCode | null }>;
+  /** Whether it has to wait until the bot is idle. A time that has come then stays due. */
+  mustWait?(bot: ManagedBotProfile): boolean;
+  /** The questions, one after the other, or why there is none. Asks no model. `made`: what there is without one. */
+  prepare(bot: ManagedBotProfile, settings: Settings | null): Promise<{ readonly questions: readonly ManagedBotUpkeepQuestion[]; readonly code: ManagedBotUpkeepCode | null; readonly made?: number }>;
 }
 
 export interface ManagedBotUpkeepDeps {
@@ -113,7 +115,7 @@ export function runManagedBotUpkeep<Settings>(task: ManagedBotUpkeepTask<Setting
     if (bot.status !== 'active') return bot.status === 'paused' ? 'bot-paused' : 'bot-archived';
     if (bot.hostId !== await deps.selfId()) return await deps.isHostThere(bot.hostId) ? 'other-computer' : 'host-offline';
     if (!canRunManagedBot(bot.runtime.harness)) return 'runtime-not-read-only';
-    return limits.refusal(bot.id, { ...bot.runtime, isLocal: true }, deps.now())?.code ?? null;
+    return limits.refusal(bot.id, { ...bot.runtime, isLocal: true }, deps.now())?.code ?? (task.mustWait?.(bot) ? 'bot-busy' : null);
   }
 
   /** Asks one question for money that was set aside. Returns why it was not asked, or how much it gave. */
@@ -144,12 +146,13 @@ export function runManagedBotUpkeep<Settings>(task: ManagedBotUpkeepTask<Setting
     try {
       const code = (run.cause === 'schedule' && settings !== null ? task.quiet?.(settings, deps.now()) : null) ?? await refusal(bot);
       if (code) return end('skipped', code);
-      const { questions, code: note } = await task.prepare(bot, settings);
-      if (questions.length === 0) return end(note === 'sources-unread' || note === 'bot-busy' ? 'skipped' : 'done', note ?? 'nothing-new');
-      found = questions.reduce((sum, question) => sum + question.found, 0);
+      const { questions, code: note, made: already = 0 } = await task.prepare(bot, settings);
+      made = already;
+      if (questions.length === 0) return end(note === 'sources-unread' ? 'skipped' : 'done', note ?? (made > 0 ? null : 'nothing-new'), made, made);
+      found = made + questions.reduce((sum, question) => sum + question.found, 0);
       for (const [index, question] of questions.entries()) {
         const gave = await ask(bot, run, question, index + 1, signal);
-        if (typeof gave === 'string') return end(index === 0 ? 'skipped' : 'done', gave, found, made);
+        if (typeof gave === 'string') return end(index === 0 && made === 0 ? 'skipped' : 'done', gave, found, made);
         made += gave;
       }
       end('done', note, found, made);
@@ -182,6 +185,7 @@ export function runManagedBotUpkeep<Settings>(task: ManagedBotUpkeepTask<Setting
     endCutOff();
     const started = listDueManagedBotUpkeep<Settings>(task.part, deps.now()).map((due) => {
       const bot = managedBotMirrorOf(due.botId) === null ? getManagedBot(due.botId) : null;
+      if (bot?.status === 'active' && task.mustWait?.(bot)) return null;
       if (!claimManagedBotUpkeepTime(task.part, due, bot === null ? null : task.nextAt(due.settings, deps.now())) || bot === null) return null;
       return begin(bot, due.settings, `at:${due.nextAtMs}`, 'schedule').ended;
     });

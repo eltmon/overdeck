@@ -27,6 +27,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   const { pathname } = new URL(String(input), 'http://localhost');
   if (pathname === '/api/managed-bots') return json({ bots: [{ kind: 'managed', id: 'mb_ops', name: 'Ops' }], mayManage: true });
   if (pathname === '/api/managed-bots/mb_ops/limits') return json(LIMITS);
+  if (pathname === '/api/managed-bots/mb_ops/tidy') return json({ settings: null, revision: 0, next: null, blocked: null, maxUsd: 0.5, runs: [], proposals: [], done: [] });
   if (init?.method !== 'POST') return pathname === '/api/managed-bots/mb_ops/look' ? json(look) : json({ error: 'There is nothing here.' }, 404);
   const body = JSON.parse(String(init.body));
   if (body.action === 'preview') return json(body.settings.times.length === 0 ? { error: 'times must be 1 to 12 times of the day', code: 'invalid-settings' } : { preview: { next: [{ at: AT, local: `Fri, Jan 1, 2027, ${body.settings.times[0]} GMT+1` }], scansPerWeek: body.settings.times.length * 5, maxUsd: 0.5 } }, body.settings.times.length === 0 ? 400 : 200);

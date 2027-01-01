@@ -87,9 +87,16 @@
  * - `POST /api/managed-bots/:id/look` `ManagedBotLookChange`: show what settings would do, save them (409 `stale-revision`), or look around once now.
  * - `POST /api/managed-bots/next-steps/:id/decide` `ManagedBotStepDecision`: dismiss, snooze or start one; 409 `stale-version`.
  *
+ * How a bot tidies its memory (PAN-8193, `services/managed-bots/upkeep-tidy.ts`). The operator in person only:
+ *
+ * - `GET /api/managed-bots/:id/tidy`: when it does, the last times, what it proposes and what was done.
+ * - `POST /api/managed-bots/:id/tidy` `ManagedBotTidyRequest`: save the settings (409 `stale-revision`), or tidy once now.
+ * - `POST /api/managed-bots/tidy-changes/:id/decide` `ManagedBotTidyDecision`: accept or reject a proposal, or undo it; 409 `outdated` or `changed-since` when the
+ *   note is another one by now.
+ *
  * The three doors for a linked computer whose bot works here are in `services/managed-bots/chats-host.ts`.
  *
- * Adopting, the four writes, the grant, the budget and what a bot suggests have no row in `route-scopes.ts`: an `admin` credential only, and the services
+ * Adopting, the four writes, the grant, the budget, what a bot suggests and how it tidies have no row in `route-scopes.ts`: an `admin` credential only, and the services
  * refuse every credential that is not the operator's as well. Answers are `no-store`.
  *
  * Skills, connected tools and suggestions (PAN-8189, `services/managed-bots/memory-abilities.ts`):
@@ -126,6 +133,7 @@ import { dispatchManagedBotWork, type ManagedBotWorkDispatch } from '../services
 import { defaultManagedBotWorkSuperviseDeps, type ManagedBotWorkSupervision, superviseManagedBotWork, withOpenWork } from '../services/managed-bots/work-supervise.js';
 import { limitsManagedBotUpkeep, type ManagedBotLimitsService } from '../services/managed-bots/upkeep-limits.js';
 import { type ManagedBotSuggestions, suggestManagedBotUpkeep } from '../services/managed-bots/upkeep-suggest.js';
+import { type ManagedBotTidying, tidyManagedBotUpkeep } from '../services/managed-bots/upkeep-tidy.js';
 import { servedManagedBotDoor } from '../services/managed-bots/served-door.js';
 import { type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -285,6 +293,14 @@ export function makeManagedBotLookRouteLayer(suggestions: Pick<ManagedBotSuggest
   );
 }
 
+export function makeManagedBotTidyRouteLayer(tidying: Pick<ManagedBotTidying, 'read' | 'change' | 'decide'>) {
+  return Layer.mergeAll(
+    HttpRouter.add('GET', '/api/managed-bots/:id/tidy', read((credential, _query, id) => tidying.read(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/tidy', write((credential, id, body) => tidying.change(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/tidy-changes/:id/decide', write((credential, id, body) => tidying.decide(credential, id, body))),
+  );
+}
+
 export function makeManagedBotHostRouteLayer(host: ManagedBotChatHost) {
   return Layer.mergeAll(
     HttpRouter.add('POST', '/api/machines/work/bot-turns', write((credential, _id, body) => host.turn(credential, body))),
@@ -320,6 +336,8 @@ export const managedBotEvents = eventsManagedBotAutomation(defaultManagedBotEven
 
 /** Goes by the clock of the schedules; `main.ts` adds it there. */
 export const managedBotSuggestions = suggestManagedBotUpkeep(admission, chats);
+/** The same. */
+export const managedBotTidying = tidyManagedBotUpkeep(admission);
 
 export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotsRouteLayer(directoryManagedBotIdentity()),
@@ -332,5 +350,6 @@ export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotRulesRouteLayer(rulesManagedBotAutomation(admission, defaultManagedBotRulesDeps(managedBotRuns.wake, managedBotChatResume.stopMessage))),
   makeManagedBotLimitsRouteLayer(limitsManagedBotUpkeep(admission)),
   makeManagedBotLookRouteLayer(managedBotSuggestions),
+  makeManagedBotTidyRouteLayer(managedBotTidying),
   makeManagedBotHostRouteLayer(hostManagedBotChats(managedBotChatResume)),
 );

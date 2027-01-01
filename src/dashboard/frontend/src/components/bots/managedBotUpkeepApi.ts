@@ -1,5 +1,5 @@
 /** PAN-8193: the client for the budget and the upkeep of a managed bot. The operator only. See docs/managed-bots/upkeep.md. */
-import type { ManagedBotBudget, ManagedBotLimits, ManagedBotLookAround, ManagedBotLookPreview, ManagedBotLookSettings, ManagedBotNextStep, ManagedBotStepDecision, ManagedBotUpkeepRun } from '@overdeck/contracts';
+import type { ManagedBotBudget, ManagedBotLimits, ManagedBotLookAround, ManagedBotLookPreview, ManagedBotLookSettings, ManagedBotNextStep, ManagedBotStepDecision, ManagedBotTidy, ManagedBotTidyDecision, ManagedBotTidySettings, ManagedBotUpkeepRun } from '@overdeck/contracts';
 
 import { post, postOnce, read, type Unsent } from './managedBotChatsApi';
 import type { ManagedBotAnswer } from './managedBotsApi';
@@ -21,3 +21,9 @@ export const previewLook = (botId: string, settings: ManagedBotLookSettings) => 
 export const saveLook = (botId: string, settings: ManagedBotLookSettings, revision: number) => postOnce<ManagedBotLookSettings>(pathOf(botId, 'look'), 'settings', { action: 'save', settings, revision });
 export const lookNow = (botId: string) => postOnce<ManagedBotUpkeepRun[]>(pathOf(botId, 'look'), 'runs', { action: 'scan' });
 export const decideStep = (stepId: string, decision: Unsent<ManagedBotStepDecision>) => postOnce<ManagedBotNextStep>(`/api/managed-bots/next-steps/${encodeURIComponent(stepId)}/decide`, 'step', decision);
+
+/** For the operator only: it holds their private notes. */
+export const loadTidy = (botId: string): Promise<ManagedBotTidy> => read(pathOf(botId, 'tidy'));
+export const saveTidy = (botId: string, settings: ManagedBotTidySettings, revision: number) => postOnce<ManagedBotTidySettings>(pathOf(botId, 'tidy'), 'settings', { action: 'save', settings, revision });
+export const tidyNow = (botId: string) => postOnce<ManagedBotUpkeepRun[]>(pathOf(botId, 'tidy'), 'runs', { action: 'run' });
+export const decideTidyChange = (changeId: string, decision: Unsent<ManagedBotTidyDecision>) => postOnce<string>(`/api/managed-bots/tidy-changes/${encodeURIComponent(changeId)}/decide`, 'state', decision);

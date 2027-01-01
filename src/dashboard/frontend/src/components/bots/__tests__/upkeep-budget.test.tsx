@@ -27,6 +27,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   if (down) throw new TypeError('Failed to fetch');
   const { pathname } = new URL(String(input), 'http://localhost');
   if (pathname === '/api/managed-bots') return json({ bots: [{ kind: 'managed', id: 'mb_ops', name: 'Ops' }], mayManage: true });
+  if (pathname === '/api/managed-bots/mb_ops/tidy') return json({ settings: null, revision: 0, next: null, blocked: null, maxUsd: 0.5, runs: [], proposals: [], done: [] });
   if (pathname === '/api/managed-bots/mb_ops/look') return json({ settings: null, revision: 0, next: [], blocked: null, maxUsd: 0.5, runs: [], steps: [], mayChange: true });
   if (pathname !== '/api/managed-bots/mb_ops/limits') return json({ error: 'There is nothing here.' }, 404);
   if (init?.method !== 'POST') return json(limits);

@@ -297,7 +297,7 @@ function ranked(findings: readonly ManagedBotFinding[], reply: unknown): { findi
   return [...reasons].map(([finding, why]) => ({ finding, why }));
 }
 
-const idOf = (botId: string, key: string): string => `mbn_${createHash('sha256').update(`${botId}\n${key}`).digest('hex').slice(0, 32)}`;
+const idOf = (botId: string, key: string): string => `mbstep_${createHash('sha256').update(`${botId}\n${key}`).digest('hex').slice(0, 32)}`;
 
 /** What the operator says to the bot with "Start". It names the source by its address only, so that no text of somebody else speaks for the operator. */
 const ASKS: Record<ManagedBotLookSource, string> = {
