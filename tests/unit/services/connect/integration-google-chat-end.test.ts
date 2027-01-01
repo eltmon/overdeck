@@ -1,4 +1,4 @@
-/** PAN-7794: a Google Chat connection that ends leaves no route, event id or record behind. */
+/** PAN-7794: a Google Chat connection that ends leaves no route, event id, record or shared file (PAN-8329) behind. */
 import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,8 @@ import { INSTALL_PATHS } from '../../../../services/connect/src/env.ts';
 import {
   forgetIntegrationMachine, handleIntegrationInternal, handleIntegrationRequest, IntegrationAccountStore, type IntegrationRequestContext,
 } from '../../../../services/connect/src/integrations/account-store.ts';
+import { SHARED_FILE_KEPT_MS } from '../../../../services/connect/src/integrations/google-chat-shared-file.ts';
+import { handle } from '../../../../services/connect/src/routes.ts';
 import {
   ACCOUNT_A, ACCOUNT_B, ADA, BO, clickEvent, ENV_1, googleChatWorld, type GoogleChatWorld, jsonAnswer, messageEvent, NOW, type ObjectCall, SPACE, sqlShim,
 } from './google-chat-harness.ts';
@@ -158,6 +160,89 @@ describe('the end of a Google Chat connection (PAN-7794 WI-1)', () => {
     expect(t.rows(CONNECTION, 'install')).toMatchObject([{ account_do_id: ACCOUNT_A }]);
     expect(t.rows(CONNECTION, 'allowlist')).toMatchObject([{ user_id: BO }]);
     expect((await send(t, messageEvent(BO))).body['outcome']).toBe('forwarded');
+  });
+});
+
+describe('Disconnect and a takeover delete the files (PAN-8329)', () => {
+  const FILES = 'https://files.test';
+  const files = { FILES_BASE_URL: FILES, INTEGRATION_TOKEN_KEYS: `k1:${Buffer.alloc(32, 7).toString('base64')}` };
+  /** Every link that a file was opened for, which no answer of the Worker says before the post. */
+  async function sharing() {
+    const t = await connected({ env: files });
+    await send(t, messageEvent(ADA));
+    const links: string[] = [];
+    const objects = t.env.INSTALLS;
+    const get = objects.get.bind(objects);
+    objects.get = ((id: DurableObjectId) => ({
+      fetch: (url: string, init: RequestInit) => {
+        const key = new Headers(init.headers).get('x-shared-file-key');
+        if (url.endsWith('/open')) links.push(`${FILES}/f/${id.toString()}/${key}`);
+        return get(id).fetch(url, init);
+      },
+    })) as unknown as typeof objects.get;
+    const upload = () => t.post(CONNECTION, INSTALL_PATHS.chat, {
+      environmentId: ENV_1, call: { op: 'upload', space: SPACE, name: 'plan.zip', size: 5, offset: 0, ticket: null, data: Buffer.from('bytes').toString('base64') },
+    }, ACCOUNT_A);
+    const statuses = async () => {
+      const found = new Set<number>();
+      for (const link of links) found.add((await handle(new Request(link), t.env, t.deps)).status);
+      return [...found];
+    };
+    return { t, links, upload, statuses };
+  }
+
+  it.each<[string, (t: GoogleChatWorld) => Promise<unknown>]>([
+    ['a disconnect', (t) => uninstall(t)],
+    ['a takeover', (t) => t.connect(ADA, 'Ada Lovelace', [], ACCOUNT_B)],
+  ])('%s ends every link, also of more files than one batch', async (_what, end) => {
+    const { t, links, upload, statuses } = await sharing();
+    for (let i = 0; i < 52; i++) expect((await upload()).body['ok']).toBe(true);
+    expect([links.length, await statuses()]).toEqual([52, [200]]);
+    await end(t);
+    expect(await statuses()).toEqual([404]);
+    expect(t.rows(CONNECTION, 'chat_links')).toEqual([]);
+    for (const id of t.files()) expect(t.rows(id, 'shared_file_pieces')).toEqual([]);
+  });
+
+  it('a connect of the same account keeps them', async () => {
+    const { t, upload, statuses } = await sharing();
+    await upload();
+    await t.connect(ADA, 'Ada Lovelace');
+    expect(await statuses()).toEqual([200]);
+  });
+
+  it('waits for an upload that runs, and refuses one that starts then', async () => {
+    const { t, links, upload, statuses } = await sharing();
+    const gate = hold();
+    t.intercept.object = async (call) => {
+      if (call.path === '/open') await gate.wait();
+      return null;
+    };
+    const running = upload();
+    await settle();
+    const removal = uninstall(t);
+    await settle();
+    expect((await upload()).body).toMatchObject({ ok: false, error: 'refused' });
+    gate.release();
+    expect((await running).body['ok']).toBe(true);
+    expect((await removal).body).toMatchObject({ removed: true });
+    expect([links.length, await statuses()]).toEqual([1, [404]]);
+    expect(t.rows(CONNECTION, 'chat_links')).toEqual([]);
+  });
+
+  it('goes on when an object does not answer, and says so in the log', async () => {
+    const { t, upload, statuses } = await sharing();
+    await upload();
+    t.intercept.object = (call) => (call.path === '/delete' ? jsonAnswer({}, 500) : null);
+    expect((await uninstall(t)).body).toMatchObject({ removed: true });
+    expect(vi.mocked(console.log).mock.calls.flat().filter((line) => String(line).includes('shared-file'))).toEqual([
+      JSON.stringify({ frame: 'google-chat-shared-file', env: ENV_1, outcome: 'clear_failed' }),
+    ]);
+    // Its own alarm ends it.
+    expect(await statuses()).toEqual([200]);
+    t.clock.now = NOW + SHARED_FILE_KEPT_MS;
+    await t.runAlarms();
+    expect(await statuses()).toEqual([404]);
   });
 });
 

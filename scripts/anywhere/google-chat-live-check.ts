@@ -9,8 +9,6 @@
  *       Listens on 127.0.0.1 for the probe app's events and stores them masked in <dir>. Ends with Ctrl+C.
  *   probe-off --key-file <p> --space <id>
  *       One post while the probe project's Chat API is off.
- *   upload --key-file <p> --space <id> [--size <bytes>]
- *       Uploads and posts a made-up patch twice, once for each way that Google has (PAN-8250). Test space only.
  *
  * Secrets come only from files: the service account's JSON key and the web client's JSON, as Google
  * downloads them. `scan` is in linear-live-check.mjs and jira-live-check.mjs. The logic is in
@@ -22,13 +20,12 @@ import type { IncomingMessage } from 'node:http';
 import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { setTimeout as wait } from 'node:timers/promises';
-import { CHAT_FILE_LIMITS } from '../../packages/contracts/src/chat-files.ts';
 import type { Env, GoogleChatConfig } from '../../services/connect/src/env.ts';
 import { parseGoogleChatConfig, productionDeps } from '../../services/connect/src/env.ts';
 import type { Step } from './google-chat-live-check-lib.ts';
-import { checkHealth, checkUpload, createRecorder, isSpaceId, probeOff, stepLine, UPLOAD_DEFAULT_BYTES } from './google-chat-live-check-lib.ts';
+import { checkHealth, createRecorder, isSpaceId, probeOff, stepLine } from './google-chat-live-check-lib.ts';
 
-const USAGE = 'health --expect dark|live [--connect <url>] [--account <url>] | record --port <n> --public-url <url> --project-number <n> --key-file <path> --client-file <path> --out <dir> | probe-off --key-file <path> --space <id> | upload --key-file <path> --space <id> [--size <bytes>]';
+const USAGE = 'health --expect dark|live [--connect <url>] [--account <url>] | record --port <n> --public-url <url> --project-number <n> --key-file <path> --client-file <path> --out <dir> | probe-off --key-file <path> --space <id>';
 
 const [command, ...rest] = process.argv.slice(2);
 
@@ -147,11 +144,6 @@ try {
   } else if (command === 'probe-off') {
     const space = spaceOption();
     print(await probeOff({ config: await probeConfig(), publicBaseUrl: PROBE_URL, space, deps: productionDeps }));
-  } else if (command === 'upload') {
-    const space = spaceOption();
-    const size = Number(optional('--size', String(UPLOAD_DEFAULT_BYTES)));
-    if (!Number.isInteger(size) || size < 1 || size > CHAT_FILE_LIMITS.fileBytes) throw new Stop(`--size must be a number from 1 to ${CHAT_FILE_LIMITS.fileBytes}`);
-    for (const step of await checkUpload({ config: await probeConfig(), space, size, deps: productionDeps, wait: async (ms) => wait(ms) })) print(step);
   } else {
     throw new Stop(USAGE);
   }

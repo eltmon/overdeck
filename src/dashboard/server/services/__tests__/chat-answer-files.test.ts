@@ -106,7 +106,7 @@ describe('what is kept', () => {
 
 describe('what is refused', () => {
   it('says why for each file, and keeps no byte of it', async () => {
-    const { tie, id } = await asked();
+    const { tie, id } = await asked('slack');
     const outside = await put('elsewhere/plan.md', 'the plan', dir);
     await symlink(outside, join(project, 'link.md'));
     await symlink(join(dir, 'elsewhere'), join(project, 'linked'));
@@ -125,17 +125,47 @@ describe('what is refused', () => {
     for (let n = 1; n <= 8; n += 1) expect(await files.read(answerFileKey(tie, id), n)).toBeNull();
   });
 
-  it('keeps for Google Chat only text that one message brings unchanged, and for Slack the rest too', async () => {
+  it('keeps every kind for Google Chat and says how it goes out (PAN-8329)', async () => {
     const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(8)]);
     await put('fix.patch');
     await put('app.js', 'let a = 1');
     await put('shot.png', png);
     await put('windows.patch', PATCH.replaceAll('\n', '\r\n'));
     await put('long.log', 'x'.repeat(28_000));
-    const names = ['fix.patch', 'app.js', 'shot.png', 'windows.patch', 'long.log'];
-    const inGoogle = await answers.attach('otter', (await asked()).id, names);
-    expect([kept(inGoogle), left(inGoogle)]).toEqual([['fix.patch', 'app.js'], { 'shot.png': 'service_kind', 'windows.patch': 'not_exact', 'long.log': 'too_long' }]);
-    expect(kept(await answers.attach('otter', (await asked('slack')).id, names))).toEqual(names);
+    await put('site.zip', Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0xff]));
+    await put('fake.png', 'no picture');
+    const names = ['fix.patch', 'app.js', 'shot.png', 'windows.patch', 'long.log', 'site.zip', 'fake.png'];
+    const { tie, id } = await asked();
+    const inGoogle = await answers.attach('otter', id, names);
+    expect([kept(inGoogle), left(inGoogle)]).toEqual([names, {}]);
+    open();
+    // Read from the disk, as after a restart.
+    const taken = await answers.take(tie, { id });
+    expect(taken?.kept.map(({ name, type, link }) => [name, type, link])).toEqual([
+      ['fix.patch', 'application/octet-stream', undefined], ['app.js', 'application/octet-stream', undefined], ['shot.png', 'image/png', 'binary'],
+      ['windows.patch', 'application/octet-stream', 'text'], ['long.log', 'application/octet-stream', 'text'],
+      // No kind that a page would show, because nothing checked it.
+      ['site.zip', 'application/octet-stream', 'binary'], ['fake.png', 'application/octet-stream', 'binary'],
+    ]);
+  });
+
+  it('checks the place, the size, keys and an empty file before the kind also for Google Chat', async () => {
+    const { id } = await asked();
+    await put('plan.zip', 'PK', dir);
+    await put('empty.zip', '');
+    await put('store.p12', Buffer.from([0x30, 0xff]));
+    await put('key.log', `${'x'.repeat(28_000)} ${['ghp', 'a1B2'.repeat(9)].join('_')}`);
+    await truncate(await put('big.zip', 'x'), 5_242_881);
+    const result = await answers.attach('otter', id, ['../plan.zip', 'empty.zip', 'store.p12', 'key.log', 'big.zip']);
+    expect([kept(result), left(result)]).toEqual([[], { 'plan.zip': 'outside', 'empty.zip': 'empty', 'store.p12': 'secret', 'key.log': 'secret', 'big.zip': 'too_big' }]);
+  });
+
+  it('Slack still refuses an archive', async () => {
+    await put('site.zip', 'PK');
+    await put('long.log', 'x'.repeat(28_000));
+    const result = await answers.attach('otter', (await asked('slack')).id, ['site.zip', 'long.log']);
+    expect(result).toMatchObject({ ok: true, set: { left: [{ name: 'site.zip', why: 'kind' }] } });
+    expect(result.ok && result.set.kept.map((file) => 'link' in file)).toEqual([false]);
   });
 
   it('refuses the eleventh file', async () => {

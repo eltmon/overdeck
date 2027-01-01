@@ -7,7 +7,8 @@
  *   kinds, the storage and the sweep are the existing ones. Each call replaces the whole set.
  * - A file must lie in the conversation's folder, its project or its scratch folder, and may not hold a key, a
  *   password or a sign-in. One that is refused stands in the set with its reason.
- * - For Google Chat only a text file is kept that one message can bring unchanged (`google-chat-file-text.ts`).
+ * - For Google Chat a text file that one message can bring unchanged goes out as text (`google-chat-file-text.ts`), and
+ *   any other file as a download link (`link`, PAN-8329). Slack takes the composer's kinds.
  * - Calls for one message run one after the other. `take` ends them: the runner asks for the set when it has
  *   the answer, and a call after that gets 409.
  * - `copy` loads the files of a message that a conversation prepares by itself too (`chat-prepared-messages.ts`,
@@ -189,7 +190,8 @@ export function loaderFor(provider: ChatTieProvider, folders: readonly string[])
     if (bytes.length === 0) return { why: 'empty' };
     if (isTextName(name!) && holdsSecret(bytes.toString('utf8'), extension, await homes)) return { why: 'secret' };
     const asText = provider === 'google-chat' ? googleChatFileText(name!, bytes) : null;
-    return asText !== null && 'why' in asText ? { why: asText.why } : { bytes };
+    if (asText === null || 'text' in asText) return { bytes };
+    return { bytes, link: asText.why === 'service_kind' ? 'binary' : 'text' };
   };
 }
 

@@ -7,17 +7,22 @@
 
 /** An HTML page with no script, no external resource and every value escaped. */
 export function htmlPage(status: number, title: string, message: string): Response {
+  return htmlDocument(status, title, `<p>${escapeHtml(message)}</p>`);
+}
+
+/** The same page with its own markup: `content` and `head` are HTML, so the caller escapes every value in them. */
+export function htmlDocument(status: number, title: string, content: string, head = ''): Response {
   const body = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
-<style>body{font-family:system-ui,sans-serif;max-width:34rem;margin:4rem auto;padding:0 1rem;line-height:1.5}h1{font-size:1.25rem}</style>
+<style>body{font-family:system-ui,sans-serif;max-width:34rem;margin:4rem auto;padding:0 1rem;line-height:1.5}h1{font-size:1.25rem}</style>${head === '' ? '' : `\n${head}`}
 </head>
 <body>
 <h1>${escapeHtml(title)}</h1>
-<p>${escapeHtml(message)}</p>
+${content}
 </body>
 </html>
 `;
