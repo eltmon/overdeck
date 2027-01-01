@@ -7,8 +7,9 @@ import { requestSettingsSection } from '../lib/settingsSection';
  * What the page says about the network (PAN-7396): offline, saving data, or old
  * GitHub data, and nothing otherwise. Neutral, because nothing waits for the
  * operator. One text, shown where there is room (PAN-7408): a chip in the top
- * bar, below 900 px a sign at the health dot instead, a notice in the health
- * menu, and a line on /m (`mobile/NetworkLine.tsx`). They share one query.
+ * bar, below 900 px or in a full bar (PAN-8332) a sign at the health dot instead,
+ * a notice in the health menu, and a line on /m (`mobile/NetworkLine.tsx`). They
+ * share one query.
  */
 interface OpenSettings {
   onOpenSettings?: () => void;
@@ -29,20 +30,20 @@ export function NetworkStatusChip({ onOpenSettings }: OpenSettings) {
       data-testid="network-status-chip"
       title={`${notice.text}. ${notice.detail} Click for the network settings.`}
       onClick={() => openNetworkSettings(onOpenSettings)}
-      className="chrome-control max-[899px]:hidden max-w-[140px] truncate rounded-md px-1.5 py-1 text-[11px] font-medium tabular-nums text-muted-foreground transition-colors hover:bg-accent hover:text-foreground min-[1440px]:max-w-[360px]"
+      className="chrome-control max-[899px]:hidden max-w-[140px] group-data-[out~=chip-words]/topbar:max-w-[140px] truncate rounded-md px-1.5 py-1 text-[11px] font-medium tabular-nums text-muted-foreground transition-colors hover:bg-accent hover:text-foreground min-[1440px]:max-w-[360px]"
     >
       {notice.text}
     </button>
   );
 }
 
-/** On the health dot, below 900 px only: the bar has no room for the chip there. The new-build arrow has the upper corner. Its text is the button's description. */
+/** On the health dot, only where the bar has no room for the chip: below 900 px, or when full. The new-build arrow has the upper corner. Its text is the button's description. */
 export const NETWORK_SIGN_ID = 'topbar-network-sign';
 export function NetworkSign() {
   const notice = useNetworkNotice();
   if (!notice) return null;
   return (
-    <span data-testid="network-sign" className="absolute -bottom-0.5 -right-0.5 min-[900px]:hidden">
+    <span data-testid="network-sign" className="absolute -bottom-0.5 -right-0.5 min-[900px]:hidden group-data-[out~=chips]/topbar:block">
       <CloudOff className="h-3.5 w-3.5 text-foreground" aria-hidden="true" />
       <span id={NETWORK_SIGN_ID} className="sr-only">{notice.text}</span>
     </span>
