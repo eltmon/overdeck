@@ -287,7 +287,7 @@ describe('apply.ac2: every brief has the rules once, and nobody else sets them',
 
   it('reads a long task in one pass', () => {
     const policy = { revision: 0, route: null, requires: [], forbid: [], rules: STANDARD_RULES, match: {} } as unknown as PolicySnapshot;
-    for (const long of [' '.repeat(200_000), '<!-- overdeck:house-rules -->'.repeat(7_000), `${FORGED} `.repeat(2_000)]) expect(briefFor(policy, `Do${long}it.`, 'local')).toContain('it.');
+    for (const long of [' '.repeat(400_000), '<!-- overdeck:house-rules -->'.repeat(7_000), `${FORGED} `.repeat(2_000)]) expect(briefFor(policy, `Do${long}it.`, 'local')).toContain('it.');
     // With a pattern that goes back, the spaces alone take more than this limit.
   }, 10_000);
 
