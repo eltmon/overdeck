@@ -57,6 +57,7 @@ import {
   revokeManagedBotGrant,
   stopManagedBotJobs,
 } from '../../../../lib/overdeck/managed-bot-authority-records.js';
+import { managedBotAutomationLimit } from '../../../../lib/overdeck/managed-bot-automation-records.js';
 import { MANAGED_BOT_TOOL_CALL, managedBotToolOfGrant } from '../../../../lib/overdeck/managed-bot-ability-records.js';
 import { listManagedBotNotes, listWaitingManagedBotEffects } from '../../../../lib/overdeck/managed-bot-effect-records.js';
 import { managedBotChatOfJob } from '../../../../lib/overdeck/managed-bot-chat-records.js';
@@ -126,6 +127,7 @@ const NOT_ALLOWED = answer(403, 'not-allowed', 'You may not do this. Ask the per
 const OPERATOR_IN_PERSON = answer(403, 'operator-in-person', 'Only the operator can do this, from their own sign-in.');
 /** Why the work for an outside caller ends at reading and answering. The bot reads it and can repeat it to the caller. */
 export const OUTSIDE_CALLER = 'You work for a caller from outside this Overdeck, so you can only read and answer. Nobody is asked about this step. Tell the caller that only the person who runs you can do it, in their own chat with you.';
+const IN_A_RULE = answer(403, 'not-in-rule', 'You work on a rule now, so you cannot ask another bot. Say in your answer what is left.');
 const UNKNOWN_JOB = answer(404, 'unknown-job', 'There is no such job.');
 const badRequest = (error: string): ManagedBotAnswer => answer(400, 'invalid-request', error);
 
@@ -266,6 +268,8 @@ export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = def
       if (caller === null) return UNKNOWN_SOURCE;
       if (unconfirmed(caller)) return NOT_ALLOWED;
       if (caller.parentJobId !== null && caller.principal.kind === 'a2a') return managedBotRefusals.outsideCaller;
+      // The operator confirmed one bot with a few steps (PAN-8192), so its work is not handed to another one.
+      if (caller.parentJobId !== null && managedBotAutomationLimit(caller.parentJobId) !== null) return IN_A_RULE;
       const bot = getManagedBot(botId);
       if (!rightsAt(caller, botId).includes('request')) {
         if (bot) noteManagedBotDenial(botId, caller.principal, 'no-grant', deps.now());

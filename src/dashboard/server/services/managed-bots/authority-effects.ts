@@ -30,6 +30,7 @@ import type { ManagedBotEffect, ManagedBotJobRight } from '@overdeck/contracts';
 import { MANAGED_BOT_REQUEST_MAX } from '@overdeck/contracts';
 
 import { addManagedBotNote, approveManagedBotEffect, denyManagedBotEffect, finishManagedBotEffect, getManagedBotEffect, insertManagedBotEffect, type ManagedBotDecision, type ManagedBotVerdict, managedBotEffectNonce, reconcileManagedBotEffects } from '../../../../lib/overdeck/managed-bot-effect-records.js';
+import { isManagedBotRuleEffectStale, managedBotAutomationLimit, noteManagedBotRuleEffect } from '../../../../lib/overdeck/managed-bot-automation-records.js';
 import { endManagedBotJob, getManagedBotJob } from '../../../../lib/overdeck/managed-bot-authority-records.js';
 import { getProjectSync } from '../../../../lib/projects.js';
 import { parsePushPolicy } from '../../../../lib/projects/push-policy.js';
@@ -89,6 +90,9 @@ const PUSHES: ReadonlySet<string> = new Set(['git.push', 'pull-request.open', 'p
 /** All that a job for a caller over A2A may do. A new executor is closed to it until it is named here. */
 const FOR_OUTSIDE: ReadonlySet<string> = new Set(['reply', 'finish']);
 
+/** What every job may do: answer, and say that it is over. */
+const ALWAYS: ReadonlySet<string> = new Set(['reply', 'finish']);
+
 /** What the bot can do about a refusal. */
 const REASONS: Readonly<Record<string, string>> = {
   'never-for-a-bot': 'No bot can do this, and nobody can allow it.',
@@ -118,6 +122,8 @@ const REASONS: Readonly<Record<string, string>> = {
   'task-name-taken': 'A task of this work has this name already. Choose another.',
   'unknown-repo': 'Name one of the repositories of the workspace in `repo`. read_bot_work shows them.',
   'unknown-dependency': '`after` names a task that does not exist, or tasks wait for each other in a circle.',
+  'not-in-rule': 'You work on a rule now, and its person did not allow this step in it. Finish what you can without it, and say what is left.',
+  'rule-changed': 'The rule behind this step was changed, paused or removed, so the step is not done any more.',
   'job-full': 'You have used all your steps for now. Answer with what you have; you can go on at the next message.',
 };
 
@@ -262,6 +268,12 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
           // A caller from outside gets words (PAN-8206). What the operator allowed the bot once and for all was allowed for their own
           // use of it, not for a stranger, and nothing a stranger asked for ever waits for a yes: one click could then do what they wrote.
           if (job.principal.kind === 'a2a' && !FOR_OUTSIDE.has(action)) return { status: 'refused', code: 'outside-caller' };
+          // A run of a rule does no more than the rule says (PAN-8192).
+          const limit = ALWAYS.has(action) ? null : managedBotAutomationLimit(job.jobId);
+          if (limit !== null) {
+            if (!(limit as readonly string[]).includes(action)) return { status: 'refused', code: 'not-in-rule' };
+            noteManagedBotRuleEffect(draft.id, job.jobId);
+          }
           return { status: executorOf(action)?.standing?.(rights, draft) ? 'running' : 'waiting' };
         },
         now(),
@@ -293,7 +305,8 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
         // The digest is made again from the stored fields: a row that was edited by hand does not run.
         const intact = effect.status !== 'waiting' || digestOf(effect, managedBotEffectNonce(effectId) ?? '') === effect.digest;
         const blocked = !intact ? { status: 'changed' as const, code: 'changed' } : effect.status === 'waiting' ? await obstacle(effect) : null;
-        outcome = approveManagedBotEffect(effectId, digest, approver, blocked, serverRun, now());
+        const isStale = effect.status === 'waiting' && isManagedBotRuleEffectStale(effectId);
+        outcome = approveManagedBotEffect(effectId, digest, approver, blocked ?? (isStale ? { status: 'refused', code: 'rule-changed' } : null), serverRun, now());
       }
       // The log of the writes at a vendor keeps who decided (PAN-8213). Without it the decision counts all the same.
       const counts = outcome?.kind === 'taken' ? 'approve' : outcome?.kind === 'closed' && effect.status === 'waiting' && outcome.effect.status === 'denied' ? 'deny' : null;

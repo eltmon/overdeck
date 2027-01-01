@@ -10,10 +10,12 @@
  * machine or no answer within 10 s removes the new trigger and answers 409 with the reason.
  * Removing a trigger deletes its inbox.
  * PUT    /api/triggers/:id/signing-secret  → { trigger } | 400 | 404
+ * POST   /api/triggers/:id/rotate-url      → { trigger, hookPath, url, urlSecretShownOnce } | 404 (PAN-8192): the old address
+ *        answers 404 at once. An inbox has an address of its own, which stays.
  *
  * These stay behind the remote request gate at the default `admin` scope. The
- * create response is the only place the URL secret (and a generated GitHub
- * signing secret) ever appears; every response is `Cache-Control: no-store`
+ * create and rotate responses are the only places the URL secret (and a generated GitHub
+ * signing secret) ever appear; every response is `Cache-Control: no-store`
  * and the list carries public records only. The store itself is
  * `src/lib/triggers/store.ts`; target checks and Funnel text are
  * `src/lib/triggers/setup.ts`, shared with `pan triggers`.
@@ -27,6 +29,7 @@ import {
   listPublicTriggers,
   listTriggers,
   removeTrigger,
+  rotateTriggerUrlSecret,
   setTriggerInbox,
   setTriggerSigningSecret,
   type TriggerVerifyKind,
@@ -81,7 +84,7 @@ export async function createTriggerFromBody(
   body: Record<string, unknown>,
   directory: InboxDirectoryPort | null,
 ): Promise<{ status: number; json: Record<string, unknown> }> {
-  const resolved = await resolveTriggerTarget(body.target);
+  const resolved = await resolveTriggerTarget(body.target, body.verify);
   if (!resolved.ok) return { status: 400, json: { error: resolved.error } };
   if (body.inbox !== undefined && typeof body.inbox !== 'boolean') return { status: 400, json: { error: 'inbox must be a boolean' } };
   let created: Awaited<ReturnType<typeof createTrigger>>;
@@ -170,4 +173,22 @@ const setSigningSecretRoute = HttpRouter.add(
   }),
 );
 
-export const triggersRouteLayer = Layer.mergeAll(listTriggersRoute, createTriggerRoute, removeTriggerRoute, setSigningSecretRoute);
+const rotateUrlRoute = HttpRouter.add(
+  'POST',
+  '/api/triggers/:id/rotate-url',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const authError = rejectUnsafeDashboardMutationRequest(request);
+    if (authError) return noStore(authError);
+    const id = (yield* HttpRouter.params)['id'] ?? '';
+    const rotated = yield* tryStore(() => rotateTriggerUrlSecret(id));
+    if (Result.isFailure(rotated)) return noStore(jsonResponse({ error: rotated.failure }, { status: 500 }));
+    if (!rotated.success) return noStore(jsonResponse({ error: `no trigger with id ${id}` }, { status: 404 }));
+    const { trigger, hookPath } = rotated.success;
+    const baseUrl = triggerFunnelBaseUrl(getTrustedOrigins());
+    console.log(`[triggers] new address for ${id}`);
+    return noStore(jsonResponse({ trigger, hookPath, url: baseUrl ? `${baseUrl}${hookPath}` : null, urlSecretShownOnce: true }));
+  }),
+);
+
+export const triggersRouteLayer = Layer.mergeAll(listTriggersRoute, createTriggerRoute, removeTriggerRoute, setSigningSecretRoute, rotateUrlRoute);

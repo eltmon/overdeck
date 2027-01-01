@@ -142,7 +142,9 @@ export interface TriggerRow {
     | { kind: 'conversation'; conversation: string }
     | { kind: 'project'; projectKey: string; model?: string; harness?: string; effort?: string }
     /** PAN-6508: runs Jira issues of a project; created with `pan triggers add --jira-project`. */
-    | { kind: 'jira'; projectKey: string; startLabel: string; allowedActors: Array<{ id: string; name: string }> };
+    | { kind: 'jira'; projectKey: string; startLabel: string; allowedActors: Array<{ id: string; name: string }> }
+    /** PAN-8192: starts a rule of a managed bot; created with `pan triggers add --bot-rule`. */
+    | { kind: 'bot-rule'; ruleId: string };
   template: string | null;
   verify: 'none' | 'github' | 'stripe';
   signingSecretSet: boolean;

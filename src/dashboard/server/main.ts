@@ -79,7 +79,8 @@ import { wakePageStatus } from './services/page-status-wake.js';
 import { startScheduledMessagePatrol, stopScheduledMessagePatrol } from './services/scheduled-message-patrol.js';
 import { capabilityRegistryRefresh } from './routes/agent-directory.js';
 import { ownerWrites } from './services/managed-bots/write-route.js';
-import { managedBotChatResume, managedBotItemResume, managedBotWorkSupervision } from './routes/managed-bots.js';
+import { setCurrentManagedBotEvents } from './services/managed-bots/automation-event-port.js';
+import { managedBotChatResume, managedBotDelivery, managedBotEvents, managedBotItemResume, managedBotRuns, managedBotWorkSupervision } from './routes/managed-bots.js';
 import { startKeptStartService, stopKeptStartService } from './services/kept-start-service.js';
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
 import { startConversationSearchWatcher, stopConversationSearchWatcher } from './services/conversation-search-watcher.js';
@@ -639,6 +640,9 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   managedBotChatResume.stop();
   managedBotItemResume.stop();
   managedBotWorkSupervision.stop();
+  setCurrentManagedBotEvents(null);
+  managedBotRuns.stop();
+  managedBotDelivery.stop();
   capabilityRegistryRefresh.stop();
   ownerWrites.close();
   stopEventLoopMonitor();
@@ -816,6 +820,9 @@ if (!isPeerDashboard) managedBotChatResume.start();
 // PAN-8190: wakes the bots for the items that wait.
 if (!isPeerDashboard) managedBotItemResume.start();
 if (!isPeerDashboard) managedBotWorkSupervision.start();
+if (!isPeerDashboard) managedBotRuns.start(); // PAN-8192
+if (!isPeerDashboard) managedBotDelivery.start();
+if (!isPeerDashboard) setCurrentManagedBotEvents(managedBotEvents);
 if (!isPeerDashboard) capabilityRegistryRefresh.start(); // PAN-8207
 if (!isPeerDashboard) ownerWrites.start(); // PAN-8213
 

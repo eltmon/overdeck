@@ -12,6 +12,7 @@ import { toolHints } from '../../../../src/lib/mcp/tool.js';
 import { APPROVE_TOOLS } from '../../../../src/lib/mcp/tools-approve.js';
 import { BROWSER_TOOLS } from '../../../../src/lib/mcp/tools-browser.js';
 import { BROWSER_OBSERVE_TOOLS } from '../../../../src/lib/mcp/tools-browser-observe.js';
+import { OWN_RULE_TOOLS } from '../../../../src/lib/mcp/tools-bot-rules.js';
 import { BOT_TASK_TOOLS } from '../../../../src/lib/mcp/tools-bot-tasks.js';
 import { CHAT_TOOLS } from '../../../../src/lib/mcp/tools-chat.js';
 import { DELEGATE_TOOLS } from '../../../../src/lib/mcp/tools-delegate.js';
@@ -121,6 +122,13 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   start_bot_issue: { method: 'POST', path: '/api/managed-bots/effects' },
   start_bot_workers: { method: 'POST', path: '/api/managed-bots/effects' },
   read_bot_work: { method: 'GET', path: '/api/managed-bots/work' },
+  // PAN-8192: the rules of managed bots.
+  list_bot_rules: { method: 'GET', path: '/api/managed-bots/rules' },
+  save_bot_rule: { method: 'POST', path: '/api/managed-bots/mb_1/rules' },
+  change_bot_rule: { method: 'POST', path: '/api/managed-bots/rules/mbr_1/change' },
+  list_my_rules: { method: 'GET', path: '/api/managed-bots/rules' },
+  propose_rule: { method: 'POST', path: '/api/managed-bots/me/rules' },
+  pause_my_rule: { method: 'POST', path: '/api/managed-bots/rules/mbr_1/change' },
 };
 
 describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
@@ -132,6 +140,7 @@ describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
       expect(tool.audience, tool.name).toBe('agent');
     }
     expect(SELF_TOOLS.length).toBeGreaterThan(0);
+    expect(OWN_RULE_TOOLS.map((tool) => [tool.name, tool.audience])).toEqual([['list_my_rules', 'managed-bot'], ['propose_rule', 'managed-bot'], ['pause_my_rule', 'managed-bot']]);
     // PAN-6363 D-11: the sender tool is for agents, the inbox tools for bots.
     expect(Object.fromEntries(BOT_TASK_TOOLS.map((tool) => [tool.name, tool.audience]))).toEqual({
       send_bot_task: 'agent', list_bots: 'any', list_bot_tasks: 'bot', claim_bot_task: 'bot', report_bot_task: 'bot',
@@ -313,6 +322,10 @@ const EXPECTED_TITLES: Record<string, string> = {
   start_bot_issue: 'Ask to start an issue',
   start_bot_workers: 'Ask for workers',
   read_bot_work: 'Read the work of this chat',
+  // PAN-8192
+  list_bot_rules: 'List bot rules',
+  save_bot_rule: 'Save bot rule',
+  change_bot_rule: 'Change bot rule',
 };
 
 describe('tools/list titles and hints (PAN-6237)', () => {

@@ -6,6 +6,11 @@
  *   Verifies X-Hub-Signature-256 HMAC-SHA256 signature.
  *   Dispatches to per-event-type handlers.
  *
+ *   Limits: a body over 25 MiB, which GitHub never sends, answers 413.
+ *   PAN-8192: a signed event also goes to the rules of the managed bots. Their
+ *   runs are stored before the answer; when that fails it is a 503, and a
+ *   redelivery runs.
+ *
  *   Handlers run detached after the 200 response; a failed dispatch logs
  *   `[webhook] Dispatch failed`.
  *
@@ -20,7 +25,9 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { readCappedBody } from '../capped-body.js';
 import { jsonResponse } from '../http-helpers.js';
+import { currentManagedBotEvents } from '../services/managed-bots/automation-event-port.js';
 import { httpHandler } from './http-handler.js';
 import { sharedSignedReplayGuard, signedDeliveryKey, type SignedReplayGuard } from '../../../lib/signed-delivery-replay.js';
 import { APP_DIR } from '../../../lib/github-app-auth.js';
@@ -44,6 +51,8 @@ import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { webhookRepositoryRole } from '../services/tracker-config.js';
 import { countWebhookEvent } from '../services/webhook-event-counter.js';
 
+/** What GitHub sends at most. */
+const GITHUB_BODY_MAX_BYTES = 25 * 1_048_576;
 const WEBHOOK_SECRET_PATH = join(APP_DIR, 'webhook-secret');
 
 // ─── Lazy async secret loading (defers to first request so tests can mock fs) ─
@@ -293,7 +302,10 @@ export function runWebhookHandler(
 
     // Dispatch handlers detached from this request: they run after the 200
     // response is sent, and a failed dispatch logs `[webhook] Dispatch failed`.
-    void dispatchWebhook(eventType, payload, { body, verified: Boolean(secret) }).then(
+    // The dispatch is called first: it updates the GitHub state store at once, so a rule sees the commit of this event.
+    const dispatched = dispatchWebhook(eventType, payload, { body, verified: Boolean(secret) });
+    const rulesDone = (secret ? currentManagedBotEvents()?.receiveGitHub(eventType, payload) : undefined) ?? Promise.resolve();
+    void Promise.all([dispatched, rulesDone]).then(
       () => {
         if (replayKey) void guard.confirm(replayKey, Date.now()).catch(() => undefined);
       },
@@ -303,6 +315,8 @@ export function runWebhookHandler(
       },
     );
 
+    const isStored = yield* Effect.promise(() => rulesDone.then(() => true, () => false));
+    if (!isStored) return jsonResponse({ error: 'the event could not be stored' }, { status: 503, headers: { 'Retry-After': '60' } });
     countWebhookEvent(eventType, repoFullName);
     return jsonResponse({ received: true, event: eventType });
   }));
@@ -313,9 +327,10 @@ const postGitHubWebhookRoute = HttpRouter.add(
   '/api/webhooks/github',
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const body = yield* request.text;
-    const headers = request.headers;
-    return yield* runWebhookHandler(body, headers);
+    const body = yield* readCappedBody(request, GITHUB_BODY_MAX_BYTES);
+    if (body === 'too-large') return jsonResponse({ error: 'event too large' }, { status: 413 });
+    if (body === 'unreadable') return jsonResponse({ error: 'could not read event body' }, { status: 400 });
+    return yield* runWebhookHandler(body.toString('utf8'), request.headers);
   })),
 );
 
