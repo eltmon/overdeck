@@ -9,6 +9,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ManagedBotTidy, ManagedBotTidyChange, ManagedBotTidySettings } from '@overdeck/contracts';
 
 import type { DashboardCredential } from '../../../routes/dashboard-auth.js';
+import { eventually } from '../../../../../../tests/helpers/eventually.js';
 import type { ManagedBotQuestion } from '../upkeep-model.js';
 
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-8193-tidy-'));
@@ -87,7 +88,7 @@ async function save(fields: Partial<ManagedBotTidySettings> = {}): Promise<void>
 async function tidy(): Promise<ManagedBotTidy> {
   const { status, json } = await call(OWNER, 'POST', `${OPS}/tidy`, { action: 'run', operationId: op() });
   expect(status, JSON.stringify(json)).toBe(202);
-  await vi.waitFor(async () => expect((await view()).runs[0]!.state).not.toBe('running'));
+  await eventually(async () => expect((await view()).runs[0]!.state).not.toBe('running'));
   now += 60_000;
   return view();
 }
@@ -245,10 +246,10 @@ describe('tidy.ac2', () => {
     });
     const { json } = await call(OWNER, 'POST', `${OPS}/tidy`, { action: 'run', operationId: op() });
     expect(json['runs'][0].state).toBe('running');
-    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    await eventually(() => expect(asked).toHaveLength(1));
     expect(await edit(one.id, 1, 'One of the owner')).toBe(200);
     finish();
-    await vi.waitFor(async () => expect((await view()).runs[0]!.state).toBe('done'));
+    await eventually(async () => expect((await view()).runs[0]!.state).toBe('done'));
     const { proposals } = await view();
     expect(proposals.map(({ before, after }) => [before, after]).sort()).toEqual([['Three', 'Three of the bot'], ['Two', 'Two of the bot']]);
 

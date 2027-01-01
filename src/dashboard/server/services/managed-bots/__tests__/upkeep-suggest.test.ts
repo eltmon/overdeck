@@ -10,6 +10,7 @@ import { MANAGED_BOT_LOOK_PRESETS, type ManagedBotLookAround, type ManagedBotLoo
 
 import type { LocalPullRequest } from '../../../../../lib/github-state/local-state.js';
 import type { DashboardCredential } from '../../../routes/dashboard-auth.js';
+import { eventually } from '../../../../../../tests/helpers/eventually.js';
 import type { ManagedBotQuestion } from '../upkeep-model.js';
 
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-8193-suggest-'));
@@ -107,7 +108,7 @@ async function save(fields: Partial<ManagedBotLookSettings> = {}, bot = OPS): Pr
 async function scan(bot = OPS): Promise<ManagedBotLookAround> {
   const { status, json } = await call(OWNER, 'POST', `${bot}/look`, { action: 'scan', operationId: op() });
   expect(status, JSON.stringify(json)).toBe(202);
-  await vi.waitFor(async () => expect((await view(bot)).runs[0]!.state).not.toBe('running'));
+  await eventually(async () => expect((await view(bot)).runs[0]!.state).not.toBe('running'));
   now += 60_000;
   return view(bot);
 }
@@ -316,7 +317,7 @@ describe('when it looks around', () => {
     const sweep = () => runScheduleSweepOnce({ now: () => now, listDue: () => [], beats: () => [suggestions.pass] } as unknown as Parameters<typeof runScheduleSweepOnce>[0]);
     now = Date.parse('2026-12-31T15:30:00.000Z');
     await Promise.all([sweep(), sweep()]);
-    await vi.waitFor(async () => expect((await view()).runs).toMatchObject([{ cause: 'schedule', state: 'done', made: 2 }]));
+    await eventually(async () => expect((await view()).runs).toMatchObject([{ cause: 'schedule', state: 'done', made: 2 }]));
     await make().pass(); // another process
     expect([asked.length, (await view()).runs.length]).toEqual([1, 1]);
 
@@ -334,7 +335,7 @@ describe('when it looks around', () => {
     reply = () => new Promise((resolve) => { finish = resolve; });
     now = Date.parse('2026-12-31T11:00:30.000Z');
     const cut = suggestions.pass();
-    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    await eventually(() => expect(asked).toHaveLength(1));
     expect((await call(OWNER, 'POST', `${OPS}/look`, { action: 'scan', operationId: op() })).json).toMatchObject({ code: 'already-running' });
     suggestions = make(); // another process
     await suggestions.pass();
