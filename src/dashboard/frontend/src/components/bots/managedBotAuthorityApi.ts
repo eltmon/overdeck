@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
 import type { ManagedBotAuthorityOverview, ManagedBotEffect, ManagedBotGrant, ManagedBotJobRight, ManagedBotPrincipal } from '@overdeck/contracts';
 
-import { isServerWriteBlocked } from '../../lib/connectionState';
+import { deriveConnectionPhase, isWriteBlockedPhase, probeServerHealth, useConnectionState } from '../../lib/connectionState';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { UNREACHABLE } from './managedBotsApi';
 
@@ -66,13 +66,20 @@ async function send<T>(path: string, body: Record<string, unknown>, key: string,
 }
 
 type DecidedEffect = Pick<ManagedBotEffect, 'id' | 'status' | 'code'>;
-const NOT_SENT = 'Overdeck does not answer now, so nothing was decided. Nothing is sent later: decide again when it is back.';
+export const NOT_SENT = 'Overdeck does not answer now, so nothing was decided. Nothing is sent later: decide again when it is back.';
 /** An approved step runs before the answer comes, so this is longer than the steps take. */
 const DECISION_MS = 120_000;
 
+/** The page learns late that Overdeck is back, so one that seems to be away is asked. */
+async function isAway(): Promise<boolean> {
+  if (navigator.onLine === false) return true;
+  const phase = deriveConnectionPhase(useConnectionState.getState());
+  return isWriteBlockedPhase(phase) && !(phase === 'unreachable' && await probeServerHealth());
+}
+
 /** The digest says which exact step was on the screen. */
 export async function decideEffect(effect: ManagedBotEffect, decision: 'approve' | 'deny'): Promise<AuthorityAnswer<DecidedEffect>> {
-  if (navigator.onLine === false || isServerWriteBlocked()) return { ok: false, failure: { code: 'not-sent', error: NOT_SENT } };
+  if (await isAway()) return { ok: false, failure: { code: 'not-sent', error: NOT_SENT } };
   const controller = new AbortController();
   const giveUp = () => controller.abort();
   const timer = setTimeout(giveUp, DECISION_MS);

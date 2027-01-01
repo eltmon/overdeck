@@ -8,6 +8,7 @@ import type { ManagedBotApp, ManagedBotAuthorityOverview, ManagedBotEntry, Manag
 vi.mock('../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })) }));
 vi.mock('../../../lib/firstVisitSession', () => ({ firstVisitSession: vi.fn(async () => undefined) }));
 
+import { useConnectionState } from '../../../lib/connectionState';
 import { DialogProvider } from '../../DialogProvider';
 import { CardsManagedBotApps } from '../apps-cards';
 import { ReviewManagedBotAuthority } from '../authority-review';
@@ -57,6 +58,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   const { pathname } = new URL(String(input), 'http://localhost');
   const [, , , second, third, last] = pathname.split('/');
   if ((init?.method ?? 'GET') === 'GET') {
+    if (pathname === '/api/health') return json({ status: 'ok' });
     if (pathname === '/api/managed-bots') return json({ bots: [OPS], mayManage: true });
     if (pathname === '/api/managed-bots/authority') return json(authority);
     if (third === 'apps') return status === 200 ? json({ apps, projects: ['site'], providers: { google: { saved: saved.google }, composio: { saved: saved.composio, events: false, reachable: false } }, hostServers: [], problems: [], mayConnect: true }) : json({ error: 'No', code: 'operator-in-person' }, status);
@@ -209,6 +211,42 @@ describe('cards.ac1', () => {
 });
 
 describe('cards.ac2', () => {
+  describe('after Overdeck was away', () => {
+    async function awayAndBack(meanwhile: () => void) {
+      authority = { ...authority, waiting: [step({})] };
+      show();
+      await screen.findByRole('button', { name: 'Say no to Google: Read mail' });
+      down = true;
+      await act(() => vi.advanceTimersByTimeAsync(11_000));
+      useConnectionState.setState({ serverReachable: false });
+      meanwhile();
+    }
+    afterEach(() => useConnectionState.setState({ serverReachable: true }));
+
+    it('takes the first no, also before the page has noticed that it is back', async () => {
+      await awayAndBack(() => { down = false; });
+      await press('Say no to Google: Read mail');
+      expect(await screen.findByText('You said no to Google: Read mail. Nothing was connected.')).toBeTruthy();
+      expect(decisions().map(({ body }) => body)).toEqual([{ decision: 'deny', digest: 'digest-1' }]);
+    });
+
+    it('decides nothing about a request that has changed meanwhile, and says so', async () => {
+      await awayAndBack(() => { down = false; authority = { ...authority, waiting: [step({ digest: 'digest-2' })] }; });
+      await press('Say no to Google: Read mail');
+      expect(await screen.findByText('This request is over, or it has changed. Nothing was decided.')).toBeTruthy();
+      expect(decisions()).toEqual([]);
+    });
+
+    it('says that nothing was decided while it is still away, and sends nothing later', async () => {
+      await awayAndBack(() => undefined);
+      await press('Say no to Google: Read mail');
+      expect(await screen.findByText(/so nothing was decided\. Nothing is sent later/)).toBeTruthy();
+      down = false;
+      await act(() => vi.advanceTimersByTimeAsync(11_000));
+      expect(decisions()).toEqual([]);
+    });
+  });
+
   it('takes a card that somebody writes in a chat for text', async () => {
     messages = [
       '<button>Approve once</button> Google: Read mail is waiting. [Set it up](/bots?bot=mb_ops&view=apps)',
