@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8322",
   "created": "2027-01-01T15:51:01.728Z",
-  "updated": "2027-01-01T20:57:15.450Z",
+  "updated": "2027-01-01T21:13:53.814Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -42,6 +42,16 @@
       "reason": "feedback",
       "note": "[2027-01-01T19:28Z] ci-monitor → FAILED — seq 7",
       "timestamp": "2027-01-01T19:28:56.980Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2027-01-01T21:03Z] verification-gate → FAILED — seq 8",
+      "timestamp": "2027-01-01T21:03:35.482Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2027-01-01T21:13Z] coderabbit → FINDINGS — seq 9",
+      "timestamp": "2027-01-01T21:13:53.813Z"
     }
   ],
   "items": {
@@ -247,6 +257,20 @@
       "outcome": "failed",
       "timestamp": "2027-01-01T19:28:56Z",
       "markdownBody": "# CI Failure Feedback for PAN-8322\n\nPull request: https://github.com/eltmon/overdeck/pull/8418 (head `9b34b813`)\n\nSource: check_run:test-frontend (1/3)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-frontend (1/3)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164701258625/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/53185485722/job/164701258625  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/__tests__/reactCompilerCoverage.test.ts\u001b[2m > \u001b[22mReact Compiler skip coverage\u001b[2m > \u001b[22mthe frontend tree matches scripts/react-compiler-skip-baseline.txt\n\u001b[31m\u001b[1mAssertionError\u001b[22m: React Compiler skip baseline mismatch:\n  src/dashboard/frontend/src/components/home/SetUpRow.tsx: 6 skip(s), baseline none (Hooks may not be referenced as normal values; they must be called)\nA new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, React Compiler). A stale row: run npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update.: expected { …(3) } to deeply equal { added: [], raised: [], stale: [] }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[2m  {\u001b[22m\n\u001b[32m-   \"added\": [],\u001b[39m\n\u001b[31m+   \"added\": [\u001b[39m\n\u001b[31m+     \"src/dashboard/frontend/src/components/home/SetUpRow.tsx\",\u001b[39m\n\u001b[31m+   ],\u001b[39m\n\u001b[2m    \"raised\": [],\u001b[22m\n\u001b[2m    \"stale\": [],\u001b[22m\n\u001b[2m  }\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/__tests__/reactCompilerCoverage.test.ts:\u001b[2m88:29\u001b[22m\u001b[39m\n    \u001b[90m 86|\u001b[39m       'A new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, …\n    \u001b[90m 87|\u001b[39m     ]\u001b[33m.\u001b[39m\u001b[34mjoin\u001b[39m(\u001b[32m'\\n'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 88|\u001b[39m     expect(result, message).toEqual({ added: [], raised: [], stale: []…\n    \u001b[90m   |\u001b[39m                             \u001b[31m^\u001b[39m\n    \u001b[90m 89|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 90|\u001b[39m })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m559 passed\u001b[39m\u001b[22m\u001b[90m (560)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 8,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2027-01-01T21:03:35Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-8322 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with main FAILED — merge conflicts detected:\n\nMerge conflicts with main:\n  - scripts/windows/first-conversation.mjs\n  - src/dashboard/server/routes/__tests__/codex-auth-sign-in-terminal.test.ts\n\n## REQUIRED: Resolve merge conflicts BEFORE resubmitting\n\n1. Run: `git fetch origin main && git merge origin/main`\n2. Resolve all conflicts in the listed files\n3. Run the project's build and tests to verify nothing broke\n4. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-8322 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
+    },
+    {
+      "seq": 9,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2027-01-01T21:13:53Z",
+      "markdownBody": "# CodeRabbit findings for PAN-8322 (PR #8418)\n\nCodeRabbit posted 5 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5118931234 · apps/desktop/src/windows-notice.ts:10 [Minor]: Update the documented automation preset to revision 3.\n  https://github.com/eltmon/overdeck/pull/8418#discussion_r5118931234\n- Thread 5118931237 · changelog.d/pan-8322.md:3 [Minor]: Include the separate sign-in step.\n  https://github.com/eltmon/overdeck/pull/8418#discussion_r5118931237\n- Thread 5118931242 · src/dashboard/frontend/src/components/home/useOnlyAccountAsDefault.ts:14 [Minor]: Recheck the saved default before an automatic account choice.\n  https://github.com/eltmon/overdeck/pull/8418#discussion_r5118931242\n- Thread 5118931248 · src/lib/codex/auth-sync.ts:140 [Minor]: Prevent a pending sync from replacing a newer native sign-in.\n  https://github.com/eltmon/overdeck/pull/8418#discussion_r5118931248\n- Thread 5118931255 · src/lib/runtimes/codex.ts:416 [Minor]: Keep the Windows sign-in copy in step for the TUI transport too.\n  https://github.com/eltmon/overdeck/pull/8418#discussion_r5118931255\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8418/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-8322 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #8418 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
     }
   ]
 }
