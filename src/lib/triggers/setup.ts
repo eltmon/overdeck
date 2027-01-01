@@ -13,6 +13,7 @@
  *   trigger serves every project that shares the prefix (PAN-7807), so a
  *   second one for another of them is refused; its allowed people are resolved to Jira ids through the
  *   project's own Jira credentials, `me` being the token owner.
+ *   A bot rule (PAN-8192) must wait for a webhook.
  * - The two Jira automation rules an operator pastes into Jira
  *   (`jiraAutomationRules`), shared by the CLI, the docs and the tests.
  */
@@ -158,7 +159,15 @@ export async function resolveTriggerTarget(target: unknown): Promise<ResolvedTri
     return { ok: true, target: { ...(t as TriggerTarget & { kind: 'project' }), kind: 'project', projectKey }, tokenOwnerAllowed: false };
   }
   if (t.kind === 'jira') return resolveJiraTarget(t);
-  return { ok: false, error: "Trigger target kind must be 'conversation', 'project' or 'jira'." };
+  if (t.kind === 'bot-rule') {
+    const ruleId = typeof t.ruleId === 'string' ? t.ruleId.trim() : '';
+    const { getManagedBotRule } = await import('../overdeck/managed-bot-automation-records.js');
+    const rule = getManagedBotRule(ruleId);
+    if (!rule || rule.state === 'removed') return { ok: false, error: `No bot rule with the id "${ruleId}".` };
+    if (rule.trigger.kind !== 'event' || rule.trigger.source !== 'webhook') return { ok: false, error: `The rule "${rule.name}" does not wait for a webhook.` };
+    return { ok: true, target: { kind: 'bot-rule', ruleId }, tokenOwnerAllowed: false };
+  }
+  return { ok: false, error: "Trigger target kind must be 'conversation', 'project', 'jira' or 'bot-rule'." };
 }
 
 /** One Jira automation rule, as the operator builds it in Jira (PAN-6508 section 7). */

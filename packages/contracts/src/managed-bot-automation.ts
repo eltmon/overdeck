@@ -32,13 +32,47 @@ export type ManagedBotRuleSchedule =
   | { readonly kind: "interval"; readonly minutes: number }
   | { readonly kind: "cron"; readonly cron: string; readonly timeZone: string }
 
-export type ManagedBotRuleTrigger = ManagedBotRuleSchedule
+/**
+ * What can start a rule, by where Overdeck hears of it. Nothing reads mail and calendars yet: a source without events is known,
+ * and no rule can name it. What takes them in later adds its events here and hands them to `receive` in `automation-events.ts`.
+ */
+export const MANAGED_BOT_RULE_EVENTS = {
+  github: [
+    "pull-request.opened", "pull-request.updated", "pull-request.commented", "pull-request.merged", "pull-request.closed",
+    "review.approved", "review.changes-requested", "review.commented",
+    "issue.opened", "issue.labeled", "issue.commented", "issue.closed",
+    "check.failed", "workflow.failed", "workflow.succeeded",
+  ],
+  webhook: ["webhook.received"],
+  chat: ["message.received"],
+  mail: [],
+  calendar: [],
+} as const satisfies Record<string, readonly string[]>
+export type ManagedBotRuleEventSource = keyof typeof MANAGED_BOT_RULE_EVENTS
+/** Actors, and branches, one rule can name. */
+export const MANAGED_BOT_RULE_FILTER_MAX = 20
+/** Events that start a run of one rule in an hour. The others are kept as skipped. */
+export const MANAGED_BOT_RULE_EVENTS_PER_HOUR = 20
+
+/** Runs when one of `events` happens in the project of the rule. */
+export interface ManagedBotRuleEventTrigger {
+  readonly kind: "event"
+  readonly source: ManagedBotRuleEventSource
+  readonly events: readonly string[]
+  /** Who can cause it: a GitHub login, or `slack:<id>` and `google-chat:<id>`. Only a webhook may leave it empty: for anybody who has its address. */
+  readonly actors: readonly string[]
+  /** Head branches; `feature/*` names all that begin so. Empty: every event, also one without a branch. */
+  readonly branches: readonly string[]
+}
+
+export type ManagedBotRuleTrigger = ManagedBotRuleSchedule | ManagedBotRuleEventTrigger
 
 /** What a caller may write for a trigger. Presets are kept as a cron. Without `timeZone` it is that of the computer Overdeck runs on. */
 export type ManagedBotRuleTriggerInput =
   | ManagedBotRuleTrigger
   | { readonly kind: "cron"; readonly cron: string; readonly timeZone?: string }
   | (SchedulePreset & { readonly timeZone?: string })
+  | { readonly kind: "event"; readonly source: ManagedBotRuleEventSource; readonly events?: readonly string[]; readonly actors?: readonly string[]; readonly branches?: readonly string[] }
 
 /**
  * What Overdeck looks at before a run. It only reads records it has already, and starts no agent. When it does not hold, or
@@ -117,12 +151,26 @@ export interface ManagedBotRulePreview {
 export const MANAGED_BOT_RULE_RUN_STATES = ["due", "claimed", "admitted", "finished", "skipped", "failed", "canceled"] as const
 export type ManagedBotRuleRunState = (typeof MANAGED_BOT_RULE_RUN_STATES)[number]
 
+/** What an event was about. It holds names and ids only, never what somebody wrote. */
+export interface ManagedBotRuleSubject {
+  readonly event: string
+  readonly actor: string | null
+  /** `owner/repo#12`, `owner/repo`, or null. */
+  readonly ref: string | null
+  readonly branch: string | null
+  /** The commit it was about. A run never begins for a pull request that has another one by then. */
+  readonly head: string | null
+  readonly url: string | null
+}
+
 export interface ManagedBotRuleRun {
   readonly id: string
   readonly ruleId: string
   readonly ruleVersion: number
-  readonly cause: "schedule" | "manual"
+  readonly cause: "schedule" | "manual" | "event"
   readonly state: ManagedBotRuleRunState
+  /** What happened; null for a run at a time. */
+  readonly subject: ManagedBotRuleSubject | null
   /** Why it waits, was skipped or failed, as a fixed code. */
   readonly code: string | null
   /** The same in plain words. */
@@ -184,9 +232,27 @@ export type ManagedBotRuleChange = { readonly operationId: string; readonly vers
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
+const SOURCE_WORDS: Record<ManagedBotRuleEventSource, string> = { github: "GitHub", webhook: "its webhook", chat: "a connected chat", mail: "mail", calendar: "a calendar" }
+const EVENT_WORDS: Record<string, string> = {
+  "pull-request.opened": "a pull request is opened", "pull-request.updated": "a pull request gets new commits", "pull-request.commented": "somebody comments on a pull request",
+  "pull-request.merged": "a pull request is merged", "pull-request.closed": "a pull request is closed without a merge",
+  "review.approved": "a review approves", "review.changes-requested": "a review asks for changes", "review.commented": "a review comments",
+  "issue.opened": "an issue is opened", "issue.labeled": "an issue gets a label", "issue.commented": "somebody comments on an issue", "issue.closed": "an issue is closed",
+  "check.failed": "checks fail", "workflow.failed": "a workflow fails", "workflow.succeeded": "a workflow succeeds",
+  "webhook.received": "an event arrives", "message.received": "a message to Overdeck arrives",
+}
+const anyOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words[words.length - 1]}`)
+
+/** An event in plain words. */
+export const managedBotRuleEventText = (event: string): string => EVENT_WORDS[event] ?? event
+
 /** The trigger in plain words, for every place that shows a rule. */
 export function managedBotRuleWhen(trigger: ManagedBotRuleTrigger): string {
   switch (trigger.kind) {
+    case "event": {
+      const by = trigger.actors.length > 0 ? `, by ${anyOf(trigger.actors)}` : trigger.source === "webhook" ? ", by anybody who has its address" : ""
+      return `When ${anyOf(trigger.events.map(managedBotRuleEventText))} (${SOURCE_WORDS[trigger.source]})${by}${trigger.branches.length > 0 ? `, on ${anyOf(trigger.branches)}` : ""}`
+    }
     case "once": return `Once, at ${trigger.at}`
     case "interval": {
       const { minutes } = trigger

@@ -1,5 +1,5 @@
 /**
- * PAN-8192 WI-1: the rules that give a managed bot work at a time, without a person writing to it. See docs/managed-bots/automation.md.
+ * PAN-8192 WI-1: the rules that give a managed bot work at a time or for an event, without a person writing to it. See docs/managed-bots/automation.md.
  *
  * - The person a rule is for, and the operator, read and change it. The session of a bot reads, proposes and pauses rules for the
  *   person who is alone with it in its chat. Everybody else gets the answer for a rule that does not exist.
@@ -10,7 +10,7 @@
  *   (`managedBotAutomationLimit`).
  * - A rule belongs to the bot and the person. It names a chat and never a conversation, so it does not end with one.
  *
- * What happens when its time comes is in `automation-runs.ts`.
+ * What starts a rule for an event is in `automation-events.ts`. What happens when its time comes is in `automation-runs.ts`.
  */
 import { createHash, randomBytes } from 'node:crypto';
 
@@ -21,6 +21,8 @@ import {
   IssueState,
   MANAGED_BOT_RULE_ACTION_LABELS,
   MANAGED_BOT_RULE_ACTIONS,
+  MANAGED_BOT_RULE_EVENTS,
+  MANAGED_BOT_RULE_FILTER_MAX,
   MANAGED_BOT_RULE_INTERVAL_MAX,
   MANAGED_BOT_RULE_INTERVAL_MIN,
   MANAGED_BOT_RULE_MAX,
@@ -32,6 +34,8 @@ import {
   type ManagedBotRuleAction,
   type ManagedBotRuleDestination,
   type ManagedBotRuleDetail,
+  type ManagedBotRuleEventSource,
+  type ManagedBotRuleEventTrigger,
   type ManagedBotRuleFields,
   type ManagedBotRulePrecheck,
   type ManagedBotRulePreview,
@@ -107,6 +111,9 @@ const ONCE_MAX_MS = 366 * 86_400_000;
 const ISSUE_ID = /^[A-Z][A-Z0-9]*-\d+$/;
 /** A moment without an offset means another one in each zone. */
 const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
+/** Logins, and the ids of people in a chat as `slack:U0123`. */
+const ACTOR = /^[A-Za-z0-9][\w.:/@-]{0,99}(?:\[bot\])?$/;
+const BRANCH = /^[A-Za-z0-9_][\w./-]{0,199}\*?$/;
 const INPUT_FIELDS = ['name', 'trigger', 'task', 'project', 'precheck', 'actions', 'destination'];
 
 const UNKNOWN_RULE = answer(404, 'unknown-rule', 'There is no such rule.');
@@ -128,6 +135,8 @@ const RUN_REASONS: Readonly<Record<string, string>> = {
   'chat-closed': 'The chat of this rule is closed.',
   'other-project': 'The chat of this rule works on another project now.',
   'new-readers': 'Somebody came into the chat after the operator confirmed this rule, so nothing was sent there.',
+  'head-moved': 'The pull request had another commit before this run began.',
+  'older-head': 'This answer is about the commit of the event. The pull request has another one now.',
   'too-many-waiting': 'Too many messages wait in the chat.',
   'cannot-tell': 'Nobody can tell whether the bot got it. Open the chat to send it again or to cancel it.',
 };
@@ -145,6 +154,7 @@ export function nextManagedBotRuleFire(trigger: ManagedBotRuleTrigger, anchorMs:
       const step = trigger.minutes * 60_000;
       return anchorMs + step * (Math.max(0, Math.floor((afterMs - anchorMs) / step)) + 1);
     }
+    case 'event': return null;
     case 'cron': return nextRunAfter(trigger.cron, trigger.timeZone, new Date(afterMs))?.getTime() ?? null;
   }
 }
@@ -246,7 +256,7 @@ export function rulesManagedBotAutomation(
 
   function runView(run: ManagedBotRuleRunRecord, reader: ManagedBotCaller): ManagedBotRuleRun {
     return {
-      id: run.id, ruleId: run.ruleId, ruleVersion: run.ruleVersion, cause: run.cause, state: run.state, code: run.code,
+      id: run.id, ruleId: run.ruleId, ruleVersion: run.ruleVersion, cause: run.cause, subject: run.subject, state: run.state, code: run.code,
       reason: run.reason ?? (run.code === null ? null : RUN_REASONS[run.code] ?? (run.state === 'failed' ? RUN_FAILED : null)),
       dueAt: new Date(run.dueAtMs).toISOString(), updatedAt: new Date(run.updatedAtMs).toISOString(),
       chat: run.chatId !== null && reader.parentJobId === null && managedBotChatMembership(run.chatId, reader.principal) ? run.chatId : null,
@@ -264,7 +274,7 @@ export function rulesManagedBotAutomation(
   }
 
   function runsPerWeek(trigger: ManagedBotRuleTrigger, nowMs: number): number | null {
-    if (trigger.kind === 'once') return null;
+    if (trigger.kind === 'once' || trigger.kind === 'event') return null;
     if (trigger.kind === 'interval') return WEEK_MS / (trigger.minutes * 60_000);
     const runs = nextRunsAfter(trigger.cron, trigger.timeZone, new Date(nowMs), 700).map((at) => at.getTime());
     const inWeek = runs.filter((at) => at <= nowMs + WEEK_MS).length;
@@ -302,7 +312,24 @@ export function rulesManagedBotAutomation(
     };
   }
 
+  function eventTriggerFrom(value: object): ManagedBotRuleEventTrigger | ManagedBotAnswer {
+    const input = objectWith(value, ['kind', 'source', 'events', 'actors', 'branches']);
+    const source = Object.keys(MANAGED_BOT_RULE_EVENTS).find((name): name is ManagedBotRuleEventSource => name === input?.['source']);
+    if (!input || !source) return invalid('an event rule names `source` (github, webhook or chat), `events`, `actors` and `branches`');
+    const possible: readonly string[] = MANAGED_BOT_RULE_EVENTS[source];
+    if (possible.length === 0) return invalid(`Overdeck takes no events from ${source === 'mail' ? 'mail' : 'a calendar'} yet`);
+    const { events = possible.length === 1 ? possible : [], actors = [], branches = [] } = input;
+    const isList = (list: unknown, pattern: RegExp): list is string[] => Array.isArray(list) && list.length <= MANAGED_BOT_RULE_FILTER_MAX && list.every((entry) => typeof entry === 'string' && pattern.test(entry));
+    if (!Array.isArray(events) || events.length === 0 || !events.every((event) => possible.includes(event as string))) return invalid(`events must name one or more of: ${possible.join(', ')}`);
+    if (!isList(actors, ACTOR)) return invalid(`actors must be at most ${MANAGED_BOT_RULE_FILTER_MAX} names, such as a GitHub login or slack:U0123`);
+    // Anybody can write to a public repository, and a rule that says nothing about it should not run for them.
+    if (actors.length === 0 && source !== 'webhook') return invalid('name the people who can start this rule in `actors`');
+    if (!isList(branches, BRANCH) || (source === 'chat' && branches.length > 0)) return invalid(`branches must be at most ${MANAGED_BOT_RULE_FILTER_MAX} names of branches, such as main or feature/*; a chat has none`);
+    return { kind: 'event', source, events: possible.filter((event) => events.includes(event)), actors: [...new Set(actors)], branches: [...new Set(branches)] };
+  }
+
   function triggerFrom(value: unknown): ManagedBotRuleTrigger | ManagedBotAnswer {
+    if (typeof value === 'object' && value !== null && 'kind' in value && value.kind === 'event') return eventTriggerFrom(value);
     const input = objectWith(value, ['kind', 'at', 'minutes', 'cron', 'timeZone', 'time', 'day']);
     const { kind, at, minutes, cron, timeZone = deps.timeZone(), time, day, ...rest } = input ?? {};
     const nowMs = deps.now();
@@ -330,7 +357,7 @@ export function rulesManagedBotAutomation(
       } catch (error) {
         return invalid((error as Error).message);
       }
-    } else return invalid('the kind of a trigger is once, interval, hourly, daily, weekdays, weekly or cron');
+    } else return invalid('the kind of a trigger is once, interval, hourly, daily, weekdays, weekly, cron or event');
     const checked = validateRecurrence(pattern, timeZone, new Date(nowMs));
     return checked.ok ? { kind: 'cron', cron: pattern, timeZone } : invalid(checked.error);
   }
@@ -397,6 +424,7 @@ export function rulesManagedBotAutomation(
     if (projectKey !== null && typeof projectKey !== 'string') return refusals.badRequest('project must be a project key');
     if (!mayUseManagedBotProject(caller, bot, projectKey, deps.now()) || !mayHave(bot, { owner, projectKey }, deps.now())) return refusals.blocked('project-not-allowed');
 
+    if (trigger.kind === 'event' && projectKey === null) return invalid('a rule for events needs a project: only what happens there starts it');
     const allowed = managedBotRuleDestination({ destination, projectKey, botId: bot.id, hostId: bot.hostId, owner });
     if (!allowed.ok) return badDestination(allowed.code);
     const precheck = await precheckFrom(pick('precheck', before?.precheck), projectKey);
@@ -519,7 +547,7 @@ export function rulesManagedBotAutomation(
             if (!destination.ok) return { refusal: badDestination(destination.code) };
             if (digest !== digestOf(now, destination.audience)) return { refusal: OTHER_DIGEST };
             const nextFireMs = nextManagedBotRuleFire(now.trigger, nowMs, nowMs);
-            if (nextFireMs === null) return { refusal: answer(409, 'already-past', 'The time of this rule is over. Give it another one.') };
+            if (nextFireMs === null && now.trigger.kind !== 'event') return { refusal: answer(409, 'already-past', 'The time of this rule is over. Give it another one.') };
             return { action, patch: { state: 'enabled', approvedVersion: now.version, audience: destination.audience, anchorMs: nowMs, nextFireMs } };
           });
         }

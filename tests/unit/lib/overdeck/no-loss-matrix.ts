@@ -1369,6 +1369,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/triggers',                         kind: 'http', disposition: 'READ',        door: 'src/lib/triggers/store.ts' },
   { surface: 'POST /api/triggers',                        kind: 'http', disposition: 'WRITE',       door: 'src/lib/triggers/store.ts' },
   { surface: 'DELETE /api/triggers/:id',                  kind: 'http', disposition: 'WRITE',       door: 'src/lib/triggers/store.ts' },
+  { surface: 'POST /api/triggers/:id/rotate-url',         kind: 'http', disposition: 'WRITE',       door: 'src/lib/triggers/store.ts' },
   { surface: 'PUT /api/triggers/:id/signing-secret',      kind: 'http', disposition: 'WRITE',       door: 'src/lib/triggers/store.ts' },
 
   // ── shares.ts ─────────────────────────────────────────────────────────────

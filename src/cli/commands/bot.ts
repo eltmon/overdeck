@@ -45,6 +45,10 @@ function withRuleFields(command: Command): Command {
     .option('--weekdays <time>', 'Monday to Friday at this time')
     .option('--weekly <day-and-time>', 'Once a week, such as "fri 16:00"')
     .option('--cron <expression>', 'Five fields, such as "0 9 * * 1-5"')
+    .option('--on <source>', 'Run for the events of github, webhook or chat instead of at a time')
+    .option('--event <name>', 'With --on github: what starts it, such as review.approved; repeat for more', collect, [])
+    .option('--actor <name>', 'With --on: who can start it, a GitHub login or slack:<id>; repeat for more', collect, [])
+    .option('--branch <name>', 'With --on: only this head branch, and feature/* for all that begin so; repeat for more', collect, [])
     .option('--time-zone <zone>', 'The zone of the time, such as America/New_York (default: this computer)')
     .option('--project <key>', 'The project it works on (default: that of the chat)')
     .option('--precheck <json>', 'What has to hold before a run, or none')
@@ -117,7 +121,7 @@ export function registerBotCommands(program: Command): void {
     .option('--clear-skills', 'Take away every skill')
     .action((name: string, options: BotEditOptions) =>
       runWith(async (deps) => (await import('./bot-managed.js')).runBotEdit(deps, name, options)));
-  const rule = bot.command('rule').description('Give a managed bot work at a time; a rule runs after you confirm it on the Bots page');
+  const rule = bot.command('rule').description('Give a managed bot work at a time or for an event; a rule runs after you confirm it on the Bots page');
   rule
     .command('list')
     .description('List the rules with their state, next time and last run')

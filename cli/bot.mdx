@@ -218,14 +218,14 @@ credential with `operator-only`.
 ## rule
 
 ```bash
-pan bot rule add <bot> --name <name> --task <text> <a time> [--preview] [the options below]
+pan bot rule add <bot> --name <name> --task <text> <a time or --on> [--preview] [the options below]
 pan bot rule edit <rule> [the options of add] [--clear-allow]
 pan bot rule list [--bot <bot>] [--json]
 pan bot rule show <rule> [--json]
 pan bot rule enable|pause|run|remove <rule> [--json]
 ```
 
-A rule gives a managed bot work at a time. `add` saves it as a draft, and every `edit` makes it a
+A rule gives a managed bot work at a time or for an event. `add` saves it as a draft, and every `edit` makes it a
 draft again. It runs only after you confirm it on the Bots page of the dashboard: the shell cannot
 do that, so `enable` shows what there is to confirm and exits with `1`. `run` runs a confirmed rule
 once now, and `pause` stops it until you confirm it again.
@@ -237,6 +237,10 @@ once now, and `pause` stops it until you confirm it again.
 | `--hourly`, `--daily <time>`, `--weekdays <time>` | Every hour, every day, or Monday to Friday, such as `--daily 09:00`. |
 | `--weekly <day-and-time>` | Once a week, such as `"fri 16:00"`. |
 | `--cron <expression>` | Five fields, at least 15 minutes apart, such as `"0 9 * * 1-5"`. |
+| `--on <source>` | Run for the events of `github`, `webhook` or `chat` instead of at a time. |
+| `--event <name>` | With `--on github`: what starts it, such as `review.approved` or `check.failed`. Repeat it for more. |
+| `--actor <name>` | With `--on`: who can start it, as a GitHub login, `slack:<id>` or `google-chat:<id>`. Required for `github` and `chat`. Repeat it for more. |
+| `--branch <name>` | With `--on`: only events on this head branch. `feature/*` takes all that begin so. Repeat it for more. |
 | `--time-zone <zone>` | The zone of the time, such as `America/New_York`. The default is that of the computer Overdeck runs on. |
 | `--project <key>` | The project it works on. The default is that of the chat. |
 | `--precheck <json>` | What has to hold before a run, or `none`. When it does not hold, the run is skipped and no agent starts. |

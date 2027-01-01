@@ -20,14 +20,16 @@ import type {
   ManagedBotRuleAction,
   ManagedBotRuleDestination,
   ManagedBotRuleEvent,
+  ManagedBotRuleEventSource,
   ManagedBotRuleFields,
   ManagedBotRulePrecheck,
   ManagedBotRuleRun,
   ManagedBotRuleRunState,
   ManagedBotRuleState,
+  ManagedBotRuleSubject,
   ManagedBotRuleTrigger,
 } from '@overdeck/contracts';
-import { MANAGED_BOT_RULE_MAX } from '@overdeck/contracts';
+import { MANAGED_BOT_RULE_EVENTS_PER_HOUR, MANAGED_BOT_RULE_MAX } from '@overdeck/contracts';
 
 import type { SqliteDatabase } from '../database/driver.js';
 import { getConversationLedgerCosts } from './conversation-ledger-costs.js';
@@ -86,12 +88,15 @@ export interface ManagedBotRuleRunRecord {
   readonly ruleVersion: number;
   readonly botId: string;
   readonly hostId: string;
-  /** What made it: `at:<time>` or `manual:<operation>`. */
+  /** What made it: `at:<time>`, `manual:<operation>` or `event:<key of the event>`. */
   readonly occurrence: string;
   readonly cause: ManagedBotRuleRun['cause'];
   readonly state: ManagedBotRuleRunState;
   readonly code: string | null;
   readonly reason: string | null;
+  readonly subject: ManagedBotRuleSubject | null;
+  /** What the event said, redacted. Only until the run has begun or was skipped; then the message in the chat has it, or nobody. */
+  readonly eventText: string | null;
   readonly dueAtMs: number;
   readonly chatId: string | null;
   readonly messageId: string | null;
@@ -102,6 +107,8 @@ export interface ManagedBotRuleRunRecord {
 export type NewManagedBotRuleRun = Pick<ManagedBotRuleRunRecord, 'id' | 'occurrence' | 'cause' | 'dueAtMs'> & {
   /** Absent: `due`. A run that is skipped at once never was. */
   readonly skipped?: { readonly code: string; readonly reason: string };
+  /** What happened, for a run of an event. */
+  readonly event?: { readonly subject: ManagedBotRuleSubject; readonly text: string };
 };
 
 interface RuleRow {
@@ -142,6 +149,8 @@ interface RunRow {
   state: ManagedBotRuleRunState;
   code: string | null;
   reason: string | null;
+  subject: string | null;
+  event_text: string | null;
   due_at: number;
   chat_id: string | null;
   message_id: string | null;
@@ -159,7 +168,7 @@ const CREATE_TABLES = [
   'CREATE INDEX IF NOT EXISTS `managed_bot_rules_owner` ON `managed_bot_rules` (`owner_kind`, `owner_id`, `bot_id`)',
   'CREATE TABLE IF NOT EXISTS `managed_bot_rule_history` (`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `rule_id` text NOT NULL, `version` integer NOT NULL, `action` text NOT NULL, `to_state` text NOT NULL, `fields` text NOT NULL, `actor_kind` text NOT NULL, `actor_id` text NOT NULL, `actor_label` text NOT NULL, `actor_bot_id` text, `host_id` text NOT NULL, `bot_id` text NOT NULL, `operation_id` text NOT NULL, `fingerprint` text NOT NULL, `at` integer NOT NULL, UNIQUE (`host_id`, `bot_id`, `operation_id`))',
   'CREATE INDEX IF NOT EXISTS `managed_bot_rule_history_rule` ON `managed_bot_rule_history` (`rule_id`, `seq`)',
-  'CREATE TABLE IF NOT EXISTS `managed_bot_rule_runs` (`id` text PRIMARY KEY NOT NULL, `rule_id` text NOT NULL, `rule_version` integer NOT NULL, `bot_id` text NOT NULL, `host_id` text NOT NULL, `occurrence` text NOT NULL, `cause` text NOT NULL, `state` text NOT NULL, `code` text, `reason` text, `due_at` integer NOT NULL, `chat_id` text, `message_id` text, `created_at` integer NOT NULL, `updated_at` integer NOT NULL, UNIQUE (`host_id`, `bot_id`, `rule_id`, `rule_version`, `occurrence`))',
+  'CREATE TABLE IF NOT EXISTS `managed_bot_rule_runs` (`id` text PRIMARY KEY NOT NULL, `rule_id` text NOT NULL, `rule_version` integer NOT NULL, `bot_id` text NOT NULL, `host_id` text NOT NULL, `occurrence` text NOT NULL, `cause` text NOT NULL, `state` text NOT NULL, `code` text, `reason` text, `subject` text, `event_text` text, `due_at` integer NOT NULL, `chat_id` text, `message_id` text, `created_at` integer NOT NULL, `updated_at` integer NOT NULL, UNIQUE (`host_id`, `bot_id`, `rule_id`, `rule_version`, `occurrence`))',
   'CREATE INDEX IF NOT EXISTS `managed_bot_rule_runs_rule` ON `managed_bot_rule_runs` (`rule_id`, `due_at`)',
   `CREATE INDEX IF NOT EXISTS \`managed_bot_rule_runs_open\` ON \`managed_bot_rule_runs\` (\`created_at\`) WHERE ${OPEN_RUN}`,
   'CREATE UNIQUE INDEX IF NOT EXISTS `managed_bot_rule_runs_message` ON `managed_bot_rule_runs` (`message_id`) WHERE `message_id` IS NOT NULL',
@@ -195,7 +204,7 @@ const ruleFromRow = (row: RuleRow): ManagedBotRuleRecord => ({
 
 const runFromRow = (row: RunRow): ManagedBotRuleRunRecord => ({
   id: row.id, ruleId: row.rule_id, ruleVersion: row.rule_version, botId: row.bot_id, hostId: row.host_id, occurrence: row.occurrence, cause: row.cause, state: row.state,
-  code: row.code, reason: row.reason, dueAtMs: row.due_at, chatId: row.chat_id, messageId: row.message_id, createdAtMs: row.created_at, updatedAtMs: row.updated_at,
+  code: row.code, reason: row.reason, subject: row.subject === null ? null : JSON.parse(row.subject) as ManagedBotRuleSubject, eventText: row.event_text, dueAtMs: row.due_at, chatId: row.chat_id, messageId: row.message_id, createdAtMs: row.created_at, updatedAtMs: row.updated_at,
 });
 
 export const managedBotRuleFields = ({ name, trigger, task, projectKey, precheck, actions, destination }: ManagedBotRuleFields): ManagedBotRuleFields =>
@@ -322,11 +331,34 @@ function addReceipt(db: SqliteDatabase, run: Pick<ManagedBotRuleRunRecord, 'id' 
 function insertRun(db: SqliteDatabase, rule: Pick<ManagedBotRuleRecord, 'id' | 'version' | 'botId' | 'hostId'>, run: NewManagedBotRuleRun, nowMs: number): boolean {
   const state: ManagedBotRuleRunState = run.skipped ? 'skipped' : 'due';
   const added = db.prepare(`
-    INSERT INTO managed_bot_rule_runs (id, rule_id, rule_version, bot_id, host_id, occurrence, cause, state, code, reason, due_at, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
-  `).run(run.id, rule.id, rule.version, rule.botId, rule.hostId, run.occurrence, run.cause, state, run.skipped?.code ?? null, run.skipped?.reason ?? null, run.dueAtMs, nowMs, nowMs).changes === 1;
+    INSERT INTO managed_bot_rule_runs (id, rule_id, rule_version, bot_id, host_id, occurrence, cause, state, code, reason, subject, event_text, due_at, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
+  `).run(run.id, rule.id, rule.version, rule.botId, rule.hostId, run.occurrence, run.cause, state, run.skipped?.code ?? null, run.skipped?.reason ?? null, run.event ? JSON.stringify(run.event.subject) : null, run.skipped ? null : run.event?.text ?? null, run.dueAtMs, nowMs, nowMs).changes === 1;
   if (added) addReceipt(db, { id: run.id, ruleId: rule.id }, state, run.skipped?.code ?? null, nowMs);
   return added;
+}
+
+/** The confirmed rules that wait for an event of this source. */
+export function listManagedBotEventRules(source: ManagedBotRuleEventSource): ManagedBotRuleRecord[] {
+  return database().prepare("SELECT * FROM managed_bot_rules WHERE state = 'enabled' AND approved_version = version AND json_extract(trigger, '$.kind') = 'event' AND json_extract(trigger, '$.source') = ? ORDER BY created_at, id")
+    .all<RuleRow>(source).map(ruleFromRow);
+}
+
+/**
+ * Stores what an event led to. The same event never makes a second run of a rule, also when the rule was edited and confirmed
+ * again in between. Past the limit of an hour it is kept as skipped.
+ */
+export function addManagedBotEventRun(rule: Pick<ManagedBotRuleRecord, 'id' | 'version'>, run: NewManagedBotRuleRun, nowMs: number): 'stored' | 'duplicate' | 'changed' {
+  const db = database();
+  return db.transaction((): 'stored' | 'duplicate' | 'changed' => {
+    const now = getManagedBotRule(rule.id);
+    if (!now || now.state !== 'enabled' || now.version !== rule.version || now.approvedVersion !== rule.version) return 'changed';
+    if (db.prepare('SELECT 1 FROM managed_bot_rule_runs WHERE rule_id = ? AND occurrence = ?').get(rule.id, run.occurrence)) return 'duplicate';
+    const recent = db.prepare("SELECT COUNT(*) AS n FROM managed_bot_rule_runs WHERE rule_id = ? AND cause = 'event' AND created_at > ? AND code IS NOT 'too-many-events'").get<{ n: number }>(rule.id, nowMs - 3_600_000)!.n;
+    const skipped = { code: 'too-many-events', reason: `This rule ran for ${MANAGED_BOT_RULE_EVENTS_PER_HOUR} events within an hour already.` };
+    insertRun(db, now, recent >= MANAGED_BOT_RULE_EVENTS_PER_HOUR ? { ...run, skipped } : run, nowMs);
+    return 'stored';
+  })();
 }
 
 export function getManagedBotRuleRun(id: string): ManagedBotRuleRunRecord | null {
@@ -365,8 +397,8 @@ export function moveManagedBotRuleRun(id: string, from: readonly ManagedBotRuleR
     if (!before || !from.includes(before.state)) return false;
     const code = to.code ?? null;
     if (before.state === to.state && before.code === code) return true;
-    db.prepare('UPDATE managed_bot_rule_runs SET state = ?, code = ?, reason = ?, chat_id = COALESCE(?, chat_id), message_id = COALESCE(?, message_id), updated_at = ? WHERE id = ?')
-      .run(to.state, code, to.reason ?? null, to.message?.chatId ?? null, to.message?.id ?? null, nowMs, id);
+    db.prepare('UPDATE managed_bot_rule_runs SET state = ?, code = ?, reason = ?, event_text = CASE WHEN ? THEN event_text ELSE NULL END, chat_id = COALESCE(?, chat_id), message_id = COALESCE(?, message_id), updated_at = ? WHERE id = ?')
+      .run(to.state, code, to.reason ?? null, to.state === 'due' || to.state === 'claimed' ? 1 : 0, to.message?.chatId ?? null, to.message?.id ?? null, nowMs, id);
     addReceipt(db, before, to.state, code, nowMs);
     return true;
   })();

@@ -1,5 +1,5 @@
 /**
- * `pan bot rule` (PAN-8192): the rules that give a managed bot work at a time, through the `/api/managed-bots/.../rules` routes.
+ * `pan bot rule` (PAN-8192): the rules that give a managed bot work at a time or for an event, through the `/api/managed-bots/.../rules` routes.
  *
  * Every rule is saved as a draft, and every edit makes it one again. The shell cannot confirm a rule: `enable` shows what there is
  * to confirm and where, because only the operator's own sign-in counts. Each change sends the version it read. See cli/bot.mdx.
@@ -22,6 +22,10 @@ export interface BotRuleOptions {
   weekly?: string;
   cron?: string;
   timeZone?: string;
+  on?: string;
+  event?: string[];
+  actor?: string[];
+  branch?: string[];
   project?: string;
   precheck?: string;
   allow?: string[];
@@ -39,7 +43,7 @@ const MINUTES_IN: Record<string, number> = { m: 1, h: 60, d: 1440 };
 
 /** The trigger the options name, undefined for none, or why they name no single one. */
 export function triggerOf(options: BotRuleOptions): Record<string, unknown> | string | undefined {
-  const { once, every, hourly, daily, weekdays, weekly, cron, timeZone } = options;
+  const { once, every, hourly, daily, weekdays, weekly, cron, timeZone, on, event, actor, branch } = options;
   const zone = timeZone === undefined ? {} : { timeZone };
   const named: (Record<string, unknown> | string)[] = [];
   if (once !== undefined) named.push({ kind: 'once', at: once });
@@ -56,7 +60,9 @@ export function triggerOf(options: BotRuleOptions): Record<string, unknown> | st
     named.push(!DAYS.includes(name) || time === '' ? '--weekly is a day and a time, such as "fri 16:00"' : { kind: 'weekly', day: name, time, ...zone });
   }
   if (cron !== undefined) named.push({ kind: 'cron', cron, ...zone });
-  if (named.length > 1) return 'Name one time only: --once, --every, --hourly, --daily, --weekdays, --weekly or --cron.';
+  if (on !== undefined) named.push({ kind: 'event', source: on, ...(event?.length && { events: event }), ...(actor?.length && { actors: actor }), ...(branch?.length && { branches: branch }) });
+  if (named.length > 1) return 'Name one time or event only: --once, --every, --hourly, --daily, --weekdays, --weekly, --cron or --on.';
+  if (on === undefined && (event?.length || actor?.length || branch?.length)) return '--event, --actor and --branch need --on beside them, such as --on github.';
   if (named.length === 0 && timeZone !== undefined) return '--time-zone needs a time beside it, such as --daily 09:00.';
   return named[0];
 }
@@ -83,14 +89,15 @@ function fieldsOf(options: BotRuleOptions): Record<string, unknown> | string {
 function describePreview(deps: BotCliDeps, fields: ManagedBotRuleFields, preview: ManagedBotRulePreview): void {
   const line = (label: string, value: string) => deps.stdout(`${`${label}:`.padEnd(11)}${value}`);
   line('When', preview.when);
-  line('Next', preview.nextFires.map(({ local }) => local).join('; ') || 'never');
+  const isEvent = fields.trigger.kind === 'event';
+  if (!isEvent) line('Next', preview.nextFires.map(({ local }) => local).join('; ') || 'never');
   if (preview.precheck !== null) line('Only if', preview.precheck);
   line('May', preview.actions.join('; '));
   line('Answers in', `${preview.destination.label} (read by ${preview.destination.readers.join(', ') || 'nobody'})`);
   line('Project', fields.projectKey ?? 'none');
   line('Agent', `${preview.runtime.harness} · ${preview.runtime.model} · effort ${preview.runtime.effort}`);
   const { runsPerWeek, usdPerRun } = preview.cost;
-  line('Cost', `${runsPerWeek === null ? 'runs once' : `about ${Number(runsPerWeek.toFixed(1))} runs a week`}, ${usdPerRun === null ? 'cost of a run not known yet' : `about $${usdPerRun.toFixed(2)} each so far`}`);
+  line('Cost', `${runsPerWeek === null ? (isEvent ? 'runs as often as it happens' : 'runs once') : `about ${Number(runsPerWeek.toFixed(1))} runs a week`}, ${usdPerRun === null ? 'cost of a run not known yet' : `about $${usdPerRun.toFixed(2)} each so far`}`);
   line('Task', fields.task);
 }
 

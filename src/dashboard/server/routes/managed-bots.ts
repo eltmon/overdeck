@@ -99,6 +99,7 @@ import { jsonResponse } from '../http-helpers.js';
 import { admissionManagedBotAuthority, type ManagedBotAdmission } from '../services/managed-bots/authority-admission.js';
 import { defaultManagedBotEffectsDeps, effectsManagedBotAuthority, type ManagedBotEffects } from '../services/managed-bots/authority-effects.js';
 import { abilitiesManagedBotMemory, type ManagedBotAbilitiesService, managedBotToolExecutor } from '../services/managed-bots/memory-abilities.js';
+import { defaultManagedBotEventsDeps, eventsManagedBotAutomation } from '../services/managed-bots/automation-events.js';
 import { defaultManagedBotRulesDeps, type ManagedBotRules, rulesManagedBotAutomation } from '../services/managed-bots/automation-rules.js';
 import { defaultManagedBotRunsDeps, runManagedBotAutomation } from '../services/managed-bots/automation-runs.js';
 import { bindingManagedBotChats, defaultManagedBotChatsDeps, type ManagedBotChats } from '../services/managed-bots/chats-binding.js';
@@ -281,6 +282,8 @@ export const managedBotItemResume = resumeManagedBotItems(admission, items, defa
 
 /** Started in the same place. */
 export const managedBotRuns = runManagedBotAutomation(defaultManagedBotRunsDeps(managedBotChatResume.wake));
+/** What a door of the server hears goes to the rules of the bots; `main.ts` puts it behind the port. */
+export const managedBotEvents = eventsManagedBotAutomation(defaultManagedBotEventsDeps(managedBotRuns.wake));
 
 export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotsRouteLayer(directoryManagedBotIdentity()),

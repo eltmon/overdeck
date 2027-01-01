@@ -8,7 +8,7 @@ const PREVIEW = {
   when: 'Every day at 09:00 (UTC)', nextFires: [{ at: '2027-03-12T09:00:00.000Z', local: 'Fri, Mar 12, 2027, 09:00 UTC' }], precheck: null, actions: ['Answer in its chat'],
   destination: { label: 'Home', readers: ['You'] }, runtime: { harness: 'claude-code', model: 'claude-sonnet-5-6', effort: 'high' }, cost: { runsPerWeek: 7, usdPerRun: null }, digest: null,
 };
-const RULE = { id: 'mbr_1', name: 'Report', task: 'Write it.', botName: 'Ops', owner: { label: 'You' }, state: 'draft', version: 3, projectKey: 'overdeck', nextFireAt: null, lastRun: null };
+const RULE = { id: 'mbr_1', name: 'Report', trigger: { kind: 'cron', cron: '0 9 * * *', timeZone: 'UTC' }, task: 'Write it.', botName: 'Ops', owner: { label: 'You' }, state: 'draft', version: 3, projectKey: 'overdeck', nextFireAt: null, lastRun: null };
 const DETAIL = { rule: RULE, preview: PREVIEW, runs: [], history: [], mayConfirm: false };
 
 function dashboard(answers: Record<string, unknown>) {
@@ -35,10 +35,11 @@ describe('pan bot rule', () => {
       [{ weekdays: '09:00', timeZone: 'UTC' }, { kind: 'weekdays', time: '09:00', timeZone: 'UTC' }],
       [{ weekly: 'Friday 16:00' }, { kind: 'weekly', day: 'fri', time: '16:00' }],
       [{ cron: '0 9 * * 1-5' }, { kind: 'cron', cron: '0 9 * * 1-5' }],
-      [{}, undefined],
+      [{ on: 'github', event: ['review.approved'], actor: ['ada'], branch: [] }, { kind: 'event', source: 'github', events: ['review.approved'], actors: ['ada'] }],
+      [{ event: [], actor: [] }, undefined],
     ];
     for (const [options, trigger] of cases) expect(triggerOf(options)).toEqual(trigger);
-    for (const options of [{ every: 'often' }, { weekly: '16:00' }, { daily: '09:00', hourly: true }, { timeZone: 'UTC' }]) expect(typeof triggerOf(options)).toBe('string');
+    for (const options of [{ every: 'often' }, { weekly: '16:00' }, { daily: '09:00', hourly: true }, { timeZone: 'UTC' }, { event: ['review.approved'] }, { on: 'chat', daily: '09:00' }]) expect(typeof triggerOf(options)).toBe('string');
   });
 
   it('previews without saving, and saves a draft that says where to confirm it', async () => {
