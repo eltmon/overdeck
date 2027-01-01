@@ -502,13 +502,7 @@ describe('SlackInstallHost removal (PAN-6141 D-10, D-12)', () => {
 });
 
 describe('installHostFor (PAN-6141 D-8)', () => {
-  function request(provider?: string): Request {
-    const headers: Record<string, string> = {};
-    if (provider !== undefined) headers[HDR_PROVIDER] = provider;
-    return new Request('https://install/status', { method: 'POST', headers, body: '{}' });
-  }
-
-  it('picks the Linear host without the header or with linear, and never creates the Slack host', () => {
+  it('picks the Linear host without a provider or with linear, and never creates the Slack host', () => {
     const db = new DatabaseSync(':memory:');
     const ctx = { storage: { sql: sqlShim(db) }, waitUntil: () => {} } as unknown as DurableObjectState;
     const deps: Deps = { now: () => NOW, fetch: (async () => new Response(null)) as typeof fetch, randomBytes: (n) => new Uint8Array(n) };
@@ -519,11 +513,11 @@ describe('installHostFor (PAN-6141 D-8)', () => {
       return new SlackInstallHost(ctx, {} as Env, deps);
     };
     const jira = (): never => { throw new Error('the Jira host was created'); };
-    for (const provider of [undefined, 'linear', 'Slack', 'teams']) expect(installHostFor(request(provider), linear, slack, jira)).toBe(linear);
+    for (const provider of [null, 'linear', 'Slack', 'teams']) expect(installHostFor(provider, linear, slack, jira)).toBe(linear);
     expect(made).toBe(0);
     expect(tables(db)).not.toContain('slack_threads');
 
-    const picked = installHostFor(request('slack'), linear, slack, jira);
+    const picked = installHostFor('slack', linear, slack, jira);
     expect(picked).toBeInstanceOf(SlackInstallHost);
     expect(made).toBe(1);
     expect(tables(db)).toContain('slack_threads');

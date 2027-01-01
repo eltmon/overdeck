@@ -606,7 +606,7 @@ Overdeck renews the sign-in while you use it. Atlassian ends one that is unused 
 
 | To do this | Do this |
 | --- | --- |
-| Fix a site that shows **Needs reconnect** | Select **Reconnect** and approve again. The button shows only while overdeck.ai offers the sign-in; otherwise use an API token. |
+| Fix a site that shows **Needs reconnect** | Select **Reconnect** and approve again. The button shows only while overdeck.ai offers the sign-in; otherwise use an API token. If nobody reconnects within 30 days, overdeck.ai deletes its copy of the sign-in. The row shows the day. |
 | Stop using a site | Select **Disconnect**. Overdeck deletes its copy of the sign-in, and the site stays off until you reconnect it. It never goes back to an old token by itself. |
 | Go back to an API token | On a disconnected or failed site, select **Use an API token instead**, then **Check and save**. The site leaves its sign-in only when Jira accepts the token. |
 | Withdraw the approval at Atlassian too | Remove Overdeck under **Connected apps** in your Atlassian account. This can end Overdeck's sign-ins on your other machines. |

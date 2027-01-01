@@ -87,6 +87,8 @@ export interface IntegrationInstallView {
   readonly allowlist: readonly IntegrationUser[]
   /** PAN-6924: the Jira Cloud site of a `jira` install; `workspaceId` there is an opaque key. A Jira view without it is unusable. */
   readonly jira?: { readonly site: string; readonly cloudId: string }
+  /** PAN-7697: unix ms when overdeck.ai deletes a `reconnect` install unless somebody signs in again. Absent otherwise, and from an older directory. */
+  readonly deletesAt?: number
 }
 /**
  * PAN-7717: the limits of a Google Chat message a machine asks the Worker to post. `messageBytes` counts Google's whole

@@ -91,6 +91,8 @@ export interface InstallRow {
   readonly target: { readonly thisMachine: boolean; readonly label: string | null };
   /** PAN-6978: who a Jira sign-in of this machine belongs to, as Jira says now. Absent when not known. */
   readonly jiraPerson?: string;
+  /** PAN-7697: unix ms when overdeck.ai deletes an install that needs a new sign-in. Absent otherwise, and from an older directory. */
+  readonly deletesAt?: number;
 }
 
 interface RequestRow {
@@ -141,12 +143,23 @@ function targetText(install: InstallRow): string {
   return install.target.thisMachine ? 'events go to this machine' : `events go to ${install.target.label ?? 'another machine'}`;
 }
 
+/** The line of an install that needs a new sign-in, as in Settings → Anywhere → Integrations; none without a day (PAN-7697). */
+function deletionLines(install: InstallRow, what: string): string[] {
+  if (install.status === 'active' || install.deletesAt === undefined) return [];
+  const day = new Date(install.deletesAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  return [`  Reconnect by ${day}. After that, overdeck.ai deletes ${what}.`];
+}
+
 /** One person's Jira sign-in: it has no events and no allowlist, and this command cannot change it. */
 function jiraLines(install: InstallRow): string[] {
   const status = install.status === 'active' ? 'Active' : 'Needs reconnect';
   const machine = install.target.thisMachine ? 'this machine' : (install.target.label ?? 'another machine');
   const signIn = install.jiraPerson === undefined ? `Jira sign-in on ${machine}` : `Jira sign-in of ${install.jiraPerson} on ${machine}`;
-  return [`${install.workspaceName} · ${status} · ${signIn}`, '  Manage it under Settings → Tracker Keys on that machine.'];
+  return [
+    `${install.workspaceName} · ${status} · ${signIn}`,
+    ...deletionLines(install, 'this sign-in'),
+    '  Manage it under Settings → Tracker Keys on that machine.',
+  ];
 }
 
 function appOf(install: InstallRow): AppProvider {
@@ -170,6 +183,7 @@ function installLines(install: InstallRow, showProvider: boolean): string[] {
   const allowed = install.allowlist.length === 0 ? 'nobody else' : install.allowlist.map((user) => `${user.name} (${user.id})`).join(', ');
   return [
     `${showProvider ? `${PROVIDER_NAMES[app]} · ` : ''}${install.workspaceName} (${install.workspaceId}) · ${status} · ${targetText(install)}`,
+    ...deletionLines(install, 'this installation and its allowlist'),
     `  ${app === 'google-chat' ? 'Connected person' : 'Installer'}: ${install.installer.name} (${install.installer.id}), always allowed`,
     `  Allowed (${install.allowlist.length} of 200): ${allowed}`,
   ];
