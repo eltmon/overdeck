@@ -82,6 +82,7 @@ describe('a trial', () => {
     expect(await trial.state()).toEqual({ kind: 'none' });
     const starts = [trial.start(PARENT), trial.start(PARENT)];
     expect(await trial.state()).toEqual({ kind: 'starting' });
+    expect(await trial.firstPaint()).toBe('running');
     const [first, second] = await Promise.all(starts);
     expect(first).toEqual(second);
     expect(await trial.start(PARENT)).toEqual(first);
@@ -109,7 +110,9 @@ describe('a trial', () => {
     expect(isAlive(browserPid)).toBe(true);
     // Another Overdeck process asks the same question, and "Keep it" answers it.
     expect(await service().state()).toEqual({ kind: 'ended', made });
+    expect(await service().firstPaint()).toBe('ended');
     expect(await trial.keep()).toEqual({ kind: 'left', made });
+    expect(await trial.firstPaint()).toBeNull();
     expect((await trial.start(PARENT)).kind).toBe('running');
     await trial.end();
     expect(await trial.delete()).toEqual({ kind: 'none' });

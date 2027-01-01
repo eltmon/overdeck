@@ -2,7 +2,7 @@
  * HelpMenu — the left menu's last entry (PAN-7480): Appearance and what the status
  * colors mean (PAN-7928), keyboard shortcuts, the version (opens the updater; its tooltip says whether this is a source
  * checkout, replacing the DEV/PROD badge), the changelog (PAN-7787), Rebuild in a source checkout only,
- * the way back to the simple Home for everybody (PAN-8326), and the age of the data. The rebuild belongs to the entry, not to the popup,
+ * the way back to the simple Home for everybody (PAN-8326), the trial of the first day (PAN-8467), and the age of the data. The rebuild belongs to the entry, not to the popup,
  * so closing the popup loses neither the run nor its result: the entry has a
  * blue dot while it builds and a red one when it failed.
  */
@@ -10,10 +10,12 @@
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation } from '@tanstack/react-query';
-import { ArrowUpCircle, CircleHelp, Hammer, House, Info, Keyboard, Loader2, Palette, ScrollText } from 'lucide-react';
+import { ArrowUpCircle, CircleHelp, FlaskConical, Hammer, House, Info, Keyboard, Loader2, Palette, ScrollText, Trash2 } from 'lucide-react';
 import { settingsPlaceLabel } from '@overdeck/contracts';
 import { changelogUrl, useOverdeckVersion } from '../../lib/overdeckVersion';
 import { HOME_VIEW_FAILED, useGoToSimpleView } from '../../lib/homeView';
+import { trialEntries, useTrial, useTrialActions } from '../../lib/trial';
+import { trialStartWords } from '../trial/trialStartWords';
 import { openExternalUrl } from '../mobile/phoneCapabilities';
 import { FreshnessIndicator } from '../FreshnessIndicator';
 import { MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../shared/ContextMenu';
@@ -54,6 +56,8 @@ export function HelpMenu({ open, onOpenAppearance, onOpenUpdater, onOpenShortcut
         ? `Build failed: ${rebuild.error.message || 'unknown error'} · try again`
         : 'Rebuild Overdeck';
   const simpleView = useGoToSimpleView(onOpenHome);
+  const trial = trialEntries(useTrial(shown));
+  const openTrial = useTrialActions(trialStartWords);
   const close = () => {
     setShown(false);
     simpleView.reset();
@@ -112,6 +116,17 @@ export function HelpMenu({ open, onOpenAppearance, onOpenUpdater, onOpenShortcut
               Back to the simple view
             </MenuItemButton>
             {simpleView.isError && <p role="alert" className="px-3 pb-1.5 text-xs text-destructive">{HOME_VIEW_FAILED}</p>}
+            {trial.map(({ id, label, busy }) => (
+              <MenuItemButton
+                key={id}
+                data-testid={`left-menu-${id}`}
+                aria-disabled={busy || undefined}
+                onClick={() => { if (!busy) { close(); openTrial(id); } }}
+              >
+                {id === 'trial-delete' ? <Trash2 aria-hidden className={ICON} /> : <FlaskConical aria-hidden className={ICON} />}
+                {label}
+              </MenuItemButton>
+            ))}
             {version && (
               <>
                 <MenuItemButton

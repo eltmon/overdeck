@@ -22,6 +22,8 @@ import { fetchRegisteredProjects } from './lib/registeredProjects';
 import { IssueDrawerAvailableContext } from './components/drawer/issueDrawerAvailableContext';
 import { IssueDrawerOpening } from './components/drawer/IssueDrawerOpening';
 import { ResumableSessionDialog } from './components/ResumableSessionDialog';
+import { TrialEndedDialog } from './components/trial/TrialEndedDialog';
+import { TrialLine } from './components/trial/TrialLine';
 import type { CreatedProject } from './components/project/new/useProjectCreateIntent';
 import { takeAddProjectReturnTo, useAddProjectDialog } from './components/project/new/addProjectDialogStore';
 import { requestLauncherFocusAfterCreate } from './components/Stage/launcherFocusStore';
@@ -519,6 +521,7 @@ function DesktopApp() {
     <IssueDrawerAvailableContext.Provider value>
     <div className="h-[var(--app-height,100dvh)] flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)]">
       {!frameHeld && <SkipLink />}
+      <TrialLine />
       {/* Event-sourced state: connects WsTransport → DashboardStore (PAN-428 B4) */}
       <EventRouter />
       <BackendHealthPoller />
@@ -613,6 +616,7 @@ function DesktopApp() {
       {/* Resume-session recovery: the 409 "has a resumable session" becomes a
           real dialog (Resume / Start fresh) instead of a CLI-text alert. */}
       <ResumableSessionDialog />
+      <TrialEndedDialog />
 
       <UpdateDialogHost isOpen={isUpdateDialogOpen} onClose={() => setIsUpdateDialogOpen(false)} />
 

@@ -17,7 +17,7 @@ export interface TrialSignInDeps {
 
 /** By its exit code. Without the stand-in token of a home with no sign-in, `gh` asks the keyring. */
 function ghSaysSignedIn(path: string): Promise<boolean> {
-  const env = { ...process.env, OVERDECK_GH_METERED: '1' };
+  const env: NodeJS.ProcessEnv = { ...process.env, OVERDECK_GH_METERED: '1' };
   if (env.GH_TOKEN === NO_SIGN_IN) delete env.GH_TOKEN;
   return new Promise((resolve) => {
     execFile(path, ['auth', 'token', '--hostname', 'github.com'], { env, timeout: 10_000, windowsHide: true }, (error) => resolve(error === null));

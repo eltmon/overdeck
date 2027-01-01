@@ -3,12 +3,13 @@
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { HomeViewState } from '@overdeck/contracts';
+import type { HomeViewState, TrialState } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Tab } from '../../Header';
 import { TooltipProvider } from '../../shared/Tooltip';
 import { LeftColumnFooter } from '../LeftColumnFooter';
 import { HOME_VIEW_QUERY_KEY } from '../../../lib/homeView';
+import { useTrialView } from '../../../lib/trial';
 import { consumePendingSettingsSection } from '../../../lib/settingsSection';
 
 vi.mock('../../FreshnessIndicator', () => ({ FreshnessIndicator: () => <span data-testid="freshness-indicator" /> }));
@@ -249,5 +250,74 @@ describe('Bots footer icon (PAN-6218 FR-1, D-17)', () => {
     renderFooter({ version: '0.90.0' });
     expect(screen.queryByText(HINT)).toBeNull();
     expect(screen.queryByTestId('sidebar-bots-ring')).toBeNull();
+  });
+});
+
+describe('the trial of the first day in the Help menu (PAN-8467)', () => {
+  const MADE = { conversations: { names: [], total: 0 }, files: { names: [], total: 0 } };
+  const answerTrial = (state: TrialState) => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).startsWith('/api/trial')) { asked.push(String(input)); return Response.json(state); }
+      return Response.json({ links: [] });
+    }));
+    return asked;
+  };
+  const entries = () => screen.queryAllByRole('menuitem').map((item) => item.textContent).filter((text) => /trial|first day/.test(text ?? ''));
+  const at = (hostname: string) => vi.spyOn(window.location, 'hostname', 'get').mockReturnValue(hostname);
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete document.documentElement.dataset.trial;
+    useTrialView.setState({ follows: false, asksDelete: false });
+  });
+
+  it.each<[TrialState, string[]]>([
+    [{ kind: 'none' }, ['Try the first day']],
+    [{ kind: 'starting' }, ['Your trial starts…']],
+    [{ kind: 'running', url: 'http://127.0.0.1:4001' }, ['Go on with your trial']],
+    [{ kind: 'left', made: MADE }, ['Go on with your trial', 'Delete the trial']],
+    [{ kind: 'ended', made: MADE }, ['Go on with your trial', 'Delete the trial']],
+  ])('has the entries of $kind', async (state, labels) => {
+    const asked = answerTrial(state);
+    renderFooter({ version: '0.90.0' });
+    expect(asked).toEqual([]);
+    openHelp();
+    await waitFor(() => expect(entries()).toEqual(labels));
+  });
+
+  it('asks before it deletes', async () => {
+    const asked = answerTrial({ kind: 'left', made: MADE });
+    renderFooter({ version: '0.90.0' });
+    openHelp();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete the trial' }));
+    expect(useTrialView.getState().asksDelete).toBe(true);
+    expect(asked).toEqual(['/api/trial']);
+  });
+
+  it.each(['laptop.tail1234.ts.net', '192.168.1.20'])('has none on a page of another computer (%s)', async (hostname) => {
+    const asked = answerTrial({ kind: 'none' });
+    at(hostname);
+    renderFooter({ version: '0.90.0' });
+    openHelp();
+    await act(async () => {});
+    expect(asked).toEqual([]);
+    expect(entries()).toEqual([]);
+  });
+
+  it('has none in a trial, and none on the phone', async () => {
+    const asked = answerTrial({ kind: 'none' });
+    document.documentElement.dataset.trial = 'inside';
+    renderFooter({ version: '0.90.0' });
+    openHelp();
+    await act(async () => {});
+    expect(entries()).toEqual([]);
+    cleanup();
+    delete document.documentElement.dataset.trial;
+    vi.stubGlobal('__OVERDECK_NATIVE__', true);
+    renderFooter({ version: '0.90.0' });
+    openHelp();
+    await act(async () => {});
+    expect(entries()).toEqual([]);
+    expect(asked).toEqual([]);
   });
 });

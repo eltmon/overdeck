@@ -68,6 +68,8 @@ interface OverdeckBridge {
   onUpdateStatus(listener: (status: import('@overdeck/contracts').UpdateSnapshot) => void): () => void;
   /** Show and focus this window (PAN-5349); older desktop builds lack it. */
   raiseWindow?(): void;
+  /** PAN-8467: shows a trial of the first day in a second window; older desktop builds lack it. */
+  openTrial?(url: string): void;
   /** PAN-6050: the webview host layer of native browser tabs; older desktop builds lack it. */
   browser?: OverdeckDesktopBrowserBridge;
 }

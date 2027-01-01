@@ -80,6 +80,8 @@ export interface TrialServiceDeps {
 
 export interface TrialService {
   state(): Promise<TrialState>;
+  /** For `index.html`, which waits for nothing: whether its page has to ask about a trial. */
+  firstPaint(): Promise<'running' | 'ended' | null>;
   /** `parentUrl` is the page to go back to. Throws when the trial does not start. */
   start(parentUrl: string): Promise<TrialState>;
   end(): Promise<TrialState>;
@@ -208,6 +210,11 @@ export function createTrialService(deps: TrialServiceDeps): TrialService {
       await last;
       return current();
     },
+    async firstPaint() {
+      if (!deps.available) return null;
+      if (starting || running) return 'running';
+      return (await readTrialMark(folder))?.endedAt ? 'ended' : null;
+    },
     start(parentUrl) {
       starting ??= inTurn(async () => {
         if (deps.available && !running) {
@@ -251,4 +258,9 @@ let shared: TrialService | null = null;
 export function trialService(): TrialService {
   shared ??= createTrialService({ overdeckHome: getOverdeckHome(), serverPath: process.argv[1] ?? '', available: opensTrials() });
   return shared;
+}
+
+/** What `<html data-trial>` says: `inside` in the trial itself. */
+export async function trialFirstPaint(): Promise<'inside' | 'running' | 'ended' | null> {
+  return isTrialProcess() ? 'inside' : trialService().firstPaint();
 }
