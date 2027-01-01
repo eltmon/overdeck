@@ -34,7 +34,7 @@ import {
   settleManagedBotMessengerPost,
 } from '../../../../lib/overdeck/managed-bot-messenger-records.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
-import { type ApprovalGate, type ApprovedMessage, type GateDoor, isPassed, NO_MODEL, type Passed, type RunResult, type WrittenMessage } from '../approval-gate.js';
+import { type AccountFacts, type ApprovalGate, type ApprovedMessage, type GateDoor, isPassed, NO_MODEL, type Passed, type RunResult, type WrittenMessage } from '../approval-gate.js';
 import { approvedWriter } from '../approved-writer.js';
 import { allLeft, chatFileKey, type ChatFileLoader, chatFileRefs, type ChatFiles, firstFiles, hasLoadableFile, NO_CHAT_FILES } from '../chat-files.js';
 import { approvedQuote, botRequest, CHAT_TEXT, leftOutLine, waitingQuote, type ChatName } from '../chat-request.js';
@@ -174,9 +174,19 @@ const hashOf = (value: string): string => createHash('sha256').update(value).dig
 /** Somebody on the list of the connection, as it is now. */
 export const isOnMessengerList = (ref: ManagedBotMessengerRef, person: string): boolean => listManagedBotMessengerPeople(ref).some(({ id }) => id === person);
 
+const factsOf = (provider: ManagedBotMessengerProvider): AccountFacts<MessengerMessage> => ({
+  account: ({ installationId }) => installationId,
+  fileKey: ({ installationId, eventId }) => chatFileKey(provider, installationId, eventId),
+});
+
+/** Deletes what came through this connection and waits for the operator. It works without a door at the gate. */
+export const forgetMessengerAccount = (gate: Pick<ApprovalGate, 'forgetAccount'>, { provider, installationId }: ManagedBotMessengerRef): void =>
+  gate.forgetAccount(provider, installationId, factsOf(provider));
+
 export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
   const { provider, name, api, store, now } = deps;
   const refOf = (installationId: string): ManagedBotMessengerRef => ({ provider, installationId });
+  const facts = factsOf(provider);
   const threads = new DeliveryQueue();
   const pending = new Set<Promise<void>>();
   /** Until when the service wants no more posts, by connection. */
@@ -279,7 +289,7 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
     log(eventId, replayed ? 'bot_repeated' : 'bot_claimed');
     follow(threads.run(key, async () => {
       const refs = chatFileRefs(message);
-      const setKey = chatFileKey(provider, installationId, eventId);
+      const setKey = facts.fileKey(message);
       try {
         const loaded = refs.length === 0 ? NO_CHAT_FILES : as?.withFiles === false ? allLeft(refs, 'not_approved') : await deps.files.load(setKey, refs, (ref) => api.loadFile(refOf(installationId), ref));
         const set = firstFiles(loaded, MANAGED_BOT_CHAT_MAX_FILES);
@@ -319,7 +329,7 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
 
   const door: GateDoor<MessengerMessage> = {
     name: provider,
-    account: ({ installationId }) => installationId,
+    account: facts.account,
     tell,
     allowed: async (message) => isOfThisConnection(message) && deps.mayWrite(message),
     current: async () => 'unknown',
@@ -349,7 +359,7 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
       }
     },
     files: {
-      key: ({ installationId, eventId }) => chatFileKey(provider, installationId, eventId),
+      key: facts.fileKey,
       refs: chatFileRefs,
       load: ({ installationId }, ref) => api.loadFile(refOf(installationId), ref),
     },
@@ -364,10 +374,12 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
         const match = await resolve(message);
         // People talk to each other in the thread of a bot, and nobody has to approve that.
         if (match === null && message.isReply) return log(message.eventId, 'dropped');
+        const payload: MessengerMessage = { ...message, connectedAtMs: messenger.createdAtMs };
         const admission = await deps.gate.admit({
           door: provider,
           eventKey: `${provider}:${message.installationId}:${message.eventId}`,
-          payload: { ...message, connectedAtMs: messenger.createdAtMs },
+          payload,
+          holds: () => isOfThisConnection(payload),
           writer: { id: message.person.id, name: message.person.label },
           owner: { id: messenger.owner?.id ?? null, name: messenger.owner?.label ?? null },
           async read(): Promise<WrittenMessage> {

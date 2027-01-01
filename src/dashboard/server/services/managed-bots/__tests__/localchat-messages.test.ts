@@ -48,7 +48,7 @@ const { setupManagedBotMessengers } = await import('../messengers-setup.js');
 const { MESSENGER_TEXT } = await import('../messengers-adapter.js');
 const { messagesManagedBotLocalchat, plainMessagesText } = await import('../localchat-messages.js');
 const { readAttributedBody } = await import('../localchat-messages-db.js');
-const { MessengerThreadStore } = await import('../messengers-door.js');
+const { forgetMessengerAccount, MessengerThreadStore } = await import('../messengers-door.js');
 const { makeApprovalGate } = await import('../../approval-gate.js');
 const { ChatFiles } = await import('../../chat-files.js');
 
@@ -158,7 +158,7 @@ async function call(method: string, path: string, body: unknown = {}): Promise<{
   auth.credential = OWNER;
   const stopMessage = async (): Promise<void> => undefined;
   const layer = path.includes('/messengers')
-    ? makeManagedBotMessengersRouteLayer(setupManagedBotMessengers(admission, { adapters: [messages], now: () => now, host: async () => ({ id: HERE, label: 'Studio Mac' }), stopMessage, forgetWaiting: ({ provider, installationId }) => gate.forgetAccount(provider, installationId) }))
+    ? makeManagedBotMessengersRouteLayer(setupManagedBotMessengers(admission, { adapters: [messages], now: () => now, host: async () => ({ id: HERE, label: 'Studio Mac' }), stopMessage, forgetWaiting: (ref) => forgetMessengerAccount(gate, ref) }))
     : makeManagedBotRoutesRouteLayer(setupManagedBotRoutes(admission, {
       now: () => now, connections: async () => ({ known: messengerConnections(), isComplete: true }), personOf: async (_provider, who) => who, identityKind: async () => 'other', isTied: async () => false, stopMessage,
     }));

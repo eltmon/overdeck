@@ -83,7 +83,7 @@ import {
   getForeignMessageByEvent,
   getForeignMessageSetting,
   holdForeignMessage,
-  insertForeignMessage,
+  insertForeignMessageWhile,
   keepForeignComments,
   listEndedForeignMessages,
   listForeignMessagePeople,
@@ -225,9 +225,18 @@ export interface ForeignMessage {
   readonly owner: { readonly id: string | null; readonly name: string | null };
   /** Not asked for a message of the owner. */
   read(): Promise<WrittenMessage>;
+  /** Whether the connection that brought it is still there. Absent: nobody asks. */
+  holds?(): boolean;
 }
 
-export type Admission = Passed | { readonly waits: string } | { readonly refused: 'writer_limit' | 'list_full' };
+/** What `forgetAccount` reads in a payload. The caller brings it, because a dashboard that receives nothing registers no door. */
+export interface AccountFacts<P> {
+  account(payload: P): string;
+  /** The key of its files in `chat-files.ts`. */
+  fileKey(payload: P): string;
+}
+
+export type Admission = Passed | { readonly waits: string } | { readonly refused: 'writer_limit' | 'list_full' | 'disconnected' };
 
 export const isPassed = (admission: Admission): admission is Passed => 'by' in admission;
 
@@ -426,6 +435,13 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     // Nothing below waits, so two messages cannot both take the last place, and one event cannot come in twice.
     const meanwhile = getForeignMessageByEvent(message.eventKey);
     if (meanwhile !== null) return { waits: meanwhile.id };
+    const holds = (): boolean => message.holds?.() !== false;
+    // Nobody is told: there is no way back to the writer.
+    const disconnected = (entry: string): Admission => {
+      log(entry, 'disconnected');
+      return { refused: 'disconnected' };
+    };
+    if (!holds()) return disconnected(deps.newId());
     const name = ownerNameOf(owner.name);
     const comments = registered.comments?.(payload) ?? [];
     const files = Math.max(context?.files ?? 0, registered.files?.refs(payload).length ?? 0);
@@ -457,7 +473,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       ownerName: owner.name, quoted: context?.quoted ?? null, quotedWriter: context?.quotedWriter, quoteMissing: context?.quoteMissing,
       thread: context?.thread ?? null, files,
     };
-    insertForeignMessage({
+    const isKept = insertForeignMessageWhile({
       id,
       eventKey: message.eventKey,
       kind: 'message',
@@ -474,7 +490,8 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       context: kept,
       answerFirst: registered.postAnswer !== undefined && getForeignMessageSetting(answerFirstKey(door, written.place.key)) === '1',
       arrivedAtMs: deps.now(),
-    });
+    }, holds);
+    if (!isKept) return disconnected(id);
     keepForeignComments(comments, id);
     log(id, 'waits');
     loadFiles({ id, kind: 'message', door, payload, context: kept });
@@ -877,14 +894,16 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
   }
 
   /**
-   * The operator disconnected this account. What waits from there loses its words and files, and nobody of it is approved automatically
-   * any more, so that a later connection of the same account begins with nothing. Nobody is told: there is no way back to the writer.
+   * The operator disconnected this account. What waits or is being sent from there loses its words and files, and nobody of it is approved
+   * automatically any more, so that a later connection of the same account begins with nothing. Nobody is told: there is no way back to the
+   * writer. It needs no registered door.
    */
-  function forgetAccount(door: MessageService, account: string): void {
+  function forgetAccount<P>(door: MessageService, account: string, facts: AccountFacts<P>): void {
     for (const person of listForeignMessagePeople()) if (person.door === door && person.account === account) deleteForeignMessagePerson(person.id);
     for (const record of listLiveForeignMessages()) {
-      if (record.door !== door || accountOf(record) !== account || !purgeForeignMessage(record.id, deps.now())) continue;
-      forgetFiles(record);
+      const payload = record.payload as P;
+      if (record.door !== door || facts.account(payload) !== account || !purgeForeignMessage(record.id, deps.now())) continue;
+      void deps.files.forget(record.context.answerFiles?.key ?? facts.fileKey(payload)).catch(() => log(record.id, 'files_not_deleted'));
       log(record.id, 'disconnected');
     }
     changed();

@@ -48,7 +48,7 @@ const { larkManagedBotLocalchat } = await import('../localchat-lark.js');
 const { createLarkApi } = await import('../localchat-lark-api.js');
 const { larkConnection, readLarkFrame, writeLarkFrame } = await import('../localchat-lark-socket.js');
 const { larkMarkdown, safeLarkText } = await import('../localchat-lark-text.js');
-const { MessengerThreadStore } = await import('../messengers-door.js');
+const { forgetMessengerAccount, MessengerThreadStore } = await import('../messengers-door.js');
 const { makeApprovalGate } = await import('../../approval-gate.js');
 const { ChatFiles } = await import('../../chat-files.js');
 const { redactSensitiveText } = await import('../../../../../lib/secret-redaction.js');
@@ -184,7 +184,7 @@ async function call(method: string, path: string, body: unknown = {}): Promise<{
   auth.credential = OWNER;
   const stopMessage = async (id: string): Promise<void> => { stopped.push(id); };
   const layer = path.includes('/messengers')
-    ? makeManagedBotMessengersRouteLayer(setupManagedBotMessengers(admission, { adapters: Object.values(messengers), now: () => now, host: async () => ({ id: self, label: 'Desk' }), stopMessage, forgetWaiting: ({ provider, installationId }) => gate.forgetAccount(provider, installationId) }))
+    ? makeManagedBotMessengersRouteLayer(setupManagedBotMessengers(admission, { adapters: Object.values(messengers), now: () => now, host: async () => ({ id: self, label: 'Desk' }), stopMessage, forgetWaiting: (ref) => forgetMessengerAccount(gate, ref) }))
     : makeManagedBotRoutesRouteLayer(setupManagedBotRoutes(admission, {
       now: () => now, connections: async () => ({ known: messengerConnections(), isComplete: true }), personOf: async (_provider, who) => who, identityKind: async () => 'other', isTied: async () => false, stopMessage,
     }));

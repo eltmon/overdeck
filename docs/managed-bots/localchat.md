@@ -67,11 +67,12 @@ Overdeck reads `~/Library/Messages/chat.db` and sends with `osascript`, as the u
 
 ## Disconnect
 
-For all five services, in this order:
+For all five services. Step 1 comes first. Steps 2 to 4 run independently: none waits for the success of another, so a secret that cannot be deleted leaves no words behind and no work running. The request still fails with that error, and
+a repeat of it does again what failed.
 
 1. In one transaction: the connection is off, its list, codes, chats and sends are gone, the routes behind it end with their grants, and turns and posts that did not begin lose their words (`blockManagedBotRouteDeliveries`).
 2. The receiver stops, and the secret is deleted.
-3. What waits in "To approve" from there is purged (`forgetAccount` of `approval-gate.ts`): the words, the quote, the message as the service brought it and its files. Who wrote, where and when stays for 30 days, with the status `disconnected`. An [automatic approval](../DASHBOARD-ARCHITECTURE.md) for somebody of this account ends too.
+3. What waits in "To approve" from there, or is being sent at that moment, is purged (`forgetMessengerAccount` of `messengers-door.ts`): the words, the quote, the message as the service brought it and its files. Who wrote, where and when stays for 30 days, with the status `disconnected`. An [automatic approval](../DASHBOARD-ARCHITECTURE.md) for somebody of this account ends too. This works also on a dashboard that runs no receiver. A message that arrives in the same moment is not stored, and the log says `disconnected`.
 4. The bots stop what they still do for its people. Their chats stay.
 
 A new connection of the same account starts with an empty list. A message carries the time of its connection (`connectedAtMs`), so one that came through the old one is refused even if it is still somewhere.
@@ -126,5 +127,6 @@ All of them use temporary homes, made-up people, and fakes for the services, mac
 | --- | --- | --- |
 | lark | `src/dashboard/server/services/managed-bots/__tests__/localchat-lark.test.ts` | Feishu and Lark share no thread; an event of another service, company or app is refused; an event counts once over a reconnect and is answered only after it is stored; a stranger who quotes somebody starts nothing; a disconnect ends the socket and deletes the secret; an old request does not pass through a new connection; another computer receives nothing. |
 | messages | `src/dashboard/server/services/managed-bots/__tests__/localchat-messages.test.ts` | A file and the next message reach the same chat; no echo starts a turn, also after a restart; a lost permission or another account stops everything; another computer names the linked Macs; words of other chats are read into nothing; the recipients; the purge: after a disconnect the words of a waiting message are in no table. |
+| disconnect | `src/dashboard/server/services/managed-bots/__tests__/messengers-disconnect.test.ts` | For all five services: words and files go without a registered door; what is being sent does not come back; a message that arrives in the same moment is not stored; a secret that cannot be deleted stops nothing else, and a repeat succeeds. |
 | health | `src/dashboard/frontend/src/components/bots/__tests__/localchat-health.test.tsx` (from `src/dashboard/frontend`) | Another computer shows a reconnect and nothing moves before the yes; the test names who got it and from which computer; a new connection of the same account starts with nobody; the consent; the linked Macs. |
 | health | `src/dashboard/frontend/tests/pan-8196-localchat.spec.ts` (Playwright, after `npm run build`) | The page in a browser against an isolated dashboard at 1280 and 390 px, from the keyboard, and offline. The answers of Lark and macOS are made up. |

@@ -41,7 +41,7 @@ const { routeRoomOf } = await import('../routes-rooms.js');
 const { setupManagedBotMessengers } = await import('../messengers-setup.js');
 const { telegramManagedBotMessengers } = await import('../messengers-telegram.js');
 const { MESSENGER_TEXT } = await import('../messengers-adapter.js');
-const { MessengerThreadStore } = await import('../messengers-door.js');
+const { forgetMessengerAccount, MessengerThreadStore } = await import('../messengers-door.js');
 const { createTelegramApi } = await import('../messengers-telegram-api.js');
 const { telegramHtml } = await import('../messengers-telegram-text.js');
 const { makeApprovalGate } = await import('../../approval-gate.js');
@@ -131,7 +131,7 @@ async function call(method: string, path: string, body: unknown = {}, credential
   auth.credential = credential;
   const stopMessage = async (id: string): Promise<void> => { stopped.push(id); };
   const layer = path.includes('/messengers')
-    ? makeManagedBotMessengersRouteLayer(setupManagedBotMessengers(admission, { adapters: [messengers], now: () => now, host: async () => ({ id: HERE, label: 'Desk' }), stopMessage, forgetWaiting: ({ provider, installationId }) => gate.forgetAccount(provider, installationId) }))
+    ? makeManagedBotMessengersRouteLayer(setupManagedBotMessengers(admission, { adapters: [messengers], now: () => now, host: async () => ({ id: HERE, label: 'Desk' }), stopMessage, forgetWaiting: (ref) => forgetMessengerAccount(gate, ref) }))
     : makeManagedBotRoutesRouteLayer(setupManagedBotRoutes(admission, {
       now: () => now, connections: async () => ({ known: messengerConnections(), isComplete: true }), personOf: async (_provider, person) => person, identityKind: async () => 'other', isTied: async () => false, stopMessage,
     }));
