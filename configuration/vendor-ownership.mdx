@@ -33,7 +33,7 @@ The project `shop` has the server `tickets` for Linear with a key that can write
 3. Say what each key can do: `tickets` **Can write**, `tickets-read` **Can only read**. If a key belongs to another account, say so.
 4. Choose **Make it the owner**. The page now says that Ops writes there.
 5. On the page of the bot, [allow the tools](/features/conversations#let-a-bot-use-a-connected-tool) that it needs, for example `update_issue`. Being the owner allows no tool.
-6. Restart agents that were already running. They keep what they had when they started. To end that at once, renew the key at the vendor.
+6. Restart agents that were already running. They keep what they had when they started. To end that at once, [renew the key](#renew-a-key) at the vendor.
 
 Now somebody asks for a change:
 
@@ -90,8 +90,17 @@ Nobody takes over by itself. Without a decision the change ends after 24 hours. 
 
 **When nobody knows whether a step counted,** for example because the connection broke, Overdeck does not repeat it. Look at the vendor before you ask again.
 
+## Renew a key
+
+1. Make the new key at the vendor, and put it into the connected server of the project. From then on Overdeck treats it as a key that can write, because it does not know it yet. Only the owner can use it, and each step still waits for you.
+2. Open **Agents**, choose **Capabilities**, and choose **Change the keys** at the account. Say for each key what it can do, and choose **Save the keys**. Do this for a renewed key that can only read as well. Until then the other agents cannot read there.
+3. On the page of the bot, allow its tools again. A tool is allowed for one key, so a new key starts without tools.
+
+The owner stays the same.
+
 ## Change or stop it
 
+- **Change the keys** says anew which connected servers belong to the account and what their keys can do.
 - **Transfer** gives the account to another bot. A call that runs can finish first, for at most 10 minutes. Until then nobody writes there.
 - **End the rule** removes the owner. The agents of each project get its keys again from their next start on, and may write without asking you.
 - To stop one change, stop its worker: `pan kill <worker-id>`.
@@ -100,9 +109,10 @@ Nobody takes over by itself. Without a decision the change ends after 24 hours. 
 
 - **Conversations and agents of the pipeline without isolation** get no key when they start, but they can read files on this computer, and one of those files can hold the key. Turn on isolation for them too.
 - **Overdeck itself** still updates the tracker, pushes branches and merges. That is no agent, and it has its own rules.
-- **The browser that you share with agents:** an agent cannot use a tab on a site of a vendor that has an owner. Use the tab yourself.
+- **The browser that you share with agents:** an agent cannot use a tab on a site of a vendor that has an owner. It also gets no cookies, recorded requests or downloads of that site in another tab. Use the tab yourself.
 - **Two keys for one account** are known as one only when you give both the same account name.
-- **Work on another computer** is not covered. Choose an owner there as well.
+- **Linked computers** have their own owners and their own keys. Choose an owner there as well.
+- **Remote computers that Overdeck starts for you** (Fly machines and Sprites) get no GitHub sign-in while GitHub has an owner, so an agent there cannot clone a private repository or push. One that got the sign-in before keeps it until you renew it at GitHub.
 
 ## See also
 

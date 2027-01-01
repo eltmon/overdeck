@@ -35,13 +35,20 @@ While a vendor has an owner, a launch leaves out the MCP servers, variables and 
 | Door | What it does |
 | --- | --- |
 | `src/lib/mcp/agent-injection.ts` | leaves out MCP servers, and adds `--strict-mcp-config` for agents that work on their own |
-| `src/lib/agents/provider-env.ts` | leaves out variables |
+| `launchAgentPane` in `src/lib/terminal-backends/launch.ts`, and `src/lib/runtimes/ohmypi.ts`, which starts its own session | `guardPane`: leaves out variables, for every harness and for a fresh, resumed or recovered pane. See below. |
+| `src/lib/agents/provider-env.ts` | the same for processes without a pane |
 | `src/lib/agent-isolation/launch.ts` | makes files with a key unreadable in the sandbox |
 | `src/lib/agents/worker/start.ts`, `src/cli/commands/spawn.ts` | `requireBoundary`: no worker without the sandbox of Claude Code |
 | `src/lib/fleet/client-send.ts`, `src/dashboard/server/routes/fleet-work.ts`, `write-route.ts` | `requireNoCredential`: no brief with a key in it |
 | `src/lib/browser/agent-browser.ts`, `browser-agent-sign-in.ts`, `self-requests.ts` | no tab, sign-in or secret of the vendor for an agent |
+| `agent-cookies.ts`, `agent-har.ts`, `agent-logs.ts`, `agent-download.ts` in `src/lib/browser/` | no cookie, recorded request or download of the vendor for an agent, also from a tab on another site |
+| `src/lib/remote/vm-setup.ts` | copies no sign-in for GitHub or GitLab to a remote computer |
 | `conversation-permission.ts`, `session-permission-guard.ts` in `src/lib/overdeck/` | nobody can allow the tool in a session from before |
 | `memory-abilities.ts` | `clearWrite`: only the owner, and each call waits for the operator, also one that the vendor calls read-only |
+
+`guardPane` takes the variables out in two steps. It filters what Overdeck gives the pane (the secrets file of the project and the variables of the launch) by name and by value. Then it puts a shell in front of the launcher, which
+drops what the terminal itself has, and replaces itself with the launcher. Only the variable of a model key may have a name that fits an owned vendor. If the owners or the keys cannot be read, the pane does not start. So a new way to
+start an agent is covered when it goes through `launchAgentPane`, and has to call `guardPane` itself otherwise.
 
 A key that the operator registered as read-only stays available. Overdeck cannot check that, so the vendor has to enforce it.
 
@@ -73,10 +80,12 @@ an argument of a call or an answer of the vendor. A reader without access to the
 
 ## What stays open
 
-- An agent that runs keeps what it had until it starts again. Renewing the key at the vendor ends that at once.
+- An agent that runs keeps what it had until it starts again. Renewing the key at the vendor ends that at once. `accountOfServer` does not know the new key, so `accessOf`
+  counts it as one that can write, at every account the vendor has here. Steps and the log go on with that, because both take the account from the grants of `clearWrite`. `assignOwner` at the current revision registers the new key.
+- A variable that only the terminal has, whose name says nothing about the vendor, is found only when the dashboard has it too or a known source names its value.
 - Pipeline agents and conversations without isolation get no key at their launch, but they can read the files of this computer. They are not stopped, because that would stop all work of an operator without isolation.
 - Overdeck's own work (tracker updates, `pan task push`, merges) is done by the host and not by an agent, so it is not covered.
-- Each computer has its own owners.
+- Each computer has its own owners. A remote computer from before the rule keeps the sign-in that it got.
 
 ## Test evidence
 
@@ -85,9 +94,11 @@ All data is made up. No test calls a vendor or starts a live agent.
 | Part | Test | It proves |
 | --- | --- | --- |
 | assign | `src/lib/fleet/__tests__/owner-assign.test.ts` | one owner for an account with two projects, two assignments at once, revisions, draining, no key in an answer, refusals for everybody but the operator |
-| restrict | `src/lib/fleet/__tests__/owner-restrict.test.ts` | nothing in the tools, variables and files of a launch, no worker without a sandbox, a decision for each call, a transfer voids what waited |
-| route | `src/lib/fleet/__tests__/owner-route.test.ts` | one chain with requester, owner and decision, one entry for a stopped owner and no substitute, no approval from before a transfer, no second send after a restart |
-| screen | `src/dashboard/frontend/src/components/Agents/directory/__tests__/owner-route.test.tsx` | the three decisions, the form, refusals, empty, offline and private states, the chain in the log |
+| restrict | `src/lib/fleet/__tests__/owner-restrict.test.ts` | nothing in the tools, variables and files of a launch, for each harness with the real pane start, no start when the owners cannot be read, no worker without a sandbox, a decision for each call, a transfer voids what waited |
+| route | `src/lib/fleet/__tests__/owner-route.test.ts` | one chain with requester, owner and decision, also with a renewed key, one entry for a stopped owner and no substitute, no approval from before a transfer, no second send after a restart |
+| starts again | `resume-terminal-backend.test.ts` and `prime-agent-spawn.test.ts` | a resumed Claude Code and ACP agent and a fresh Prime Agent start without the variables |
+| browser, remote | `agent-cookies`, `agent-har`, `agent-logs`, `agent-download` in `src/lib/browser/__tests__/`, `vm-setup.test.ts` | nothing of the vendor from a tab on another site, no sign-in on a remote computer |
+| screen | `src/dashboard/frontend/src/components/Agents/directory/__tests__/owner-route.test.tsx` | the three decisions, the form, the change of the keys, refusals, empty, offline and private states, the chain in the log |
 | page | `src/dashboard/frontend/tests/pan-8213-vendor-owner.spec.ts` | assign, ask, wait, choose another owner, cancel and end the rule with the keyboard on a real dashboard, at desktop and phone width |
 
 The Playwright file does not run in CI, because it needs the built dashboard. Run `npm run build` first. The clickable mockup is
