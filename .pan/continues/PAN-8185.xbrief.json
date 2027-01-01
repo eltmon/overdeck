@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8185",
   "created": "2027-01-01T20:06:20.747Z",
-  "updated": "2027-01-01T20:20:26.049Z",
+  "updated": "2027-01-01T20:20:26.761Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,6 +36,11 @@
     "incident.ac2": {
       "status": "completed",
       "doneAt": "2027-01-01T20:20:26.048Z"
+    },
+    "privacy": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8185",
+      "claimedAt": "2027-01-01T20:20:26.761Z"
     }
   }
 }
