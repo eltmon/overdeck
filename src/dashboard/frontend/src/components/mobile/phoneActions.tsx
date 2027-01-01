@@ -6,18 +6,15 @@
  * the machine decides. A conversation of a linked machine has no actions here, because its browser tabs,
  * its issue and its project belong to that machine.
  */
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Clapperboard, Folder, Gauge, Globe, LayoutGrid, ListOrdered } from 'lucide-react';
+import { Clapperboard, Folder, Gauge, Globe, ListOrdered } from 'lucide-react';
 import { phoneIssueSheetPath } from '@overdeck/contracts';
 
 import type { Conversation } from '../CommandDeck/ConversationList';
 import { conversationProjectRef, NO_PROJECT_KEY } from '../CommandDeck/projectsData';
 import { mobileBrowserPath, mobileProjectPath, mobileTimelapsePath, navigateMobilePath } from './mobileNavigation';
-import { fetchMobileProjects, MOBILE_PROJECTS_QUERY_KEY, type MobileProject } from './mobileProjects';
+import type { MobileProject } from './mobileProjects';
 import { machineKeyOf, usePhoneCapabilities } from './phoneCapabilities';
 import { PhoneLinkList, type PhoneLink } from './PhoneNavigation';
-import { PhoneSheet } from './PhonePrimitives';
 
 export type PhoneSubject = { readonly kind: 'project' | 'conversation'; readonly id: string };
 
@@ -40,11 +37,12 @@ export function projectActions(projectKey: string): PhoneLink[] {
   ];
 }
 
-export function conversationActions(conversation: Conversation, projects: readonly MobileProject[]): PhoneLink[] {
+/** `tabs`: how many browser tabs the conversation has. */
+export function conversationActions(conversation: Conversation, projects: readonly MobileProject[], tabs = 0): PhoneLink[] {
   if (conversation.origin === 'linked') return [];
   const project = conversationProjectRef(conversation, projects);
   return [
-    link('Browser', Globe, mobileBrowserPath(null, { kind: 'conversation', name: conversation.name }), 'The tabs of this chat'),
+    { ...link('Browser', Globe, mobileBrowserPath(null, { kind: 'conversation', name: conversation.name }), 'The tabs of this chat'), count: tabs > 0 ? tabs : undefined },
     ...(conversation.issueId ? [link(conversation.issueId, ListOrdered, phoneIssueSheetPath(conversation.issueId), 'The issue of this chat')] : []),
     ...(project.key === NO_PROJECT_KEY ? [] : [link(project.label, Folder, mobileProjectPath(project.key), 'The project of this chat')]),
     usageLink(),
@@ -55,46 +53,4 @@ export function conversationActions(conversation: Conversation, projects: readon
 export function ProjectActionSlot({ projectKey }: { projectKey: string }) {
   const machine = machineKeyOf(usePhoneCapabilities());
   return <PhoneLinkList key={phoneSlotKey(machine, { kind: 'project', id: projectKey })} label="Project tools" links={projectActions(projectKey)} />;
-}
-
-function ConversationTools({ conversation }: { conversation: Conversation }) {
-  const [open, setOpen] = useState(false);
-  const { data: projects } = useQuery({ queryKey: MOBILE_PROJECTS_QUERY_KEY, queryFn: fetchMobileProjects, staleTime: 60_000, enabled: open });
-  const close = () => setOpen(false);
-  return (
-    <>
-      <button
-        type="button"
-        aria-label="Chat tools"
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-        className="flex min-h-touch min-w-touch shrink-0 items-center justify-center text-foreground active:bg-muted"
-      >
-        <LayoutGrid className="h-5 w-5" aria-hidden />
-      </button>
-      {open && (
-        <PhoneSheet title="Chat tools" onClose={close} name="phone-chat-tools">
-          <div className="-mx-4">
-            <PhoneLinkList
-              label="Chat tools"
-              links={conversationActions(conversation, projects ?? []).map((action) => ({
-                ...action,
-                onOpen: () => {
-                  close();
-                  action.onOpen();
-                },
-              }))}
-            />
-          </div>
-        </PhoneSheet>
-      )}
-    </>
-  );
-}
-
-/** The button in a chat's header that opens the chat's tools; nothing for a chat of a linked machine. */
-export function ConversationActionSlot({ conversation }: { conversation: Conversation }) {
-  const machine = machineKeyOf(usePhoneCapabilities());
-  if (conversationActions(conversation, []).length === 0) return null;
-  return <ConversationTools key={phoneSlotKey(machine, { kind: 'conversation', id: conversation.name })} conversation={conversation} />;
 }

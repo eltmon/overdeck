@@ -64,6 +64,13 @@ const ConversationQuestionsContext = createContext<ConversationQuestionsValue | 
 const QuestionsJumpContext = createContext<QuestionsJumpValue | null>(null);
 
 export const useConversationQuestions = (): ConversationQuestionsValue | null => useContext(ConversationQuestionsContext);
+/** "2 new, 1 waits for you", or nothing. */
+export function questionCountsText({ fresh, waiting }: ConversationQuestionsValue['counts']): string {
+  return [
+    ...(fresh > 0 ? [`${fresh} new`] : []),
+    ...(waiting > 0 ? [`${waiting} ${waiting === 1 ? 'waits' : 'wait'} for you`] : []),
+  ].join(', ');
+}
 export const useQuestionsJump = (): QuestionsJumpValue | null => useContext(QuestionsJumpContext);
 
 /** Steps of one read. The server reads at most 64 MiB of a transcript in each. */

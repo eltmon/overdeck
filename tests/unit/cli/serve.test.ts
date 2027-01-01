@@ -29,6 +29,8 @@ function tokenFilePath(): string {
 
 type SpawnCall = { command: string; args: readonly string[]; env: NodeJS.ProcessEnv | undefined; cwd: string | undefined };
 
+const answered = async (): Promise<void> => {};
+
 function fakeSpawn(): { spawn: typeof spawnType; calls: SpawnCall[] } {
   const calls: SpawnCall[] = [];
   const fake = (command: string, args: readonly string[], options: { env?: NodeJS.ProcessEnv; cwd?: string }) => {
@@ -52,6 +54,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   rmSync(TEMP_ROOT, { recursive: true, force: true });
   // serveCommand mints <OVERDECK_HOME>/internal-token; never leave it for the
   // next test file in this worker's shared home (PAN-4881).
@@ -66,7 +69,7 @@ describe('serveCommand', () => {
       { port: '39100', open: false },
       { spawn, ensurePanCommand: async () => {}, copyWorkingDirectory: () => '/home/u/.overdeck' },
     );
-    await vi.advanceTimersByTimeAsync(1_500);
+    await vi.advanceTimersByTimeAsync(0);
     await promise;
 
     expect(calls[0]?.cwd).toBe('/home/u/.overdeck');
@@ -76,7 +79,7 @@ describe('serveCommand', () => {
     const { spawn, calls } = fakeSpawn();
 
     const promise = serveCommand({ port: '39100', open: false }, { spawn, ensurePanCommand: async () => {} });
-    await vi.advanceTimersByTimeAsync(1_500);
+    await vi.advanceTimersByTimeAsync(0);
     await promise;
 
     expect(calls[0]?.cwd).toBeUndefined();
@@ -86,8 +89,8 @@ describe('serveCommand', () => {
     const { spawn, calls } = fakeSpawn();
     const openBrowser = vi.fn().mockResolvedValue(undefined);
 
-    const promise = serveCommand({ port: '39100' }, { spawn, openBrowser, ensurePanCommand: async () => {} });
-    await vi.advanceTimersByTimeAsync(1_500);
+    const promise = serveCommand({ port: '39100' }, { spawn, openBrowser, waitForDashboard: answered, ensurePanCommand: async () => {} });
+    await vi.advanceTimersByTimeAsync(0);
     await promise;
 
     expect(calls).toHaveLength(1);
@@ -106,8 +109,8 @@ describe('serveCommand', () => {
     const { spawn } = fakeSpawn();
     const openBrowser = vi.fn().mockResolvedValue(undefined);
 
-    const promise = serveCommand({ port: '39101' }, { spawn, openBrowser, ensurePanCommand: async () => {} });
-    await vi.advanceTimersByTimeAsync(1_500);
+    const promise = serveCommand({ port: '39101' }, { spawn, openBrowser, waitForDashboard: answered, ensurePanCommand: async () => {} });
+    await vi.advanceTimersByTimeAsync(0);
     await promise;
 
     expect(openBrowser).toHaveBeenCalledWith('http://localhost:39101#overdeck_token=file-token');
@@ -116,15 +119,15 @@ describe('serveCommand', () => {
   it('produces the same token across two runs', async () => {
     const { spawn: spawn1 } = fakeSpawn();
     const openBrowser1 = vi.fn().mockResolvedValue(undefined);
-    const promise1 = serveCommand({ port: '39102' }, { spawn: spawn1, openBrowser: openBrowser1, ensurePanCommand: async () => {} });
-    await vi.advanceTimersByTimeAsync(1_500);
+    const promise1 = serveCommand({ port: '39102' }, { spawn: spawn1, openBrowser: openBrowser1, waitForDashboard: answered, ensurePanCommand: async () => {} });
+    await vi.advanceTimersByTimeAsync(0);
     await promise1;
 
     _resetInternalTokenCacheForTests();
     const { spawn: spawn2 } = fakeSpawn();
     const openBrowser2 = vi.fn().mockResolvedValue(undefined);
-    const promise2 = serveCommand({ port: '39102' }, { spawn: spawn2, openBrowser: openBrowser2, ensurePanCommand: async () => {} });
-    await vi.advanceTimersByTimeAsync(1_500);
+    const promise2 = serveCommand({ port: '39102' }, { spawn: spawn2, openBrowser: openBrowser2, waitForDashboard: answered, ensurePanCommand: async () => {} });
+    await vi.advanceTimersByTimeAsync(0);
     await promise2;
 
     expect(openBrowser1).toHaveBeenCalledTimes(1);
@@ -134,33 +137,76 @@ describe('serveCommand', () => {
     expect(firstUrl).toBe(secondUrl);
   });
 
-  it('opens the browser exactly once after 1.5 s without --no-open', async () => {
+  it('opens no browser until the dashboard answers, then prints the address and opens it once', async () => {
     const { spawn } = fakeSpawn();
     const openBrowser = vi.fn().mockResolvedValue(undefined);
+    let answer = (): void => {};
+    const waitForDashboard = vi.fn(() => new Promise<void>((resolve) => { answer = resolve; }));
+    const logSpy = vi.spyOn(console, 'log');
+    const printedAddress = () => logSpy.mock.calls.some((call) => String(call[0]).includes('http://localhost:39103'));
 
-    const promise = serveCommand({ port: '39103' }, { spawn, openBrowser, ensurePanCommand: async () => {} });
-    await promise;
-    await vi.advanceTimersByTimeAsync(1_499);
+    await serveCommand({ port: '39103' }, { spawn, openBrowser, waitForDashboard, ensurePanCommand: async () => {} });
+    await vi.advanceTimersByTimeAsync(10_000);
     expect(openBrowser).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
+    expect(printedAddress()).toBe(false);
+
+    answer();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(waitForDashboard).toHaveBeenCalledWith(39103, expect.any(Function));
+    expect(printedAddress()).toBe(true);
+    expect(openBrowser).toHaveBeenCalledTimes(1);
+    logSpy.mockRestore();
+  });
+
+  it('opens the browser anyway when the dashboard has not answered after 60 s', async () => {
+    const { spawn } = fakeSpawn();
+    const openBrowser = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('connection refused')));
+    await import('../../../src/lib/platform-lifecycle.js');
+
+    await serveCommand({ port: '39107' }, { spawn, openBrowser, ensurePanCommand: async () => {} });
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(openBrowser).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2_000);
 
     expect(openBrowser).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens no browser when the server process exits before it answers', async () => {
+    const child = new EventEmitter();
+    const spawn = (() => child) as unknown as typeof spawnType;
+    const openBrowser = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('connection refused')));
+    await import('../../../src/lib/platform-lifecycle.js');
+
+    await serveCommand({ port: '39108' }, { spawn, openBrowser, ensurePanCommand: async () => {} });
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    child.emit('exit', 1, null);
+    await vi.advanceTimersByTimeAsync(61_000);
+
+    expect(openBrowser).not.toHaveBeenCalled();
   });
 
   it('never opens the browser with --no-open and still spawns the server on the port', async () => {
     const { spawn, calls } = fakeSpawn();
     const openBrowser = vi.fn().mockResolvedValue(undefined);
 
-    await serveCommand({ port: '39104', open: false }, { spawn, openBrowser, ensurePanCommand: async () => {} });
+    const waitForDashboard = vi.fn(answered);
+
+    await serveCommand({ port: '39104', open: false }, { spawn, openBrowser, waitForDashboard, ensurePanCommand: async () => {} });
     await vi.runAllTimersAsync();
 
+    expect(waitForDashboard).not.toHaveBeenCalled();
     expect(openBrowser).not.toHaveBeenCalled();
     expect(calls).toHaveLength(1);
     expect(calls[0]?.env?.PORT).toBe('39104');
     expect(calls[0]?.env?.MALLOC_MMAP_THRESHOLD_).toBe('131072'); // PAN-7253
   });
 
-  it('calls ensurePanCommand once, after spawn, and still opens the browser after openDelayMs', async () => {
+  it('calls ensurePanCommand once, after spawn, and still opens the browser', async () => {
     const order: string[] = [];
     const { spawn: fakeSpawnFn, calls } = fakeSpawn();
     const spawn: typeof fakeSpawnFn = (...args) => {
@@ -172,8 +218,8 @@ describe('serveCommand', () => {
       order.push('ensurePanCommand');
     });
 
-    const promise = serveCommand({ port: '39105' }, { spawn, openBrowser, ensurePanCommand });
-    await vi.advanceTimersByTimeAsync(1_500);
+    const promise = serveCommand({ port: '39105' }, { spawn, openBrowser, waitForDashboard: answered, ensurePanCommand });
+    await vi.advanceTimersByTimeAsync(0);
     await promise;
 
     expect(calls).toHaveLength(1);

@@ -18,7 +18,7 @@ export interface WorkerListing {
   readonly standIn?: RemoteStandIn;
 }
 
-export async function listWorkers(filter: { issueId?: string; parentId?: string } = {}): Promise<WorkerListing[]> {
+export async function listWorkers(filter: { issueId?: string; parentId?: string; workId?: string } = {}): Promise<WorkerListing[]> {
   const names = await readdir(agentsRoot()).catch(() => [] as string[]);
   const issue = filter.issueId?.toLowerCase();
   const listings: WorkerListing[] = [];
@@ -27,6 +27,7 @@ export async function listWorkers(filter: { issueId?: string; parentId?: string 
     const facts = await readWorkerFacts(id);
     const standIn = facts ? null : await readRemoteStandIn(id);
     if (filter.parentId && (facts ?? standIn)?.parentId?.toLowerCase() !== filter.parentId.toLowerCase()) continue;
+    if (filter.workId && facts?.work?.id !== filter.workId) continue;
     listings.push({ id, facts, latestReport: await latestWorkerReport(id), ...(standIn ? { standIn } : {}) });
   }
   return listings;

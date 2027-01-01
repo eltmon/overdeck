@@ -1,6 +1,6 @@
 import { useComposerEchoes, type TranscriptSource } from './useComposerEchoes';
 import { inputTargetNotice } from '../../lib/subagentRouting';
-import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import { useState, useCallback, useRef, useEffect, useMemo, type ReactNode } from 'react';
 import { toastResumeOutcome } from '../../lib/resumeOutcome';
 import { useDashboardStore } from '../../lib/store';
 import { useConversationUiState } from '../../hooks/useConversationUiState';
@@ -32,7 +32,7 @@ import { PendingAgentRequestCards } from './PendingAgentRequestCard';
 import { ConversationPermissionCard } from './ConversationPermissionCard';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import { useConversationViewRequest } from '../../lib/conversationViewRequest';
-import { ConversationHeader } from './header/ConversationHeader';
+import { ConversationHeader, type ConversationHeaderProps } from './header/ConversationHeader';
 import { ConversationPullRequestProvider } from './TranscriptPullRequestLink';
 import { ConversationBookmarksProvider } from './bookmarks/ConversationBookmarks';
 import { ConversationQuestionsProvider } from './questions/ConversationQuestions';
@@ -123,6 +123,8 @@ interface ConversationPanelProps {
   onOpenTerminal?: () => void;
   /** PAN-6195: the host has no terminal at all (the phone); the permission card then says to answer from a computer. */
   noTerminal?: boolean;
+  /** PAN-8340: the host draws the header and the About drawer (null while closed) itself, inside this panel's contexts. */
+  renderHeader?: (header: ConversationHeaderProps, about: ReactNode) => ReactNode;
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -150,6 +152,7 @@ export function ConversationPanel({
   subagentRailCollapsed,
   onOpenTerminal,
   noTerminal,
+  renderHeader,
 }: ConversationPanelProps) {
   // PAN-5805: leave "Starting…" on the SessionStart hook, not the next list response.
   const conversation = useSessionStartedConversation(listedConversation);
@@ -417,6 +420,27 @@ export function ConversationPanel({
   const isSpawningHeader = !conversation.sessionAlive && !conversation.endedAt && !isSpawnFailed && isWithinSpawnWindow(conversation.createdAt, now);
   const { color: statusColor, label: statusLabel, hollow: statusHollow } = conversationHeaderStatus(conversation, { forking: isForkingHeader, spawning: isSpawningHeader, failed: isForkFailedHeader || isSpawnFailed }, now);
   const machineState = conversationMachineState(conversation); // PAN-4650: which machine runs it (D-6 title bar states)
+  const header: ConversationHeaderProps = {
+    conversation, agentId, viewMode, effectiveViewMode: viewMode, onViewMode: handleViewMode, showTerminal, isWorking,
+    working: { label: workingLabel, Icon: WorkingIcon, iconClass: workingIconClass },
+    status: { color: statusColor, label: statusLabel, hollow: statusHollow },
+    machineState, aboutOpen, onToggleAbout: () => setAboutOpen(v => !v),
+    hideToolCalls, onToggleHideToolCalls: toggleHideToolCalls,
+    convMutations, archivePending, onArchive: onArchived ? handleArchive : undefined,
+    subagentCount: subagents.length, onToggleSubagents: () => setRailToggle(n => n + 1),
+  };
+  const about = aboutOpen ? (
+    <ConversationAboutDrawer
+      originalParentConversationId={conversation.originalParentConversationId}
+      originalParentLabel={conversation.originalParentLabel}
+      loading={aboutQuery.isLoading || refreshAboutMutation.isPending}
+      error={aboutQuery.isError}
+      summary={aboutQuery.data?.summary ?? null}
+      messageCount={aboutQuery.data?.messageCount ?? 0}
+      refreshing={refreshAboutMutation.isPending}
+      onRefresh={() => refreshAboutMutation.mutate()}
+    />
+  ) : null;
   return (
     <ConversationPullRequestProvider conversation={conversation}><ConversationBookmarksProvider conversationName={conversation.name}><ConversationQuestionsProvider conversationName={conversation.name} agentId={agentId} messages={headerMessages} workLog={headerWorkLog} isWorking={isWorking} onOpen={showMessages}><ConversationChangesScope conversation={conversation}><div
       ref={panelRootRef}
@@ -431,38 +455,12 @@ export function ConversationPanel({
         streaming={isWorking}
         canAdd={!native && !selectedSubagent && (viewMode === 'conversation' || !showTerminal)}
       />
-      {!embedded && (
-        <ConversationHeader
-          conversation={conversation} agentId={agentId}
-          viewMode={viewMode} effectiveViewMode={viewMode} onViewMode={handleViewMode}
-          showTerminal={showTerminal} isWorking={isWorking}
-          working={{ label: workingLabel, Icon: WorkingIcon, iconClass: workingIconClass }}
-          status={{ color: statusColor, label: statusLabel, hollow: statusHollow }}
-          machineState={machineState}
-          aboutOpen={aboutOpen} onToggleAbout={() => setAboutOpen(v => !v)}
-          hideToolCalls={hideToolCalls} onToggleHideToolCalls={toggleHideToolCalls}
-          convMutations={convMutations} archivePending={archivePending}
-          onArchive={onArchived ? handleArchive : undefined}
-          subagentCount={subagents.length}
-          onToggleSubagents={() => setRailToggle(n => n + 1)}
-        />
-      )}
+      {!embedded && (renderHeader ? renderHeader(header, about) : <ConversationHeader {...header} />)}
       {!embedded && <ConversationMachineBanner conversation={conversation} />}
       <PendingAgentRequestCards owner={{ kind: 'conversation', name: conversation.name }} />
 
       {/* "About this conversation" drawer — collapsible summary beneath the header */}
-      {!embedded && aboutOpen && (
-        <ConversationAboutDrawer
-          originalParentConversationId={conversation.originalParentConversationId}
-          originalParentLabel={conversation.originalParentLabel}
-          loading={aboutQuery.isLoading || refreshAboutMutation.isPending}
-          error={aboutQuery.isError}
-          summary={aboutQuery.data?.summary ?? null}
-          messageCount={aboutQuery.data?.messageCount ?? 0}
-          refreshing={refreshAboutMutation.isPending}
-          onRefresh={() => refreshAboutMutation.mutate()}
-        />
-      )}
+      {!embedded && !renderHeader && about}
 
       {embedded && <EmbeddedBookmarksBar />}
       <BookmarksDrawer />

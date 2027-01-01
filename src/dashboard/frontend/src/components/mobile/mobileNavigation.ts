@@ -179,6 +179,9 @@ export function mobilePath(route: MobileRoute): string {
 /** The first screen of each tab. */
 const TAB_ROOTS: Record<PhoneTab, MobileTab> = { home: 'home', chats: 'conversations', projects: 'projects', tools: 'tools' };
 
+/** One conversation, by its id or name. */
+export const mobileConversationPath = (id: string): string => mobilePath({ ...plainRoute('conversations'), conversationId: id });
+
 export const tabRootPath = (tab: PhoneTab): string => mobilePath(plainRoute(TAB_ROOTS[tab]));
 
 /** Home, by its own address: `/m` alone stays the "Needs you" list that sent notifications name. */

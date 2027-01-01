@@ -17,6 +17,14 @@ export interface WorkerFacts {
   startedAt: string;
   /** PAN-4651 D-4651-1: the linked machine (and its parent) that started this worker through a work door; absent or null = started here. */
   startedBy?: { environmentId: string; parentId: string | null } | null;
+  /** PAN-8191: the work of a managed bot it is done for. A worker of such a worker has the same. */
+  work?: WorkerWork;
+}
+
+export interface WorkerWork {
+  id: string;
+  /** The task of that work. */
+  task: string;
 }
 
 export async function writeWorkerFacts(facts: WorkerFacts): Promise<void> {

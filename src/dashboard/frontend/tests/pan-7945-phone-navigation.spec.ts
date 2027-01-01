@@ -136,7 +136,7 @@ test('the queues, a recent chat and a new conversation are on the first screen o
     await page.screenshot({ path: 'test-results/pan-7945/home.png' });
     for (const screen of ['/m?tab=projects', '/m?tab=projects&project=alpha', '/m?tab=tools', '/m?conversation=conv-2']) {
       await open(page, screen);
-      if (screen.includes('conversation')) await page.getByRole('button', { name: 'Chat tools' }).tap();
+      if (screen.includes('conversation')) await page.getByRole('button', { name: 'More conversation actions' }).tap();
       await page.screenshot({ path: `test-results/pan-7945/${screen.replace(/\W+/g, '-')}.png` });
     }
   } finally {

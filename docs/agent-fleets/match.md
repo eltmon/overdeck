@@ -35,6 +35,9 @@ A request with a target and no tags gets the rule `by-description` and an empty 
 `startMatchedWorker` (`src/dashboard/server/routes/workers.ts`) serves `POST /api/workers` (the CLI), `POST /api/fleet/workers` (`start_worker`) and `POST /api/self/workers`
 (`delegate_task`). `parseStartWorkerBody` refuses `capabilities`, `target` and `taskType`, so a door that does not match, such as the one for a linked machine, cannot start the work as if nothing was required.
 
+The workers of a managed bot come through it too (`work-launch.ts`, PAN-8191). They start later and without a credential, so `onBehalf` names the session of the bot for the log and the job for the
+digest. The target is always the worker here. See [Managed bot work](../managed-bots/work.md).
+
 The second match is `confirm`. `startWorker` awaits it after the budget and before `ledger.admit`; `sendClient` before `ledgerLog.admit`. It reads the targets again with the
 credential of the request. When it throws `MatchRefusedError`, the door answers 409 and nothing was launched or sent.
 

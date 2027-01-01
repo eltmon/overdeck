@@ -70,7 +70,8 @@ export async function sendManagedBotChatMessage(chatId: string, text: string, fi
   return answer;
 }
 
-export async function addManagedBotChatFile(chatId: string, file: File): Promise<ManagedBotAnswer<ManagedBotChatFile>> {
+/** A file as the server takes it. */
+export async function fileContent(file: File): Promise<ManagedBotAnswer<{ name: string; type: string; contentBase64: string }>> {
   const contentBase64 = await new Promise<string>((resolve) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
@@ -78,7 +79,12 @@ export async function addManagedBotChatFile(chatId: string, file: File): Promise
     reader.readAsDataURL(file);
   });
   if (contentBase64 === '') return { ok: false, failure: { code: 'file-refused', error: 'The file is empty, or the browser could not read it.' } };
-  return post(`/api/managed-bots/chats/${chatId}/files`, 'file', { name: file.name, type: file.type, contentBase64 });
+  return { ok: true, value: { name: file.name, type: file.type, contentBase64 } };
+}
+
+export async function addManagedBotChatFile(chatId: string, file: File): Promise<ManagedBotAnswer<ManagedBotChatFile>> {
+  const content = await fileContent(file);
+  return content.ok ? post(`/api/managed-bots/chats/${chatId}/files`, 'file', content.value) : content;
 }
 
 /** The computer of a bot, and whether it is there. */
@@ -97,10 +103,10 @@ export const previewManagedBotAdoption = (botId: string, conversation: string) =
 export const adoptConversation = (botId: string, preview: Pick<ManagedBotAdoptionPreview, 'conversation' | 'token'>) =>
   post<ManagedBotChatView>(`/api/managed-bots/${botId}/chats/adopt`, 'chat', { conversation: preview.conversation, token: preview.token, kind: 'home' });
 
-/** `/bots?bot=<id>&chat=<id>`. `chat` is also `home` or `new`: a chat is made with its first message. `view=memory` is what the bot knows and can use (PAN-8189), `/bots?view=items` what the bots promised to do, and `/bots?view=approvals` the steps that wait for the operator (PAN-8190). */
-export function goToBots(params: { bot?: string; chat?: string; save?: string; view?: 'memory' | 'items' | 'approvals' }): void {
+/** `/bots?bot=<id>&chat=<id>`. `chat` is also `home` or `new`: a chat is made with its first message. `view=memory` is what the bot knows and can use (PAN-8189), `/bots?view=items` what the bots promised to do, `/bots?view=approvals` the steps that wait for the operator (PAN-8190), and `/bots?send=<address>` sends an issue or a pull request to a bot (PAN-8191). `replace`: Back does not come here again. */
+export function goToBots(params: { bot?: string; chat?: string; save?: string; send?: string; view?: 'memory' | 'items' | 'approvals' }, { replace = false } = {}): void {
   const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined)).toString();
-  window.history.pushState({ tab: 'bots' }, '', `/bots${query === '' ? '' : `?${query}`}`);
+  window.history[replace ? 'replaceState' : 'pushState']({ tab: 'bots' }, '', `/bots${query === '' ? '' : `?${query}`}`);
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
@@ -109,7 +115,7 @@ function subscribe(changed: () => void): () => void {
   return () => window.removeEventListener('popstate', changed);
 }
 
-export function useBotsAddress(): { bot: string | null; chat: string | null; save: string | null; view: string | null } {
+export function useBotsAddress(): { bot: string | null; chat: string | null; save: string | null; send: string | null; view: string | null } {
   const params = new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search));
-  return { bot: params.get('bot'), chat: params.get('chat'), save: params.get('save'), view: params.get('view') };
+  return { bot: params.get('bot'), chat: params.get('chat'), save: params.get('save'), send: params.get('send'), view: params.get('view') };
 }
