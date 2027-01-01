@@ -4,17 +4,17 @@
     "created": "2027-01-01T20:14:09.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8431: Accessibility: keyboard and focus",
-    "updated": "2027-01-01T20:14:11.241Z"
+    "updated": "2027-01-01T20:14:43.052Z"
   },
   "plan": {
     "id": "pan-8431",
     "title": "Accessibility: keyboard and focus",
-    "status": "proposed",
+    "status": "running",
     "uid": "9c7b890c-7516-4c5e-bf25-2f5525f1f9c7",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T20:14:09.000Z",
-    "updated": "2027-01-01T20:14:11.241Z",
+    "updated": "2027-01-01T20:14:43.052Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8431",
@@ -933,5 +933,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
