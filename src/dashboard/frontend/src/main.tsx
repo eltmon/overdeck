@@ -16,6 +16,7 @@ import { DEFAULT_QUERY_CLIENT_OPTIONS } from './lib/queryClientOptions';
 import { LinkPullRequestDialogHost } from './components/chat/LinkPullRequestDialog';
 import { AskBotDialogHost } from './components/bots/chats-ask';
 import { LinkIssueDialogHost } from './components/chat/LinkIssueDialog';
+import { ShowFilesDialogHost } from './components/chat/ShowFilesDialog';
 import { ChatTieDialogHost } from './components/chat/chatTies/ChatTieDialog';
 import { NeedsYouSync } from './components/NeedsYouSync';
 import { PageStatusSync } from './components/PageStatusSync';
@@ -133,6 +134,7 @@ if (!phoneAddress) ReactDOM.createRoot(document.getElementById('root')!).render(
           <DisplayCurrencyBootstrap />
           <LinkPullRequestDialogHost />
           <LinkIssueDialogHost />
+          <ShowFilesDialogHost />
           <AskBotDialogHost />
           <ChatTieDialogHost />
           <SkillsPanelHost />
