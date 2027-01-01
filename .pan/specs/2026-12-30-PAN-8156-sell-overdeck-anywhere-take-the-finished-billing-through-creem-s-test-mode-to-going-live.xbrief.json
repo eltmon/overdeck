@@ -1,0 +1,1062 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T17:48:47Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8156: Sell Overdeck Anywhere: take the finished billing through Creem's test mode to going live",
+    "updated": "2026-12-30T18:43:10.153Z"
+  },
+  "plan": {
+    "id": "pan-8156",
+    "title": "Sell Overdeck Anywhere: take the finished billing through Creem's test mode to going live",
+    "status": "running",
+    "uid": "a0d731bf-b521-45aa-ad15-416feb0496cc",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T17:48:47Z",
+    "updated": "2026-12-30T18:43:10.153Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8156",
+        "label": "PAN-8156",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "billing",
+      "anywhere",
+      "creem",
+      "account-service"
+    ],
+    "narratives": {
+      "Problem": "The billing code for Overdeck Anywhere was never run against Creem, and a plan change does not reach every place that shows or enforces it.",
+      "Proposal": "Fix the places that disagree, prepare products and a separate test deployment by script, prove nine cases in Creem's test mode, and hand the live steps to a rollout issue.",
+      "NonGoals": "- Do not create live products, set live keys or deploy a live Worker on this branch; the rollout issue does it after the operator's yes\n- Do not build the hosted vault (PAN-4297), hosted agents (PAN-4298), the extra 50 GB (PAN-5453) or the storage add-on (PAN-5456)\n- Do not change a price, a limit or the founding rules in `catalog.ts`\n- Do not end or refund a plan automatically on a refund or dispute event\n- Do not add a link to a purchase, or a text that names one, to the phone app or to a refusal the phone app shows\n- Do not add a feature flag, environment switch or setting for any part of this\n- Do not block, limit or warn about anything that works without an account\n- Do not change words in `docs/legal/privacy.md` or `docs/legal/terms.md` without the operator's approval\n- Do not merge the pull request in the landing repository\n- Do not cut off the inbox of an account whose machines are all offline at the moment its plan ends; the directory learns the plan at the next connection"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Include PAN-5454 and keep one plan instead of sibling issues",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Going live is a rollout issue filed by this plan, not an item on this branch",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Test hosts account-test and connect-test on overdeck.ai with open sign-up",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Seeded accounts instead of a second GitHub app",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Plan changes reach connected machines through the 10-minute re-check",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "A refund ends a plan only when the operator presses End plan",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "Tax is added on top of the price; the operator confirms it before live products exist",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "No purchase link in the phone app, although the issue says \"wherever\"",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "The founding price ends 90 days after going live",
+        "rationale": "PRD D-12"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "stranger-can-buy",
+          "expected": "After the operator's yes a person without an invite can buy a plan",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "This ticket takes it to the point where a stranger can buy a plan"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Live Workers are deployed only from main and each live step needs the operator's yes, so the sale to strangers starts with the rollout issue that docs-handover files (PRD D-2). Merging this plan alone does not open the sale."
+          }
+        },
+        {
+          "id": "isolated-test-deployment",
+          "expected": "A test deployment exists that shares no data with the live service",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "of the account service that never touches live data"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "test-env",
+            "criterion": "test-env.ac1"
+          }
+        },
+        {
+          "id": "catalog-script",
+          "expected": "One script creates or checks the six products and the webhook, and refuses when a price differs",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It is safe to run twice, prints the `CREEM_PRODUCTS` value and refuses when a price differs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "creem-setup",
+            "criterion": "creem-setup.ac2"
+          }
+        },
+        {
+          "id": "keys-stay-secret",
+          "expected": "No key is in an argument or a log",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Keys come from the environment only, never from an argument and never into a log"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "creem-setup",
+            "criterion": "creem-setup.ac3"
+          }
+        },
+        {
+          "id": "cases-proven",
+          "expected": "Every listed case ran in test mode, with evidence",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Go through these cases in test mode"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "test-run",
+            "criterion": "test-run.ac2"
+          }
+        },
+        {
+          "id": "surfaces-agree",
+          "expected": "After each case all places show the same plan",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the dashboard's Account card, the directory limit, the relay and the inbox must agree"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "test-run",
+            "criterion": "test-run.ac2"
+          }
+        },
+        {
+          "id": "honest-before-payment",
+          "expected": "The buyer reads what does not exist yet before paying",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the page where somebody pays must say so before the payment, not only the documentation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pay-page",
+            "criterion": "pay-page.ac1"
+          }
+        },
+        {
+          "id": "ways-to-purchase",
+          "expected": "Texts about paid parts lead to the plans, and nothing is newly blocked",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "there is a link to the account page's plans"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "plan-on-machine",
+            "criterion": "plan-on-machine.ac3"
+          }
+        },
+        {
+          "id": "operator-runbook",
+          "expected": "One page covers refund, dispute, complaint and unresolved subscriptions",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a short page in `docs/ACCOUNT-SERVICE.md`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-handover",
+            "criterion": "docs-handover.ac1"
+          }
+        },
+        {
+          "id": "webhook-alert",
+          "expected": "The operator hears of failing webhooks",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "an alert when webhooks fail"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "webhook-alert",
+            "criterion": "webhook-alert.ac4"
+          }
+        },
+        {
+          "id": "legal-docs-landing",
+          "expected": "Legal texts, docs, prices and changelog are true",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "check them against what is really sent and stored"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-handover",
+            "criterion": "docs-handover.ac3"
+          }
+        },
+        {
+          "id": "live-only-after-yes",
+          "expected": "Nothing live is created before the cases passed and the operator agreed",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The live products are created only after the test cases passed and the operator said yes"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-handover",
+            "criterion": "docs-handover.ac5"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "status fields",
+          "owner": "test-run",
+          "check": "After the first purchase `agree --expect anywhere` reads the plan from `pan account status --json` of the seeded machine and reports the same plan as the page"
+        },
+        {
+          "interface": "plans anchor",
+          "owner": "test-run",
+          "check": "A click on See plans on the card of a free account opens the test account page at the Billing section"
+        },
+        {
+          "interface": "ended plan",
+          "owner": "test-run",
+          "check": "After End plan the page offers the plans again, `/healthz/billing` stays false and the machine's relay is refused"
+        }
+      ],
+      "sizeJustification": "The issue's acceptance is that the account page, the CLI, the dashboard, the directory limit, the relay and the inbox agree after each of nine payment cases. That can be proven only when the fixes on every side are in one build. Most files get a few lines: about a third are tests, and ten change only a shared text or a type. As sibling issues each would pass alone and the test run would wait for all of them.",
+      "canonicalFilename": "2026-12-30-PAN-8156-sell-overdeck-anywhere-take-the-finished-billing-through-creem-s-test-mode-to-going-live.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "service-state",
+        "title": "The server knows the right plan: ended plans, the right row, and connected machines",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T17:48:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8156",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "pay-page",
+            "webhook-alert",
+            "test-run"
+          ],
+          "files_scope": [
+            "services/account/migrations/0016_billing_end_and_health.sql",
+            "services/account/src/billing/access.ts",
+            "services/account/src/billing/cancel.ts",
+            "services/account/src/billing/admin-view.ts",
+            "services/account/src/devices.ts",
+            "services/account/src/contract.ts",
+            "services/account/src/admin/screen.ts",
+            "services/account/src/routes.ts",
+            "services/connect/src/account-types.ts",
+            "services/connect/src/device-recheck.ts",
+            "services/connect/src/directory.ts",
+            "tests/unit/services/account/billing-access.test.ts",
+            "tests/unit/services/account/billing-end-plan.test.ts",
+            "tests/unit/services/account/devices.test.ts",
+            "tests/unit/services/connect/device-recheck.test.ts",
+            "tests/unit/services/connect/directory-revoke-device.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/billing-access.test.ts tests/unit/services/account/billing-end-plan.test.ts tests/unit/services/account/devices.test.ts tests/unit/services/account/schema.test.ts tests/unit/services/connect/device-recheck.test.ts tests/unit/services/connect/directory-revoke-device.test.ts",
+            "npm run typecheck:account",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "The six named test files pass",
+            "Both type-checks end without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-6",
+            "FR-7",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "ended plan",
+              "expects": "a subscription row with `ended_at` gives no paid access after that time and still counts for `hasLiveRow`"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8156.md: add the ended plan and its admin button, let a running plan win over a cancelled one, and let the device re-check carry the plan."
+        },
+        "items": [
+          {
+            "id": "service-state.ac1",
+            "title": "Given a subscription with `ended_at` in the past and `paid_through` in the future, the account has the plan free (or tester with an active invite), and a later `subscription.paid` event for that subscription does not restore paid access",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-state.ac2",
+            "title": "Given a cancelled annual plan without the relay and a newer active monthly plan with the relay, `GET /v1/me` returns plan anywhere with relay true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-state.ac3",
+            "title": "Given an open directory socket whose account bought, changed or lost a plan, the next re-check closes it with code 1012, and the `welcome` after the reconnect carries the new tier",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-state.ac4",
+            "title": "Given an unchanged plan, a grant that expired, or an account Worker that reports no plan, the re-check never closes a socket because of the plan",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-state.ac5",
+            "title": "**End plan** on the admin screen persists `ended_at`, sends the cancel to Creem and preserves the grant and the sign-in of the person; without an admin session or with a wrong csrf value it returns an error and persists nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "creem-setup",
+        "title": "One script creates or checks the six products and the webhook at Creem",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T17:48:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8156",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/billing/catalog.ts",
+            "scripts/anywhere/creem-setup.ts",
+            "scripts/anywhere/creem-setup-lib.ts",
+            "tests/unit/scripts/creem-setup.test.ts",
+            "tests/unit/services/account/billing-catalog.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/creem-setup.test.ts tests/unit/services/account/billing-catalog.test.ts"
+          ],
+          "expected_outputs": [
+            "Both named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8156.md: put numeric prices, tax and the buyer texts into the catalog and write the script against a fake Creem."
+        },
+        "items": [
+          {
+            "id": "creem-setup.ac1",
+            "title": "Against an empty fake Creem the script creates six products and one webhook and prints one `CREEM_PRODUCTS` value that `parseBillingConfig` accepts; a second run sends no write and prints the same value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "creem-setup.ac2",
+            "title": "When one existing product differs in price, currency, period, tax mode, status or mode, the script names the field with both values, exits 1 and sends no write request at all",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "creem-setup.ac3",
+            "title": "No output of any run, also of a failed one, contains the API key or the webhook secret, and the script has no argument that takes either",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "creem-setup.ac4",
+            "title": "`--mode live` with a test key and `--mode test` with a live key: the script rejects both, exits with code 1 and sends no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "creem-setup.ac5",
+            "title": "`billing-catalog.test.ts` rejects a price text in `catalog.ts` that does not match its number of cents",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pay-page",
+        "title": "The account page is honest before the payment and lets a cancelled person buy again",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T17:48:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8156",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/billing/page-sections.ts",
+            "services/account/src/billing/actions.ts",
+            "services/account/src/account-page/page.ts",
+            "tests/unit/services/account/account-page.test.ts",
+            "tests/unit/services/account/billing-actions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/account-page.test.ts tests/unit/services/account/billing-actions.test.ts"
+          ],
+          "expected_outputs": [
+            "Both named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ],
+          "interfaces": [
+            {
+              "name": "ended plan",
+              "expects": "a subscription row with `ended_at` gives no paid access after that time and still counts for `hasLiveRow`"
+            },
+            {
+              "name": "plans anchor",
+              "expects": "the account page has one element with id=\"plans\" on the Billing heading, also while billing is off"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8156.md: change the Billing section, the page before Creem and the two actions."
+        },
+        "items": [
+          {
+            "id": "pay-page.ac1",
+            "title": "The Billing section shows, and the page before Creem shows again, the text that the 100 GB hosted vault and hosted agents are not available yet, before any payment button leads to Creem",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pay-page.ac2",
+            "title": "Given a cancelled plan with paid time left, the page shows its end date and the plan choices, says that a new plan is charged today, and the checkout redirects to Creem instead of answering 409",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pay-page.ac3",
+            "title": "Given a plan in `scheduled_cancel`, the page shows its end date, offers Manage billing and no relay button, and the relay action answers 409 with the text of WI-3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pay-page.ac4",
+            "title": "Given an active plan, a second checkout still answers 409",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pay-page.ac5",
+            "title": "The page has exactly one element with id=\"plans\", also when billing is not configured, and a lapse text names no vault while no `VAULT` binding exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "webhook-alert",
+        "title": "Failing payment webhooks open one GitHub issue for the operator",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T17:48:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8156",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/billing/health.ts",
+            "services/account/src/billing/creem.ts",
+            "services/account/src/billing/admin-view.ts",
+            "services/account/src/maintenance.ts",
+            "services/account/src/routes.ts",
+            "scripts/ci/account-deletion-watch.mjs",
+            "tests/unit/services/account/billing-health.test.ts",
+            "tests/unit/services/account/maintenance.test.ts",
+            "tests/unit/services/account/routes.test.ts",
+            "tests/unit/scripts/account-deletion-watch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/billing-health.test.ts tests/unit/services/account/maintenance.test.ts tests/unit/services/account/routes.test.ts tests/unit/scripts/account-deletion-watch.test.ts"
+          ],
+          "expected_outputs": [
+            "The four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "ended plan",
+              "expects": "a subscription row with `ended_at` gives no paid access after that time and still counts for `hasLiveRow`"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8156.md: compute the three signals, publish them as one boolean and let the existing watch read it."
+        },
+        "items": [
+          {
+            "id": "webhook-alert.ac1",
+            "title": "`GET /healthz/billing` returns failing true for each of the three signals of WI-4 on its own, and false for a healthy account, a plan that was ended, and a cancelled plan past its end",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "webhook-alert.ac2",
+            "title": "The answer of `/healthz/billing` has only the fields `ok` and `failing`, and serving it sends no request to Creem",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "webhook-alert.ac3",
+            "title": "Given a checkout that Creem reports as completed while no event arrived, the hourly run marks it; when the event arrives later, `failing` returns to false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "webhook-alert.ac4",
+            "title": "The watch opens one GitHub issue when `failing` is true, opens no second one while that issue is open, and its title and body contain no account, subscription or checkout id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "webhook-alert.ac5",
+            "title": "The admin screen renders the subscriptions and checkouts behind the signals and the note that Creem stops after five attempts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plan-on-machine",
+        "title": "The CLI and the dashboard show the paid plan and lead to the plans",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T17:48:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8156",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/account/client.ts",
+            "src/cli/commands/account/status.ts",
+            "cli/account.mdx",
+            "src/dashboard/server/services/directory-client.ts",
+            "src/dashboard/server/services/account-view.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "src/dashboard/server/services/relay-client.ts",
+            "src/dashboard/server/services/directory-rtc.ts",
+            "src/lib/mcp/connector/dial.ts",
+            "src/lib/remote-access/anywhere-status.ts",
+            "packages/contracts/src/connect.ts",
+            "packages/contracts/src/connect-view.ts",
+            "packages/contracts/src/mcp-relay.ts",
+            "services/connect/src/directory-state.ts",
+            "services/connect/src/inbox.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/accountApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/AccountCard.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/directoryApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/PublicMcpRelayPanel.tsx",
+            "src/dashboard/frontend/src/components/bots/BotConnectDialog.tsx",
+            "src/dashboard/frontend/src/components/bots/BotsPage.tsx",
+            "tests/unit/cli/account/status.test.ts",
+            "src/dashboard/server/services/__tests__/account-view.test.ts",
+            "src/dashboard/server/services/__tests__/directory-client.test.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/AccountCard.test.tsx",
+            "packages/contracts/src/__tests__/connect.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/account/status.test.ts src/dashboard/server/services/__tests__/account-view.test.ts src/dashboard/server/services/__tests__/directory-client.test.ts src/dashboard/server/services/__tests__/relay-client.test.ts packages/contracts/src/__tests__/connect.test.ts tests/unit/services/connect/directory-state.test.ts tests/unit/services/connect/inbox.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/AccountCard.test.tsx src/components/Settings/anywhere/__tests__/PublicMcpRelayPanel.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The named test files pass",
+            "The type-check ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-8"
+          ],
+          "interfaces": [
+            {
+              "name": "status fields",
+              "expects": "`pan account status --json` prints `plan` (free, tester or anywhere), `relay`, `inbox`, `maxMachines` and `lapsedAt`"
+            },
+            {
+              "name": "plans anchor",
+              "expects": "the account page has one element with id=\"plans\" on the Billing heading, also while billing is off"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8156.md: widen the plan types, print and show the plan, and put the way to the plans into the shared texts."
+        },
+        "items": [
+          {
+            "id": "plan-on-machine.ac1",
+            "title": "`pan account status` prints the plan as Free account, Tester, Anywhere or Anywhere with the relay, and for a lapsed plan the date it ended; `--json` prints the fields of the interface \"status fields\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-on-machine.ac2",
+            "title": "The Account card shows the same four names, reads the plan again after the directory reports a new tier, and no longer says that paid plans are invite-only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-on-machine.ac3",
+            "title": "For a free account the card renders exactly one **See plans** link; it and the links on the Bots page, in its dialog and in the Public MCP panel open the account page at #plans",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-on-machine.ac4",
+            "title": "The refusal returned for a fourth machine, a missing direct path, the relay, Public MCP through overdeck.ai and the inbox contains account.overdeck.ai/account#plans exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-on-machine.ac5",
+            "title": "Without an account, linking by LAN and Tailscale and webhook triggers over Tailscale Funnel return the same results as before, and no page renders a new notice about them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "test-env",
+        "title": "A test deployment that cannot touch live data, and the tool that checks every place",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T17:48:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "infra",
+          "issueLabel": "pan-8156",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "test-run"
+          ],
+          "files_scope": [
+            "services/account/wrangler.jsonc",
+            "services/connect/wrangler.jsonc",
+            "scripts/anywhere/billing-live-check.ts",
+            "scripts/anywhere/billing-live-check-lib.ts",
+            "tests/unit/services/account/test-environment.test.ts",
+            "tests/unit/scripts/billing-live-check.test.ts",
+            "docs/ACCOUNT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/test-environment.test.ts tests/unit/scripts/billing-live-check.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "The docs check prints no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "status fields",
+              "expects": "`pan account status --json` prints `plan` (free, tester or anywhere), `relay`, `inbox`, `maxMachines` and `lapsedAt`"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8156.md: write both Wrangler environments, their guard test and the check tool; deploy nothing."
+        },
+        "items": [
+          {
+            "id": "test-env.ac1",
+            "title": "`test-environment.test.ts` fails when `env.test` of either Worker has no own `routes`, names a live host, Worker, service or database id, or lacks a binding that the live part has",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-env.ac2",
+            "title": "`npx wrangler deploy --dry-run --env test` in both service folders exits 0, names only the test Worker, and prints no warning that a custom domain moves to another Worker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-env.ac3",
+            "title": "`billing-live-check.ts` rejects the live account host, the live connect host and api.creem.io for every command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-env.ac4",
+            "title": "Against local Workers `agree` prints one line each for the page, `/v1/me`, the CLI, the machine limit, the relay, the inbox and the MCP host name, and exits 1 when one of them differs from `--expect`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-env.ac5",
+            "title": "No command prints a device token, a session or the webhook secret, and the file with the tokens has mode 0600",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "test-run",
+        "title": "The nine cases ran in Creem's test mode and every place agreed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T17:48:47Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "test",
+          "issueLabel": "pan-8156",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-8156/cases.md",
+            "tests/fixtures/creem/*.json",
+            "tests/unit/services/account/billing-recorded-events.test.ts",
+            "services/account/wrangler.jsonc",
+            "services/connect/wrangler.jsonc"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/billing-recorded-events.test.ts"
+          ],
+          "expected_outputs": [
+            "The named test file passes with the recorded events"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-10",
+            "FR-4",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "status fields",
+              "expects": "`pan account status --json` prints `plan` (free, tester or anywhere), `relay`, `inbox`, `maxMachines` and `lapsedAt`"
+            },
+            {
+              "name": "plans anchor",
+              "expects": "the account page has one element with id=\"plans\" on the Billing heading, also while billing is off"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8156.md: ask the operator once, deploy the test Workers, run the case table and record the evidence."
+        },
+        "items": [
+          {
+            "id": "test-run.ac1",
+            "title": "The question to the operator lists the database, Workers, host names, cron and cost at Cloudflare, and the evidence records the yes with its date before the first deploy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-run.ac2",
+            "title": "`.pan/uat/pan-8156/cases.md` contains one entry for each of the nine cases with time, commit, what happened, the lines of `agree` and the text of the Account card, read in an isolated browser; each entry is marked real or synthetic",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-run.ac3",
+            "title": "For the failed renewal the evidence shows paid access on day 6 and the free plan on day 8, with the relay and the inbox refused on a machine that stayed connected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-run.ac4",
+            "title": "For the last founding place exactly one of the two buyers reaches Creem at the founding price, and the page then shows no founding price",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-run.ac5",
+            "title": "`billing-recorded-events.test.ts` applies each masked event from `tests/fixtures/creem/` once, twice and in reverse order and ends with the same plan",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-handover",
+        "title": "Runbook, user docs, legal check, landing draft and the rollout issue",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T17:48:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8156",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ACCOUNT-SERVICE.md",
+            "anywhere.mdx",
+            "configuration/remote-access.mdx",
+            "docs/legal/EVIDENCE.md",
+            "changelog.d/pan-8156.md",
+            ".pan/notes/held-changelog/pan-4294.md",
+            ".pan/uat/pan-8156/cases.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npx vitest run tests/unit/docs/legal-pages.test.ts"
+          ],
+          "expected_outputs": [
+            "The docs check prints no error",
+            "legal-pages.test.ts passes"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-8156.md: write what the operator and the buyer read, and hand over the live steps."
+        },
+        "items": [
+          {
+            "id": "docs-handover.ac1",
+            "title": "`docs/ACCOUNT-SERVICE.md` contains the section \"Running the paid plans\", which tells for a refund, a dispute, a plan that does not work, an unresolved subscription and the alert: where to look, what to press and what to write to the buyer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-handover.ac2",
+            "title": "`anywhere.mdx` and `configuration/remote-access.mdx` state what the paid plan has today and what it does not have yet, name the four plans as the card shows them, and quote the messages exactly as the code has them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-handover.ac3",
+            "title": "`cases.md` lists each checked legal paragraph with the code or event that proves it; when a paragraph does not match, the rollout issue shows its old and new words, and `docs/legal/privacy.md` and `terms.md` keep their approved words",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-handover.ac4",
+            "title": "A draft pull request in eltmon/overdeck-landing shows a pricing page with the prices of `catalog.ts` and the same list of what is not available yet, and it is linked in the rollout issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-handover.ac5",
+            "title": "The rollout issue lists the live steps in the order of WI-8, asks for each yes on its own, contains the opening of sign-up and the held changelog text, and no live product, key or deploy exists before those answers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "service-state",
+        "to": "pay-page",
+        "type": "blocks"
+      },
+      {
+        "from": "creem-setup",
+        "to": "pay-page",
+        "type": "blocks"
+      },
+      {
+        "from": "service-state",
+        "to": "webhook-alert",
+        "type": "blocks"
+      },
+      {
+        "from": "creem-setup",
+        "to": "test-env",
+        "type": "blocks"
+      },
+      {
+        "from": "pay-page",
+        "to": "test-run",
+        "type": "blocks"
+      },
+      {
+        "from": "webhook-alert",
+        "to": "test-run",
+        "type": "blocks"
+      },
+      {
+        "from": "plan-on-machine",
+        "to": "test-env",
+        "type": "blocks"
+      },
+      {
+        "from": "test-env",
+        "to": "test-run",
+        "type": "blocks"
+      },
+      {
+        "from": "test-run",
+        "to": "docs-handover",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

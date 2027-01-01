@@ -179,6 +179,7 @@ function markReady(issueId = 'PAN-821') {
 
 function renderFeature(ui: ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(['conversations'], []); // Read, so the unfolded row shows its rows (PAN-8276).
   return render(
     <QueryClientProvider client={client}>
       <DialogProvider>{ui}</DialogProvider>
@@ -187,7 +188,7 @@ function renderFeature(ui: ReactElement) {
 }
 
 function openFeatureContextMenu() {
-  const featureRow = screen.getByText('Test Feature').closest('button');
+  const featureRow = screen.getByText('Test Feature').closest('a');
   expect(featureRow).not.toBeNull();
   fireEvent.contextMenu(featureRow!);
   return screen.getByRole('menu');
@@ -286,7 +287,7 @@ describe('FeatureItem', () => {
 
     const chip = await screen.findByRole('link', { name: 'B11 in order book Active campaign' });
     const issueId = screen.getByText('PAN-821');
-    expect(chip).toHaveAttribute('href', '/orders?book=active-book');
+    expect(chip).toHaveAttribute('href', '/backlog/orders?book=active-book');
     expect(chip).toHaveTextContent('B11');
     expect(chip).not.toHaveTextContent('· book');
     expect(chip).not.toHaveTextContent('Active campaign');
@@ -712,6 +713,22 @@ describe('FeatureItem', () => {
 
     fireEvent.click(screen.getByTestId('chevron-down'));
     expect(issueView()).toHaveAttribute('data-density', 'rail');
+  });
+
+  it('is one link to the issue; the row menu opens on the title and not on the number (PAN-8072)', () => {
+    const onSelect = vi.fn();
+    renderFeature(<FeatureItem feature={makeFeature({ sessions: [makeSession()], stateLabel: 'Done' })} isSelected={false} onSelect={onSelect} title="Test Feature" />);
+    const link = screen.getByText('Test Feature').closest('a')!;
+    expect(link).toHaveAttribute('href', '/issues/PAN-821');
+    expect(screen.getByText('PAN-821').closest('a')).toBe(link);
+    fireEvent.click(link, { ctrlKey: true });
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.click(link);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+
+    expect(fireEvent.contextMenu(screen.getByText('PAN-821'))).toBe(true);
+    expect(screen.queryByRole('menu')).toBeNull();
+    openFeatureContextMenu();
   });
 
   it('restores expansion state from localStorage on mount', () => {

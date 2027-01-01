@@ -1,0 +1,338 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:45:33.000Z",
+    "updated": "2026-12-31T21:42:30.699Z",
+    "author": "overdeck",
+    "description": "Plan for PAN-8208: Route delegations by capability, refuse targets that lack it, and record why"
+  },
+  "plan": {
+    "id": "pan-8208",
+    "title": "Route delegations by capability, refuse targets that lack it, and record why",
+    "status": "running",
+    "author": "agent:codex",
+    "sequence": 4,
+    "created": "2026-12-30T21:45:33.000Z",
+    "updated": "2026-12-31T21:42:30.699Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8208",
+        "label": "PAN-8208",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8207",
+        "label": "Prerequisite PAN-8207",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8211",
+        "label": "Prerequisite PAN-8211",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "agent-fleets"
+    ],
+    "narratives": {
+      "Problem": "Make capability requirements enforceable and every selection explainable across CLI and MCP. Use the shared decision record from PAN-8211.",
+      "Proposal": "Prerequisites: PAN-8207 (tags), PAN-8211 (log). Follow .pan/drafts/pan-8208.md. A requester may supply task input. Only a separately authenticated operator with the relevant grant may approve a sensitive effect. Never derive that grant from chat text, task ownership, schedule creation, relay identity or worker ancestry.",
+      "NonGoals": "Do not publish a release or broaden credentials. Respect the original issue scope."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "resolve",
+          "expected": "Two eligible analytics targets select the policy preference. Equal preferences produce the same winner independent of registry order.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Route delegations by capability, refuse targets that lack it, and record why"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "resolve",
+            "criterion": "resolve.ac1"
+          }
+        },
+        {
+          "id": "guard",
+          "expected": "A named mismatch fails through CLI and MCP. A recorded operator exception allows only the named job and cannot carry over to a retry with changed inputs.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Route delegations by capability, refuse targets that lack it, and record why"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "guard",
+            "criterion": "guard.ac1"
+          }
+        },
+        {
+          "id": "explain",
+          "expected": "A matched job shows the target and tags, and its log opens the actual decision even after a policy change.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Route delegations by capability, refuse targets that lack it, and record why"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "explain",
+            "criterion": "explain.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "CLI, MCP and worker admission must share a single matcher. Splitting their rollout would leave a route that ignores required tags. The extra paths are the two reference pages, skill instructions and design notes.",
+      "canonicalFilename": "2026-12-30-PAN-8208-route-delegations-by-capability-refuse-targets-that-lack-it-and-record-why.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "resolve",
+        "title": "Match all required capabilities",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:45:33.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8208",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/agent-directory.ts",
+            "src/lib/agents/worker/start.ts",
+            "src/dashboard/server/routes/self-workers.ts",
+            "src/lib/fleet/match-resolve.ts",
+            "src/lib/fleet/__tests__/match-resolve.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/fleet/__tests__/match-resolve.test.ts"
+          ],
+          "expected_outputs": [
+            "The resolve test shows that two eligible analytics targets select the policy preference. Equal preferences produce the same winner independent of registry order.",
+            "An absent tag or split set across two targets returns a specific refusal. An offline or ungranted target is never selected."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Add a pure matcher with normalized tag intersection, current visibility, grant and reachability filters, optional ordered policy preferences and stable qualified ID tie breaking. Accept a task type, required tags and optional named target. Return missing capabilities or no eligible combination without leaking hidden candidates. When no tags are supplied, label a direct choice by description. Expose a versioned policy input for PAN-8209 and test preference behavior with a fixture before it lands. Follow FR-1. In `src/lib/fleet/match-resolve.ts` add `resolveMatch`. Integrate with `src/dashboard/server/services/agent-directory.ts`, `src/lib/agents/worker/start.ts`, `src/dashboard/server/routes/self-workers.ts`. Cover both outcomes in `src/lib/fleet/__tests__/match-resolve.test.ts`. See WI-1 of .pan/drafts/pan-8208.md."
+        },
+        "items": [
+          {
+            "id": "resolve.ac1",
+            "title": "The resolve test shows that two eligible analytics targets select the policy preference. Equal preferences produce the same winner independent of registry order.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resolve.ac2",
+            "title": "An absent tag or split set across two targets returns a specific refusal. An offline or ungranted target is never selected.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guard",
+        "title": "Enforce requirements in every delegation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:45:33.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8208",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/worker.ts",
+            "src/lib/mcp/tools-delegate.ts",
+            "src/lib/mcp/server.ts",
+            "src/dashboard/server/routes/workers.ts",
+            "src/lib/fleet/match-guard.ts",
+            "src/lib/fleet/__tests__/match-guard.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/fleet/__tests__/match-guard.test.ts"
+          ],
+          "expected_outputs": [
+            "A named mismatch fails through CLI and MCP. A recorded operator exception allows only the named job and cannot carry over to a retry with changed inputs.",
+            "An agent-provided override flag gives no privilege. A lost grant between preview and dispatch blocks launch."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Support pan worker run --capability mobile-qa,screenshots and corresponding delegate_task fields, plus read-only match_capability(task, capabilities). Run the matcher again at admission, including named targets. Allow only a separately verified operator exception for a tag mismatch, bound to the job and target with a reason. No grant, reachability, approval or vendor write exception. Follow FR-2. In `src/lib/fleet/match-guard.ts` add `guardMatch`. Integrate with `src/cli/commands/worker.ts`, `src/lib/mcp/tools-delegate.ts`, `src/lib/mcp/server.ts`, `src/dashboard/server/routes/workers.ts`. Cover both outcomes in `src/lib/fleet/__tests__/match-guard.test.ts`. See WI-2 of .pan/drafts/pan-8208.md."
+        },
+        "items": [
+          {
+            "id": "guard.ac1",
+            "title": "A named mismatch fails through CLI and MCP. A recorded operator exception allows only the named job and cannot carry over to a retry with changed inputs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard.ac2",
+            "title": "An agent-provided override flag gives no privilege. A lost grant between preview and dispatch blocks launch.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "explain",
+        "title": "Explain the selected specialist",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:45:33.000Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8208",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/AgentsDirectory.tsx",
+            "src/lib/cloister/review-route-records.ts",
+            "src/dashboard/frontend/src/components/Agents/directory/match-explain.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/__tests__/match-explain.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Agents/directory/__tests__/match-explain.test.tsx"
+          ],
+          "expected_outputs": [
+            "A matched job shows the target and tags, and its log opens the actual decision even after a policy change.",
+            "Choosing by description records no synthetic tag match. An unauthorized viewer sees no private candidate names."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Write the candidate snapshot and exclusions visible to the caller, normalized tags, chosen target, policy version, rule, override and selection reason to the existing PAN-8211 delegation ID. Render one compact line in the conversation linked to detail. Preserve refusal records and label free choices accurately. Follow FR-3. In `src/dashboard/frontend/src/components/Agents/directory/match-explain.tsx` add `ExplainMatch`. Integrate with `src/dashboard/frontend/src/components/chat/ConversationPanel.tsx`, `src/dashboard/frontend/src/components/Agents/directory/AgentsDirectory.tsx`, `src/lib/cloister/review-route-records.ts`. Cover both outcomes in `src/dashboard/frontend/src/components/Agents/directory/__tests__/match-explain.test.tsx`. See WI-3 of .pan/drafts/pan-8208.md."
+        },
+        "items": [
+          {
+            "id": "explain.ac1",
+            "title": "A matched job shows the target and tags, and its log opens the actual decision even after a policy change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explain.ac2",
+            "title": "Choosing by description records no synthetic tag match. An unauthorized viewer sees no private candidate names.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:45:33.000Z",
+        "metadata": {
+          "kind": "docs",
+          "difficulty": "simple",
+          "issueLabel": "pan-8208",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "reference/agents-directory.mdx",
+            "reference/workers.mdx",
+            "sync-sources/skills/pan-worker/SKILL.md",
+            "docs/agent-fleets/match.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "reference/agents-directory.mdx shows how to match all required capabilities with prerequisites, a refusal and a recovery path.",
+            "docs/agent-fleets/match.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Explain how to match all required capabilities in reference/agents-directory.mdx and reference/workers.mdx and sync-sources/skills/pan-worker/SKILL.md. Include prerequisites, a worked example, who may approve, failure recovery and how to stop it. In docs/agent-fleets/match.md record state ownership, authorization checks and the test evidence for resolve, guard, explain. Keep module headers in sync."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "reference/agents-directory.mdx shows how to match all required capabilities with prerequisites, a refusal and a recovery path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "docs/agent-fleets/match.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "resolve",
+        "to": "guard",
+        "type": "blocks"
+      },
+      {
+        "from": "guard",
+        "to": "explain",
+        "type": "blocks"
+      },
+      {
+        "from": "explain",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

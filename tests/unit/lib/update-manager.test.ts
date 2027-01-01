@@ -137,7 +137,7 @@ describe('install', () => {
 
     const snapshot = manager.getSnapshot();
     expect(snapshot.phase).toBe('ready');
-    expect(snapshot.error).toMatch(/^Installed 1\.2\.4, but pan sync failed:/);
+    expect(snapshot.error).toMatch(/^Installed 1\.2\.4, but its skills and hooks could not be set up: ENOENT\. Overdeck tries again after a restart\.$/);
   });
 });
 

@@ -226,7 +226,7 @@ describe('Slack install flow (PAN-6141 WI-8)', () => {
     expect(t.slackCalls).toEqual([]);
   });
 
-  it('after the owner check, redirects to Slack with the eleven scopes, the callback URL and the state', async () => {
+  it('after the owner check, redirects to Slack with the twelve scopes, the callback URL and the state', async () => {
     const t = setup();
     const { state } = await t.rawState();
     const res = (await ownerFlow(t, state)).owner;
@@ -240,7 +240,7 @@ describe('Slack install flow (PAN-6141 WI-8)', () => {
       redirect_uri: `${BASE}/i/slack/callback`,
       state,
     });
-    expect(target.searchParams.get('scope')?.split(',')).toHaveLength(11);
+    expect(target.searchParams.get('scope')?.split(',')).toHaveLength(12);
     expect(t.slackCalls).toEqual([]);
   });
 

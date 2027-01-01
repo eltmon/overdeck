@@ -1,3 +1,5 @@
+import type { ManagedBotSharedFact } from './managed-bot-memory';
+
 /** `GET /api/memory/facts` (PAN-7923): the active curated facts of each store, with links to their evidence. */
 
 /** Whether cited evidence is as it was. Only `changed` and `gone` mean that the fact may be out of date. */
@@ -23,4 +25,6 @@ export interface MemoryFactView {
 
 export interface MemoryFactsResponse {
   stores: { scope: 'project' | 'user' | 'machine'; facts: MemoryFactView[] }[];
+  /** What managed bots tell everybody who may ask them about this project (PAN-8189). Absent when there is nothing. */
+  botFacts?: ManagedBotSharedFact[];
 }

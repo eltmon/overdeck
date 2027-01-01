@@ -43,6 +43,11 @@ export interface SelfCallerDeps {
   getConversationByName: (name: string) => { cwd: string; tmuxSession: string; issueId: string | null } | null;
 }
 
+/** D-2: the parentId a worker started for `caller` records, as `pan worker run` would. */
+export function workerParentOf(caller: SelfCaller): string {
+  return caller.agentKind === 'agent' ? caller.agentId : caller.tmuxSession ?? `conv-${caller.agentId}`;
+}
+
 const defaultDeps: SelfCallerDeps = { getAgentState, getConversationByName };
 
 const notAnAgentToken: SelfCallerResult = { ok: false, status: 403, body: NOT_AN_AGENT_TOKEN };

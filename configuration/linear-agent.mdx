@@ -12,7 +12,7 @@ When Overdeck's Linear app is installed for your Linear workspace, people on the
 Any Linear workspace can install Overdeck's Linear app. Start the install from Overdeck: Linear's app directory does not list the app. You need:
 
 - admin rights in that Linear workspace;
-- an overdeck.ai account (invite-only for now);
+- an overdeck.ai account (free; sign in with any GitHub account);
 - a machine whose Linear key belongs to that workspace.
 
 A second Linear workspace needs its own machine, because a machine reads Linear issues with one key ([PAN-6569](https://github.com/eltmon/overdeck/issues/6569); see [Limitations](#limitations)). If you belong to several Linear workspaces, check the workspace name on both of Linear's install screens.
@@ -33,7 +33,7 @@ The machine you install from receives the workspace's events. Other machines of 
 
 The person who installed the app (the installer) can always delegate. Anyone else must be on the installation's allowlist.
 
-The installer's requests start work at once. What anyone else writes in Linear waits in [To approve](/configuration/to-approve) until the installer approves it, and no model reads it before that. The session says "Your message waits for Ed's approval. No model has read it.", and later what was decided. This is so for a delegation, a reply and a mention. **Stop** never waits.
+The installer's requests start work at once. What anyone else writes in Linear waits in [To approve](/configuration/to-approve) until the installer approves it, and no model reads it before that. The installer can also let the messages of a person [go on after a countdown](/configuration/to-approve#approve-automatically-after-a-countdown), unless they stop them. The session says "Your message waits for Ed's approval. No model has read it.", and later what was decided. This is so for a delegation, a reply and a mention. **Stop** never waits.
 
 - **Add people:** in the panel, open **Add people** on the installation and choose **Allow** next to a name, or run `pan integrations allow <name-or-id>`.
 - **Remove people:** press **Remove** next to a name, or run `pan integrations disallow <name-or-id>`. The installer cannot be removed.
@@ -121,7 +121,7 @@ Reply in the session to answer a question that it shows. A reply of anyone but t
 Write `@Overdeck` and a question in a comment on an issue that is not delegated to Overdeck. Your machine answers in the session that the mention opens, and it never starts work on the issue. A mention of anyone but the installer waits in [To approve](/configuration/to-approve) first. There the installer can tick **Show me the answer first**: the session then reads "The answer waits for Ed." until they send the answer.
 
 - **The issue's agent is running.** The comment goes to that agent as a message: "Sent your comment to the agent working on ENG-42. Its progress shows in the Overdeck dashboard on this machine.".
-- **No agent is running.** A conversation in the team's Overdeck project reads the issue and your comment and answers. Overdeck posts "Looking into your comment on ENG-42 in Mind Your Now.", then the conversation's answer as its reply. The conversation is told not to start work, edit files or open pull requests; for implementation work it tells you to delegate the issue.
+- **No agent is running.** A conversation in the team's Overdeck project reads the issue and your comment and answers. Overdeck posts "Looking into your comment on ENG-42 in Mind Your Now.", then the conversation's answer as its reply. The conversation is told not to start work, edit files or open pull requests; for implementation work it tells you to delegate the issue. Overdeck marks each line break of the answer so that Linear keeps it; only a paragraph that was wrapped at a fixed width flows together.
 - **Another person's comment on the issue waits, or was decided.** Linear sends the discussion of the issue as one text, so Overdeck cannot take a single comment out of it. While a comment there waits in [To approve](/configuration/to-approve#when-an-agent-starts-on-the-same-issue), or was declined, the conversation gets "A comment of another person waits for the owner." instead of the discussion. When all of them were approved, or you edited this mention, it gets no discussion. It always gets your comment, the issue's ID and its link.
 - **Reply in the session** to continue the conversation: "Passed your reply to the conversation about ENG-42.", then its next answer. If the conversation has ended, Overdeck answers "That conversation has ended. Mention Overdeck again to start a new one.".
 - **Stop** in the session stops the conversation: "Stopped the conversation. Its transcript stays in the Overdeck dashboard on this machine.".
@@ -130,6 +130,32 @@ Write `@Overdeck` and a question in a comment on an issue that is not delegated 
 - **A mention with no text**: "Overdeck got the mention but no text. Mention Overdeck again with a question or a request in the same comment.".
 
 A reply in a session whose run has ended, or in a session that was refused, is handled as a mention.
+
+## Ask a named bot
+
+A [managed bot](/configuration/bots#managed-bots) can answer on the issues of a Linear team. It gets only what names it. Every other delegation and mention works as described above.
+
+**Before you start:** the Linear app is installed, [delegation is on](#turn-on-delegation), and you have a managed bot that uses Claude Code on the computer that receives the requests. The people who should ask it are [allowed to delegate](#who-can-delegate).
+
+**An example.** `Release Echo` should answer for the team `ENG`:
+
+1. Open **Bots → Show accounts → Connect a bot**. Choose the bot and your Linear workspace.
+2. Write `ENG` under **Teams**, and check Ada under **Who can ask it**.
+3. Press **Show what would happen**. It sends nothing and saves nothing. Then press **Connect**.
+4. Ada comments on `ENG-42`: `@Overdeck bot:release-echo why does this fail?`
+5. You approve Ada's comment, as [every request of another person](/configuration/to-approve). The session reads "Release Echo works on it. The answer comes here.", and then the answer.
+
+Or give the issue the label `bot:release-echo` and delegate it to Overdeck. The bot then gets the issue, and no agent starts for it. A reply in the same session goes to the same bot. A new comment or delegation needs the name or the label again; without it, Overdeck takes it as before. An issue that an agent works on already keeps its agent, unless the comment names a bot.
+
+Two bot names or labels, a name that no bot of this team has, and a person who may not ask the bot start nothing. The session says why, for example "Nothing started: no bot with this name can be reached here."
+
+**Who may approve.** Only you, signed in to Overdeck. Being the assignee or the author of the issue gives nobody that right, and a reply in Linear approves nothing. Steps that wait are [on the Bots page](/configuration/to-approve#steps-of-a-managed-bot).
+
+**When an answer is missing,** press **Show answers** at the workspace on the **Bots** page. It says what became of each answer and why, and **Open the chat** shows the text. Overdeck tries again for up to a day when Linear is not reached, and looks for the first try before each new one. After you changed what the reason names, ask again.
+
+**To stop it,** press **Stop** in the session, or write `@Overdeck bot:release-echo stop`. To end it for the whole workspace, press **Disconnect** on the **Bots** page. Connecting again sends nothing old.
+
+This was tested with a stand-in for Linear, not yet in a real workspace.
 
 ## What Linear shows
 

@@ -15,6 +15,7 @@ import { issueProjectPath } from '../../../../lib/issue-project-path.js';
 import { prepareHarnessLaunch } from '../../../../lib/harness-binary.js';
 import { googleHarnessRefusal } from '../../../../lib/harness-policy.js';
 import { generateLauncherScript } from '../../../../lib/launcher-generator.js';
+import { launchWorkspaceEnv } from '../../../../lib/fleet/owner-restrict.js';
 import { prepareAgentLaunchAccess } from '../../../../lib/mcp/agent-injection.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../../lib/pan-dir/types.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
@@ -220,7 +221,7 @@ const postPlanningMessageRoute = HttpRouter.add(
         const paneAlive = isRemote ? false : await plannerIsLive(sessionName);
 
         if (paneAlive) {
-          // PAN-6360 trigger 1: a planner still on the old Claude account moves first; a failed move delivers nothing.
+          // PAN-6360 trigger 1: a planner refused for the old Claude account moves first; a failed move delivers nothing.
           const accountMove = await ensureOnCurrentClaudeAccount(sessionName, 'composer');
           if (accountMove.outcome === 'failed') {
             return jsonResponse({ error: `Not delivered: moving the planner to the current Claude account failed: ${accountMove.error}` }, { status: 502 });
@@ -352,7 +353,7 @@ Continue the PLANNING session. Do NOT implement anything.
           launcherScript,
           generateLauncherScript({
             role: 'plan',
-            workingDir: agentCwd,
+            workingDir: agentCwd, workspaceEnv: await launchWorkspaceEnv(agentCwd),
             baseCommand: msgCmdWithArgs,
             overdeckEnv: { agentId: sessionName, issueId, sessionType: 'plan' },
             gitGuardMode: 'default',

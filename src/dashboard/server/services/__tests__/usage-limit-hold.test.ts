@@ -13,6 +13,26 @@ import type { LegacyConversation } from '../../../../lib/overdeck/conversations.
 import { paneChoiceFromText } from '../../../../lib/session-pane-choice.js';
 import type { TerminalBackend } from '../../../../lib/terminal-backends/types.js';
 
+// PAN-8335: a test can turn the host into Windows: its reading, no CPU PSI, no load.
+const windows = vi.hoisted(() => ({ reading: null as { totalBytes: number; freeBytes: number } | null }));
+vi.mock('../proc-memory.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../proc-memory.js')>();
+  return {
+    ...actual,
+    readProcMemory: async () => (windows.reading
+      ? actual.windowsMemorySnapshot(windows.reading.totalBytes, windows.reading.freeBytes)
+      : actual.readProcMemory()),
+  };
+});
+vi.mock('../../../../lib/system-health/cpu-psi.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../lib/system-health/cpu-psi.js')>();
+  return { ...actual, readCpuPsi: async () => (windows.reading ? { someAvg10: null, someAvg60: null } : actual.readCpuPsi()) };
+});
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  return { ...actual, platform: () => (windows.reading ? 'win32' : actual.platform()) };
+});
+
 const herdr = vi.hoisted(() => ({ findHerdrAgentPane: vi.fn(async () => null) }));
 vi.mock('../../../../lib/terminal-backends/herdr.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/terminal-backends/herdr.js')>()),
@@ -37,6 +57,7 @@ vi.mock('../../../../lib/overdeck/conversation-message.js', async (importOrigina
 
 const { USAGE_LIMIT_RESUME_MESSAGE } = await import('../../../../lib/usage-limit-hold.js');
 const { jsonResponse } = await import('../../http-helpers.js');
+const { readGovernorReserves, resetGovernorModeForTests } = await import('../../../../lib/cloister/memory-governor.js');
 const {
   DIALOG_CLOSE_WAIT_MS,
   MESSAGE_RETRY_MS,
@@ -560,6 +581,31 @@ describe('usage-limit resume run', () => {
     await finishRun();
     expect(world.answers).toHaveLength(1);
     expect(getUsageLimitHoldSnapshot().run?.waitingForPressure).toBe(false);
+  });
+
+  it('waits with little memory on Windows and resumes with enough, through the real governor (PAN-8335)', async () => {
+    const { pressureBand: _stub, ...withRealGovernor } = deps();
+    _resetUsageLimitHoldForTests(withRealGovernor);
+    const { hardBytes, recoveryBytes } = readGovernorReserves();
+    const enough = recoveryBytes + 1024 ** 3;
+    resetGovernorModeForTests();
+    windows.reading = { totalBytes: 2 * enough, freeBytes: hardBytes / 2 };
+    try {
+      holdAgents('agent-a');
+      await scanUsageLimitHolds();
+
+      startUsageLimitResumeAll('operator');
+      await vi.advanceTimersByTimeAsync(PRESSURE_WAIT_MS * 3);
+      expect(getUsageLimitHoldSnapshot().run).toMatchObject({ state: 'running', waitingForPressure: true });
+      expect(world.answers).toEqual([]);
+
+      windows.reading = { totalBytes: 2 * enough, freeBytes: enough };
+      await finishRun();
+      expect(world.answers).toHaveLength(1);
+    } finally {
+      windows.reading = null;
+      resetGovernorModeForTests();
+    }
   });
 
   it('ends a run on Stop while the pressure wait stays soft', async () => {

@@ -1,7 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../tests/helpers/overdeck-test-db.js';
+import { ownVendorForTest } from '../../fleet/__tests__/own-vendor.js';
 
 import { cookies } from '../agent-cookies.js';
-import { agentCaller, observeHarness } from './agent-observe-fakes.js';
+import { agentCaller, observeHarness, operatorCaller } from './agent-observe-fakes.js';
 
 // PAN-6043 WI-8: browser_cookies on the tab's profile.
 
@@ -61,5 +64,36 @@ describe('cookies', () => {
     const h = harness({ profileId: 'default', viewers: 1 });
     await expect(cookies(h.rt, agentCaller(), { action: 'get' })).rejects.toMatchObject({ code: 'browser_profile_data_denied' });
     expect(h.context.cookies).not.toHaveBeenCalled();
+  });
+});
+
+describe('cookies of a vendor whose write access has one owner (PAN-8213)', () => {
+  let odb: ReturnType<typeof setupOverdeckTestDb>;
+  beforeEach(() => {
+    odb = setupOverdeckTestDb();
+    ownVendorForTest();
+  });
+  afterEach(() => teardownOverdeckTestDb(odb));
+
+  it.each([
+    { action: 'get', url: 'https://github.com/' },
+    { action: 'get', url: 'https://api.github.com/user' },
+    { action: 'set', name: 'sid', value: '1', domain: '.github.com' },
+    { action: 'set', name: 'sid', value: '1', domain: 'GitHub.com' },
+    { action: 'set', name: 'sid', value: '1', url: 'https://github.com/' },
+    { action: 'delete', name: 'sid', url: 'https://github.com/' },
+    { action: 'delete', name: 'sid', domain: 'github.com' },
+  ] as const)('refuses an agent on a tab of another site: %o', async (input) => {
+    const h = harness({ jar: [cookie('sid', '.github.com')] });
+    await expect(cookies(h.rt, agentCaller(), input)).rejects.toMatchObject({ code: 'browser_vendor_owned', detail: { vendor: 'github' } });
+    for (const call of [h.context.cookies, h.context.addCookies, h.context.clearCookies]) expect(call).not.toHaveBeenCalled();
+  });
+
+  it('leaves out a cookie of the vendor wherever it comes from, and keeps everything for the operator', async () => {
+    const h = harness({ jar: [cookie('sid', '.github.com'), cookie('sid', 'a.test')] });
+    expect((await cookies(h.rt, agentCaller(), { action: 'get' })).cookies).toEqual([cookie('sid', 'a.test')]);
+    expect(await cookies(h.rt, agentCaller(), { action: 'delete', name: 'sid' })).toMatchObject({ deleted: 1 });
+    expect(h.context.clearCookies.mock.calls).toEqual([[{ name: 'sid', domain: 'a.test', path: '/' }]]);
+    expect((await cookies(h.rt, operatorCaller, { tabId: 'tab-1', action: 'get', url: 'https://github.com/' })).cookies).toHaveLength(2);
   });
 });

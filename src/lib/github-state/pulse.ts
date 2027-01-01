@@ -14,10 +14,14 @@
  * PAN-7683: a quiet repository gets a short question: its newest pull request and the count of the open ones, not
  * their lists. `pulse-marks.ts` says what the answer proves.
  *
+ * PAN-8314: only the finished ones are asked for their body, for the lines that name their ticket. A body is no
+ * connection, so it costs nothing, but the open list is long and repeats.
+ *
  * PAN-7902: of a repository with more than 1000 open pull requests only the own part is asked for (`own-part.ts`): by
  * number, by branch, and those that the signed-in account opened. `headRefName` also finds pull requests from forks.
  */
 import { aboutRequest } from '../github-quota/about.js';
+import { referenceLinesOf } from '../issue-pr-reference.js';
 import type { PrFacts } from './types.js';
 import { pulseAskers } from './pulse-askers.js';
 
@@ -118,7 +122,7 @@ export function pulseQuery(targets: readonly PulseTarget[]): string {
     if (short) return `${start} newest:pullRequests(first:1,${NEWEST}){nodes{number updatedAt}} open:pullRequests(states:OPEN){totalCount}}`;
     return start
       + (own ? ' open:pullRequests(states:OPEN){totalCount}' : ` open:pullRequests(states:OPEN,first:${openPage},${NEWEST}){totalCount nodes{...H}}`)
-      + ` finished:pullRequests(states:[MERGED,CLOSED],first:${finishedPage},${NEWEST}){nodes{...P}}`
+      + ` finished:pullRequests(states:[MERGED,CLOSED],first:${finishedPage},${NEWEST}){nodes{...P body}}`
       + numbers.map((number) => ` p${number}:pullRequest(number:${number}){...H}`).join('')
       + (own?.branches ?? []).map((branch, at) => ` h${at}:pullRequests(states:OPEN,headRefName:${JSON.stringify(branch)},first:${BRANCH_PAGE},${NEWEST}){nodes{...H}}`).join('')
       + `${ciBranch === undefined ? '' : ` ci:ref(qualifiedName:${JSON.stringify(`refs/heads/${ciBranch}`)}){...B}`}}`
@@ -140,6 +144,7 @@ interface RawPullRequest {
   number: number;
   state: string;
   title: string;
+  body?: string | null;
   isDraft: boolean;
   updatedAt: string;
   mergedAt: string | null;
@@ -193,6 +198,7 @@ function pullRequestOf(row: RawPullRequest, failed: boolean): PulsePullRequest {
       state: row.state === 'OPEN' ? 'open' : row.state === 'MERGED' ? 'merged' : 'closed',
       title: row.title, isDraft: row.isDraft, updatedAt: row.updatedAt, mergedAt: row.mergedAt, closedAt: row.closedAt,
       headBranch: row.headRefName, headSha: row.headRefOid, baseBranch: row.baseRefName, fromFork: row.isCrossRepository, author: login,
+      ...(typeof row.body === 'string' ? { referenceLines: referenceLinesOf(row.body) } : {}),
       ...(row.state === 'MERGED' ? { mergeCommitSha: row.mergeCommit?.oid ?? null } : {}),
       ...(row.state === 'OPEN' && mergeable !== undefined && !failed ? { mergeable: mergeable === 'MERGEABLE' ? true : mergeable === 'CONFLICTING' ? false : null } : {}),
       ...(row.reviewDecision !== undefined && !failed ? { reviewDecision: row.reviewDecision } : {}),

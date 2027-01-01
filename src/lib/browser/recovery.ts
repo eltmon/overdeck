@@ -14,6 +14,8 @@
  * - Engine loss (Overdeck): a context close the host did not ask for leaves every tab on it
  *   Unloaded{restored}; the next operation relaunches. Three failed relaunches within 10
  *   minutes set every tab without a page Unavailable{reason, message} until a manual load.
+ * - Failed start (PAN-8201): the reason and message are one line in the dashboard log, once
+ *   until the engine starts again, because every tab operation tries again.
  * - Wake (Overdeck): the awake clock publishes a system resume when its heartbeat shows the
  *   process did not run; the host keeps the clock read while it has live tabs.
  */
@@ -21,6 +23,7 @@ import type { BrowserTabLifecycle } from '@overdeck/contracts';
 import { Effect } from 'effect';
 import type { BrowserContext } from 'playwright-core';
 
+import { browserErrorText } from './engine-log.js';
 import type { BrowserEngineFailure } from './engine.js';
 import type { BrowserHostHooks, BrowserHostInternals, ServerTab } from './host-types.js';
 import { getSystemAwakeClock } from './lifecycle/awake-clock.js';
@@ -71,6 +74,7 @@ export function createRecovery(internals: BrowserHostInternals, options: Recover
   const closedContexts = new WeakSet<BrowserContext>();
   let relaunchFailures: number[] = [];
   let engineLost = false;
+  const printedStartFailures = new Set<string>();
 
   const crashedLifecycle = (tab: ServerTab): BrowserTabLifecycle => ({
     _tag: 'Crashed',
@@ -154,7 +158,14 @@ export function createRecovery(internals: BrowserHostInternals, options: Recover
   };
 
   const onEngineStartFailed = (failure: BrowserEngineFailure) => {
-    if (!engineLost || failure.reason === 'engine_installing') return;
+    // A running download is no failure; the tab opens when it finishes.
+    if (failure.reason === 'engine_installing') return;
+    const line = `[browser] The browser engine did not start (${failure.reason}): ${browserErrorText(failure.message)}`;
+    if (!printedStartFailures.has(line)) {
+      printedStartFailures.add(line);
+      internals.warn(line);
+    }
+    if (!engineLost) return;
     const now = internals.now();
     relaunchFailures = [...relaunchFailures.filter((at) => now - at < RELAUNCH_WINDOW_MS), now];
     if (relaunchFailures.length < RELAUNCH_LIMIT) return;
@@ -218,6 +229,7 @@ export function createRecovery(internals: BrowserHostInternals, options: Recover
     onPartitionClosed: unloadContextTabs,
     onEngineStartFailed,
     onEngineStarted: () => {
+      printedStartFailures.clear();
       engineLost = false;
       relaunchFailures = [];
     },

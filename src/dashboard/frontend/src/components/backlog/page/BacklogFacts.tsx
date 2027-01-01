@@ -21,6 +21,8 @@ export interface BacklogFactsProps {
   rows: readonly BacklogRow[];
   slots: { inUse: number; free: number } | null;
   onJump: (target: FactTarget) => void;
+  /** Only keeps the room, so that the list below stays where it is when the facts are known (PAN-8285). */
+  reserve?: boolean;
 }
 
 function Fact({ target, value, word, caption, dot, onJump }: {
@@ -37,7 +39,7 @@ function Fact({ target, value, word, caption, dot, onJump }: {
   );
 }
 
-export function BacklogFacts({ lanes, scan, keptAt, rows, slots, onJump }: BacklogFactsProps) {
+export function BacklogFacts({ lanes, scan, keptAt, rows, slots, onJump, reserve = false }: BacklogFactsProps) {
   const { building, review, ready, stalled } = lanes ?? { building: 0, review: 0, ready: 0, stalled: 0 };
   const inProgress = building + review + ready + stalled;
   const laneWords = ([[building, 'building'], [review, 'in review'], [ready, 'to merge'], [stalled, 'stalled']] as const)
@@ -52,7 +54,7 @@ export function BacklogFacts({ lanes, scan, keptAt, rows, slots, onJump }: Backl
   const after = next.slice(1, 3).map((row) => row.issueId);
   const slotWords = slots && slots.free > 0 ? 'An agent slot is free' : 'When a slot opens';
   return (
-    <div className={styles.facts} data-testid="backlog-facts">
+    <div className={`${styles.facts}${reserve ? ' invisible' : ''}`} inert={reserve} data-testid={reserve ? 'backlog-facts-room' : 'backlog-facts'}>
       <Fact target="lanes" value={lanes ? inProgress : '…'} word="in progress" dot={inProgress > 0 && !keptAt ? 'live' : undefined} caption={laneCaption} onJump={onJump} />
       {next.length > 0
         ? <Fact target="next" value={next[0]!.issueId} word="starts next" caption={after.length > 0 ? `${slotWords}, then ${joinIssues(after)}` : slotWords} onJump={onJump} />

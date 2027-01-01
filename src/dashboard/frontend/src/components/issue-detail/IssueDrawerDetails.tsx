@@ -4,7 +4,7 @@
  * Left column: the assignee and the epics, the issue's text, why it waits (PAN-8032), the latest of its work
  * story (PAN-8026), its time, the pipeline as a table (one row per phase, with its agent and
  * outcome), the reviewers, and live activity. Right column:
- * verification gates, the workspace, the test stack with the app and every stack
+ * verification gates, when it merges (PAN-8036), the workspace, the test stack with the app and every stack
  * action (PAN-8031), and a link to the Skills tab.
  *
  * It must not import `drawer/DrawerAgentSession` or `IssueDetailShell`.
@@ -53,10 +53,12 @@ import { PartOfEpics } from './PartOfEpics';
 import { useIssueRepositories } from './useIssueRepositories';
 import { issueWorkspaceRows, useWorkspaceRegistry } from '../frame/workspaceRegistry';
 import { useOpenIssueFolder } from '../issue-link/useOpenIssueFolder';
-import { memberMergeState, mergeFootnote, trackerName, trackerOwnsStatus } from '../workspace/ticketWorkspaceText';
+import { trackerName } from '../../lib/ticketStatus';
+import { memberMergeState, mergeFootnote, trackerOwnsStatus } from '../workspace/ticketWorkspaceText';
 import { pickupStageFor } from '../backlog/pickupStatus';
 import { WhyItWaits } from '../backlog/WhyItWaits';
 import { AcceptancePanel } from '../factory-results';
+import { WhenItMerges } from './WhenItMerges';
 
 export interface IssueDrawerDetailsProps {
   issueId: string;
@@ -456,6 +458,7 @@ export function IssueDrawerDetails({
           </button>
         </section>
         <AcceptancePanel issueId={issueId} variant="details" onOpenAcceptance={() => onOpenTab('acceptance')} />
+        <WhenItMerges issueId={issueId} headingClass={HEADING_CLASS} />
         <section data-section="DrawerWorkspaceSection" data-testid="drawer-details-workspace">
           <h3 className={HEADING_CLASS}>Workspace</h3>
           <WorkspaceSection issueId={issueId} bare />

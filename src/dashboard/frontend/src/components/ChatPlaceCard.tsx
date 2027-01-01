@@ -1,7 +1,8 @@
 /**
  * ChatPlaceCard — the owner used Overdeck in a Slack channel or Google Chat space for the first time
- * (PAN-7895). Only they can use it there until they allow people. **Add people** opens Settings with
- * the people of that place, which also ends the notice; **Not now** ends it at once. Non-blocking.
+ * (PAN-7895). Only they can use it there until they allow people. **Add people** opens the dialog with
+ * the people of that place (`ChatPlaceDialog`, PAN-8220), and in a new tab the same list in Settings;
+ * **Not now** ends the notice at once. Non-blocking.
  *
  * The name of the place is text of other people and renders as React text only.
  */
@@ -12,12 +13,13 @@ import type { ChatPlaceNoticeRow } from '@overdeck/contracts';
 import type { Decision } from '../lib/useDecisions';
 import { useNow } from '../hooks/useNow';
 import { formatRelativeTime } from '../lib/formatRelativeTime';
-import { type AddPeopleTarget, addPeoplePath, openAddPeople } from './Settings/anywhere/addPeopleLink';
+import { openNeedsYouDialog } from '../lib/needsYouDialogStore';
+import { type AddPeopleTarget, addPeoplePath } from './Settings/anywhere/addPeopleLink';
 import { apiError, isOk } from './Settings/anywhere/anywhereApi';
 import { CHAT_PLACES_QUERY_KEY, endChatPlace } from './Settings/anywhere/integrationsApi';
 import styles from './styles/decisions.module.css';
 
-function headline({ provider, label }: ChatPlaceNoticeRow): string {
+export function headline({ provider, label }: ChatPlaceNoticeRow): string {
   const kind = provider === 'slack' ? 'Slack channel' : 'Google Chat space';
   return `Overdeck is now in ${label ? `the ${kind} “${label}”` : `a ${kind}`}`;
 }
@@ -35,7 +37,7 @@ export function ChatPlaceCard({ decision }: { decision: Decision }) {
   const handleAdd = (event: MouseEvent) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    openAddPeople(target);
+    openNeedsYouDialog({ key: `decision:${decision.id}`, decision });
   };
 
   const handleNotNow = async () => {

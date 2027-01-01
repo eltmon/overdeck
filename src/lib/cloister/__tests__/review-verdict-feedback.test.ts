@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   resolveProjectFromIssueSync: vi.fn(),
@@ -7,9 +9,13 @@ const mocks = vi.hoisted(() => ({
   messageAgent: vi.fn(),
   resolveIssueFeedbackTarget: vi.fn(),
   markWorkspaceStuck: vi.fn(),
+  runGh: vi.fn(),
 }));
 
-vi.mock('../../projects.js', () => ({
+vi.mock('../../github-quota/run-gh.js', async (original) => ({ ...(await original<object>()), runGh: mocks.runGh }));
+
+vi.mock('../../projects.js', async (original) => ({
+  ...(await original<object>()),
   resolveProjectFromIssueSync: mocks.resolveProjectFromIssueSync,
 }));
 
@@ -39,6 +45,7 @@ vi.mock('../../agents.js', () => ({
   messageAgent: mocks.messageAgent,
 }));
 
+import { privateTicketRepo, TICKET, ticketJson, type PrivateTicketRepo } from '../../../../tests/helpers/private-ticket-repo.js';
 import { deliverReviewVerdictFeedback } from '../review-verdict-feedback.js';
 
 describe('deliverReviewVerdictFeedback', () => {
@@ -78,5 +85,47 @@ describe('deliverReviewVerdictFeedback', () => {
       specialist: 'review-agent',
       feedbackPath: '/tmp/overdeck/workspaces/feature-pan-1917/.pan/feedback/001-review-agent-blocked.md',
     }));
+  });
+});
+
+describe('the comment on the pull request (PAN-8090)', () => {
+  const REPORT = `## Verdict: CHANGES_REQUESTED\n\n## Blocking Findings\n\n### [correctness] It counts too much — \`src/a.ts:12\`\n\nThe ticket says: ${TICKET.body}\n\n### [requirements] ${TICKET.title} — \`src/b.ts\`\n\nStill lost.\n`;
+  let number = 800;
+  let repo: PrivateTicketRepo;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    repo = privateTicketRepo(`ABC-${++number}`);
+    const run = join(repo.workspace, '.pan', 'review', 'run-1');
+    mkdirSync(run, { recursive: true });
+    writeFileSync(join(run, 'synthesis.md'), REPORT);
+    mocks.resolveProjectFromIssueSync.mockReturnValue({ projectKey: 'app', projectName: 'App', projectPath: repo.source });
+    mocks.writeFeedbackFile.mockResolvedValue({ success: true, filePath: join(repo.workspace, 'feedback.md') });
+    mocks.resolveIssueFeedbackTarget.mockReturnValue({ needsYou: true, reason: 'none' });
+    mocks.runGh.mockImplementation(async (args: string[]) => ({ stdout: args[0] === 'issue' ? ticketJson() : '' }));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    repo.remove();
+  });
+
+  const deliver = async () => {
+    await deliverReviewVerdictFeedback({ issueId: repo.id, verdict: 'blocked', notes: 'top blocker', workspacePath: repo.workspace, prUrl: 'https://github.com/o/code/pull/7', runId: 'run-1' });
+    const args = mocks.runGh.mock.calls.map(([one]) => one as string[]).find((one) => one.some((part) => part.startsWith('body=')))!;
+    return { comment: args.find((part) => part.startsWith('body='))!.slice('body='.length), file: mocks.writeFeedbackFile.mock.calls[0]![0].markdownBody as string };
+  };
+
+  it('has the verdict and the findings of a private ticket, and the file has the report', async () => {
+    const { comment, file } = await deliver();
+    expect(comment).toBe(`# Review CHANGES REQUESTED for ${repo.id}\n\n2 findings:\n\n- [correctness] It counts too much — \`src/a.ts:12\`\n- Finding in \`src/b.ts\`\n\nThe report is in the workspace.`);
+    expect(file).toContain(REPORT.trim());
+  });
+
+  it('is the whole report in a project with one repository', async () => {
+    repo.register({ issues_repo: undefined });
+    const { comment, file } = await deliver();
+    expect(comment).toBe(file);
+    expect(comment).toContain(REPORT.trim());
   });
 });

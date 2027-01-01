@@ -39,8 +39,9 @@ export async function connectClient(
   tools?: readonly OverdeckTool[],
   isolated = false,
   isBot = false,
+  isManagedBot = false,
 ): Promise<Client> {
-  const server = createOverdeckMcpServer({ api, scopes, isAgent, isolated, isBot }, tools);
+  const server = createOverdeckMcpServer({ api, scopes, isAgent, isolated, isBot, isManagedBot }, tools);
   const client = new Client({ name: 'test', version: '0.0.0' });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);

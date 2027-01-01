@@ -43,6 +43,7 @@ vi.mock('../../../../src/cli/commands/vault/allow-secret.js', () => ({ allowSecr
 vi.mock('../../../../src/cli/commands/vault/evict.js', () => ({ evictCommand: mocks.evictCommand }));
 vi.mock('../../../../src/cli/commands/vault/restore.js', () => ({ restoreCommand: mocks.restoreCommand }));
 
+import { VaultOfflineError, VaultRefusedError } from '../../../../src/lib/vault/store/types.js';
 import { registerVaultCommands } from '../../../../src/cli/commands/vault/index.js';
 
 function program(): Command {
@@ -89,5 +90,22 @@ describe('pan vault Commander wiring', () => {
     await program().parseAsync(['node', 'pan', 'vault', 'setup', '/srv/vault.git', '--passphrase-file', '/tmp/p']);
 
     expect(mocks.setupCommand.mock.calls[0]).toEqual(['/srv/vault.git', expect.objectContaining({ passphraseFile: '/tmp/p' })]);
+  });
+
+  it.each([
+    [new VaultRefusedError('signed-out', 'Not signed in.'), 'Not signed in.'],
+    [new VaultOfflineError('fetch failed'), 'The vault is unreachable: fetch failed'],
+  ])('prints one line and exits 1 when the backend refuses or is away (%s)', async (error, line) => {
+    mocks.showCommand.mockRejectedValueOnce(error);
+    const printed = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => { throw new Error('exited'); }) as never);
+    try {
+      await expect(program().parseAsync(['node', 'pan', 'vault', 'show', 'x'])).rejects.toThrow('exited');
+      expect(printed.mock.calls).toEqual([[line]]);
+      expect(exit).toHaveBeenCalledWith(1);
+    } finally {
+      printed.mockRestore();
+      exit.mockRestore();
+    }
   });
 });

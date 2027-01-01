@@ -1,0 +1,232 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T14:53:35Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8327: The version in the top bar is missing on screens narrower than 1360 pixels, for example Windows at 150 percent",
+    "updated": "2026-12-31T14:54:45.148Z"
+  },
+  "plan": {
+    "id": "pan-8327",
+    "title": "The version in the top bar is missing on screens narrower than 1360 pixels, for example Windows at 150 percent",
+    "status": "running",
+    "uid": "8181bedb-f395-447c-bee2-a77788e71906",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T14:53:35Z",
+    "updated": "2026-12-31T14:54:45.148Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8327",
+        "label": "PAN-8327",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "top-bar",
+      "layout",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "The top bar hides the version below 1360 px, and below 1760 px beside the network notice, so a 1920 px display at 150 % never shows it.",
+      "Proposal": "The version shows from 900 px, and the search box, sized by the room it really has, gives way for it before the breadcrumb does.",
+      "NonGoals": "- Do not change the bar below 900 px; the version stays in the Help menu and the phone's settings there.\n- Do not change the Help menu itself; it already shows the version at every width.\n- Do not change the widths or the text of the network notice, or when it becomes a sign at the health dot.\n- Do not promise that every rare combination of signs fits: beside the network notice, a further sign such as \"To approve\" can still make the bar too full below about 1150 px, less than it does today.\n- Do not change the size of the desktop app's window, or treat Windows differently from other systems.\n- Do not add a setting, a request or a script that measures the bar at run time."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The search box gives way first, down to its icon; then the breadcrumb. A long conversation title gives way before both.",
+        "rationale": "PRD D-1: the issue allows the search box to become narrower first, and measurements show that this is enough."
+      },
+      {
+        "summary": "Beside the network notice, the low-cost chip shows only its icons below 1760 px.",
+        "rationale": "PRD D-3: it already does so below 1280 px, and it frees the room that keeps the breadcrumb whole at 1280 px."
+      },
+      {
+        "summary": "A canary's long version is cut where the bar is narrow.",
+        "rationale": "PRD D-4: a release fits whole, and the tooltip has the full canary version."
+      },
+      {
+        "summary": "\"v<newer> available\" keeps its present widths, and \"Update\" stands for it elsewhere.",
+        "rationale": "PRD D-5: the issue asks for \"Update\" to follow the rule, not for the long text."
+      },
+      {
+        "summary": "Beside the network notice the bar can still be too full below about 1150 px when a further sign shows.",
+        "rationale": "PRD \"Measured\": in each measured state the bar is less full than today, and the issue names no further signs."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "version-from-900",
+          "expected": "From 900 CSS pixels up the top bar shows the version, also while the network notice shows.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The version is visible in the top bar from 900 CSS pixels up, on every system, also while the network notice shows."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "version-from-900",
+            "criterion": "version-from-900.ac1"
+          }
+        },
+        {
+          "id": "nothing-pushed-out",
+          "expected": "The version pushes neither the breadcrumb, the search box nor a status sign out of the bar, and no two parts overlap.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It must not push the breadcrumb, the search box or the status signs out of the bar, and nothing may overlap."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "version-from-900",
+            "criterion": "version-from-900.ac2"
+          }
+        },
+        {
+          "id": "update-same-rule",
+          "expected": "\"Update\" shows at the same widths as the version.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "\"Update\" (a newer version is known) follows the same rule."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "version-from-900",
+            "criterion": "version-from-900.ac3"
+          }
+        },
+        {
+          "id": "below-900-unchanged",
+          "expected": "Below 900 px the version is not in the bar and stays where the phone shows it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Below 900 it stays where the phone shows it today."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "version-from-900",
+            "criterion": "version-from-900.ac4"
+          }
+        },
+        {
+          "id": "help-at-every-width",
+          "expected": "The Help menu shows the version at every width, and the docs say so.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "check that the Help menu shows it too, and say so in the docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "version-from-900",
+            "criterion": "version-from-900.ac4"
+          }
+        }
+      ],
+      "sizeJustification": "About 260 changed lines in one subsystem of code, the dashboard's top bar. The other counted subsystems are the pages that state the old widths (docs, features), the pictures and the changelog entry, which must change together with the layout.",
+      "canonicalFilename": "2026-12-31-PAN-8327-the-version-in-the-top-bar-is-missing-on-screens-narrower-than-1360-pixels-for-example-windows-at-150-percent.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "version-from-900",
+        "title": "Show the version in the top bar from 900 px, and let the search box make room for it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:53:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/AppChrome.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.test.tsx",
+            "src/dashboard/frontend/src/App/topbar/VersionLink.tsx",
+            "src/dashboard/frontend/src/App/topbar/Breadcrumb.tsx",
+            "src/dashboard/frontend/src/components/LowCostModePill.tsx",
+            "src/dashboard/frontend/tests/pan-7787-version.spec.ts",
+            "docs/design/pan-8327/*.png",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/DESKTOP-APP.md",
+            "features/mission-control.mdx",
+            "features/desktop-app.mdx",
+            "changelog.d/pan-8327.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App/AppChrome.test.tsx src/App/topbar/VersionLink.test.tsx src/App/topbar/Breadcrumb.test.tsx src/components/frame/__tests__/LeftColumnFooter.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7787-version.spec.ts tests/pan-7408-network-notices.spec.ts tests/pan-6977-responsive.spec.ts tests/pan-7208-token-rate.spec.ts tests/pan-7212-notices-in-place.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The four named Vitest files pass",
+            "The build ends without an error",
+            "All five Playwright specs pass; pan-7787-version.spec.ts lists its width tests with and without the network notice",
+            "lint:docs reports no error"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8327.md: show the version from 900 px, put the breadcrumb and the search box into one size container that decides which gives way, and correct the test, the docs and the changelog."
+        },
+        "items": [
+          {
+            "id": "version-from-900.ac1",
+            "title": "Given a window of 900, 1024, 1280, 1360 or 1440 px, with and without the longest network notice, when Home of a project is open, then the top bar shows v<version> beside the brand: whole for a release, and cut with the full version in the tooltip for a canary at the widths that PRD D-4 names.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "version-from-900.ac2",
+            "title": "Given the same widths and states with the breadcrumb \"mind-your-now / Home\", low-cost mode and the rate 999k/min, then a browser test measures that no two parts of the bar overlap, that the last one ends inside the bar's padding, and that the search box and each status sign show; the breadcrumb is whole at each width without the notice and from 1280 px with it. Given a 60-character conversation title and no notice, then the title is cut and the search box keeps at least 85 px at 900 px and 200 px at 1440 px.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "version-from-900.ac3",
+            "title": "Given a newer version is known, then the same place shows \"Update\" at 900, 1024, 1280 and 1360 px and beside the notice, and \"v<newer> available\" at 1440 px without the notice, under the same overlap test.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "version-from-900.ac4",
+            "title": "Given a window of 899 px, then the top bar shows no version, and Help in the navigation drawer shows it; at 1280 px Help shows it too. features/mission-control.mdx and features/desktop-app.mdx state that the top bar shows the version from 900 px and that Help shows it at every width, and neither names 1360 or 1760 px for it any more.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "version-from-900.ac5",
+            "title": "docs/design/pan-8327/ contains pictures of the top bar at 1280 px in light and in dark, with and without the network notice, and the pull request shows them; changelog.d/pan-8327.md contains a Fixed entry that names the 900 px.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

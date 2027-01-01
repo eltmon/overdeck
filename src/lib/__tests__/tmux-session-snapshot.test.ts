@@ -98,6 +98,18 @@ describe('tmuxSessionNameSnapshot (PAN-5812)', () => {
     expect(names.has('conv-legacy')).toBe(true);
   });
 
+  it('marks only a failure that is not stored as failed (PAN-8358)', async () => {
+    mocks.tmuxExecAsync.mockRejectedValueOnce(failure('protocol version mismatch'));
+    expect((await readTmuxSessions()).failed).toBe(true);
+    mocks.tmuxExecAsync.mockRejectedValueOnce(failure('no server running on /tmp/tmux-1000/overdeck\n'));
+    expect((await readTmuxSessions()).failed).toBeUndefined();
+
+    __resetTmuxSessionSnapshotForTests();
+    expect((await readTmuxSessions()).failed).toBeUndefined();
+    mocks.resolveHostTool.mockReturnValue(null);
+    expect((await readTmuxSessions()).failed).toBeUndefined();
+  });
+
   it('returns an empty set without spawning when tmux is not installed (ac3)', async () => {
     mocks.resolveHostTool.mockReturnValue(null);
     expect((await tmuxSessionNameSnapshot()).size).toBe(0);

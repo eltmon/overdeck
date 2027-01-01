@@ -2,11 +2,11 @@ import { existsSync, readFileSync, readdirSync, statSync, type Stats } from 'nod
 import { join } from 'node:path';
 
 import { Context, Effect, Layer, Schema } from 'effect';
-import { and, desc, eq, gte, like, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, like, sql } from 'drizzle-orm';
 import { integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import { isEffortLevel, EffortLevelSchema } from '@overdeck/contracts';
+import { CostBasis, isEffortLevel, EffortLevelSchema } from '@overdeck/contracts';
 
-import { CostArchive, CostArchiveLive, Db, DbLive, EventBus, EventBusLive } from './infra.js';
+import { CostArchive, CostArchiveLive, Db, DbLive, EventBus, EventBusLive, type OverdeckDrizzleDatabase } from './infra.js';
 import { createCostWritePacer, toCostEventRow, writeCostEventsPaced, type CostWritePacer } from './cost-batch.js';
 import { IssueId, type IssueId as IssueIdType } from './issues.js';
 import {
@@ -15,7 +15,6 @@ import {
   createBudget as createBudgetImpl,
   deleteBudget as deleteBudgetImpl,
 } from '../cost.js';
-import { councilIdOfWorker } from '../agents/worker/ids.js';
 import type { CostBudget } from '../cost.js';
 import { parseOhmypiSessionCostResultSync } from '../cost-parsers/ohmypi-parser.js';
 import { getOverdeckHome } from '../paths.js';
@@ -23,6 +22,7 @@ import { readLaunchEfforts } from '../session-history.js';
 import { deriveTieredAgentCostRole } from '../agents/tier-metrics.js';
 import { lookupFileReconcileState, recordFileReconcileState, resolveIncrementalOffset, type SkipVerdict } from '../costs/skip-cache.js';
 import { collectCodexCostEvents } from '../costs/codex-collector.js';
+import { issueIdFromAgentName, ohmypiSessionCostEvents } from '../costs/ohmypi-collector.js';
 import { collectPrimeAgentCostEvents } from '../costs/prime-agent-collector.js';
 import { collectGrokCostEvents } from '../costs/grok-collector.js';
 import { collectAntigravityCostEvents } from '../costs/antigravity-collector.js';
@@ -74,6 +74,7 @@ const costEventsTable = sqliteTable('cost_events', {
   accountKey:  text('account_key'),
   cacheWrite1h:  integer('cache_write_1h'),
   contextTokens: integer('context_tokens'),
+  costBasis:     text('cost_basis'),
 });
 
 // ── Entities ─────────────────────────────────────────────────────────────────
@@ -105,6 +106,8 @@ export const CostEvent = Schema.Struct({
   accountKey:  Schema.optional(Schema.NullOr(Schema.String)),
   cacheWrite1h:    Schema.optional(Schema.NullOr(Schema.Number)),
   contextTokens:   Schema.optional(Schema.NullOr(Schema.Number)),
+  // PAN-8204: custom gateway calls only. With 'unknown', `cost` is 0 and means nothing.
+  costBasis:       Schema.optional(Schema.NullOr(CostBasis)),
   // Archive line only: cost_events has no column for these two (PAN-7459).
   correction:      Schema.optional(Schema.Literals(['cache-ttl', 'late-usage'])),
   cacheWriteKnown: Schema.optional(Schema.Number),
@@ -255,11 +258,6 @@ function toRollup(key: string, r: TokenRow & { cost: number | null }, role?: str
   return { key, ...(role ? { role } : {}), cost: r.cost ?? 0, tokens: toTokens(r) };
 }
 
-function issueIdFromAgentName(agentName: string): IssueIdType | null {
-  const match = agentName.match(/(?:^|-)((?:pan|min|aud|krux|cli)-\d+)(?:-|$)/i);
-  return (match?.[1]?.toUpperCase() ?? councilIdOfWorker(agentName)) as IssueIdType | null;
-}
-
 function inferIssueFromPath(path: string | undefined): IssueIdType | null {
   if (!path) return null;
   const match = path.match(/(?:feature[-/])?(pan|min|aud|krux|cli)[-/](\d+)/i);
@@ -270,17 +268,23 @@ function inferIssueFromPiEncodedRootName(name: string): IssueIdType | null {
   return inferIssueFromPath(name.replace(/--+/g, '/'));
 }
 
-function inferPiProvider(model: string, provider: string | null): string | null {
-  if (provider) return provider;
-  const lower = model.toLowerCase();
-  if (lower.includes('kimi') || lower.startsWith('minimax')) return 'custom';
-  if (lower.includes('claude')) return 'anthropic';
-  if (lower.includes('gpt')) return 'openai';
-  if (lower.includes('gemini')) return 'google';
-  return null;
-}
-
 // ── CostResolver — the read door ──────────────────────────────────────────────
+
+/** The query of `CostResolver.recent`, exported so a test can ask SQLite for its plan. */
+export function recentCostEventsQuery(q: OverdeckDrizzleDatabase, limit: number, since?: Date) {
+  const order = since
+    ? [asc(costEventsTable.ts), asc(costEventsTable.id)]
+    : [desc(costEventsTable.ts), desc(costEventsTable.id)];
+  return q
+    .select()
+    .from(costEventsTable)
+    .where(and(
+      since ? gte(costEventsTable.ts, since) : undefined,
+      sql`COALESCE(${costEventsTable.sessionType}, '') <> 'memory-extraction'`,
+    ))
+    .orderBy(...order)
+    .limit(limit);
+}
 
 export class CostResolver extends Context.Service<
   CostResolver,
@@ -301,7 +305,9 @@ export class CostResolver extends Context.Service<
     readonly byBackgroundSource: (hours: number) => Effect.Effect<ReadonlyArray<Rollup>>;
     // GROUP BY issue-id prefix (no project column — extracts from issue_id)
     readonly byProject: () => Effect.Effect<ReadonlyArray<Rollup>>;
-    // Recent events, optional since filter
+    // A page of events without memory-extraction rows. With `since`: the events
+    // at or after it, oldest first, so a caller that passes back the largest `ts`
+    // it got misses none. Without `since`: the newest events, newest first.
     readonly recent: (limit: number, since?: Date) => Effect.Effect<ReadonlyArray<CostEvent>>;
     // Budget reads (budgets.json — separate from cost_events)
     readonly listBudgets: () => Effect.Effect<ReadonlyArray<Budget>>;
@@ -478,12 +484,7 @@ export const CostResolverLive = Layer.effect(
 
     const recent = (limit: number, since?: Date) =>
       Effect.promise(async () => {
-        const rows = await q
-          .select()
-          .from(costEventsTable)
-          .where(since ? gte(costEventsTable.ts, since) : undefined)
-          .orderBy(desc(costEventsTable.ts))
-          .limit(limit);
+        const rows = await recentCostEventsQuery(q, limit, since);
         return rows.map((r) => ({
           ts:          r.ts,
           issueId:     r.issueId ?? null,
@@ -503,6 +504,7 @@ export const CostResolverLive = Layer.effect(
           accountKey:  r.accountKey ?? null,
           cacheWrite1h:  r.cacheWrite1h ?? null,
           contextTokens: r.contextTokens ?? null,
+          costBasis:     r.costBasis ?? null,
         })) as ReadonlyArray<CostEvent>;
       });
 
@@ -865,49 +867,22 @@ export const CostWriterLive = Layer.effect(
                 continue;
               }
 
-              const events = parsed.usageEvents ?? [];
-              if (events.length === 0) {
+              const sessionEvents = ohmypiSessionCostEvents(parsed, { file: sessionFile, agentName: root.agentName, issueId: root.issueId, effortFor });
+              if (sessionEvents.length === 0) {
                 markSkipped(sessionFile, 'no-usage');
                 recordVerdict(sessionFile, st, 'no-usage');
                 continue;
               }
-              const unpricedWarnings = parsed.unpricedModels ?? [];
-              if (unpricedWarnings.length) markSkipped(sessionFile, 'unpriced-model');
-
-              const sessionEvents: CostEvent[] = [];
-              for (const usage of events) {
-                const derivedWarnings = unpricedWarnings
-                  .filter(warning => warning.model === usage.model && warning.provider === usage.provider)
-                  .map(warning => ({ type: 'unpriced-model' as const, ...warning }));
-                const eventWarnings = usage.warnings?.length ? usage.warnings : derivedWarnings;
-                for (const warning of eventWarnings) {
-                  markWarning({ file: sessionFile, reason: warning.reason, provider: warning.provider, model: warning.model });
-                }
-                sessionEvents.push({
-                  ts:          new Date(usage.timestamp),
-                  issueId:     root.issueId,
-                  agentId:     root.agentName,
-                  sessionId:   usage.sessionId,
-                  sessionType: root.sessionType,
-                  provider:    inferPiProvider(usage.model, usage.provider),
-                  model:       usage.model,
-                  input:       usage.input,
-                  output:      usage.output,
-                  cacheRead:   usage.cacheRead,
-                  cacheWrite:  usage.cacheWrite,
-                  cost:        usage.cost,
-                  requestId:   usage.requestId,
-                  sourceFile:  sessionFile,
-                  warnings:    eventWarnings.length > 0 ? eventWarnings : undefined,
-                  effort:      effortFor(usage.sessionId) ?? null,
-                  accountKey:  'unknown',
-                });
+              const unpriced = (parsed.unpricedModels ?? []).length > 0;
+              if (unpriced) markSkipped(sessionFile, 'unpriced-model');
+              for (const warning of sessionEvents.flatMap((event) => event.warnings ?? [])) {
+                markWarning({ file: sessionFile, reason: warning.reason, provider: warning.provider, model: warning.model });
               }
               const r = yield* recordAll(sessionEvents, { dryRun: opts?.dryRun, pacer });
               imported += r.inserted;
               duplicatesSkipped += r.duplicates;
               noteImportedRange(r.earliestEventTs, r.latestEventTs);
-              recordVerdict(sessionFile, st, unpricedWarnings.length ? 'unpriced-model' : 'imported');
+              recordVerdict(sessionFile, st, unpriced ? 'unpriced-model' : 'imported');
               continue;
             }
 

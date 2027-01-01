@@ -371,6 +371,25 @@ export function getIssueTotalCost(issueId: string): number | null {
   return row.grains === 0 ? null : row.total ?? 0;
 }
 
+/**
+ * PAN-4544: one issue's entry of `getCostsByIssue()`, read from that issue's rollup
+ * rows only. Null when the issue has no cost events.
+ */
+export function getIssueCostFromRollup(issueId: string): IssueAggregate | null {
+  const db = getOverdeckDatabase();
+  if (!ensureCostIssueRollup(db)) return getCostForIssueAggregate(issueId);
+  const read = <Row>(sql: string): Row[] => db
+    .prepare(sql.replace('FROM cost_issue_rollup', 'FROM cost_issue_rollup WHERE issue_key = UPPER(?)'))
+    .all(issueId) as Row[];
+  const [aggregate] = Object.values(shapeIssueAggregates(
+    read<IssueTotalsRow>(COST_ISSUE_ROLLUP_READ_SQL.totals),
+    read<IssueModelRow>(COST_ISSUE_ROLLUP_READ_SQL.models),
+    read<IssueStageRow>(COST_ISSUE_ROLLUP_READ_SQL.stages),
+    read<IssueProviderRow>(COST_ISSUE_ROLLUP_READ_SQL.providers),
+  ));
+  return aggregate ?? null;
+}
+
 export interface IssueSessionCost {
   sessionId: string;
   agentId: string | null;

@@ -48,6 +48,14 @@ describe('firstMessage record', () => {
     expect(readFirstMessage('conv-a')?.createdAt).toBe('2026-12-23T10:00:00.000Z');
   });
 
+  it('remembers after a page load whether the server keeps the message (PAN-8248)', () => {
+    rememberFirstMessage({ name: 'conv-a', startWait: null }, { text: 'hello' });
+    rememberFirstMessage({ name: 'conv-b' }, { text: 'hello' });
+    resetFirstMessages();
+    expect(readFirstMessage('conv-a')?.kept).toBe(true);
+    expect(readFirstMessage('conv-b')).not.toHaveProperty('kept');
+  });
+
   it('stores nothing for empty input', () => {
     rememberFirstMessage({ name: 'conv-a' }, { text: '   \n ' });
     rememberFirstMessage({ name: 'conv-b' }, {});

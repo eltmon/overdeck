@@ -1,10 +1,11 @@
 /**
  * Docker bridge-network pool accounting (PAN-3053).
  *
- * Docker's predefined address pools cap how many bridge networks may exist on a
- * host at once. Every bridge network consumes a slot regardless of who created
- * it, so the only correct denominator is the host-wide bridge count — not the
- * subset matching one project's naming convention.
+ * Docker's predefined address pools cap how many bridge networks they can serve
+ * on a host at once. Every bridge network whose subnet lies in one of the pools
+ * consumes a slot regardless of who created it, so the only correct count is
+ * host-wide — not the subset matching one project's naming convention. A network
+ * with a subnet outside the pools takes no slot (PAN-8174).
  *
  * The original detector counted only `overdeck-feature-*_devnet` and compared
  * that against the ~31-network limit. On a host at 31/31 it saw 12 and reported
@@ -34,8 +35,11 @@ export const DEFAULT_DOCKER_BRIDGE_POOL_LIMIT = 31;
 /** Free slots remaining at which the pool is reported as under pressure. */
 const BRIDGE_POOL_WARNING_HEADROOM = 5;
 
-/** Lists every bridge network on the host, one name per line. */
-export const LIST_BRIDGE_NETWORKS_COMMAND = `docker network ls --filter driver=bridge --format '{{.Name}}'`;
+/** Docker's built-in default pools; `172.16.0.0/16` is not among them. */
+const BUILT_IN_POOL_RANGES: readonly string[] = [
+  ...Array.from({ length: 15 }, (_, i) => `172.${17 + i}.0.0/16`),
+  '192.168.0.0/16',
+];
 
 export const DOCKER_DAEMON_JSON_PATH = '/etc/docker/daemon.json';
 
@@ -46,7 +50,7 @@ export interface BridgePoolGroup {
 }
 
 export interface BridgePoolPressure {
-  /** Every bridge network on the host — the quantity the pool limit governs. */
+  /** Every bridge network on the host that uses the pool — the quantity its limit governs. */
   total: number;
   /** Slots the host's pool configuration actually provides. */
   limit: number;
@@ -63,11 +67,99 @@ export interface BridgePoolPressure {
 /** `overdeck-feature-pan-2997_devnet`, `myn-feature-min-852_default`, … */
 const FEATURE_NETWORK_RE = new RegExp(`^(.+?)-feature-(?:${RALLY_ID}|[a-z0-9]+-\\d+)_(?:devnet|default)$`, 'i');
 
-export function parseBridgeNetworkNames(stdout: string): string[] {
+function parseIpv4Cidr(cidr: string): { address: number; prefix: number } | null {
+  const match = cidr.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/);
+  if (!match) return null;
+  const [a, b, c, d, prefix] = match.slice(1).map(Number);
+  if ([a, b, c, d].some((octet) => octet > 255) || prefix > 32) return null;
+  return { address: a * 2 ** 24 + b * 2 ** 16 + c * 2 ** 8 + d, prefix };
+}
+
+/** Whether two IPv4 ranges share an address; false when either is not IPv4 CIDR. */
+export function cidrOverlaps(a: string, b: string): boolean {
+  const left = parseIpv4Cidr(a);
+  const right = parseIpv4Cidr(b);
+  if (!left || !right) return false;
+  const blockSize = 2 ** (32 - Math.min(left.prefix, right.prefix));
+  return Math.floor(left.address / blockSize) === Math.floor(right.address / blockSize);
+}
+
+/** The IPv4 ranges Docker carves its networks from: the declared pools, else the built-in ones. */
+export function dockerPoolRanges(pools: unknown[] | null): string[] {
+  const declared = (pools ?? [])
+    .map((pool) => (pool as { base?: unknown } | null)?.base)
+    .filter((base): base is string => typeof base === 'string' && parseIpv4Cidr(base) !== null);
+  return declared.length > 0 ? declared : [...BUILT_IN_POOL_RANGES];
+}
+
+export interface BridgeNetwork {
+  name: string;
+  /** `com.docker.compose.project`, or empty. */
+  composeProject: string;
+  /** `com.docker.compose.network`, or empty. */
+  composeNetwork: string;
+  /** IPv4 subnets in CIDR form. */
+  subnets: string[];
+  /** Names of the running containers on the network. */
+  inUseBy: string[];
+}
+
+/** PAN-8174: a network uses a place in Docker's pool exactly when its subnet overlaps a pool range. */
+export function usesDockerPool(network: Pick<BridgeNetwork, 'subnets'>, pools: unknown[] | null): boolean {
+  const ranges = dockerPoolRanges(pools);
+  return network.subnets.some((subnet) => ranges.some((range) => cidrOverlaps(subnet, range)));
+}
+
+interface InspectedNetwork {
+  Name: string;
+  Labels?: Record<string, string> | null;
+  IPAM?: { Config?: Array<{ Subnet?: string }> | null } | null;
+  /** By container id; only running containers are listed. */
+  Containers?: Record<string, { Name?: string }> | null;
+}
+
+/** Parses `docker network inspect --format '{{json .}}'`: one JSON object per line. */
+export function parseBridgeNetworks(stdout: string): BridgeNetwork[] {
   return stdout
     .split('\n')
     .map((line) => line.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .map((line) => {
+      const network = JSON.parse(line) as InspectedNetwork;
+      return {
+        name: network.Name,
+        composeProject: network.Labels?.['com.docker.compose.project'] ?? '',
+        composeNetwork: network.Labels?.['com.docker.compose.network'] ?? '',
+        subnets: (network.IPAM?.Config ?? [])
+          .map((config) => config.Subnet ?? '')
+          .filter((subnet) => parseIpv4Cidr(subnet) !== null),
+        inUseBy: Object.values(network.Containers ?? {}).flatMap((container) => (container.Name ? [container.Name] : [])),
+      };
+    });
+}
+
+/** Every bridge network on the host. Throws when Docker cannot answer. */
+export async function listBridgeNetworks(): Promise<BridgeNetwork[]> {
+  const options = { timeout: 15_000, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 } as const;
+  const listed = await execFileAsync('docker', ['network', 'ls', '-q', '--filter', 'driver=bridge'], options);
+  const ids = listed.stdout.split('\n').map((line) => line.trim()).filter(Boolean);
+  if (ids.length === 0) return [];
+  try {
+    const { stdout } = await execFileAsync('docker', ['network', 'inspect', '--format', '{{json .}}', ...ids], options);
+    return parseBridgeNetworks(stdout);
+  } catch (error) {
+    // A network removed between the two calls makes inspect exit 1; the others
+    // are still on stdout.
+    const { code, stdout } = error as { code?: unknown; stdout?: string };
+    if (code === 1 && stdout?.trim()) return parseBridgeNetworks(stdout);
+    throw error;
+  }
+}
+
+/** Names of the bridge networks that use a place in Docker's pool. */
+export async function listPoolNetworkNames(pools: unknown[] | null): Promise<string[]> {
+  const networks = await listBridgeNetworks();
+  return networks.filter((network) => usesDockerPool(network, pools)).map((network) => network.name);
 }
 
 /**
@@ -109,10 +201,23 @@ export function bridgePoolLimitFromPools(pools: unknown[] | null): number | null
   return capacity > 0 ? capacity : null;
 }
 
+/** The pools the daemon itself reports, in the shape of daemon.json; null when it reports none or does not answer. */
+async function askDaemonForPools(): Promise<unknown[] | null> {
+  try {
+    const { stdout } = await execFileAsync('docker', ['info', '--format', '{{json .DefaultAddressPools}}'], { timeout: 15_000, encoding: 'utf8' });
+    const pools = JSON.parse(stdout) as Array<{ Base?: unknown; Size?: unknown }> | null;
+    return Array.isArray(pools) ? pools.map((pool) => ({ base: pool.Base, size: Number(pool.Size) })) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Reads `default-address-pools` from daemon.json. Returns null when the file is
- * missing, unreadable, or declares no pools — which is itself the signal that
- * the host is on Docker's narrow built-in pools.
+ * Reads `default-address-pools` from daemon.json, and asks the daemon when the
+ * file is missing or unreadable, because a rootless daemon or Docker Desktop
+ * keeps its settings elsewhere (PAN-8174). Returns null when no pools are
+ * declared — which is itself the signal that the host is on Docker's narrow
+ * built-in pools.
  */
 export async function readDockerDaemonPools(): Promise<unknown[] | null> {
   try {
@@ -121,7 +226,7 @@ export async function readDockerDaemonPools(): Promise<unknown[] | null> {
     const pools = parsed['default-address-pools'];
     return Array.isArray(pools) ? pools : null;
   } catch {
-    return null;
+    return askDaemonForPools();
   }
 }
 
@@ -168,13 +273,13 @@ export const BRIDGE_POOL_REFUSAL_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * PAN-6752: Docker skips pool subnets that overlap host routes, so it can refuse
- * a new network below the pool-derived limit. A refusal records the bridge count
+ * a new network below the pool-derived limit. A refusal records the used places
  * at that moment so every process (patrol, doctor) learns the real limit.
  */
 export interface BridgePoolRefusal {
   /** ISO time of the refusal. */
   at: string;
-  /** Bridge networks on the host right after the refusal: the real limit. */
+  /** Bridge networks that used the pool right after the refusal: the real limit. */
   total: number;
   /** The pool-derived limit (daemon.json or the default) when it was recorded. */
   poolLimit: number;
@@ -255,32 +360,23 @@ export function resolveBridgePoolLimit(input: {
 }
 
 export interface RecordRefusalDeps {
-  listBridgeNetworkNames: () => Promise<string[]>;
+  listPoolNetworkNames: (pools: unknown[] | null) => Promise<string[]>;
   readPools: () => Promise<unknown[] | null>;
   write: (refusal: BridgePoolRefusal) => Promise<void>;
   now: () => number;
 }
 
-async function listHostBridgeNetworkNames(): Promise<string[]> {
-  const { stdout } = await execFileAsync(
-    'docker',
-    ['network', 'ls', '--filter', 'driver=bridge', '--format', '{{.Name}}'],
-    { timeout: 10_000, encoding: 'utf8' },
-  );
-  return parseBridgeNetworkNames(stdout);
-}
-
-/** FR-2: count bridge networks and record the refusal. Never throws. */
+/** FR-2: count the networks that use the pool and record the refusal. Never throws. */
 export async function recordBridgePoolRefusal(
   deps: Partial<RecordRefusalDeps> = {},
 ): Promise<BridgePoolRefusal | null> {
-  const listNames = deps.listBridgeNetworkNames ?? listHostBridgeNetworkNames;
+  const listNames = deps.listPoolNetworkNames ?? listPoolNetworkNames;
   const readPools = deps.readPools ?? readDockerDaemonPools;
   const write = deps.write ?? ((refusal: BridgePoolRefusal) => writeBridgePoolRefusal(refusal));
   const now = deps.now ?? Date.now;
   try {
-    const [names, pools] = await Promise.all([listNames(), readPools()]);
-    const total = names.length;
+    const pools = await readPools();
+    const total = (await listNames(pools)).length;
     if (total <= 0) return null;
     const refusal: BridgePoolRefusal = {
       at: new Date(now()).toISOString(),

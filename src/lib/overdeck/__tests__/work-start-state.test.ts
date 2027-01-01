@@ -44,7 +44,15 @@ describe('deriveWorkStart', () => {
     const result = deriveWorkStart(facts({
       lastHandoff: { type: 'handoff.retried', at: AT, data: { reason: 'stack-unhealthy', error, nextRetryAt: '2026-09-29T10:00:00.000Z' } },
     }), NOW);
-    expect(result).toEqual({ status: 'not-started', at: AT, error, nextRetryAt: '2026-09-29T10:00:00.000Z' });
+    expect(result).toEqual({ status: 'not-started', at: AT, error, nextRetryAt: '2026-09-29T10:00:00.000Z', waitsFor: 'docker-network' });
+  });
+
+  it.each([
+    ['handoff.deferred', {}, 'retrying'],
+    ['handoff.abandoned', { outcome: 'gave-up' }, 'not-started'],
+  ] as const)('pan-8174: %s after a refused network says what it waits for', (type, data, status) => {
+    const error = 'all predefined address pools have been fully subnetted';
+    expect(deriveWorkStart(facts({ lastHandoff: { type, at: AT, data: { ...data, error } } }), NOW)).toEqual({ status, at: AT, error, waitsFor: 'docker-network' });
   });
 
   it('pan-6748: an interrupted hand-off whose retry the stack refused also reads as not-started', () => {

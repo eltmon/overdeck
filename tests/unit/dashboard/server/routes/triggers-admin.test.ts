@@ -157,6 +157,19 @@ describe('/api/triggers (PAN-4648)', () => {
     expect((await call('PUT', '/api/triggers/trg_000000000000/signing-secret', { secret: 'whsec_rolled_secret' })).status).toBe(404);
   });
 
+  it('gives a trigger a new address, which is in that answer and in no other (PAN-8192)', async () => {
+    const created = await call('POST', '/api/triggers', { name: 'ci', target: { kind: 'conversation', conversation: '20261101-0001' } });
+    const id = created.body.trigger.id as string;
+    const rotated = await call('POST', `/api/triggers/${id}/rotate-url`, {});
+    expect(rotated).toMatchObject({ status: 200, body: { trigger: { id }, urlSecretShownOnce: true } });
+    expect(rotated.body.hookPath).toMatch(new RegExp(`^/hooks/${id}/[0-9a-f]{64}$`));
+    expect(rotated.body.hookPath).not.toBe(created.body.hookPath);
+    const secret = (rotated.body.hookPath as string).split('/').at(-1)!;
+    expect((await call('GET', '/api/triggers')).text).not.toContain(secret);
+    expect(await readFile(join(home, 'triggers.json'), 'utf8')).not.toContain(secret);
+    expect((await call('POST', '/api/triggers/trg_000000000000/rotate-url', {})).status).toBe(404);
+  });
+
   it('401s an uncredentialed request from a non-loopback peer', async () => {
     const gated = Layer.mergeAll(remoteRequestGateLayer, triggersRouteLayer);
     expect((await call('GET', '/api/triggers', undefined, { credential: false, peer: '192.0.2.44', layer: gated })).status).toBe(401);

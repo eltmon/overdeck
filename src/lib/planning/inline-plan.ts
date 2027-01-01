@@ -77,14 +77,18 @@ export function decideInlinePlanning(facts: InlineFacts): InlineDecision {
 
 /**
  * PAN-8059: a project that stays on this computer (`never`) takes the small path, because nothing waits
- * for a push there. Any other refusal names the value as the file has it, a typo included.
+ * for a push there. A private ticket never takes it (PAN-8090), because an inline plan is committed on the
+ * branch. Any other refusal names the value as the file has it, a typo included.
  */
 async function pushRefusalOf(issueId: string): Promise<string | null> {
-  const [{ issuePushPolicy }, { issueStaysLocal }, { issueProjectConfig }] = await Promise.all([
+  const [{ issuePushPolicy }, { issueStaysLocal }, { issueProjectConfig }, { splitWorkflowRefusal }] = await Promise.all([
     import('../projects/push-policy.js'),
     import('../projects/stays-local.js'),
     import('../issue-project-path.js'),
+    import('../projects/plan-place.js'),
   ]);
+  const split = splitWorkflowRefusal(issueId);
+  if (split) return split;
   if (issuePushPolicy(issueId) === 'agent' || issueStaysLocal(issueId)) return null;
   let value: unknown;
   try { value = issueProjectConfig(issueId)?.push_policy; } catch { /* projects.yaml cannot be read */ }

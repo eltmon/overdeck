@@ -30,7 +30,7 @@ State of 2026-12-29, before the epic #8024. Line numbers may have moved. The des
 | Unfolded row in the left column | Shows agents and conversations. The buttons are in the drawer. |
 | Left column, project home | Same rows. A click opens the drawer; "Full page" opens the tab. |
 | Board and List | One page, two layouts, the same filters. |
-| Loop | **Goes.** Questions go to Home, pull requests to Work. |
+| Loop | **Gone** (PAN-8037). Questions are on Home, pull requests in Work, Merge. |
 | Awaiting merge, merge train | **Goes.** Becomes "Merge" in Work, train included. |
 | Backlog | With forecast. |
 | Order books | **Goes.** Become a part of Backlog. |
@@ -116,22 +116,26 @@ State of 2026-12-29, before the epic #8024. Line numbers may have moved. The des
 
 ### Loop
 
+Moved with PAN-8037. The page is gone, and `/loop` and `/work/loop` lead to Home.
+
 | Function | New place |
 |---|---|
-| Start; without a plan it plans and then builds | "Plan and start…", everywhere |
-| Answer and approve with the keyboard | Home and drawer, the same keys |
-| Pull requests, merge | Work, Merge |
-| Issues, questions and pull requests side by side | Ends |
+| Start; without a plan it plans and then builds | Moved: "Plan and start…", everywhere |
+| Answer and approve with the keyboard | Moved: Home and drawer, the same keys |
+| Pull requests, merge, acceptance results | Moved: Work, Merge |
+| Issues, questions and pull requests side by side | Ended |
 
 ### Awaiting merge
 
+Moved with PAN-8036. The page is gone, and `/awaiting-merge` leads to Work, Merge.
+
 | Function | New place |
 |---|---|
-| Merge, retry, cancel, schedule again, ship the version | Work, Merge |
-| Force an approval or a merge | Work, Merge; and Danger in the drawer |
-| Try the change first, batches, rebuild, what to test | Work, Merge |
-| Merge train on or off, for all or one project | Work, Merge |
-| Merge by itself, or hold for me | Work, Merge; and Overview |
+| Merge, retry, cancel, schedule again, ship the version | Moved: Work, Merge |
+| Force an approval or a merge | Moved: Work, Merge; and Danger in the drawer |
+| Try the change first, batches, rebuild, what to test | Moved: Work, Merge |
+| Merge train on or off, for all or one project | Moved: Work, Merge |
+| Merge by itself, or hold for me | Moved: Work, Merge; and Overview |
 
 ### Order books
 
@@ -441,6 +445,8 @@ State of 2026-12-29, before the epic #8024. Line numbers may have moved. The des
 - **auto / hold / default (badge)**: via: src/dashboard/frontend/src/components/AutoMergeToggle.tsx:170; call: POST /api/merge-train/policy/:issueId {policy}; confirm: none; feedback: success: the badge changes at once; failure: it goes back and only the tooltip says why
 
 ### Work, Loop (`work-loop`)
+
+Gone with PAN-8037; the list below is how it was. Where each function went: "Loop" above.
 
 - Code: src/dashboard/frontend/src/components/loop/LoopPage.tsx, LoopIssuesColumn.tsx, LoopQueueColumn.tsx, LoopPrsColumn.tsx
 - Address: /work/loop?project=&q= (old: /loop)
@@ -789,7 +795,7 @@ State of 2026-12-29, before the epic #8024. Line numbers may have moved. The des
 ### Question card with choices (`agent-question-card`)
 
 - Code: src/dashboard/frontend/src/components/needsYou/AgentQuestionCard.tsx
-- Address: none (card inside other places; as a dialog from the top bar and Loop)
+- Address: none (card inside other places; as a dialog from the top bar)
 - A click on the issue: title: nothing; how: the card has no link to an issue; the title only folds the card; other:
 - **&lt;choice>**: via: components/needsYou/AgentQuestionCard.tsx:98-108; call: POST /api/questions/:id/answer (lib/agentQuestions.ts:45); confirm: none; feedback: card changes to 'Sent' in place; careful choices need a second click 'Confirm: X'; failure text in the card
 - **Send (own answer)**: via: components/needsYou/AgentQuestionCard.tsx; call: same; confirm: none; feedback: same
@@ -858,11 +864,11 @@ State of 2026-12-29, before the epic #8024. Line numbers may have moved. The des
 - A click on the issue: title: nothing; how: text only; other:
 - **Send**: via: components/needsYou/FlywheelRequest.tsx; call: message to the conversation conv-flywheel (lib/needsYou/flywheelAnswers.ts); confirm: none; feedback: line changes to 'Sent, …'
 
-### Inline answer in Loop, Board (`needs-you-decision-answer`)
+### Inline answer on the Board (`needs-you-decision-answer`)
 
 - Code: src/dashboard/frontend/src/components/needsYou/DecisionAnswer.tsx
-- Address: none (inside /work/loop Queue and /work/board strip)
-- A click on the issue: title: drawer; how: Board card: id -> onOpenIssue (components/KanbanBoard/factory-answers.tsx:69); Loop: navigateToIssue (components/loop/LoopPage.tsx:177, :245); other:
+- Address: none (inside the strip of /work/board)
+- A click on the issue: title: drawer; how: Board card: id -> onOpenIssue (components/KanbanBoard/factory-answers.tsx:69); other:
 - **&lt;choice> / Send**: via: components/needsYou/PendingQuestionForm.tsx; call: POST /api/agents/:id/answer-question {answers, toolUseId} or POST /api/conversations/:name/message (lib/pendingInputAnswer.ts:8-57); confirm: none; feedback: error text in the card
 - **Approve**: via: components/needsYou/DecisionAnswer.tsx:117; call: POST /api/agents|conversations/:id/plan-action approve-manual (lib/planAction.ts:18); confirm: none; feedback: in place
 - **Read the plan**: via: components/needsYou/DecisionAnswer.tsx:119; call: item.open(); confirm: none; feedback:

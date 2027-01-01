@@ -27,6 +27,10 @@
  * - on `PATCH /api/conversations/<name>/issue` (PAN-6985) for every target, the caller itself
  *   included, because linking widens an isolated conversation's own-issue reach.
  *
+ * PAN-8187: a session that works on a job of a managed bot counts as isolated whatever its role is, and
+ * also while isolation is off. It reaches the routes of `managedBotMayCall` and nothing else: no
+ * conversation, no agent, no worker, no forwarded verb and no socket (`ws-auth.ts`).
+ *
  * Allowed targets (`isolatedTargetAllowed`) are the caller itself, its parent (the agent or
  * conversation that started a worker, or the conversation that launched a lane), the agents and
  * lanes it started, and any agent of its own issue (the work agent, its specialists and its
@@ -48,6 +52,7 @@ import { getAgentState } from '../../lib/agents/agent-state-read.js';
 import { normalizeAgentId } from '../../lib/agents/identity.js';
 import { loadConfigSync } from '../../lib/config-yaml.js';
 import { getConversationByName } from '../../lib/overdeck/conversations.js';
+import { managedBotJobOfSession } from '../../lib/overdeck/managed-bot-runner.js';
 import { getBuiltInDefaultHarness, getProviderForModel } from '../../lib/providers.js';
 import type { RuntimeName } from '../../lib/runtimes/types.js';
 import type { DashboardCredential } from './routes/dashboard-auth.js';
@@ -72,6 +77,8 @@ export interface IsolatedFenceDeps {
   agent(id: string): FenceAgentFacts | null;
   conversation(name: string): FenceConversationFacts | null;
   isolationEnabled(): boolean;
+  /** The managed bot job a session works on, or null (PAN-8187). The stored binding when absent. */
+  botJob?(caller: IsolatedCaller): string | null;
 }
 
 const defaultDeps: IsolatedFenceDeps = {
@@ -94,11 +101,30 @@ export interface IsolatedCaller {
 }
 
 /** The isolated agent a credential speaks for, or null when it is not an isolated agent token (or isolation is off). */
-export function isolatedCallerOf(credential: DashboardCredential | null, deps: Pick<IsolatedFenceDeps, 'isolationEnabled'> = defaultDeps): IsolatedCaller | null {
+export function isolatedCallerOf(credential: DashboardCredential | null, deps: Pick<IsolatedFenceDeps, 'isolationEnabled' | 'botJob'> = defaultDeps): IsolatedCaller | null {
+  const bot = managedBotCallerOf(credential, deps);
+  if (bot !== null) return bot;
   if (!credential || !isIsolatedAgentCredential(credential)) return null;
   if (!deps.isolationEnabled()) return null;
   const token = credential as { agentId: string; agentKind: 'agent' | 'conversation' };
   return { agentId: token.agentId, agentKind: token.agentKind };
+}
+
+/** The session of a managed bot this credential speaks for, or an agent below one; else null. No setting turns it off. */
+export function managedBotCallerOf(credential: DashboardCredential | null, deps: Pick<IsolatedFenceDeps, 'botJob'> = defaultDeps): IsolatedCaller | null {
+  if (credential?.kind !== 'token' || !credential.agentId || !credential.agentKind) return null;
+  const caller: IsolatedCaller = { agentId: credential.agentId, agentKind: credential.agentKind };
+  const job = deps.botJob ? deps.botJob(caller) : managedBotJobOfSession(caller.agentKind, caller.agentId);
+  return job === null ? null : caller;
+}
+
+/** Its own job, the broker, its skills and tools, a suggestion for its notes (PAN-8189), its items (PAN-8190), the work of its chat (PAN-8191), its rules (PAN-8192), what it asks other bots (PAN-8198), and what its harness reports about its own turns. */
+const MANAGED_BOT_CALLS = /^(?:GET \/api\/managed-bots\/(?:jobs\/[^/]+|abilities|abilities\/skill|items|items\/[^/]+|work|rules|rules\/[^/]+|handoffs|handoffs\/[^/]+)|POST \/api\/managed-bots\/(?:effects|suggestions|handoffs|handoffs\/[^/]+\/cancel|jobs\/[^/]+\/stop|items\/[^/]+\/(?:change|state)|rules\/[^/]+\/change|[^/]+\/(?:requests|items|rules|rules\/preview))|POST \/api\/hooks\/(?:turn-complete|user-prompt-submit|permission-event))$/;
+
+function managedBotMayCall(caller: IsolatedCaller, method: string, lower: string): boolean {
+  if (MANAGED_BOT_CALLS.test(`${method} ${lower}`)) return true;
+  const session = caller.agentKind === 'agent' ? caller.agentId : `conv-${caller.agentId}`;
+  return `${method} ${lower}` === `POST /api/agents/${encodeURIComponent(session).toLowerCase()}/heartbeat`;
 }
 
 /**
@@ -206,9 +232,8 @@ export function defaultHarnessForModel(model: string): string {
   return loadConfigSync().config.providerHarnesses?.[provider] ?? getBuiltInDefaultHarness(provider) ?? 'claude-code';
 }
 
-export interface LaunchChoiceDeps {
+export interface LaunchChoiceDeps extends Pick<IsolatedFenceDeps, 'isolationEnabled' | 'botJob'> {
   harnessForModel(model: string): string;
-  isolationEnabled(): boolean;
 }
 
 const defaultLaunchDeps: LaunchChoiceDeps = { harnessForModel: defaultHarnessForModel, isolationEnabled: agentIsolationEnabled };
@@ -285,6 +310,8 @@ const ISSUE_MEMBERS_PATH = /^\/api\/issues\/[^/]+\/members\/?$/;
 /** `PATCH /api/conversations/<name>/issue` (PAN-6985): linking widens an isolated conversation's
  * own-issue reach, so the write is fenced for every target, the caller itself included. */
 const CONVERSATION_ISSUE_LINK_PATH = /^\/api\/conversations\/[^/]+\/issue\/?$/;
+/** PAN-8192: a rule starts agents later. Of the isolated agents, only the session of a managed bot writes one, and `managedBotMayCall` judges that before. */
+const BOT_RULE_PATH = /^\/api\/managed-bots\/(?:rules\/[^/]+\/change|[^/]+\/rules(?:\/preview)?)\/?$/;
 /**
  * Cross-conversation read feeds (PAN-6231): each returns content or needs-you text drawn from
  * every conversation, so it cannot be scoped by a path segment. An isolated agent has no need to
@@ -332,6 +359,8 @@ const ISOLATED_GET_ALLOWLIST_EXACT: ReadonlySet<string> = new Set([
   '/api/browser/dev-servers',
   '/api/browser/status', // the browser host status (pan browser status); no cross-agent content
   '/api/questions', // PAN-7201: the route answers an agent token only with its own questions
+  '/api/agent-directory/targets', // PAN-8207: who can be given work (list_agents); the service leaves the bots out for an isolated caller
+  '/api/agent-directory/match', // PAN-8208: which of them would get the work (match_capability)
   '/api/skills/packs/available', // the skill-pack catalog (list_skill_packs); not conversation content
 ]);
 // `/api/self/` is the agent's own namespace; `/api/browser/agent/` is its own browser session.
@@ -347,9 +376,12 @@ const ORDER_GET_PATH = /^\/api\/orders(\/[^/]+(\/preview-brief)?)?$/;
 // text of an issue or pull request (`pan review discussion`).
 const GITHUB_STATE_GET_PATH = /^\/api\/github\/(pull-requests\/(by-issue\/[^/]+|[^/]+\/[^/]+\/\d+(\/wait)?)|discussions\/[^/]+\/[^/]+\/\d+|ci\/[^/]+\/[^/]+(\/wait)?)$/;
 
+// PAN-8214: the playbooks for its own issue, and the runs that it asked for itself. The service judges both by the token.
+const PLAYBOOK_GET_PATH = /^\/api\/playbooks(\/runs(\/[^/]+(\/wait)?)?)?$/;
+
 function isolatedGetAllowed(lower: string, lowerNoSlash: string): boolean {
   if (ISOLATED_GET_ALLOWLIST_EXACT.has(lower) || ISOLATED_GET_ALLOWLIST_EXACT.has(lowerNoSlash)) return true;
-  if (ORDER_GET_PATH.test(lower) || GITHUB_STATE_GET_PATH.test(lower)) return true;
+  if (ORDER_GET_PATH.test(lower) || GITHUB_STATE_GET_PATH.test(lower) || PLAYBOOK_GET_PATH.test(lower)) return true;
   return ISOLATED_GET_ALLOWLIST_PREFIXES.some((prefix) => lower === prefix.slice(0, -1) || lower.startsWith(prefix));
 }
 
@@ -366,6 +398,7 @@ export function isolatedAgentFence(
   const caller = isolatedCallerOf(credential, deps);
   if (caller === null) return null;
   const lower = pathname.toLowerCase();
+  if (managedBotCallerOf(credential, deps) !== null) return managedBotMayCall(caller, method, lower) ? null : ISOLATED_FENCED;
   // A trailing slash routes to the same handler, so an exact-match feed is fenced either spelling.
   const lowerNoSlash = lower.length > 1 && lower.endsWith('/') ? lower.slice(0, -1) : lower;
   if (FENCED_SOCKETS.has(lower)) return ISOLATED_FENCED;
@@ -374,6 +407,7 @@ export function isolatedAgentFence(
   if (FENCED_READ_FEEDS.has(lower) || FENCED_READ_FEEDS.has(lowerNoSlash)) return ISOLATED_FENCED;
   // PAN-6985: linking a conversation to a ticket is fenced for every target, the caller included.
   if (method !== 'GET' && method !== 'HEAD' && CONVERSATION_ISSUE_LINK_PATH.test(lower)) return ISOLATED_FENCED;
+  if (method !== 'GET' && method !== 'HEAD' && BOT_RULE_PATH.test(lower)) return ISOLATED_FENCED;
 
   // PAN-6231: a read of a specific conversation is held to the caller's own targets, like a write
   // is, so it cannot read another conversation by any spelling the handlers resolve (a stored

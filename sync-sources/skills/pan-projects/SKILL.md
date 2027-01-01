@@ -134,6 +134,20 @@ pan project status-owner myproject overdeck    # back to the default
 
 `status_owner: tracker` works only for a project whose issues live in Jira, Linear or Rally — a deploy pipeline or QA that moves the ticket through its own workflow. With it set, Overdeck never writes the ticket's status at start, `pan done`, merge handoff, close-out, reopen, reset or cancel; it still attaches pull request links on Jira and posts `pan done --comment` — except for a ticket gathered from existing PRs (PAN-6979), which gets neither, because its gathered-ticket rule skips those paths too. GitHub and GitLab projects refuse the setting, since their status is Overdeck's own labels and the closed state. `pan project show` prints `Ticket status: owned by Jira` (or Linear/Rally) when set, `written by Overdeck` otherwise.
 
+### Keep the Tickets in Another GitHub Repository (PAN-8091)
+
+```bash
+pan project issues-repo myproject                       # print where the tickets and the code are
+pan project issues-repo myproject acme/web-private      # the tickets are there, the code stays in github_repo
+pan project issues-repo myproject --remove              # the tickets are in the code repository again
+```
+
+Use this to keep the issues of a public repository private. The command reads both repositories on GitHub and saves nothing when it cannot see one of them. A public tickets repository is saved with a warning. It refuses a project whose tickets are not on GitHub, a project of several repositories, a repository that holds the tickets of another project, and any change while a ticket has an open workspace. The project's settings in the dashboard and the Add-project dialog have the same field. Do not write `issues_repo` into `projects.yaml` by hand: nothing checks it there.
+
+### A Folder Without Git (PAN-8091)
+
+A project can be a folder without Git. `pan plan` and conversations work in it, and the plan stays in `workspaces/feature-<id>/.pan/`. `pan start` and `pan workspace create` refuse, because building needs a Git repository. Tell the person to run `git init` and make a first commit; do not do it for them.
+
 ### Share One Issue Prefix (PAN-7807)
 
 ```bash

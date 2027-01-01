@@ -84,4 +84,13 @@ describe('readPrdDraftText (PAN-6315)', () => {
 
     expect(result.issues.some(i => i.rule === 'trace-uncovered')).toBe(true);
   });
+
+  it('rejects a worded item id of a private ticket, also with --no-quality-lint (PAN-8090)', () => {
+    for (const qualityLint of [true, false]) {
+      const result = evaluatePlanFinalizeQualityGate(makeDoc(), { qualityLint, numberedItemIds: true });
+      expect(result.ok).toBe(false);
+      expect(result.issues.some(i => i.rule === 'item-id-not-numbered')).toBe(true);
+    }
+    expect(evaluatePlanFinalizeQualityGate(makeDoc(), { qualityLint: false }).ok).toBe(true);
+  });
 });

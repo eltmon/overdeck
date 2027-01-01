@@ -1,0 +1,43 @@
+<!doctype html>
+<!-- PAN-8212 WI-3: clickable mockup of the waiting line: what waits in a conversation, the same jobs in the log, and how many
+     jobs an agent does at once. Broadsheet light tokens copied from src/dashboard/frontend/src/index.css. All data is made up.
+     "A job ends" moves the line, as it does by itself on the real page. ?state=offline | other shows the other states. -->
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waiting line mockup</title>
+<style>
+:root{--background:hsl(0 0% 96.5%);--foreground:hsl(35 10% 14%);--card:hsl(30 8% 94.5%);--muted-foreground:hsl(35 5% 42%);--border:hsl(30 4% 88.5%);--primary:oklch(.488 .217 264);--destructive:#b91c1c;--live:#1d4ed8;--done:#047857;--radius:6px}
+*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font:13px/1.6 Geist,system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--border)}header b{font-weight:500;flex:1}
+main{max-width:1100px;margin:auto;padding:16px}h2{font-size:14px;font-weight:500;margin:0 0 4px}p{margin:0}.muted{color:var(--muted-foreground)}.err{color:var(--destructive)}.live{color:var(--live)}.done{color:var(--done)}
+button,input{font:inherit;color:var(--foreground);border:1px solid var(--border);border-radius:var(--radius);background:var(--card);min-height:32px;padding:2px 10px}.main{background:var(--primary);border-color:var(--primary);color:#fff}
+header button{border:0;background:none;color:var(--primary)}header button[aria-current]{color:var(--foreground)}:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+ul{list-style:none;margin:0;padding:0}li{border-top:1px solid var(--border);padding:8px 0}.row{display:flex;gap:4px 12px;align-items:center}.row>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}.row small{display:block;font-size:12px}
+.chat{max-width:760px;margin:auto}.box{border:1px solid var(--border);border-radius:var(--radius);margin:8px 0;padding:12px;color:var(--muted-foreground)}
+dl{display:grid;grid-template-columns:110px minmax(0,1fr);gap:2px 12px;margin:8px 0}dt{color:var(--muted-foreground)}dd{margin:0}
+form{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end;max-width:620px;margin:8px 0}label{display:grid;gap:2px;font-size:12px;color:var(--muted-foreground)}label input{width:180px}form p,form div{flex-basis:100%}
+@media(max-width:640px){button,input{min-height:44px}.log .row{flex-direction:column;align-items:stretch}.log .row>span+*{display:flex;justify-content:space-between;align-items:center}label,label input{width:100%}}
+</style></head>
+<body>
+<header><b>Waiting line</b><button data-page="chat">Conversation</button><button data-page="log">Delegations</button><button data-page="limit">Capabilities</button><button data-end="1">A job ends</button></header>
+<main id="view"></main>
+<script>
+const state=new URLSearchParams(location.search).get('state'),$=q=>document.querySelector(q);
+let page='chat',limit=1,wait=15,edit=false,said='',history=[],jobs=[{who:'somebody else',s:'run'},{who:'somebody else',s:'wait'},{id:1,who:'you',sum:'Test the sign-in on a phone.',s:'wait'},{id:2,who:'you',sum:'Test the settings on a phone.',s:'wait'}];
+const run=()=>jobs.filter(j=>j.s=='run').length,line=()=>jobs.filter(j=>j.s=='wait');
+const fill=()=>{while(run()<limit&&line().length)line()[0].s='run'};
+const place=j=>{const n=line().indexOf(j)+1;return (n==1?'Next':'Number '+n)+' in line for phone, '+run()+' of '+limit+' at work, until 14:0'+(j.id+4)};
+const cancel=j=>'<button data-cancel="'+j.id+'" aria-label="Cancel: '+j.sum+'">Cancel</button>';
+const text=j=>j.s=='wait'?place(j):j.s=='run'?'<span class="live">Running</span>':j.s=='done'?'<span class="done">Done</span>':'Canceled';
+function draw(){document.querySelectorAll('[data-page]').forEach(b=>b.dataset.page==page?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+ const mine=jobs.filter(j=>j.id),w=mine.filter(j=>j.s=='wait');
+ if(page=='chat')$('#view').innerHTML='<div class="chat"><p>I asked phone to test two screens.</p>'+(state=='other'||!w.length?'':(state=='offline'?'<p class="muted" role="status">This may have changed. Overdeck cannot be reached.</p>':'')+'<ul aria-label="Waiting work">'+w.map(j=>'<li class="row"><span>'+j.sum+'<small class="muted">'+place(j)+'</small></span>'+cancel(j)+'</li>').join('')+'</ul>')+'<p role="status">'+said+'</p><div class="box">Message</div></div>';
+ if(page=='log')$('#view').innerHTML=state=='other'?'<p>The delegation log is private. Ask the person who runs this Overdeck.</p>':'<h2>Delegations</h2><ul class="log">'+mine.map(j=>'<li class="row"><span>'+j.sum+'<small class="muted">conversation → phone</small></span><span>'+text(j)+' '+(j.s=='wait'?cancel(j):'')+'</span></li>').join('')+'</ul>';
+ if(page=='limit')$('#view').innerHTML='<h2>phone</h2><dl><dt>Jobs at once</dt><dd>'+limit+', '+run()+' at work, '+line().length+' waiting<br><span class="muted">This Overdeck keeps to it before it sends anything. Other computers that use this agent are not counted.</span></dd><dt>Longest wait</dt><dd>'+wait+' minutes</dd></dl>'+(state=='other'?'':edit?'<form><label>Jobs at once<input id="n" type="number" min="1" max="100" value="'+limit+'"></label><label>Longest wait, in minutes<input id="m" type="number" min="1" max="1440" value="'+wait+'"></label><p class="muted">What runs now goes on, also above a lower number.</p><div><button class="main">Save</button> <button type="button" data-close="1">Cancel</button></div></form>':'<button data-edit="1">Change the limit</button>')+'<p role="status">'+said+'</p><ul>'+history.map(h=>'<li>'+h+'</li>').join('')+'</ul>';}
+document.addEventListener('submit',e=>{e.preventDefault();history.unshift($('#n').value+' at once, '+$('#m').value+' minutes at most <span class="muted">You, just now</span>');limit=+$('#n').value;wait=+$('#m').value;edit=false;said='Saved.';fill();draw();$('[data-edit]').focus()});
+document.addEventListener('click',e=>{const d=e.target.closest('button')?.dataset;if(!d)return;said=d.cancel||d.page||d.edit||d.close||d.end?'':said;
+ if(d.page){page=d.page;edit=false}if(d.end){const r=jobs.find(j=>j.s=='run');if(r)r.s='done';fill()}if(d.cancel){jobs.find(j=>j.id==d.cancel).s='canceled';said='Canceled. Nothing was started.'}if(d.edit)edit=true;if(d.close)edit=false;
+ if(d.page||d.end||d.cancel||d.edit||d.close)draw();if(d.edit)$('#n').focus();if(d.close)$('[data-edit]').focus()});
+draw();
+</script></body></html>

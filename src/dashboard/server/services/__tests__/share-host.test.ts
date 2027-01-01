@@ -155,6 +155,7 @@ function harness(overrides: Partial<ShareManagerDeps> = {}): Harness {
       return socket;
     },
     now: () => new Date('2026-11-02T00:00:00.000Z'),
+    isBotConversation: () => false,
     ...overrides,
   };
   return { manager: new ShareManager(deps), deps, store, sockets, events, createRoom, deleteRoom };
@@ -218,6 +219,17 @@ describe('ShareManager', () => {
     const again = await h.manager.create(SCOPE);
     expect(again).toMatchObject({ kind: 'existing', view: { shortCode: 'BCDFGHJK' } });
     expect(h.createRoom).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not share or bring back a conversation of a managed bot (PAN-8198)', async () => {
+    const isBot = vi.fn(() => false);
+    const h = harness({ isBotConversation: isBot });
+    await h.manager.create(SCOPE);
+    isBot.mockReturnValue(true);
+    expect(await h.manager.create(SCOPE)).toMatchObject({ kind: 'error', status: 409, body: { error: 'managed_bot' } });
+    expect(h.createRoom).toHaveBeenCalledTimes(1);
+    h.manager.stop();
+    expect(await h.manager.resume()).toEqual([]);
   });
 
   it('two concurrent creates for the same scope mint one room (ac2)', async () => {

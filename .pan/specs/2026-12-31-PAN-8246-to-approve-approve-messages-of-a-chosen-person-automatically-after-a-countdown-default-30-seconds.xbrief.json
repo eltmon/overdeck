@@ -1,0 +1,979 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T01:00:16Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8246: To approve: approve messages of a chosen person automatically after a countdown (default 30 seconds)",
+    "updated": "2026-12-31T01:05:55.979Z"
+  },
+  "plan": {
+    "id": "pan-8246",
+    "title": "To approve: approve messages of a chosen person automatically after a countdown (default 30 seconds)",
+    "status": "running",
+    "uid": "c1584a32-db21-4305-ad36-96b832fe4ebb",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T01:00:16Z",
+    "updated": "2026-12-31T01:05:55.979Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8246",
+        "label": "PAN-8246",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "to-approve",
+      "approval-gate",
+      "notifications",
+      "settings",
+      "privacy"
+    ],
+    "narratives": {
+      "Problem": "Every message of somebody else waits for a press, also from a partner who writes ten times a day.",
+      "Proposal": "Let the owner give a chosen person a countdown on the server, after which the message goes on through the same function as a press unless the owner stops it.",
+      "NonGoals": "- No new screen, no trust levels and no rule by the content of a message.\n- An answer is never sent automatically, with or without a rule.\n- No CLI verb, no MCP tool, no config key and no feature flag for this option.\n- No agent, linked machine, connector, team member or chat message can switch it on, change it or read the list.\n- Guests, team members, linked machines and connected apps get no gate here (PAN-7885, PAN-7886).\n- No buttons on the notifications of the Overdeck app for iPhone and Android (PAN-7887).\n- Overdeck does not start to notice changed messages in Google Chat or Rally.\n- A page or app from before this version shows no countdown and is not changed.\n- docs/legal is not edited, and no privacy page is published."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Only a countdown whose end passed while the computer slept or Overdeck was off starts again; one that still runs goes on.",
+        "rationale": "PRD D-6. The issue names the deadline, and an hour would never end on a machine that reloads often."
+      },
+      {
+        "summary": "In a backlog the ends are one countdown apart, and each card shows its real time.",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "Opening Decline stops the countdown too.",
+        "rationale": "PRD D-8. The message must not go on while the owner writes why it is declined."
+      },
+      {
+        "summary": "New seconds count for later countdowns; Pause all and Remove stop the running ones.",
+        "rationale": "PRD D-9."
+      },
+      {
+        "summary": "The buttons on the notification are in the browser; the Overdeck app names the time and opens the entry.",
+        "rationale": "PRD D-13. No Overdeck notification has a button in the app; issue 7887 adds them."
+      },
+      {
+        "summary": "A browser notification has Approve now and Wait for me; Edit and Decline are one tap away in the entry.",
+        "rationale": "PRD D-13. Browsers show at most two buttons."
+      },
+      {
+        "summary": "The agent is told that the owner may not have read the message.",
+        "rationale": "PRD D-11. \"Approved by the owner\" would be untrue."
+      },
+      {
+        "summary": "A person who is taken off an allowlist keeps the rule, and nothing of theirs is sent.",
+        "rationale": "The list is checked at every sending; the rule stays visible in Settings until it is removed."
+      },
+      {
+        "summary": "The privacy words are asked for here and published by an own issue with the release.",
+        "rationale": "PRD WI-8, as in PAN-7937 and PAN-7939."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 2400 lines in eight items, more than half of them tests and pages. The option is one rule on one gate: a countdown without its card, its stop button, its true texts or its owner check would send unread words to a model without the owner seeing it, so no part can ship alone. The many files come from six services with one door test each, the lists that every new route needs, and the pages of the services.",
+      "integrationChecks": [
+        {
+          "interface": "hold request",
+          "owner": "owner-routes",
+          "check": "The body that the service worker and the card send is posted to the real route for one of two counting entries: that entry stops, the other one is sent at zero."
+        },
+        {
+          "interface": "countdown of an entry",
+          "owner": "owner-routes",
+          "check": "The real routes and gate answer GET /api/to-approve after /automatic with rule, countdown and stopped in exactly the shape that the fixtures of the card and the push tests use."
+        },
+        {
+          "interface": "automatic mark",
+          "owner": "ways-in",
+          "check": "A message through the real gate and each real door: after a countdown the prompt names the rule, after a press it says approved by the owner."
+        }
+      ],
+      "expectedBehaviors": [
+        {
+          "id": "switch-on-card",
+          "expected": "One press on the card of a waiting message switches it on for its writer, 30 seconds by default, and this message counts at once.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It is switched on in one press where the message is read, and the waiting message starts its countdown at once."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "countdown-card",
+            "criterion": "countdown-card.ac1"
+          }
+        },
+        {
+          "id": "countdown-controls",
+          "expected": "While it counts, card and list show the seconds left, with Approve now, Edit, Decline and Wait for me.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the card and the list show the seconds left"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "countdown-card",
+            "criterion": "countdown-card.ac2"
+          }
+        },
+        {
+          "id": "stop-this-only",
+          "expected": "Edit and Wait for me stop only this countdown.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Edit, and Wait for me, stop the countdown of this message only; it then waits as today."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "countdown-card",
+            "criterion": "countdown-card.ac3"
+          }
+        },
+        {
+          "id": "goes-as-shown",
+          "expected": "At zero the message goes on once, as the card shows it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "At zero the message goes on exactly as it stands on the card"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "countdown-core",
+            "criterion": "countdown-core.ac1"
+          }
+        },
+        {
+          "id": "person-by-id",
+          "expected": "It holds for one account of one person in one service, in all its places, and the card says so.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the id of the writer in that service and account, never the name"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "countdown-core",
+            "criterion": "countdown-core.ac2"
+          }
+        },
+        {
+          "id": "settings-list",
+          "expected": "Settings lists the people with name, service, seconds and date, with change, remove and Pause all.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a list of the people with automatic approval"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "people-settings",
+            "criterion": "people-settings.ac1"
+          }
+        },
+        {
+          "id": "person-only",
+          "expected": "Only the owner can change it or read the list.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Only a person switches it on, changes it or takes it off,"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "owner-routes",
+            "criterion": "owner-routes.ac1"
+          }
+        },
+        {
+          "id": "needs-decision-waits",
+          "expected": "An answer, a message without a project, with files that load, after a failed delivery or with a changed text does not go on without the owner's decision or full time.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "What needs a decision waits as today"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "countdown-core",
+            "criterion": "countdown-core.ac3"
+          }
+        },
+        {
+          "id": "full-time-after-away",
+          "expected": "It counts without an open page, and starts in full again when the computer slept or Overdeck was off at the deadline.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the full countdown starts again after it is back"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "countdown-core",
+            "criterion": "countdown-core.ac5"
+          }
+        },
+        {
+          "id": "true-texts",
+          "expected": "Writer and history never say that the owner approved.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Nothing says what is not true."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "countdown-core",
+            "criterion": "countdown-core.ac5"
+          }
+        },
+        {
+          "id": "notification-time-buttons",
+          "expected": "The notification says when the message goes on, and has buttons to decide.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The notification on the phone names the time and has the buttons."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "countdown-push",
+            "criterion": "countdown-push.ac2"
+          }
+        },
+        {
+          "id": "backlog-in-order",
+          "expected": "Messages that wait already count too.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one after the other, oldest first"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "countdown-core",
+            "criterion": "countdown-core.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8246-to-approve-approve-messages-of-a-chosen-person-automatically-after-a-countdown-default-30-seconds.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "countdown-core",
+        "title": "The countdown in the approval gate: rules, deadlines, one way to send",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T01:00:16Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-8246",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "ways-in",
+            "owner-routes",
+            "countdown-push",
+            "countdown-card",
+            "people-settings"
+          ],
+          "files_scope": [
+            "packages/contracts/src/to-approve.ts",
+            "src/lib/overdeck/foreign-message-records.ts",
+            "src/dashboard/server/services/approval-countdown.ts",
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/approval-gate-boot.ts",
+            "src/dashboard/server/services/factory-intake.ts",
+            "src/dashboard/server/services/factory-github.ts",
+            "src/dashboard/server/services/factory-jira.ts",
+            "src/dashboard/server/services/rally-delegation-service.ts",
+            "tests/helpers/test-approval-gate.ts",
+            "src/dashboard/server/services/__tests__/approval-countdown.test.ts",
+            "src/dashboard/server/services/__tests__/approval-gate.test.ts",
+            "src/dashboard/server/services/__tests__/foreign-comments-in-prompts.test.ts",
+            "src/dashboard/server/routes/__tests__/to-approve.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/approval-countdown.test.ts src/dashboard/server/services/__tests__/approval-gate.test.ts src/dashboard/server/services/__tests__/foreign-comments-in-prompts.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "approval-countdown.test.ts, approval-gate.test.ts and foreign-comments-in-prompts.test.ts report no failed test",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "owns": [
+            "start, stop and end countdowns",
+            "send an entry at zero"
+          ],
+          "interfaces": [
+            {
+              "name": "countdown of an entry",
+              "expects": "ToApproveEntry.automatic with rule { id, seconds }, countdown { endsAt ISO, seconds } and stopped owner or failed"
+            },
+            {
+              "name": "automatic mark",
+              "expects": "ApprovedMessage.writer.automatic and Passed.automatic are true only for a message that a countdown sent"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8246.md: add the rules, the countdown columns, the pass and the tick, and send at zero through the same function as a press."
+        },
+        "items": [
+          {
+            "id": "countdown-core.ac1",
+            "title": "Given a rule of 30 seconds for a writer, when three of their messages wait, then they are sent once each after 30, 60 and 90 seconds, oldest first, with the text, files and answer box of the card, through the function that a press uses, and the door receives writer.automatic as true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "countdown-core.ac2",
+            "title": "Given a rule for one door, account and writer id, when a message comes from another id with the same name, or from the same id in another account or service, then it waits and shows no countdown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "countdown-core.ac3",
+            "title": "Given an answer, a message without a project, one whose files load, or one whose delivery failed, when any time passes, then nothing is sent; when the files are ready the full countdown starts, and when the text changed it starts again with the new text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "countdown-core.ac4",
+            "title": "Given two gates on one database, a press at zero, or a gate that dies after the claim, when time goes on, then the door receives the message at most once and a cut-off delivery waits for the owner",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "countdown-core.ac5",
+            "title": "Given a deadline that passed while no tick ran for more than 10 seconds or no gate existed, when ticks run again, then the full countdown starts again and the listeners of the list are called, so it sends a new notification; a deadline that is still ahead stays; and the writer receives \"goes on in 30 seconds unless\", then \"went on automatically\", and never that the owner approved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ways-in",
+        "title": "Every way in goes on after the countdown, and the agent reads that nobody may have read it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T01:00:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8246",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/approved-writer.ts",
+            "src/dashboard/server/services/chat-ties.ts",
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "src/dashboard/server/services/__tests__/linear-approval.test.ts",
+            "src/dashboard/server/services/__tests__/factory-github-door.test.ts",
+            "src/dashboard/server/services/__tests__/factory-jira-door.test.ts",
+            "src/dashboard/server/services/__tests__/factory-rally-door.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-approval.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-slack.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts src/dashboard/server/services/__tests__/linear-approval.test.ts src/dashboard/server/services/__tests__/factory-github-door.test.ts src/dashboard/server/services/__tests__/factory-jira-door.test.ts src/dashboard/server/services/__tests__/factory-rally-door.test.ts src/dashboard/server/services/__tests__/chat-tie-approval.test.ts"
+          ],
+          "expected_outputs": [
+            "the seven named test files report no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5"
+          ],
+          "owns": [
+            "name an automatic message in a prompt"
+          ],
+          "interfaces": [
+            {
+              "name": "automatic mark",
+              "expects": "ApprovedMessage.writer.automatic and Passed.automatic are true only for a message that a countdown sent"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8246.md: name an automatic message truthfully in every prompt and prove the countdown through each real door."
+        },
+        "items": [
+          {
+            "id": "ways-in.ac1",
+            "title": "Given a rule for the writer, when the countdown of a message from Slack, Google Chat, Linear, GitHub, Jira or Rally ends, then its real door starts the work once and the writer receives both automatic texts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ways-in.ac2",
+            "title": "Given a message that went on automatically, when the prompt for the agent is built in Slack, Google Chat, Linear, GitHub or Jira, then it contains \"let through automatically by a rule of the owner, who may not have read it\" and not \"approved by the owner\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ways-in.ac3",
+            "title": "Given a channel or space that is connected to a conversation, when a message goes on automatically, then the conversation receives the sentence that its operator may not have read it, also after a restart between the store and the delivery",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "owner-routes",
+        "title": "Routes that only the owner can use",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T01:00:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-8246",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "countdown-push",
+            "countdown-card",
+            "people-settings"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/to-approve.ts",
+            "src/dashboard/server/routes/__tests__/to-approve.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "src/dashboard/server/__tests__/route-scopes-phone.test.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "docs/DASHBOARD-AUTH.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/to-approve.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-scopes-phone.test.ts tests/unit/telemetry-docs.test.ts"
+          ],
+          "expected_outputs": [
+            "to-approve.test.ts, link-fence.test.ts, route-scopes-phone.test.ts and telemetry-docs.test.ts report no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-1"
+          ],
+          "owns": [
+            "refuse every caller that is no person"
+          ],
+          "interfaces": [
+            {
+              "name": "hold request",
+              "expects": "POST /api/to-approve/:id/hold with { revision: number } stops the countdown of this entry only"
+            },
+            {
+              "name": "countdown of an entry",
+              "expects": "ToApproveEntry.automatic with rule { id, seconds }, countdown { endsAt ISO, seconds } and stopped owner or failed"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8246.md: add the four routes for switching on, stopping, the answer box and the people, with every route list."
+        },
+        "items": [
+          {
+            "id": "owner-routes.ac1",
+            "title": "Given an agent token with the scope approve, the internal token, a linked machine or no credential, when it calls any of the four routes, then the route returns 403 or 401 and no rule and no entry changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owner-routes.ac2",
+            "title": "Given the root session, a paired device or a paired phone, when it posts { seconds } for a waiting message, then the route returns 200 and the feed contains the person and a running countdown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owner-routes.ac3",
+            "title": "Given seconds of 4, 3601, 30.5 or a text, when they are posted, then the route returns 400 and stores nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owner-routes.ac4",
+            "title": "Given the feed of GET /api/to-approve, when an agent token or the internal token reads it, then the route returns 403 and the answer contains no person",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "countdown-push",
+        "title": "The notification names the time and can stop the countdown",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T01:00:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8246",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/push/classify.ts",
+            "src/lib/push/dispatcher.ts",
+            "src/lib/push/types.ts",
+            "src/lib/push/webpush-provider.ts",
+            "src/dashboard/frontend/public/sw.js",
+            "tests/unit/lib/push/classify.test.ts",
+            "tests/unit/lib/push/dispatcher.test.ts",
+            "tests/unit/dashboard/push-service-worker.test.ts",
+            "src/dashboard/server/services/__tests__/needs-you-push-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/push/classify.test.ts tests/unit/lib/push/dispatcher.test.ts tests/unit/dashboard/push-service-worker.test.ts src/dashboard/server/services/__tests__/needs-you-push-service.test.ts"
+          ],
+          "expected_outputs": [
+            "the four named test files report no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-3"
+          ],
+          "excludes": [
+            "start, stop and end countdowns"
+          ],
+          "interfaces": [
+            {
+              "name": "countdown of an entry",
+              "expects": "ToApproveEntry.automatic with rule { id, seconds }, countdown { endsAt ISO, seconds } and stopped owner or failed"
+            },
+            {
+              "name": "hold request",
+              "expects": "POST /api/to-approve/:id/hold with { revision: number } stops the countdown of this entry only"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8246.md: send one notification for each countdown, with Approve now and Wait for me in the browser."
+        },
+        "items": [
+          {
+            "id": "countdown-push.ac1",
+            "title": "Given a message that waited and was notified, when its countdown starts, then a second notification with the same tag replaces it and its body contains \"goes on in 30 seconds\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "countdown-push.ac2",
+            "title": "Given a countdown notification in a browser, when Wait for me is pressed, then the service worker sends { revision } to /hold and opens no page; when the machine refuses, it opens the entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "countdown-push.ac3",
+            "title": "Given a preview that does not show everything, when a countdown starts, then the first button renders \"Read and approve\" and only opens the entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "countdown-push.ac4",
+            "title": "Given the Overdeck app or ntfy, when a countdown starts, then the payload contains the time in its body and no button field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "countdown-push.ac5",
+            "title": "Given an automatic delivery that failed, when the entry waits again, then one notification shows that the message did not go on, and the push history records no answer of the owner",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "countdown-card",
+        "title": "The option and the countdown on the card and in the list",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T01:00:16Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8246",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/toApprove/AutomaticApproval.tsx",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveCard.tsx",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveList.tsx",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveIndicator.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileToApprove.tsx",
+            "src/dashboard/frontend/src/lib/toApprove.ts",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/AutomaticApproval.test.tsx",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveList.test.tsx",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/fixtures.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileToApprove.test.tsx",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveIndicator.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/toApprove/__tests__/AutomaticApproval.test.tsx src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveList.test.tsx src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveCard.test.tsx src/dashboard/frontend/src/components/mobile/__tests__/MobileToApprove.test.tsx src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveIndicator.test.tsx"
+          ],
+          "expected_outputs": [
+            "the five named test files report no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ],
+          "reviews": [
+            "refuse every caller that is no person"
+          ],
+          "interfaces": [
+            {
+              "name": "countdown of an entry",
+              "expects": "ToApproveEntry.automatic with rule { id, seconds }, countdown { endsAt ISO, seconds } and stopped owner or failed"
+            },
+            {
+              "name": "hold request",
+              "expects": "POST /api/to-approve/:id/hold with { revision: number } stops the countdown of this entry only"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8246.md: put the option, the seconds left and Wait for me on the card, for the desktop and the phone."
+        },
+        "items": [
+          {
+            "id": "countdown-card.ac1",
+            "title": "Given a waiting message without a rule, when the box is ticked once, then the card sends 30 seconds, or the number in the field from 5 to 3,600, and shows that it is for this account of the writer in every place of the service, not for the same name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "countdown-card.ac2",
+            "title": "Given a running countdown, when time passes, then the card shows the seconds left and the buttons Approve now, Edit, Decline and Wait for me, and the list shows how many messages go on and when the next one does",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "countdown-card.ac3",
+            "title": "Given a running countdown, when Edit, Decline or Wait for me is pressed, then the card sends /hold for this entry, opens the field or form only after the machine accepts it, and the other countdowns stay",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "countdown-card.ac4",
+            "title": "Given a ticked \"Show me the answer first\", when the option is switched on or a countdown runs, then the machine stores the tick before the card shows it as set, so the message goes on with that choice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "countdown-card.ac5",
+            "title": "Given a message that went on automatically, when Decided opens, then its row shows \"Approved automatically after 30 s\"; an answer and an entry of an older machine render no option",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "people-settings",
+        "title": "The people in Settings, and the browser test",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T01:00:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8246",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/settings-places.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/AutomaticApprovalPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/AutomaticApprovalPanel.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/AnywhereSection.tsx",
+            "src/dashboard/frontend/tests/pan-8246-automatic-approval.spec.ts",
+            "src/dashboard/frontend/src/components/toApprove/AutomaticApproval.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Settings/anywhere/__tests__/AutomaticApprovalPanel.test.tsx",
+            "node --import tsx scripts/lint-settings-paths.mjs",
+            "npm run build && cd src/dashboard/frontend/ && npx playwright test tests/pan-8246-automatic-approval.spec.ts"
+          ],
+          "expected_outputs": [
+            "AutomaticApprovalPanel.test.tsx reports no failed test",
+            "lint-settings-paths prints no wrong path",
+            "the Playwright spec passes and writes pictures at 1440 and 390 px"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6"
+          ],
+          "interfaces": [
+            {
+              "name": "countdown of an entry",
+              "expects": "ToApproveEntry.automatic with rule { id, seconds }, countdown { endsAt ISO, seconds } and stopped owner or failed"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8246.md: list the people under Settings, Anywhere, and check the whole countdown in an isolated browser."
+        },
+        "items": [
+          {
+            "id": "people-settings.ac1",
+            "title": "Given two people with automatic approval, when the panel opens, then it shows name, service, writer id, seconds and the date it was switched on for each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "people-settings.ac2",
+            "title": "Given a person in the panel, when the seconds are saved or Remove is pressed, then the change is sent and the list renders the answer of the machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "people-settings.ac3",
+            "title": "Given running countdowns, when Pause all is pressed, then every card shows that automatic approval is paused and counts no more; when Resume is pressed, each countdown starts in full",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "people-settings.ac4",
+            "title": "Given an isolated dashboard with its own browser context at 1440 and 390 px, when a message counts, then the spec sees the seconds fall, Wait for me stops them, nothing is wider than the page, and it saves the pictures for the pull request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "countdown-pages",
+        "title": "Pages, architecture notes and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T01:00:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8246",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/to-approve.mdx",
+            "configuration/slack.mdx",
+            "configuration/google-chat.mdx",
+            "configuration/linear-agent.mdx",
+            "configuration/issue-trackers.mdx",
+            "configuration/push-notifications.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-8246.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8246.md: describe the option on the user pages, in the architecture notes and in the changelog, and replace the sentences that it makes untrue."
+        },
+        "items": [
+          {
+            "id": "countdown-pages.ac1",
+            "title": "Given configuration/to-approve.mdx, when a reader opens it, then it shows how to switch the option on, for whom it holds, what stops a countdown, what happens after sleep, and that nobody may have read such a message; \"There is no setting and no list of trusted people\" is gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "countdown-pages.ac2",
+            "title": "Given the pages for Slack, Google Chat, Linear and the issue trackers, when they say that a message waits, then a sentence beside it opens the section about the countdown by link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "countdown-pages.ac3",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when a developer reads \"To approve\", then it contains the pass, the claim with the deadline, the away rule and the order of a backlog",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "privacy-words",
+        "title": "The proposed words for the privacy policy",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T01:00:16Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "decision",
+          "issueLabel": "pan-8246",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n \"countdown of 5 seconds to 1 hour\" .pan/drafts/PAN-8246.md"
+          ],
+          "expected_outputs": [
+            "the proposed sentence is printed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-8246.md: ask the operator for the added sentence in P167 and open the issue that publishes it with the release."
+        },
+        "items": [
+          {
+            "id": "privacy-words.ac1",
+            "title": "Given the proposed sentence of the PRD, when the operator is asked with pan ask --careful, then the result records their answer, or that it is still open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "privacy-words.ac2",
+            "title": "Given that answer, when the item closes, then a new GitHub issue contains the words and says that they are published with the release that contains this option, and docs/legal is unchanged in this branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "countdown-core",
+        "to": "ways-in",
+        "type": "blocks"
+      },
+      {
+        "from": "countdown-core",
+        "to": "owner-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "countdown-core",
+        "to": "countdown-push",
+        "type": "blocks"
+      },
+      {
+        "from": "countdown-core",
+        "to": "countdown-card",
+        "type": "blocks"
+      },
+      {
+        "from": "countdown-card",
+        "to": "people-settings",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

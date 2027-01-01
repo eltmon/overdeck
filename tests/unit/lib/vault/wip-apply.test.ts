@@ -80,9 +80,9 @@ describe('applyWipSnapshot', () => {
     git(repo, 'config', 'user.email', 'test@example.invalid');
   }
 
-  function clone(name: string): string {
+  function clone(name: string, ...cloneArgs: string[]): string {
     const dir = join(fixture.root, name);
-    git(fixture.root, 'clone', '-q', bare, dir);
+    git(fixture.root, 'clone', '-q', ...cloneArgs, bare, dir);
     configure(dir);
     return dir;
   }
@@ -116,6 +116,15 @@ describe('applyWipSnapshot', () => {
   function apply(cwd: string, wip: CapturedWip) {
     return applyWipSnapshot({ cwd, vaultId: VAULT_ID, wip, store, keys });
   }
+
+  function pushFromA(files: Record<string, string>): void {
+    for (const [name, content] of Object.entries(files)) writeFileSync(join(a, name), content);
+    git(a, 'add', '-A');
+    git(a, 'commit', '-q', '-m', 'more pushed');
+    git(a, 'push', '-q', 'origin', 'main');
+  }
+
+  const text = (dir: string, name: string) => readFileSync(join(dir, name), 'latin1');
 
   it('recreates A\'s working tree in a clean clone, unstaged, at A\'s HEAD', async () => {
     const b = clone('b');
@@ -234,6 +243,37 @@ describe('applyWipSnapshot', () => {
     expect(git(b, 'stash', 'list')).toBe('');
     expect(snapshotTree(worktreeDir)).toEqual(snapshotTree(a));
     expect(git(b, 'for-each-ref', 'refs/overdeck/')).toBe('');
+  }, 30_000);
+
+  // The clone gets core.autocrlf in the `git clone` command itself, so its checkout has CRLF
+  // as on Windows with the default settings of Git for Windows.
+  it('gives changed files the line endings of the checkout when core.autocrlf is true (PAN-8251)', async () => {
+    pushFromA({ 'keep.txt': 'keep\n' });
+    const b = clone('b', '-c', 'core.autocrlf=true');
+    writeFileSync(join(a, 'mod.txt'), 'one\ntwo\n');
+    writeFileSync(join(a, 'lf.txt'), 'a\nb\n');
+    writeFileSync(join(a, 'crlf.txt'), 'x\r\ny\r\n');
+    expect(await apply(b, await captureA())).toMatchObject({ status: 'applied' });
+    expect(text(b, 'keep.txt')).toBe('keep\r\n');
+    expect(text(b, 'mod.txt')).toBe('one\r\ntwo\r\n');
+    expect(text(b, 'lf.txt')).toBe('a\r\nb\r\n');
+    expect(text(b, 'crlf.txt')).toBe(text(a, 'crlf.txt'));
+    expect(git(b, 'diff', '--numstat')).toBe('1\t0\tmod.txt\n');
+    git(b, 'add', 'mod.txt', 'lf.txt');
+    expect(git(b, 'show', ':mod.txt')).toBe(text(a, 'mod.txt'));
+    expect(git(b, 'show', ':lf.txt')).toBe(text(a, 'lf.txt'));
+  }, 30_000);
+
+  it('keeps LF where the project\'s .gitattributes asks for it (PAN-8251)', async () => {
+    pushFromA({ '.gitattributes': '*.sh text eol=lf\n', 'run.sh': '#!/bin/sh\necho one\n' });
+    const b = clone('b', '-c', 'core.autocrlf=true');
+    writeFileSync(join(a, 'run.sh'), '#!/bin/sh\necho two\n');
+    writeFileSync(join(a, 'new.sh'), '#!/bin/sh\necho new\n');
+    writeFileSync(join(a, 'mod.txt'), 'one\ntwo\n');
+    expect(await apply(b, await captureA())).toMatchObject({ status: 'applied' });
+    expect(text(b, 'run.sh')).toBe(text(a, 'run.sh'));
+    expect(text(b, 'new.sh')).toBe(text(a, 'new.sh'));
+    expect(text(b, 'mod.txt')).toBe('one\r\ntwo\r\n');
   }, 30_000);
 
   it('findLatestWip reads the newest settlement with a wip entry', () => {

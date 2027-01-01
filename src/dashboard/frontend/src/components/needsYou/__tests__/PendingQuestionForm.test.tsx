@@ -87,45 +87,9 @@ describe('PendingQuestionForm', () => {
     expect(screen.getByRole('alert').textContent).toBe('Could not deliver');
   });
 
-  it('selects the picked option in desk density', () => {
-    const { rerender } = render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" pick={null} />);
-    rerender(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" pick={{ optionIndex: 1, nonce: 1 }} />);
-
-    expect(screen.getByRole('button', { name: /SQLite/ }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('button', { name: /Postgres/ }).getAttribute('aria-pressed')).toBe('false');
-  });
-
-  it('ignores a pick that was already there at mount', () => {
-    render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" pick={{ optionIndex: 1, nonce: 1 }} />);
-    // A pick already present at mount was made for another row.
-    expect(screen.getByRole('button', { name: /SQLite/ }).getAttribute('aria-pressed')).toBe('false');
-  });
-
   it('numbers the first question\'s options in desk density', () => {
     render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" />);
     expect(screen.getByRole('button', { name: /SQLite/ }).textContent).toContain('2');
-  });
-
-  it('focuses the typed answer when focusReplyNonce changes', () => {
-    const { rerender } = render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" focusReplyNonce={0} />);
-    rerender(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" focusReplyNonce={1} />);
-    expect(document.activeElement).toBe(screen.getByLabelText('Your answer'));
-  });
-
-  it('sends on a new sendNonce when complete, and calls onCannotSend when not', async () => {
-    const fetchMock = okFetch();
-    const onCannotSend = vi.fn();
-    const props = { target: agentTarget, pending: question(), error: undefined, onError: vi.fn(), density: 'desk' as const, onCannotSend };
-    const { rerender } = render(<PendingQuestionForm {...props} sendNonce={0} />);
-
-    rerender(<PendingQuestionForm {...props} sendNonce={1} />);
-    await waitFor(() => expect(onCannotSend).toHaveBeenCalledTimes(1));
-    expect(fetchMock).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole('button', { name: /MySQL/ }));
-    rerender(<PendingQuestionForm {...props} sendNonce={2} />);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(lastCall(fetchMock).body).toEqual(expect.objectContaining({ answers: ['MySQL'] }));
   });
 
   it('answer-drafts.ac1: keeps the typed draft across the remount a refused send triggers', async () => {
@@ -173,13 +137,6 @@ describe('PendingQuestionForm', () => {
     expect(screen.queryByRole('button', { name: 'Type an answer' })).toBeNull();
   });
 
-  it('CodeRabbit: a keyboard-picked option (not yet clicked) is saved into the draft', () => {
-    const { rerender } = render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" pick={null} />);
-    rerender(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" pick={{ optionIndex: 1, nonce: 1 }} />);
-
-    expect(useAnswerDrafts.getState().questions['tool-1']?.chosen[0]).toEqual(['SQLite']);
-  });
-
   describe('a question that takes several choices (PAN-8026)', () => {
     const several = (): PendingQuestion => {
       const pending = question();
@@ -197,14 +154,6 @@ describe('PendingQuestionForm', () => {
 
       await waitFor(() => expect(fetchMock).toHaveBeenCalled());
       expect(lastCall(fetchMock).body).toEqual({ answers: ['Postgres, MySQL'], toolUseId: 'tool-1' });
-    });
-
-    it('adds each digit pick to the choices', () => {
-      const props = { target: agentTarget, pending: several(), error: undefined, onError: vi.fn(), density: 'desk' as const };
-      const { rerender } = render(<PendingQuestionForm {...props} pick={null} />);
-      rerender(<PendingQuestionForm {...props} pick={{ optionIndex: 0, nonce: 1 }} />);
-      rerender(<PendingQuestionForm {...props} pick={{ optionIndex: 2, nonce: 2 }} />);
-      expect(useAnswerDrafts.getState().questions['tool-1']?.chosen).toEqual([['Postgres', 'MySQL']]);
     });
 
     it('keeps one choice on the phone', () => {

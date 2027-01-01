@@ -315,6 +315,106 @@ exits 1.
 
 Facts use the same frontmatter keys (`type`, `title`, `description`, `tags`) OKF's indexer reads.
 
+## Memory of a managed bot
+
+A [managed bot](/configuration/bots#managed-bots) has a memory of its own, apart from the facts on this page. You see and
+change it under **Bots** → **Memory and tools**.
+
+| | What the bot does with it | Who can write it |
+| --- | --- | --- |
+| Instructions | Follows them in every chat. Everybody who may ask the bot can learn what is in them. | You |
+| Private note | Uses it only in a chat with the person who wrote it, when nobody else is in that chat. | Each person, for themselves |
+| Fact for a project | Uses it in every chat about that project, with everybody who may ask the bot about it. | You |
+
+A note is information for the bot. It gives nobody a permission, and it approves nothing.
+
+### Example: keep private and shared notes apart
+
+**Before you start:** Overdeck runs, and you open it in a browser on this machine. You have a managed bot, here `Release Echo`, that
+may work on the project `overdeck`. Bo [may ask it](/configuration/bots#who-may-ask-it-and-who-approves) about that project.
+
+1. Open **Bots** and click **Memory and tools** beside `Release Echo`.
+2. Click **Add a note**. Under **For whom** choose **Everybody who may ask the bot about a project**, and the project `overdeck`. Write
+   "Releases go out on Friday." and click **Save**.
+3. Click **Add a note** again and leave **Only you**. Write "The next release has a surprise for the board." and save it.
+4. Look under **What the bot is told**. Choose the project `overdeck`. With **You alone**, both notes are there. With **You and other
+   people**, only the fact is there. In Bo's chats the bot is told the fact, and never your private note.
+
+**A refusal.** Add the note "Tracker login, password: hunter2hunter2" and save it. Nothing is saved, and the form keeps your text:
+
+```
+This looks like it holds a password, a token or a key, so it was not saved. Name the account instead, and keep the secret in Settings.
+```
+
+Take the password out, and save again. Overdeck knows the usual forms of a password, a token and a key. It does not find every one,
+for example not a password in the middle of a sentence, so never write one here. When the bot needs an account, let it use a
+[connected tool](/features/conversations#let-a-bot-use-a-connected-tool): the bot then never sees the key.
+
+**When you have changed or deleted the wrong note:** click **History** beside the note. For a deleted one, open **Deleted** first. Each
+version shows who wrote it and what it changed. Click **Restore this version**. The old text comes back as a new version.
+
+A change counts in new chats at once, and in an open chat from the bot's next turn. What the bot has already said stays in that chat. A deleted note is out
+of the search and out of what the bot is told, but its old versions stay on your disk.
+
+| You see | What to do |
+| --- | --- |
+| `Laptop changed this meanwhile.` | Somebody saved first. The form shows the difference. Save again to replace that text, or cancel. |
+| `The file of this text is missing, or was changed outside Overdeck.` | The bot is not told this note. Edit it, or restore a version from its history. A bot whose instructions are damaged does not start until you do. |
+| `2 older notes do not fit` | There is room for a few pages of facts and a few pages of private notes, and the newest come first. Shorten or delete some. |
+| `1 new suggestion` | The bot suggested something while you were on the page. Click **Show** when you are ready. |
+| `Drop your text?` | What you wrote is not saved. **Keep writing** goes back to it. If you go to another page of Overdeck, the text is still there when you come back, until you reload. |
+
+### What a bot suggests
+
+A bot cannot save a note. It can suggest one, which waits at the top of the page. **Accept** saves it, **Edit first** lets you change it,
+and **Reject** drops it. A private suggestion goes to the person the bot talked with. Until you accept, the bot does not know it in a new chat.
+
+### Let the bot tidy its memory
+
+Notes get old, and some stand there twice. The bot can go through them each day or each week and propose what to change. You decide on each change.
+
+**Before you start:** you are signed in as the operator in a browser on this machine. The bot, here `Release Echo`, runs on this computer with Claude Code, and has notes.
+
+1. Open **Bots** and click **Budget and upkeep** beside `Release Echo`. Go to **Tidy the memory** and click **Set up**.
+2. Choose **Every day after 03:00, when there was something new**, and your time zone. The form says what it costs at most. Click **Save**.
+3. To see it at once, click **Tidy now**.
+
+Say the facts of `overdeck` hold "Releases go out on Friday" and "We release every Friday". Under **Proposals** you find:
+
+```text
+Remove · Fact for overdeck
+The same fact stands there twice.
+Before   We release every Friday
+After    No note
+```
+
+Click **Accept**. The fact is gone, and the change stands under **Done** with its text before and after. Click **Undo** there, and the old text is back.
+
+- The bot looks at the facts of each project and at your private notes apart from each other, so nothing of your private notes gets into a fact for others. It never touches its instructions, and it
+  cannot see the private notes of somebody else.
+- A new note is proposed only from what you wrote in a chat with the bot alone, and only as your private note.
+- Tick **Remove a fact that stands there twice, word for word, without asking me** to let those go by themselves. They are listed under **Done** as well, with an undo. Everything else always waits for you.
+- It runs while the bot has nothing else to do. When your computer was off, it runs once when it is back. On a day without anything new no model is asked, and it costs nothing.
+
+**Who may approve.** Only you as the operator, signed in to this page. Whoever asks the bot for work is a requester and decides nothing here. The bot only proposes, and neither a suggestion, a tidied note nor a
+[higher budget](/features/costs#the-budget-of-a-managed-bot) lets it approve its own work.
+
+**A refusal.** You change a note after the bot read it, and then accept the proposal for it:
+
+```text
+The note was changed since the bot read it, so nothing was saved.
+```
+
+Your text stays. Click **Tidy now** if you want a new proposal.
+
+| You see | What to do |
+| --- | --- |
+| `It cannot tidy now.` | The reason stands beside it: the bot is paused or busy, its budget is used up, or it does not use Claude Code. |
+| `The note was changed after that, so there is no undo here.` | Open **Memory and tools**, click **History** beside the note, and restore the version you want. |
+| `Failed. The model gave no answer that could be used. Nothing was changed.` | Click **Tidy now**, or wait for the next time. |
+
+**To stop it:** click **Change** and choose **Off**. What was done stays, and you can still undo it.
+
 ## Per-turn retrieval
 
 Every prompt, not just session start, can pull relevant memory, briefing updates and docs context in

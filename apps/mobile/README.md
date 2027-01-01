@@ -391,7 +391,9 @@ The shell and the `/m` screens share one look and one set of parts (PAN-7942), i
   list says while it loads, when it is empty and when it failed. They hold no data and call no route,
   so they give the phone no right that the screen around them does not have.
 - `phoneConversation.css` fits the dashboard's conversation panel to the phone from the page around it:
-  48 px buttons, readable times, and Send above the keyboard. The panel itself is not edited.
+  48 px buttons, readable times, and Send above the keyboard.
+- `PhoneConversationHeader.tsx` is the one header of a conversation (PAN-8340): the bar, the "⋯" sheet and
+  "About this conversation". It shows the entries of the desktop's menu and has no list of its own.
 - `phoneBack.ts` lets Back close an open sheet. All open sheets share one history entry. Android's
   Back key becomes that same step only while nothing listens to `backButton` of `@capacitor/app`:
   a listener would have to call `history.back()` itself.
@@ -413,7 +415,7 @@ A paired machine opens on Home (PAN-7945). A cold start also opens Home, of the 
 - `phoneHistory.ts` and `phonePlace.ts` keep the history of each tab, its scroll and its focus.
 - `PhoneHome.tsx`, `PhoneProjects.tsx` and `PhoneTools.tsx` are the first screens of their tabs.
 - `phoneActions.tsx` has what a project and a chat can open. Add a tool there, and it is one tap from the
-  project's page and two from the chat.
+  project's page and two from the chat, in its "⋯" sheet.
 - `phoneStart.tsx` starts a conversation. When the answer is lost, it reads the machine's list before
   another start is possible. Do not add a retry that sends again without that look.
 

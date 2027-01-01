@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { useFlywheelRunning } from '../../lib/flywheelApi';
 import { BookIssueList } from '../orders/BookIssueList';
+import { orderBooksHref } from '../orders/projectScope';
 import type { OrderBookView } from '../orders/types';
 import { RailCard } from './primitives';
 
@@ -29,14 +30,11 @@ export function FlywheelOrderBookCard({ bookId }: { bookId?: string | null }) {
   const book = (bookId ? books.find((b) => b.id === bookId) : undefined) ?? books.find((b) => b.phase === 'active');
   if (!book) return null;
 
-  const params = new URLSearchParams();
-  if (data?.project) params.set('project', data.project);
-  params.set('book', book.id);
   return (
     <RailCard
       label={`Order book · ${book.name}`}
       ariaLabel="Active order book"
-      actions={<a href={`/orders?${params.toString()}`} className="text-[11px] text-primary hover:underline">Open in Order books</a>}
+      actions={<a href={orderBooksHref({ project: data?.project, book: book.id })} className="text-[11px] text-primary hover:underline">Open in Order books</a>}
     >
       <BookIssueList book={book} readOnly flywheelRunning={flywheelRunning} />
     </RailCard>

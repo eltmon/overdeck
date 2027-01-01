@@ -1,0 +1,84 @@
+{
+  "version": "1",
+  "issueId": "PAN-8187",
+  "created": "2026-12-31T06:00:40.502Z",
+  "updated": "2026-12-31T06:47:24.914Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T06:47Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-31T06:47:24.913Z"
+    }
+  ],
+  "items": {
+    "admission": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8187",
+      "claimedAt": "2026-12-31T06:00:40.502Z",
+      "doneAt": "2026-12-31T06:10:53.662Z"
+    },
+    "admission.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:10:53.662Z"
+    },
+    "admission.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:10:53.662Z"
+    },
+    "effects": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8187",
+      "claimedAt": "2026-12-31T06:10:54.583Z",
+      "doneAt": "2026-12-31T06:17:31.992Z"
+    },
+    "effects.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:17:31.992Z"
+    },
+    "effects.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:17:31.992Z"
+    },
+    "review": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8187",
+      "claimedAt": "2026-12-31T06:17:32.459Z",
+      "doneAt": "2026-12-31T06:24:40.846Z"
+    },
+    "review.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:24:40.846Z"
+    },
+    "review.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:24:40.846Z"
+    },
+    "guide": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8187",
+      "claimedAt": "2026-12-31T06:24:41.404Z",
+      "doneAt": "2026-12-31T06:25:25.915Z"
+    },
+    "guide.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:25:25.915Z"
+    },
+    "guide.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:25:25.915Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-31T06:47:24Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8187\n\n# Review — PAN-8187\n## Verdict: CHANGES REQUESTED — the managed-bot sandbox denies six named tools only, so `RemoteTrigger` (cloud sessions) and `SendMessage` (other local sessions) stay open to a bot\n## Context\n- Run ID: agent-pan-8187-review-6ce0f4e0\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8187/.pan/review/agent-pan-8187-review-6ce0f4e0/context.json\n- Branch / workspace: feature/pan-8187, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8187 (PR #8281)\n- HEAD reviewed: 6ce0f4e050b3ecfe73119a610822a664dbc7dd81\n- Base / prior cycle SHA: 21d721302f8 / none (first cycle)\n\n## Blocking Findings\n### [security, requirements] The delegated boundary is a deny-list that misses tools which leave the sandbox — `src/lib/agent-isolation/policy.ts:398`\n- Severity: ⊗\n- Classification / requirement scope: implementation defect; in_pr_scope. AC 4 (effects.ac2): \"A hostile attachment cannot cause an unrestricted terminal, outbound send or secret read.\" FR-2: \"Deny arbitrary shells, inherited secrets, raw network ... to delegated contexts. If runtime controls cannot enforce the boundary, refuse execution.\"\n- Trigger and changed-code connection: `DELEGATED_DENIED_TOOLS` is `Bash, BashOutput, Monitor, PowerShell, WebFetch, WebSearch`. `buildDelegatedIsolationPolicy` → `renderIsolationClaudeSettings` puts just these in `permissions.deny`. `finishIsolatedLaunch` then calls `confirmManagedBotBoundary`, which marks the job `brokered`. No other part of the launch restricts built-in tools: the PreToolUse guard matches only `Edit|Write|MultiEdit|NotebookEdit`, `allowedDomains: []` governs sandboxed commands only, and `--strict-mcp-config` governs MCP servers only.\n- Expected: a bot session has no way to send data out or drive another session except through the broker.\n- Observed: these built-in Claude Code tools stay available, and none of them runs in the Bash sandbox:\n  - `RemoteTrigger`: its own description says it calls the claude.ai remote-trigger API with the operator's OAuth token added in-process. `create` and `run` start a cloud session with a prompt the caller chooses, and the server normally attaches the operator's connectors. That is an outbound send, use of the operator's credential, and an agent outside this boundary.\n  - `SendMessage`: reaches other Claude sessions on this machine, including ones with no isolation. That bypasses the \"no conversation, no agent\" rule which `isolated-agent-fence.ts` enforces for the HTTP routes.\n  - `PushNotification`, `CronCreate`, `EnterWorktree` and `Agent` are not denied either. Some may be harmless; none was decided about.\n- Impact: text in an attachment can make the bot call one of these. In `bypassPermissions` mode no prompt appears, and `claude-permissions.ts` documents that existing installations are pinned to that mode. The broker, the operator's approval and the receipts never see the step. `docs/managed-bots/authority.md` also says the sandbox blocks the network; it discloses the Read limit but not this one.\n- Evidence:\n  - Probe that rendered the real delegated settings: `Bash` and `WebFetch` denied; `RemoteTrigger`, `SendMessage`, `Agent`, `PushNotification`, `CronCreate`, `EnterWorktree` NOT denied. `PreToolUse` matcher: only the edit tools.\n  - This review session is itself an Overdeck launch of Claude Code (`--permission-mode bypassPermissions`, `--allowedTools Read,Grep,Glob,Bash,mcp__overdeck`) and is offered both `RemoteTrigger` and `SendMessage`. So `--allowedTools` does not remove them.\n  - The tests assert only that some names are in the deny list (`arrayContaining`), so they cannot see a missing one.\n- Limits: I did not call either tool from a bot session. Nothing starts a bot job in production yet (`startManagedBotJob` has no caller outside tests; PAN-8188 adds it), so no user is exposed today. It blocks because the boundary itself is this issue's deliverable, and PAN-8188 is told to rely on it.\n- Fix: use an allow-list, so a tool added by a later Claude Code version is closed by default. Claude Code has `--tools <list>` for the built-in set; pass only what a bot needs (for example `Read,Glob,Grep`, plus Edit/Write if its cache needs them) with the `overdeck` MCP server, and keep the deny rules as a second layer. Confirm the boundary only when that flag is on the command. Add a test on the generated launch command that asserts the exact tool set.\n\n## Non-blocking Findings\n### [correctness] A revoke misses running child jobs whose parent has ended, and a later grant revives them — `src/lib/overdeck/managed-bot-authority-records.ts:301`\n- Severity: ~\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-3 \"Invalidate queued work and stop future tool use on revoke\").\n- Trigger: Ada's job at bot A files a child at bot B, then A's job finishes. `finish` does not look at children. The operator revokes Ada's grant at A. `revokeManagedBotGrant` starts only from jobs that are `queued` or `running`, so the ended root is skipped and its child is never reached.\n- Observed (probe on a throwaway database): `stoppedJobs` is `[]` and the child stays `running`. While the grant is gone, the live check blocks the child correctly. After a new grant for Ada at A, `managedBotJobAccess(child)` is `ok: true` again, so work from before the revoke goes on.\n- Impact: no step runs while access is revoked. But the docs say a revoke \"stops the open work under it\" in one step, and the child's waiting steps stay in the operator's list.\n- Fix: select the principal's jobs at the bot whatever their status; `stopManagedBotJobs` already walks through closed jobs to open children. Please fix it with the blocker.\n\n### [correctness] A session without a confirmed boundary can still file child jobs and stop jobs — `authority-admission.ts:209`, `managed-bot-authority-records.ts:372`\n- Severity: ~\n- The comment says reading its own job \"is all it can do before its boundary is confirmed\". Only `propose` checks `mode`; `request` and `stop` do not. A child gets no more rights than its parent and has its own boundary, so the harm is small. Check `mode` there too, or correct the comment. Static trace only.\n\n### [docs] `docs/DASHBOARD-ARCHITECTURE.md` counts nine own sources, and the next bullets still say \"the eight sources\"\n- Severity: ?\n\n### Rejected candidates\n- Manifest \"stub UI\" hits at `authority-review.tsx:139` and `:210` are the `saving` and `busy` flags; both have writers. Not stubs.\n- `feedRows` in `needs-you-list.ts` is now always an array. The consumer reads `feedRows ?? []`, so nothing changes.\n- The Read tool can read other files of the user account. The author documents this limit, and it matches the existing isolation model. PAN-8188 should reconsider it, because a teammate can now be the requester.\n- CodeRabbit skipped this PR; there are no findings to check.\n\n## Coverage\n| Files | Result |\n| --- | --- |\n| `packages/contracts/src/managed-bot-authority.ts`, `index.ts`, `telemetry.ts` | reviewed |\n| `managed-bot-authority-records.ts`, `managed-bot-effect-records.ts`, `managed-bot-runner.ts`, `foreign-message-records.ts` | reviewed; revoke finding |\n| `authority-admission.ts`, `authority-effects.ts` | reviewed; `mode` finding |\n| `routes/managed-bots.ts`, `route-scopes.ts`, `team-member-fence.ts`, `isolated-agent-fence.ts`, `ws-auth.ts` | reviewed with `remote-request-gate.ts`; no finding |\n| `routes/agent-permissions.ts`, `conversation-permission.ts`, `session-permission-guard.ts` | reviewed; allow refused, deny kept |\n| `approval-gate.ts`, `needs-you-access.ts`, `needs-you-feed.ts`, `needs-you-list.ts` | reviewed; no finding |\n| `agent-isolation/policy.ts`, `claude-settings.ts`, `launch.ts`, `mcp/agent-injection.ts` | reviewed; blocker |\n| `authority-review.tsx`, `managedBotAuthorityApi.ts`, `BotRow.tsx`, `BotsPage.tsx` | reviewed; no finding |\n| Changed and new tests, `no-loss-matrix.ts`, Playwright spec | reviewed; the spec was not run |\n| `bots.mdx`, `to-approve.mdx`, `authority.md`, `identity.md`, `DASHBOARD-*.md`, `TELEMETRY.md`, changelog | reviewed |\n| Mockup | head only; static design file with no production use |\n| `.pan/` draft, spec, continue | read for requirements; not product code |\n\nDimensions:\n- Correctness: transactions, replay, expiry, pause and restart paths traced. One defect (revoke).\n- Security: approval needs a person credential, the `approve` scope and the digest; receipts hold no content; hidden characters are written out in the UI. One blocker (tool boundary).\n- Performance: indexed lookups; `hasManagedBotRunners` short-circuits the per-request check; receipts capped at 50, steps at 200 per job, open jobs at 20 per person. No finding.\n- Requirements and UX: empty, error, offline and no-access states exist, and the docs say that bots do no work yet.\n\n| AC | State | Evidence |\n| --- | --- | --- |\n| 1 Teammate asks, gets no grants, approvals or others' jobs; unknown source starts nothing | met | `authority-admission.test.ts` admission.ac1, `team-member-fence.test.ts` |\n| 2 Child keeps the parent's limits; forged names grant nothing | met | admission.ac2 |\n| 3 Two approvals run once; changed, expired or revoked blocks | met | effects.ac1; the revoke finding does not let a step run while access is revoked |\n| 4 Hostile attachment cannot get a terminal, an outbound send or a secret; harness without enforcement fails closed | **unmet** | blocker above; the fail-closed harness part is met (`codex`, `pi`, `opencode` refused) |\n| 5 Safe refusal, one private receipt | met | review.ac1 |\n| 6 Resume checks again; record survives a restart | met | review.ac2 |\n| 7 Worked example in `to-approve.mdx` | met | \"Steps of a managed bot\" |\n| 8 See manifest (guide item, developer notes) | met by reading `docs/managed-bots/authority.md`, except its claim that the network is blocked | `lint:docs` not run by me |\n\n## Verification\n- 7 server and lib test files named in this change: 141 passed. 2 frontend files: 41 passed.\n- `npm run lint:effect-diagnostics`: passed, 213 known findings, none new.\n- Two throwaway probes in the session scratchpad: the rendered delegated settings, and revoke with an ended parent.\n- Not run: the full suite (CI runs it), the Playwright spec (needs a build), typecheck (the verification gate runs it), `lint:docs`.\n- CI at review time: test, browser and lint jobs pending, `integrations` passed, no failed job seen. Pending jobs are unverified.\n\n## Scope Note\nNone.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8187/.pan/review/agent-pan-8187-review-6ce0f4e0/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8187 -m \"Fixed review issues\"`"
+    }
+  ]
+}

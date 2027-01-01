@@ -3,6 +3,9 @@
  * is signed in to overdeck.ai as, its plan, this month's relay use, and a link to the account
  * page. Data comes from `GET /api/account` (account.json, a cached `/v1/me` and the directory).
  *
+ * A paid plan starts or ends on overdeck.ai and reaches this machine through the directory, so the card
+ * loads the account again when the directory's plan changes (PAN-8156).
+ *
  * Sign in shows only to a root session in a browser on this machine (`canSignIn`); other viewers
  * get the `pan account login` hint. Sign in is two steps: the POST answers the overdeck.ai URL,
  * then the card shows a link to open it, because `window.open` after an `await` is popup-blocked.
@@ -11,10 +14,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { ACCOUNT_QUERY_KEY, loadAccount, planLabel, relayResetDate, startAccountSignIn, type AccountView } from './accountApi';
+import { ACCOUNT_QUERY_KEY, loadAccount, planLabel, plansUrl, relayResetDate, startAccountSignIn, type AccountView } from './accountApi';
 import { ANYWHERE_STATUS_QUERY_KEY, apiError, isOk } from './anywhereApi';
 import { relayTrafficText } from './AnywhereStatusCard';
-import { DIRECTORY_QUERY_KEY } from './directoryApi';
+import { DIRECTORY_QUERY_KEY, loadDirectory } from './directoryApi';
 import { settingsPlaceLabel } from '@overdeck/contracts';
 import { settingsPlaceProps } from '../settingsPlace';
 
@@ -30,15 +33,24 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
+function AccountLink({ href, testId, children }: { href: string; testId?: string; children: string }) {
+  return (
+    <a data-testid={testId} href={href} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">
+      {children}
+    </a>
+  );
+}
+
 function relayText(account: AccountView): string {
-  if (account.plan === 'free') return 'Not included in the free account';
+  if (account.relayIncluded === false) return 'Not included in your plan';
   if (account.relay) {
     return `${relayTrafficText(account.relay.bytesUsed, account.relay.capBytes)} · Resets on ${relayResetDate(account.relay.month)} (UTC)`;
   }
   return 'Shows when this machine is connected to the directory';
 }
 
-export function SignInArea({ account }: { account: AccountView }) {
+/** `onStart` runs when a sign-in was started or continued here. */
+export function SignInArea({ account, onStart }: { account: AccountView; onStart?: () => void }) {
   const queryClient = useQueryClient();
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
@@ -54,7 +66,7 @@ export function SignInArea({ account }: { account: AccountView }) {
   if (account.signIn.state === 'pending' && account.signIn.authorizeUrl) {
     return (
       <div className="flex items-center gap-3">
-        <a href={account.signIn.authorizeUrl} target="_blank" rel="noreferrer" className={PRIMARY_BUTTON}>
+        <a href={account.signIn.authorizeUrl} target="_blank" rel="noreferrer" className={PRIMARY_BUTTON} onClick={onStart}>
           Open overdeck.ai sign-in
         </a>
         <span className="text-xs text-muted-foreground">Waiting for sign-in…</span>
@@ -71,6 +83,7 @@ export function SignInArea({ account }: { account: AccountView }) {
         setStartError(apiError(result));
         return;
       }
+      onStart?.();
       await queryClient.invalidateQueries({ queryKey: ACCOUNT_QUERY_KEY });
     } catch (error) {
       setStartError(error instanceof Error ? error.message : String(error));
@@ -108,6 +121,18 @@ export function AccountCard() {
     previousSignInState.current = signInState;
   }, [signInState, queryClient]);
 
+  // DirectoryPanel polls the directory; this only watches its answer.
+  const { data: directory } = useQuery({ queryKey: DIRECTORY_QUERY_KEY, queryFn: loadDirectory, enabled: false });
+  const directoryPlan = directory?.plan ?? null;
+  const previousDirectoryPlan = useRef<string | null>(null);
+  useEffect(() => {
+    if (directoryPlan === null) return;
+    if (previousDirectoryPlan.current !== null && previousDirectoryPlan.current !== directoryPlan) {
+      void queryClient.invalidateQueries({ queryKey: ACCOUNT_QUERY_KEY });
+    }
+    previousDirectoryPlan.current = directoryPlan;
+  }, [directoryPlan, queryClient]);
+
   return (
     <section
       aria-labelledby="anywhere-account-title"
@@ -126,7 +151,7 @@ export function AccountCard() {
             <>
               <dl className="divide-y divide-border">
                 <Row label="Signed in as">{account.githubLogin ?? 'Unknown'}</Row>
-                <Row label="Plan">{planLabel(account.plan)}</Row>
+                <Row label="Plan">{planLabel(account.plan, account.relayIncluded)}</Row>
                 <Row label="Relay">
                   <span data-testid="account-relay">{relayText(account)}</span>
                 </Row>
@@ -134,17 +159,20 @@ export function AccountCard() {
               {account.tokenRejected && (
                 <p className="text-xs text-muted-foreground">overdeck.ai rejected this machine&apos;s sign-in.</p>
               )}
-              <p className="text-xs text-muted-foreground">Paid plans are invite-only for now.</p>
+              {account.lapsedAt != null && (
+                <p className="text-xs text-muted-foreground">
+                  Your Anywhere plan ended on {new Date(account.lapsedAt).toISOString().slice(0, 10)}.
+                </p>
+              )}
+              {account.plan === 'free' && (
+                <p className="text-xs text-muted-foreground">The free account includes 3 machines. It has no relay and no webhook inbox.</p>
+              )}
               {account.manageUrl && (
-                <a
-                  data-testid="account-manage"
-                  href={account.manageUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-block text-xs text-primary hover:underline"
-                >
-                  Manage account
-                </a>
+                <div className="flex flex-wrap gap-x-4 gap-y-1">
+                  <AccountLink testId="account-manage" href={account.manageUrl}>Manage account</AccountLink>
+                  {account.lapsedAt != null && <AccountLink href={plansUrl(account.manageUrl)}>Manage billing</AccountLink>}
+                  {account.plan === 'free' && <AccountLink href={plansUrl(account.manageUrl)}>See plans</AccountLink>}
+                </div>
               )}
             </>
           ) : (

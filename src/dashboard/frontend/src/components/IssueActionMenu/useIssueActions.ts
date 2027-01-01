@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import type { OrderBook } from '@overdeck/contracts';
+import { parseManagedBotWorkTarget, type OrderBook } from '@overdeck/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
@@ -17,8 +17,9 @@ import { addWarningText } from '../orders/orderBookApi';
 import { refreshDashboardState } from '../../lib/refresh-dashboard-state';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { recoveryFromBody, useResumeRecovery } from '../../lib/resumeRecovery';
+import { isEpicIssue } from '../../lib/epicIssue';
 import { requestIssueMerge, useMergePending } from '../../lib/issueMerge';
-import { requestIssueStart, useStartPending } from '../../lib/issueStart';
+import { askBeforeStart, requestIssueStart, useStartPending, whileAsking } from '../../lib/issueStart';
 import { getHelpUrl } from '../../lib/simple/helpUrl';
 import { openIssuePlanDialog } from '../../lib/planDialogStore';
 import { toastResumeOutcome } from '../../lib/resumeOutcome';
@@ -26,6 +27,7 @@ import { pauseOutcomeNotice, toastPauseOutcome, unpauseOutcomeNotice } from '../
 import { isWriteBlockedPhase, OFFLINE_ACTION_REASON, useConnectionPhase } from '../../lib/connectionState';
 import { selectActiveAgentForIssue, selectBackendPanes, selectDerivedIssueState, selectIssueByIdentifier, useDashboardStore } from '../../lib/store';
 import type { WorkspaceInfo } from '../../lib/workspace-types';
+import { goToBots } from '../bots/managedBotChatsApi';
 import { navigateToEpic } from '../epics/openEpic';
 import { DEFT_ISSUES_QUERY_KEY, useDeftIssueSummary } from '../deft/queries';
 import { STATUS_LABELS, type Agent, type Issue, type WorkAgentLifecycle } from '../../types';
@@ -36,13 +38,6 @@ export type IssueActionDialogState = {
   /** PAN-6398: the existing book an epic's preview targets; absent for a new book. */
   orderBookTarget?: { bookId: string; bookName: string };
 } | null;
-
-const EPIC_TITLE_RE = /^\s*\[EPIC\]/i;
-
-/** PAN-6398 D-8: the menu's cheap epic check, the `detectIsEpic` rule (label `epic` or an `[EPIC]` title prefix). */
-export function isEpicIssue(title: string | undefined, labels: readonly string[] | undefined): boolean {
-  return EPIC_TITLE_RE.test(title ?? '') || (labels ?? []).some((label) => label.toLowerCase() === 'epic');
-}
 
 export type IssueActionSubmenuOption = {
   key: string;
@@ -140,7 +135,8 @@ function bodyForAction(action: IssueActionEntry, issueId: string, issue: Issue |
   }
 }
 
-function disabledReasonForAction(action: IssueActionEntry) {
+function disabledReasonForAction(action: IssueActionEntry, isEpic: boolean) {
+  if (isEpic && (action.key === 'plan' || action.key === 'startAgent')) return 'An epic is never started. Its child issues are built instead.';
   switch (action.key) {
     case 'plan':
       return 'Planning is available only before a plan exists and before the issue is done.';
@@ -164,6 +160,8 @@ function disabledReasonForAction(action: IssueActionEntry) {
       return 'No pull request URL is available yet.';
     case 'getHelp':
       return 'No help page is known for this issue’s tracker.';
+    case 'sendToBot':
+      return 'Only an open issue can be sent to a bot.';
     case 'openEpicPage':
       return 'Only an epic has an epic page.';
     case 'addToOrderBook':
@@ -288,8 +286,8 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
 
   const state: IssueActionState = useMemo(() => {
     const workspaceInfo = workspace ?? { exists: false, issueId, path: undefined };
-    // PAN-8011: `hasPlan` of the issue row knows only plans in a workspace. An epic is not started, its children are.
-    const planned = (derived?.state === 'planned' || derived?.planWritten === true) && !isEpic;
+    // PAN-8011: `hasPlan` of the issue row knows only plans in a workspace.
+    const planned = derived?.state === 'planned' || derived?.planWritten === true;
     return {
       derived: derived ?? null,
       panes,
@@ -311,6 +309,7 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
       isDeftPipeline: isDeft,
       isEpic,
       helpUrl: issue ? getHelpUrl(issue) : null,
+      botTarget: issue ? (parseManagedBotWorkTarget(issue.url ?? '') ? issue.url : issueId) : null,
     };
   }, [agent, derived, isDeft, isEpic, isInActiveOrderBook, issue, issueId, lifecycle, orderBooksQuery.isSuccess, panes, workspace]);
 
@@ -461,7 +460,7 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
   const isActionPending = useCallback((key: IssueActionKey) => (key === 'startAgent' || key === 'plan'
     ? startPending
     : key === 'merge' ? mergePending
-    : pendingKey === key && (postActionMutation.isPending || addToOrderBookMutation.isPending)), [addToOrderBookMutation.isPending, mergePending, pendingKey, postActionMutation.isPending, startPending]);
+    : (key === 'rebuildAndStart' && startPending) || pendingKey === key && (postActionMutation.isPending || addToOrderBookMutation.isPending)), [addToOrderBookMutation.isPending, mergePending, pendingKey, postActionMutation.isPending, startPending]);
 
   const runAction = useCallback(async (action: IssueActionEntry) => {
     if (!action.enabledWhen(state)) return;
@@ -485,6 +484,10 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
     }
     if (action.key === 'getHelp') {
       if (state.helpUrl) window.open(state.helpUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (action.key === 'sendToBot') {
+      if (state.botTarget) goToBots({ send: state.botTarget });
       return;
     }
     if (action.key === 'openEpicPage') {
@@ -522,6 +525,9 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
     }
 
     if (!action.endpoint) return;
+    // PAN-8078: it starts the agent with its own request, so it asks what every other start asks.
+    if (action.key === 'rebuildAndStart'
+      && await whileAsking(queryClient, issueId, () => askBeforeStart({ queryClient, confirm }, issueId)) !== 'start') return;
     submitDialogAction(action);
   }, [confirm, issueId, openIssue, queryClient, state, submitDialogAction]);
 
@@ -535,7 +541,7 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
       action,
       enabled,
       blockedOffline,
-      disabledReason: blockedOffline ? OFFLINE_ACTION_REASON : enabled ? undefined : disabledReasonForAction(action),
+      disabledReason: blockedOffline ? OFFLINE_ACTION_REASON : enabled ? undefined : disabledReasonForAction(action, isEpic),
       isPending: isActionPending(action.key),
       invoke,
       submenu: action.key === 'addToOrderBook' && enabled

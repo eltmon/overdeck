@@ -2,7 +2,7 @@
 /**
  * PAN-5679 (host-wiring.ac4): clicking a project's name on a Merge train
  * card opens that project's page, on both the Flywheel rail and the
- * Awaiting Merge section. `/api/merge-train/board` and
+ * view Merge of Work. `/api/merge-train/board` and
  * `/api/registered-projects` are mocked so a feature workspace's own
  * project-free sandbox still has a real project to navigate to; every other
  * endpoint is answered by the real running server.
@@ -66,7 +66,7 @@ test.describe('Merge train card opens the project (PAN-5679)', () => {
     await clickProjectNameAndVerify(page, '/flywheel');
   });
 
-  test('on the Awaiting Merge page', async ({ page }) => {
-    await clickProjectNameAndVerify(page, '/awaiting-merge');
+  test('in Work, Merge', async ({ page }) => {
+    await clickProjectNameAndVerify(page, '/work/merge');
   });
 });
