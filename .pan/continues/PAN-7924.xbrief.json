@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7924",
   "created": "2027-01-01T23:05:12.803Z",
-  "updated": "2027-01-01T23:05:12.803Z",
+  "updated": "2027-01-01T23:06:22.823Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,38 @@
   "sessionHistory": [],
   "items": {
     "proof-script": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7924",
-      "claimedAt": "2027-01-01T23:05:12.803Z"
+      "claimedAt": "2027-01-01T23:05:12.803Z",
+      "doneAt": "2027-01-01T23:06:22.822Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs"
+      }
+    },
+    "proof-script.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:06:22.822Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs"
+      }
+    },
+    "proof-script.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:06:22.822Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs"
+      }
+    },
+    "proof-script.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:06:22.822Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs"
+      }
     }
   }
 }
