@@ -2,14 +2,14 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { HomeViewState } from '@overdeck/contracts';
+import type { ConversationStartWait, HomeViewState, StartAccountReport, WaitingStart } from '@overdeck/contracts';
 
 import { applyDefaultConversationModel } from '../../../chat/defaultConversationModel';
 import type { ComposerPromptEditorProps } from '../../../chat/ComposerPromptEditor';
 import { HOME_VIEW_QUERY_KEY } from '../../../../lib/homeView';
+import { WAITING_START_QUERY_KEY } from '../../../../lib/waitingStart';
 import { resetFirstMessages } from '../../../../lib/firstMessage';
 import { HomeComposer } from '../../HomeComposer';
-import type { CodingAgentStatus } from '../../setUpReport';
 import { SimpleHome } from '../SimpleHome';
 
 const { editor } = vi.hoisted(() => ({ editor: { text: '', focus: vi.fn(), props: null as ComposerPromptEditorProps | null } }));
@@ -50,6 +50,8 @@ vi.mock('../../../../lib/wsTransport', async (importOriginal) => ({
 }));
 
 const EVERYTHING: HomeViewState = { view: 'everything', choice: { view: 'everything', at: '2026-12-31T10:00:00.000Z' }, answered: false };
+const ASK: ConversationStartWait = { state: 'needs-you', line: 'Which account do you have?', action: { kind: 'account' } };
+const WAITING: WaitingStart = { name: 'conv-1', text: 'A small game', wait: ASK, account: 'claude', canChangeAccount: true };
 const assign = vi.fn();
 let answers: Record<string, () => Response | Promise<Response>>;
 let finePointer: boolean;
@@ -67,9 +69,10 @@ function show(ui = <SimpleHome />): QueryClient {
   return client;
 }
 
-const report = (agents: Partial<CodingAgentStatus>[], defaultHarness: string | null) => () => Response.json({
+const report = (startAccount: Partial<StartAccountReport> | null = {}, signIn = 'missing') => () => Response.json({
   platform: 'linux', allRequiredFound: true, checks: [],
-  codingAgents: { state: 'ready', defaultModel: null, defaultHarness, signInHarness: null, agents },
+  codingAgents: { state: 'ready', defaultModel: null, defaultHarness: null, signInHarness: null, agents: [{ harness: 'claude-code', prerequisiteId: 'claude', installed: true, signIn }] },
+  startAccount: startAccount && { account: null, signedIn: false, asks: true, offered: ['claude', 'chatgpt', 'google'], ...startAccount },
 });
 
 beforeEach(() => {
@@ -77,19 +80,21 @@ beforeEach(() => {
   editor.focus.mockClear();
   assign.mockClear();
   localStorage.clear();
+  sessionStorage.clear();
   window.history.replaceState(null, '');
   finePointer = true;
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: fine)' && finePointer, addEventListener() {}, removeEventListener() {} }));
   Object.defineProperty(window, 'location', { configurable: true, value: { ...window.location, assign } });
   applyDefaultConversationModel('claude-opus-5-6');
   answers = {
-    '/api/prerequisites': () => Response.json({ platform: 'linux', allRequiredFound: true, checks: [] }),
+    '/api/prerequisites': report(),
     '/api/settings': () => Response.json({ models: { default_conversation_model: 'claude-opus-5-6' } }),
     '/api/disk-alert': () => Response.json({ level: 'ok' }),
     '/api/prereqs/installs': () => Response.json({ targets: {} }),
     '/api/registered-projects': () => Response.json([{ key: 'shop', name: 'shop', path: '/shop' }]),
     '/api/conversations': () => Response.json({ name: 'conv-1' }),
     '/api/home-view': () => Response.json(EVERYTHING),
+    '/api/waiting-start': () => Response.json({ waiting: null }),
   };
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const answer = answers[String(input)];
@@ -106,39 +111,17 @@ afterEach(() => {
 describe('SimpleHome', () => {
   it('shows one question, one box, three examples, one line and the way to everything', async () => {
     show();
-    expect(await screen.findByText('You need a Claude account. We ask for it next.')).toBeVisible();
+    expect(await screen.findByText('You need a Claude, ChatGPT or Google account. We ask for it next.')).toBeVisible();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('What would you like to make?');
     expect(box()).toHaveAttribute('placeholder', 'Say it in your own words');
     expect(screen.getAllByRole('button').map((button) => button.textContent))
       .toEqual(['Show everything', 'Send', 'A small game', 'A web page', 'I need help']);
   });
 
-  it.each([
-    ['claude-code', 'claude', 'You are signed in with Claude.'],
-    ['codex', 'codex', 'You are signed in with ChatGPT.'],
-    ['antigravity', 'agy', 'You are signed in with Google.'],
-    ['pi', 'pi', 'You are signed in.'],
-  ])('names the account of %s', async (harness, prerequisiteId, line) => {
-    answers['/api/prerequisites'] = report([{ harness, prerequisiteId, signIn: 'ok' }], harness);
+  it('names the account that the message goes to', async () => {
+    answers['/api/prerequisites'] = report({ account: 'chatgpt', signedIn: true, asks: false });
     show();
-    expect(await screen.findByText(line)).toBeVisible();
-  });
-
-  it.each([
-    ['codex', 'codex', 'You need a ChatGPT account. We ask for it next.'],
-    ['pi', 'pi', 'You need an account. We ask for it next.'],
-  ])('asks only for the account that %s needs', async (harness, prerequisiteId, line) => {
-    answers['/api/prerequisites'] = report([{ harness, prerequisiteId, signIn: 'missing' }], harness);
-    show();
-    expect(await screen.findByText(line)).toBeVisible();
-  });
-
-  it('does not claim a sign-in that nobody could check, nor one of another program', async () => {
-    answers['/api/prerequisites'] = report([
-      { harness: 'claude-code', prerequisiteId: 'claude', signIn: 'unchecked' }, { harness: 'codex', prerequisiteId: 'codex', signIn: 'ok' },
-    ], null);
-    show();
-    expect(await screen.findByText(/^You need a Claude/)).toBeVisible();
+    expect(await screen.findByText('You are signed in with ChatGPT.')).toBeVisible();
   });
 
   it('an example fills the box, takes the focus and sends nothing', async () => {
@@ -164,6 +147,94 @@ describe('SimpleHome', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show everything' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/^That did not work\. Try again\.$/);
     expect(client.getQueryData(HOME_VIEW_QUERY_KEY)).toBeUndefined();
+  });
+});
+
+describe('a message that waits', () => {
+  const question = () => screen.findByRole('heading', { name: 'Which account do you have?' });
+  const reads = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === '/api/waiting-start').length;
+  const send = () => {
+    answers['/api/conversations'] = () => Response.json({ name: 'conv-1', startWait: ASK }, { status: 201 });
+    type('A small game');
+    press('Enter');
+  };
+
+  it('stays on Home after Send, with the sentence above the question', async () => {
+    show();
+    answers['/api/waiting-start'] = () => Response.json({ waiting: WAITING });
+    send();
+    expect(await question()).toBeVisible();
+    expect(screen.getByText('A small game')).toBeVisible();
+    expect(screen.getByText('Your message is saved')).toBeVisible();
+    await waitFor(() => expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Show everything', 'Continue with ClaudeNeeds a paid plan', 'Continue with ChatGPTThe account you use for ChatGPT',
+      'Continue with GoogleMay also work without paying. 18 or older, not in every country', 'I have none of these',
+    ]));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(assign).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('overdeck:waiting-start')).toBe('conv-1');
+    expect(posts()).toHaveLength(1);
+  });
+
+  it('opens the conversation when a fresh answer says that the message has gone out', async () => {
+    answers['/api/waiting-start'] = () => Response.json({ waiting: WAITING });
+    const client = show();
+    await question();
+    answers['/api/waiting-start'] = () => Response.json({ waiting: null });
+    act(() => { client.setQueryData(WAITING_START_QUERY_KEY, { waiting: null }); });
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/conv/conv-1'));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(sessionStorage.getItem('overdeck:waiting-start')).toBeNull();
+  });
+
+  it('does not leave for an answer from before the Send', async () => {
+    answers['/api/waiting-start'] = () => Response.json({ waiting: WAITING });
+    const client = show();
+    await question();
+    const before = reads();
+    act(() => { client.setQueryData(WAITING_START_QUERY_KEY, { waiting: null }); });
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    await waitFor(() => expect(client.getQueryData(WAITING_START_QUERY_KEY)).toEqual({ waiting: WAITING }));
+    expect(await question()).toBeVisible();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('shows neither the box nor a state after a reload until the server has answered', async () => {
+    let reply = (_response: Response) => {};
+    answers['/api/waiting-start'] = () => new Promise<Response>((resolve) => { reply = resolve; });
+    sessionStorage.setItem('overdeck:waiting-start', 'conv-1');
+    show();
+    await screen.findByRole('button', { name: 'Show everything' });
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByText('Your message is saved')).toBeNull();
+    answers['/api/waiting-start'] = () => Response.json({ waiting: null });
+    reply(Response.json({ waiting: null }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/conv/conv-1'));
+  });
+
+  it('shows the box at once when nothing was sent, before the server has answered', () => {
+    answers['/api/waiting-start'] = () => new Promise<Response>(() => {});
+    show();
+    expect(box()).toBeVisible();
+  });
+
+  it('shows the message of another window', async () => {
+    answers['/api/waiting-start'] = () => Response.json({ waiting: WAITING });
+    show();
+    expect(await question()).toBeVisible();
+  });
+
+  it('"Show everything" opens the conversation, after the view was stored', async () => {
+    answers['/api/waiting-start'] = () => Response.json({ waiting: WAITING });
+    answers['/api/home-view'] = () => Response.json({}, { status: 500 });
+    show();
+    await question();
+    fireEvent.click(screen.getByRole('button', { name: 'Show everything' }));
+    await screen.findByRole('alert');
+    expect(assign).not.toHaveBeenCalled();
+    answers['/api/home-view'] = () => Response.json(EVERYTHING);
+    fireEvent.click(screen.getByRole('button', { name: 'Show everything' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/conv/conv-1'));
   });
 });
 
@@ -227,7 +298,7 @@ describe('the plain box', () => {
     ['typed', () => { type('Can you help me set you up?'); press('Enter'); }],
     ['pressed', () => { fireEvent.click(screen.getByRole('button', { name: 'I need help' })); }],
   ])('answers a call for help that is %s, and comes back to an empty box', async (how, call) => {
-    answers['/api/prerequisites'] = report([{ harness: 'claude-code', prerequisiteId: 'claude', installed: true, signIn: 'ok' }], null);
+    answers['/api/prerequisites'] = report({ account: 'claude', signedIn: true, asks: false }, 'ok');
     show();
     call();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Yes. I am already doing it.');

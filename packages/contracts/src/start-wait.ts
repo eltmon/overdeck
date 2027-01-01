@@ -8,6 +8,8 @@ export type StartWaitAction =
   /** `terminal`: the id of a sign-in window the dashboard can open. */
   | { readonly kind: "sign-in"; readonly terminal: string; readonly label: string }
   | { readonly kind: "retry" }
+  /** A person has to say which account they have (PAN-8316). */
+  | { readonly kind: "account" }
   /** `path`: a settings path, for example `Settings → Providers → OpenRouter`. */
   | { readonly kind: "settings"; readonly path: string }
 

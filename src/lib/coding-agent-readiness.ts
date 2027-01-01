@@ -148,6 +148,8 @@ export const CODING_AGENT_SETUP: readonly CodingAgentSetup[] = [
     shortLabel: 'Codex',
     signIn: async (ctx) => {
       const auth = classifyNativeCodexAuth(await ctx.deps.readCodexAuth());
+      // The launch goes on with a file that nobody can read, so this is no "not signed in" either (PAN-8316).
+      if (auth.status === 'unknown') return null;
       const ok = auth.status === 'valid';
       // Only a ChatGPT sign-in has an access token that expires; an API key counts as signed in too.
       const signedIn = auth.expiresAt ? 'Signed in with ChatGPT' : 'Signed in';
@@ -277,10 +279,10 @@ async function agentStatus(
 /**
  * Report every supported coding agent's readiness. `options.checks` (the
  * catalog report the caller already has) supplies installed state without a
- * second probe; `force` re-runs the Claude login probe.
+ * second probe; `force` re-runs the Claude login probe; `only` leaves out every other agent.
  */
 export async function checkCodingAgents(
-  options: { force?: boolean; checks?: readonly PrerequisiteCheck[] } = {},
+  options: { force?: boolean; checks?: readonly PrerequisiteCheck[]; only?: readonly RuntimeName[] } = {},
   deps: Partial<CodingAgentDeps> = {},
 ): Promise<CodingAgentsReport> {
   const resolved: CodingAgentDeps = { ...defaultDeps, ...deps };
@@ -288,7 +290,8 @@ export async function checkCodingAgents(
   const { defaultModel, defaultHarness, defaultProvider } = resolveDefaultCodingAgent(config);
   const found = new Map((options.checks ?? []).map((check) => [check.id, check.found]));
 
-  const agents = await Promise.all(CODING_AGENT_SETUP.map(async (setup) => {
+  const setups = CODING_AGENT_SETUP.filter(({ harness }) => options.only?.includes(harness) ?? true);
+  const agents = await Promise.all(setups.map(async (setup) => {
     const installed = found.get(setup.prerequisiteId) ?? await resolved.isInstalled(setup.prerequisiteId);
     return agentStatus(setup, installed, {
       deps: resolved,

@@ -197,7 +197,7 @@ describe('isolatedAgentFence (PAN-5754)', () => {
     for (const path of [
       '/api/conversations/pending-input', '/api/palette/search', '/api/fleet/search',
       '/api/machines/conversations', '/api/machines/needs-you', '/api/fleet/needs-you',
-      '/api/needs-you', '/api/needs-you/feeds', '/api/connection-breaks', '/api/push/history', '/api/agent-requests', '/api/to-approve', '/events/stream',
+      '/api/needs-you', '/api/needs-you/feeds', '/api/connection-breaks', '/api/push/history', '/api/agent-requests', '/api/to-approve', '/api/waiting-start', '/events/stream',
       '/api/agents/agent-pan-2/conversation', '/api/agents/agent-pan-2/conversation/tool-body/t1',
       '/api/agents/agent-pan-2/conversation/tool-body/t1/pictures/0',
     ]) {
@@ -486,6 +486,8 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/notifications/pause': 'fenced',
   // PAN-8315: what every page of this Overdeck shows is the operator's choice.
   'PUT /api/home-view': 'fenced',
+  // PAN-8316: so is the account that new messages go to.
+  'POST /api/start-account': 'fenced',
   // PAN-6047: the machine door that stops a dev server; machine credentials only, fenced here too.
   'POST /api/machines/dev-servers/stop': 'fenced',
   // PAN-6363 D-4: a bot task is an outbound data channel, so an isolated token cannot send one.

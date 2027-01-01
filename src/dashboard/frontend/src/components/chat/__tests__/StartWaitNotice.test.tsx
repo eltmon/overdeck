@@ -19,10 +19,12 @@ vi.mock('../../../lib/nativeShell', async (importOriginal) => ({
 const idle = { block: null, job: { state: 'idle' } };
 const targets = Object.fromEntries(['tools', 'herdr', 'tmux', 'gh', 'socat', 'claude', 'codex', 'pi', 'opencode', 'agy'].map((id) => [id, idle]));
 let posts: string[];
+let offered: string[];
 
 beforeEach(() => {
   native.on = false;
   posts = [];
+  offered = ['claude', 'chatgpt', 'google'];
   popoutTerminal.mockClear();
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -32,8 +34,10 @@ beforeEach(() => {
       if (url.startsWith('/api/prereqs/installs/')) {
         return Response.json({ block: null, job: { state: 'running', trigger: 'button', startedAt: '', detail: null, missing: null } });
       }
+      if (url === '/api/start-account') return Response.json({ model: 'gemini-4-carbon', waiting: null });
       return Response.json({ name: 'fresh' });
     }
+    if (url === '/api/prerequisites') return Response.json({ checks: [], startAccount: { account: null, signedIn: false, asks: true, offered } });
     return Response.json(url === '/api/prereqs/installs' ? { starting: false, targets } : {});
   }));
 });
@@ -83,6 +87,15 @@ describe('StartWaitNotice', () => {
     expect(screen.getByRole('link', { name: 'Open the page' })).toHaveAttribute('href', url);
   });
 
+  it('offers the accounts that work here, and sends the one that was pressed', async () => {
+    offered = ['claude', 'google'];
+    show({ state: 'needs-you', line: 'Which account do you have?', action: { kind: 'account' } });
+    await waitFor(() => expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Continue with Claude', 'Continue with Google']));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+    await waitFor(() => expect(posts).toEqual(['/api/start-account']));
+    expect(vi.mocked(fetch).mock.calls.find(([url]) => url === '/api/start-account')![1]!.body).toBe('{"account":"google","conversation":"fresh"}');
+  });
+
   it('tries again through the resume door', async () => {
     show({ state: 'failed', line: 'Claude Code did not start', action: { kind: 'retry' } });
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -103,6 +116,10 @@ describe('StartWaitNotice', () => {
     prepare();
     show({ state: 'needs-you', line: 'Your message goes out as soon as you are signed in', action: { kind: 'sign-in', terminal: 'claude', label: 'Sign in to Claude' } }, conversation);
     expect(screen.queryByRole('button')).toBeNull();
+    cleanup();
+    show({ state: 'needs-you', line: 'Which account do you have?', action: { kind: 'account' } }, conversation);
+    expect(screen.getByRole('status')).toHaveTextContent(/^Which account do you have\?$/);
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => url === '/api/prerequisites')).toBe(false);
     cleanup();
     show({ state: 'failed', line: 'Claude Code did not start', action: { kind: 'retry' } }, conversation);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();

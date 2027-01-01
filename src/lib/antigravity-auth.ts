@@ -189,8 +189,10 @@ async function defaultLoadSetting(): Promise<AntigravityAuthSetting | undefined>
 
 /** How long one `agy login --status` result is reused (PAN-6434 D6). */
 export const AGY_SIGN_IN_TTL_MS = 60_000;
+/** A "no" counts only this long, because a message can wait for the sign-in and asks every 5 seconds (PAN-8316). */
+export const AGY_SIGNED_OUT_TTL_MS = 4_000;
 const AGY_STATUS_TIMEOUT_MS = 10_000;
-const signInCache = new Map<string, { at: number; value: Promise<boolean> }>();
+const signInCache = new Map<string, { at: number; ttl: number; value: Promise<boolean> }>();
 
 let agyCliTail: Promise<unknown> = Promise.resolve();
 /** Runs fn after every earlier locked call settles: one agy CLI command at a time in this process (PAN-6468 D13). */
@@ -227,16 +229,17 @@ function runAgyLoginStatus(binaryPath: string): Promise<boolean> {
 /**
  * Whether agy is signed in with Google: `true` only when `agy login --status` exits 0.
  * A missing binary, non-zero exit or timeout is `false`. Results are cached per binary
- * for `AGY_SIGN_IN_TTL_MS`; concurrent callers share one run. `fresh` re-runs it now.
+ * for `AGY_SIGN_IN_TTL_MS`, a `false` for `AGY_SIGNED_OUT_TTL_MS`; concurrent callers share one run. `fresh` re-runs it now.
  */
 export async function checkAgySignIn(options: { binaryPath?: string; fresh?: boolean } = {}): Promise<boolean> {
   const binaryPath = options.binaryPath ?? await resolveHarnessBinary('antigravity');
   if (!binaryPath) return false;
   const cached = signInCache.get(binaryPath);
-  if (!options.fresh && cached && Date.now() - cached.at < AGY_SIGN_IN_TTL_MS) return cached.value;
-  const value = runAgyLoginStatus(binaryPath);
-  signInCache.set(binaryPath, { at: Date.now(), value });
-  return value;
+  if (!options.fresh && cached && Date.now() - cached.at < cached.ttl) return cached.value;
+  const entry = { at: Date.now(), ttl: AGY_SIGN_IN_TTL_MS, value: runAgyLoginStatus(binaryPath) };
+  signInCache.set(binaryPath, entry);
+  if (!await entry.value) entry.ttl = AGY_SIGNED_OUT_TTL_MS;
+  return entry.value;
 }
 
 /** Forget cached sign-in results (after `agy login` or `agy logout`). */

@@ -1546,6 +1546,12 @@ body::after {
   }
 }
 
+/* ─── The bar without a number on the first screen (PAN-8316) ─── */
+@keyframes simple-bar {
+  from { transform: translateX(-100%); }
+  to   { transform: translateX(250%); }
+}
+
 /* ─── Command Deck liveness keyframes (PAN-830) ─── */
 @keyframes alive-dot {
   0%, 100% { opacity: 1; transform: scale(1); }
