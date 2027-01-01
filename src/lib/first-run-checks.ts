@@ -106,6 +106,11 @@ export function checkClaudeLogin(options?: CheckOptions): Promise<ClaudeLoginChe
   return memoized('claude', options?.force, probeClaudeLogin);
 }
 
+/** PAN-8316: a start found somebody signed in, so an answer from before the sign-in no longer counts. */
+export function forgetClaudeLogin(): void {
+  memo.delete('claude');
+}
+
 export function checkGhLogin(options?: CheckOptions): Promise<GhLoginCheck> {
   return memoized('gh', options?.force, () => probeGhLogin(options?.force === true));
 }

@@ -6,13 +6,15 @@
  * Only the checks and the install jobs are faked, because this machine has every part. Text that is cut
  * or that lies over other text fails the run.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { badTexts } from './fixtures/bad-texts.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
+import { makeStandInAccounts, type StandInAccounts } from './fixtures/stand-in-accounts.js';
 
 const FOLDER = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../docs/design/pan-8158/step-1');
 const VIEWPORTS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }] as const;
@@ -23,17 +25,13 @@ const HELP = 'Can you help me set you up?';
 test.setTimeout(240_000);
 
 let root: string;
+let accounts: StandInAccounts;
 let dashboard: IsolatedDashboard | null = null;
 
 test.beforeEach(() => {
   mkdirSync(FOLDER, { recursive: true });
   root = mkdtempSync(join(tmpdir(), 'pan-8315-pictures-'));
-  mkdirSync(join(root, '.local/bin'), { recursive: true });
-  writeFileSync(join(root, '.local/bin/claude'), `#!${process.execPath}
-const [first] = process.argv.slice(2);
-if (first === '--version' || first === '-v') console.log('2.1.358 (Claude Code)');
-else if (first === 'auth') { console.log('{"loggedIn":false}'); process.exitCode = 1; }
-`, { mode: 0o755 });
+  accounts = makeStandInAccounts(root);
 });
 test.afterEach(async () => {
   await dashboard?.stop();
@@ -41,34 +39,10 @@ test.afterEach(async () => {
   rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
-/** Texts that are cut at their own box, or whose lines lie over the lines of another text. */
-const badTexts = (page: Page, scope: string): Promise<string[]> => page.evaluate((selector) => {
-  const found: { text: string; rects: DOMRect[] }[] = [];
-  const bad: string[] = [];
-  const top = document.querySelector(selector)!;
-  const walk = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
-  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-    const text = node.textContent?.trim();
-    const parent = node.parentElement;
-    if (!text || !parent?.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
-    if (parent.scrollWidth > parent.clientWidth + 1 && getComputedStyle(parent).overflowX !== 'visible') bad.push(`cut: ${text}`);
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    const rects = [...range.getClientRects()];
-    if (rects.some((rect) => rect.right > innerWidth || rect.left < 0)) bad.push(`outside: ${text}`);
-    for (const other of found) {
-      if (rects.some((a) => other.rects.some((b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 4 && b.top < a.bottom - 4))) bad.push(`over: ${text} / ${other.text}`);
-    }
-    found.push({ text, rects });
-  }
-  return bad;
-}, scope);
-
 for (const viewport of VIEWPORTS) {
   test(`the states at ${viewport.width} px`, async ({ browser }) => {
-    dashboard = await startIsolatedDashboard({ simpleView: true, env: { HOME: root, PATH: `${join(root, '.local/bin')}:${process.env.PATH}` } });
+    dashboard = await startIsolatedDashboard({ simpleView: true, env: accounts.env });
     let tools: Record<string, unknown> = { state: 'idle' };
-    let signedIn = false;
     let complete = true;
     const page = await (await browser.newContext({ viewport })).newPage();
     await page.route('**/api/prereqs/installs', async (route) => {
@@ -80,12 +54,10 @@ for (const viewport of VIEWPORTS) {
       await route.fulfill({ json: { ...answer, starting: false } });
     });
     await page.route('**/api/prerequisites*', async (route) => {
-      const fetched = await fetchForRoute(route, async (response) => await response.json() as { checks: { required: boolean; found: boolean }[]; backend?: object; codingAgents: { agents: { prerequisiteId: string; signIn: string; signInCommands: string[]; ready: boolean }[] } });
+      const fetched = await fetchForRoute(route, async (response) => await response.json() as { checks: { required: boolean; found: boolean }[]; backend?: object });
       if (!fetched) return;
       const report = fetched.body;
       for (const check of report.checks) check.found = complete || !check.required;
-      const claude = report.codingAgents.agents.find(({ prerequisiteId }) => prerequisiteId === 'claude')!;
-      if (signedIn) Object.assign(claude, { signIn: 'ok', signInCommands: [], ready: true });
       await route.fulfill({ json: { ...report, backend: { ...report.backend, available: true } } });
     });
 
@@ -109,6 +81,11 @@ for (const viewport of VIEWPORTS) {
       await expect(simple.locator('li').nth(1)).toContainText(parts, { timeout: 30_000 });
     };
 
+    // These are the pictures of somebody who chose Claude; the question is in pan-8316-pictures.spec.ts.
+    await askForHelp('Done');
+    await page.getByRole('button', { name: 'Choose your account' }).click();
+    await page.getByRole('button', { name: /^Continue with Claude/ }).click();
+    await expect(page.getByRole('button', { name: 'Sign in to Claude' })).toBeVisible();
     await load();
     await expect(simple).toContainText('You need a Claude account.');
     await shoot('01-first-screen');
@@ -137,7 +114,8 @@ for (const viewport of VIEWPORTS) {
     await shoot('12-help-something-missing');
 
     complete = true;
-    signedIn = true;
+    accounts.signIn('claude');
+    await page.evaluate(() => fetch('/api/prerequisites?refresh=1'));
     await askForHelp('Done');
     await expect(simple.locator('li').nth(2)).toContainText('Done');
     await shoot('07-help-signed-in');

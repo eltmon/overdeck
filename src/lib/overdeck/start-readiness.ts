@@ -23,7 +23,7 @@ import { classifyNativeCodexAuth } from '../codex-auth.js';
 import { installedHarnessProgram } from '../coding-agent-install.js';
 import { loadConfigSync } from '../config-yaml.js';
 import { readCodexAuthFile } from '../diagnostics/harness.js';
-import { checkHostBackend } from '../first-run-checks.js';
+import { checkHostBackend, forgetClaudeLogin } from '../first-run-checks.js';
 import { configuredHarnessBinaryPath, harnessBinaryName, resolveHarnessBinary } from '../harness-binary.js';
 import { isLowData } from '../network/data-mode.js';
 import { getOhmypiCodexAuthStatus } from '../ohmypi-codex-auth.js';
@@ -96,7 +96,9 @@ async function claudeSignInGap(model: string | null, folder: SessionFolder): Pro
   const binary = await resolveHarnessBinary('claude-code');
   if (!binary) return null;
   const env = model ? await buildSpawnEnvForModel(model) : process.env;
-  return isClaudeSignedOut(await readClaudeStatus(binary, folder, env)) ? SIGN_IN : null;
+  if (isClaudeSignedOut(await readClaudeStatus(binary, folder, env))) return SIGN_IN;
+  forgetClaudeLogin();
+  return null;
 }
 
 /** Only a complete JSON answer with `loggedIn: false` counts. */

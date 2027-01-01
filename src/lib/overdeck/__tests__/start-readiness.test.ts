@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { OhmypiCodexAuthStatus } from '../../ohmypi-codex-auth.js';
 import type { RuntimeName } from '../../runtimes/types.js';
+import { checkClaudeLogin } from '../../first-run-checks.js';
 import { SETUP_INSTALL_TARGETS, type SetupInstallJob, type SetupInstallStatus, type SetupInstallTarget } from '../../setup-installer.js';
 import {
   checkStartReadiness,
@@ -332,6 +333,18 @@ describe('the sign-in of Claude Code', () => {
   it('holds on a clear signed-out answer, which comes with exit code 1', async () => {
     claudeThat(`echo '{"loggedIn": false, "authMethod": "none"}'; exit 1`);
     expect(waitOf(await check())?.action).toEqual({ kind: 'sign-in', terminal: 'claude', label: 'Sign in to Claude' });
+  });
+
+  it('ends an older answer of the checks that Home shows (PAN-8316)', async () => {
+    claudeThat(`echo '{"loggedIn": false}'; exit 1`);
+    expect((await checkClaudeLogin({ force: true })).ok).toBe(false);
+    expect(waitOf(await check())?.action?.kind).toBe('sign-in');
+    claudeThat(`echo '{"loggedIn": true}'`);
+    mkdirSync(join(home, '.claude'));
+    writeFileSync(join(home, '.claude/.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'none' } }));
+    expect((await checkClaudeLogin()).ok).toBe(false);
+    expect(await check()).toEqual({ ready: true });
+    expect((await checkClaudeLogin()).ok).toBe(true);
   });
 
   it.each([
