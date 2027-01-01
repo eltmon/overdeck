@@ -8,6 +8,7 @@ vi.mock('../../activity-logger.js', async (importOriginal) => ({
   emitActivityEntry: vi.fn(),
 }));
 
+import { eventually } from '../../../../tests/helpers/eventually.js';
 import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../tests/helpers/overdeck-test-db.js';
 import type { DashboardCredential } from '../../../dashboard/server/routes/dashboard-auth.js';
 import { handleSelfWorkerGet, handleSelfWorkerStart } from '../../../dashboard/server/routes/self-workers.js';
@@ -58,7 +59,7 @@ describe('an external agent', () => {
     expect(reserveBudget).toHaveBeenCalledTimes(2);
     expect(existsSync(join(workerDir(waiting[0]!.id), 'remote.json'))).toBe(false);
     expect(await stillQueued(waiting[0]!.id)).toMatchObject({ id: waiting[0]!.id });
-    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    await eventually(() => expect(sent).toHaveLength(1));
     for (const { id, queue } of answers) if (!queue) expect(await stopClientRun(id)).toBe(true);
     // The place is free once the agent has stopped.
     expect(claimNext(queueEntryOf(waiting[0]!.id)!.target.key)).toMatchObject({ workerId: waiting[0]!.id, state: 'leased' });

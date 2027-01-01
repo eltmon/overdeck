@@ -8,6 +8,7 @@ vi.mock('../../activity-logger.js', async (importOriginal) => ({
   emitActivityEntry: vi.fn(),
 }));
 
+import { eventually } from '../../../../tests/helpers/eventually.js';
 import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../tests/helpers/overdeck-test-db.js';
 import { credentialNow } from '../../../dashboard/server/queue-grant.js';
 import type { DashboardCredential } from '../../../dashboard/server/routes/dashboard-auth.js';
@@ -122,14 +123,14 @@ describe('the turn', () => {
     const first = await sendClient(asked(name, 'first'), deps);
     const second = await sendClient(asked(name, 'second'), deps);
     const look = drainWith({ client: deps });
-    await vi.waitFor(() => expect(sent).toEqual(['first']));
+    await eventually(() => expect(sent).toEqual(['first']));
     await look();
     expect(sent).toEqual(['first']);
     finish(1);
     await first.done;
     await look();
     await look();
-    await vi.waitFor(() => expect(sent).toEqual(['first', 'second']));
+    await eventually(() => expect(sent).toEqual(['first', 'second']));
     expect(reserveBudget).toHaveBeenCalledTimes(2);
     await stopClientRun(second.id);
   });
@@ -317,7 +318,7 @@ describe('what is asked again', () => {
     const { deps } = clientDeps();
     const runs = await sendClient(asked(name, 'runs'), deps);
     const waits = await sendClient(asked(name, 'waits'), deps);
-    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    await eventually(() => expect(sent).toHaveLength(1));
     await stopClientRun(runs.id);
     await removeClientAgent(name);
     await drainWith({ client: deps })();
