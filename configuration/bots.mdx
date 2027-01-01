@@ -92,6 +92,70 @@ what the states of a message mean.
 The session behind a chat is an ordinary conversation on the computer of the bot. Whoever runs that computer can open it, and
 can read what you wrote there.
 
+### Send it an issue or a pull request
+
+Send a bot something from GitHub, GitLab, Jira or Linear by its address, or any issue in Overdeck by its ID, such as `US100` from Rally, and follow in one chat what becomes of it: the issue, its pull
+requests with their checks, and each worker with its report.
+
+**Before you start:** you have a managed bot that may work on the project, and Overdeck has the project the issue or the pull
+request belongs to. For a change of code there has to be an issue. The bot itself
+changes no code: the agent of the issue does, and the change goes through review as always.
+
+For example, `WEB-42` in Linear says that the sign-in page fails in Safari:
+
+1. Open `WEB-42` in Overdeck, and choose **Send to bot** in its **Actions** menu. Or open **Bots**, click **Send to bot** and paste the
+   address of the issue.
+2. Choose `Release Echo`. A bot that cannot take it is listed with the reason.
+3. Write a note, such as "Look at Safari first.", and add files if they help. Then click **Send**. A new chat with the bot opens. The line at its top
+   leads back to `WEB-42`.
+4. The bot reads the issue and asks to start it. Open **Requests and approvals** on the Bots page, read the step `issue.start`, and click **Approve once**. The
+   agent of `WEB-42` starts.
+5. The bot may also ask for workers, with the step `workers.start`: for example one that changes the page, and one that checks the change afterwards. You read every brief, and one
+   yes covers all of them.
+6. Click **Show progress** in the chat. You see each task with its state, branch and report, and what is not over yet. The work is done when `WEB-42`, its pull
+   requests and its tasks are.
+
+What happens depends on what you send:
+
+| You send | What happens |
+| --- | --- |
+| An issue nobody works on | A new chat with the bot, as in the example. |
+| An issue an agent works on already | That agent gets your note, and nothing new starts. It cannot take files here. |
+| A pull request from the branch of an issue, such as `feature/web-42` | The same as for that issue. |
+| Another pull request, or a GitLab issue | The bot reads it and reports in the chat. No code changes. |
+| Anything, to a [connected bot](#send-a-task-to-a-bot) | It gets a task with your text and files. Its report is under **Tasks**. |
+
+Clear **The bot may ask for workers** when only the agent of the issue shall work on it. Clear **Keep an item for it** when you want no
+[item](#keep-track-of-what-it-promised) for it.
+
+**Who approves:** only you. Somebody you [let ask the bot](#who-may-ask-it-and-who-approves) can send it work and read what became of it, but each
+start waits for you. That is also so for what you send yourself. The words of an issue, a comment or a worker's report allow nothing.
+
+**To stop it,** click **Stop** in the line at the top of the chat. The workers stop, and the bot can start nothing more for it. The agent of the issue goes on
+until you stop it in the issue. Branches and pull requests stay.
+
+**A bot on another computer** asks on that computer: open Overdeck there to allow its steps, to see its workers and to stop them. The line in your
+chat shows only the issue and its pull requests.
+
+#### When a piece of work does not go on
+
+| You see | What to do |
+| --- | --- |
+| `No project of this Overdeck keeps this issue or this repository.` (`no-project`) | [Add the project](/configuration/projects), then send it again. |
+| `More than one project fits.` (`ambiguous-project`) | Choose the project of the issue in Overdeck first. |
+| `This row of the GitHub project does not name an issue.` (`row-without-issue`) | Turn the draft into an issue, or paste the address of the issue. |
+| `Overdeck could not read this pull request now` (`unreadable`) | Nothing started. Try again. |
+| `The bot may not work on this project for you.` | Add the project to the bot. For another person, allow it under **Requests and approvals**. |
+| `… is held, so nothing started` (`issue-held`) | Resume the issue, then send it again. |
+| `The worker lacks a capability that this task needs.` (`capability-mismatch`) | Open **Delegations** on the Agents page to allow this one job, and Overdeck starts it within a few minutes. Or [give the worker the capability](/reference/agents-directory#tag-an-agent-and-find-it), or ask the bot for a task without it. |
+| `Overdeck does not answer.` | Click **Send** again. The same request is not sent twice. |
+| A step waited for more than an hour | It is over. Tell the bot to ask again. |
+| `The agent … did not start` in the chat | Look at the activity of the issue. Remove the cause, then tell the bot to ask again. |
+| `It cannot start now, for example because the budget is used up.` | Overdeck tries again every five minutes. |
+| `The worker was interrupted.` | Overdeck opens its session once more. If that does not help, the task fails. |
+| `A task that had to be done first was not.` | Read the report of that task, and tell the bot what to do instead. |
+| `checks not known now` | Overdeck has not read the checks from GitHub yet. Open the pull request to see them. |
+
 ### Give it instructions, notes and tools
 
 Click **Memory and tools** beside the bot. There you write what the bot always follows, keep private and shared
@@ -333,6 +397,9 @@ Connect, for example `http://localhost:3011/bots?connect=hermes`. The ids are
 and `other-mcp`. A link never turns anything on by itself: a hosted bot without
 an address still gets the consent dialog. An unknown id starts nothing and the
 page says so. The dashboard removes the parameter from the address bar.
+
+Open `/bots?send=<address or ID>` to [send an issue or a pull request](#send-it-an-issue-or-a-pull-request), for example
+`http://localhost:3011/bots?send=WEB-42`. The link opens the form and sends nothing.
 
 ## The Connect a bot dialog
 

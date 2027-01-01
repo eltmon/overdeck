@@ -118,6 +118,9 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   list_bot_items: { method: 'GET', path: '/api/managed-bots/items' },
   add_bot_item: { method: 'POST', path: '/api/managed-bots/me/items' },
   update_bot_item: { method: 'POST', path: '/api/managed-bots/items/mbi_1/state' },
+  start_bot_issue: { method: 'POST', path: '/api/managed-bots/effects' },
+  start_bot_workers: { method: 'POST', path: '/api/managed-bots/effects' },
+  read_bot_work: { method: 'GET', path: '/api/managed-bots/work' },
 };
 
 describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
@@ -135,6 +138,7 @@ describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
       // PAN-8189: for the session of a managed bot.
       list_bot_abilities: 'managed-bot', read_bot_skill: 'managed-bot', use_connected_tool: 'managed-bot', suggest_bot_note: 'managed-bot',
       list_bot_items: 'managed-bot', add_bot_item: 'managed-bot', update_bot_item: 'managed-bot',
+      start_bot_issue: 'managed-bot', start_bot_workers: 'managed-bot', read_bot_work: 'managed-bot',
     });
   });
 
@@ -306,6 +310,9 @@ const EXPECTED_TITLES: Record<string, string> = {
   list_bot_items: 'List my items',
   add_bot_item: 'Add an item',
   update_bot_item: 'Update an item',
+  start_bot_issue: 'Ask to start an issue',
+  start_bot_workers: 'Ask for workers',
+  read_bot_work: 'Read the work of this chat',
 };
 
 describe('tools/list titles and hints (PAN-6237)', () => {

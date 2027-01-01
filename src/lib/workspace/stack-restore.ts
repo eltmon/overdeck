@@ -23,7 +23,8 @@
  *
  * PAN-8174: an idle stop, a memory reclaim or an eviction can also remove the
  * containers, to give the stack's Docker network back. When the project has no
- * container left, the restore creates the stack again instead.
+ * container left, or one that was only created (PAN-8269), the restore creates
+ * the stack again instead.
  *
  * PAN-6449 adds the create-if-missing step (`ensureUiContainersRunning`): it
  * starts exited ui-profile containers (frontend/server) and, when a ui
@@ -336,7 +337,9 @@ export async function restoreReclaimedStack(
       if (listed === null) return { kind: 'failed', failed: [], error: 'docker listing unavailable' };
       const composeFile = d.findComposeFile(workspacePath);
       const own = listed.filter((container) => container.composeProject === composeProject);
-      const incomplete = own.length === 0 || open.containers.some((name) => !listed.some((container) => container.name === name));
+      // PAN-8269: a container that was only created never started, the database among them.
+      const incomplete = own.length === 0 || own.some((container) => container.state === 'created')
+        || open.containers.some((name) => !listed.some((container) => container.name === name));
       if (composeProject !== null && composeFile !== null && incomplete) {
         const ranBefore = new Set(own.filter((container) => container.state === 'running').map((container) => container.name));
         return await recreateReclaimedStack(d, { issueId, workspacePath, trigger }, open, composeFile, composeProject, ranBefore);

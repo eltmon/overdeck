@@ -4388,11 +4388,18 @@ The conversation header lives in `src/dashboard/frontend/src/components/chat/hea
 
 | File | Owns |
 |---|---|
-| `ConversationHeader.tsx` | both header rows, the title/rename state and mutations, the Pi abort mutation, the ⋯ open state, the `useEditorOpenFavoriteShortcut` call, the Stage gate |
+| `ConversationHeader.tsx` | both header rows, the rename state, the ⋯ open state, the `useEditorOpenFavoriteShortcut` call, the Stage gate; `useConversationHeaderActions` has the project and the rename, retitle and Pi abort mutations that the phone's header uses too |
 | `ConversationHeaderMenu.tsx` | the ⋯ `MenuSurface` body: view toggles, open folder, copy ids, copy link, open in new window, favorite/retitle/PR, hand-off and export, Advanced → delivery method, archive, stop |
 | `ConversationStatusLine.tsx` | row 2 in words, plus `abbreviateHome` and the commit/file label helpers |
 | `headerChanges.tsx` | `useHeaderChanges`, `StageHeaderChanges` and `HeaderDockButtons` (Changes + Files) |
 | `OpenFolderMenuItems.tsx` | one "Open folder in …" item per editor, sharing `PanOpenInPicker`'s launch helpers |
+
+**The phone's header (PAN-8340).** `ConversationPanel` takes `renderHeader(header, about)`; with it, the panel
+draws neither `ConversationHeader` nor the About drawer, and the caller's header reads the panel's questions
+and bookmarks. Only `MobileConversations` passes it, so a narrow desktop window keeps the desktop's header.
+`mobile/PhoneConversationHeader.tsx` is one bar, portaled above the panel, and one `PhoneSheet` behind "⋯".
+`ConversationHeaderMenu` draws its entries into that sheet through `renderSurface`, so a new menu entry
+reaches the phone without a second list. A new control of the desktop's header needs a row in the sheet.
 
 **Stage gate.** Change data appears only inside a Stage. `ConversationHeader`
 reads `useStageDeck()`; only when it offers `openDock` does it mount

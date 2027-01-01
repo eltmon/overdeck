@@ -591,6 +591,152 @@ describe('retryDeferredHandoffs', () => {
         expect(spawn).toHaveBeenCalledTimes(4);
         expect(emitFinalFailure).not.toHaveBeenCalled();
       });
+
+      // PAN-8269: the row follows what refuses the start now.
+      const BROKEN = 'Automatic rebuild failed: service "api" exited with code 1';
+      const brokenContainers = { spawned: false, skippedReason: 'stack-unhealthy', error: BROKEN };
+      const brokenRow = {
+        operation: 'agent-start',
+        issueId: ISSUE,
+        message: `${ISSUE}: Its containers did not come up, so the work has not started. Overdeck keeps trying.`,
+        details: BROKEN,
+      };
+      const lastData = () => handoffEntries().at(-1)!.data;
+
+      /** The first two retries, refused by the full pool: the row is shown. */
+      async function showRow(): Promise<void> {
+        await tick(2);
+        await tick(4);
+        expect(emitFinalFailure).toHaveBeenCalledOnce();
+      }
+
+      it('replaces the row once when another container fault refuses, and sends nothing for the same one', async () => {
+        await showRow();
+        expect(lastData()).toMatchObject({ announced: true, announcedReason: 'docker-network' });
+
+        spawn.mockResolvedValue(brokenContainers);
+        await tick(8);
+        expect(emitFinalFailure).toHaveBeenCalledTimes(2);
+        expect(emitFinalFailure).toHaveBeenLastCalledWith(brokenRow);
+        expect(lastData()).toMatchObject({ announced: true, announcedReason: 'containers' });
+
+        await tick(16);
+        expect(spawn).toHaveBeenCalledTimes(4);
+        expect(emitFinalFailure).toHaveBeenCalledTimes(2);
+        expect(emitFinalRecovery).not.toHaveBeenCalled();
+      });
+
+      it('replaces once the row of an entry that names no reason', async () => {
+        appendPipelineEntry(workspace, {
+          type: 'handoff.retried',
+          issueId: ISSUE,
+          source: 'deacon-lite',
+          data: {
+            deferredAt: new Date(T0).toISOString(),
+            attempt: 2,
+            nextRetryAt: new Date(T0 + MINUTE).toISOString(),
+            reason: 'stack-unhealthy',
+            skipReason: 'stack-unhealthy',
+            error: POOL,
+            announced: true,
+          },
+        });
+
+        await tick(1);
+        expect(emitFinalFailure).toHaveBeenCalledOnce();
+        expect(lastData()).toMatchObject({ announced: true, announcedReason: 'docker-network' });
+
+        await tick(16);
+        expect(spawn).toHaveBeenCalledTimes(2);
+        expect(emitFinalFailure).toHaveBeenCalledOnce();
+      });
+
+      it('takes the row out when a guardrail refuses, and writes it again for the next container refusal', async () => {
+        await showRow();
+
+        spawn.mockResolvedValue(refused);
+        await tick(8);
+        expect(emitFinalRecovery).toHaveBeenCalledExactlyOnceWith({
+          operation: 'agent-start',
+          issueId: ISSUE,
+          message: `${ISSUE}: the work-agent start now waits for something other than its containers: Agent ceiling reached`,
+        });
+        expect(lastData()).not.toHaveProperty('announced');
+        expect(lastData()).not.toHaveProperty('announcedReason');
+
+        spawn.mockResolvedValue(noNetwork);
+        await tick(16);
+        expect(emitFinalFailure).toHaveBeenCalledTimes(2);
+        expect(lastData()).toMatchObject({ announced: true, announcedReason: 'docker-network' });
+      });
+
+      it.each(['start-in-flight', 'unreachable'])('keeps the row when the retry is refused as %s', async (skippedReason) => {
+        await showRow();
+
+        spawn.mockResolvedValue({ spawned: false, skippedReason, error: 'no answer about the containers' });
+        await tick(8);
+        expect(emitFinalRecovery).not.toHaveBeenCalled();
+        expect(emitFinalFailure).toHaveBeenCalledOnce();
+        expect(lastData()).toMatchObject({ skipReason: skippedReason, announced: true, announcedReason: 'docker-network' });
+      });
+
+      it('sends a replacement that was not delivered again', async () => {
+        await showRow();
+
+        spawn.mockResolvedValue(brokenContainers);
+        emitFinalFailure.mockResolvedValueOnce(false);
+        await tick(8);
+        expect(lastData()).toMatchObject({ announced: true, announcedReason: 'docker-network' });
+        await tick(16);
+        expect(emitFinalFailure).toHaveBeenCalledTimes(3);
+        expect(emitFinalFailure).toHaveBeenLastCalledWith(brokenRow);
+        expect(lastData()).toMatchObject({ announced: true, announcedReason: 'containers' });
+      });
+
+      it('sends a removal that was not delivered again', async () => {
+        await showRow();
+
+        spawn.mockResolvedValue(refused);
+        emitFinalRecovery.mockResolvedValueOnce(false);
+        await tick(8);
+        expect(lastData()).toMatchObject({ announced: true, announcedReason: 'docker-network' });
+        await tick(16);
+        expect(emitFinalRecovery).toHaveBeenCalledTimes(2);
+        expect(lastData()).not.toHaveProperty('announced');
+      });
+
+      /** A newer request stays the last entry, and the pass 10 minutes later sends its start. */
+      async function expectNewerRequestSurvives(): Promise<void> {
+        expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.requested' });
+        const calls = spawn.mock.calls.length;
+        spawn.mockResolvedValue({ spawned: true, agentId: 'agent-pan-4155' });
+        await tick(10);
+        expect(spawn).toHaveBeenCalledTimes(calls + 1);
+        expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.started' });
+      }
+
+      it('ends nothing when a newer start is requested while a stand-down takes the row out', async () => {
+        await showRow();
+        getAgentState.mockImplementation((id: string) => (
+          id === 'agent-pan-4155' ? { id, status: 'stopped', stoppedAt: new Date(T0 + 7 * MINUTE).toISOString() } : null));
+        emitFinalRecovery.mockImplementationOnce(async () => {
+          deferred.recordHandoffRequested({ workspacePath: workspace, issueId: ISSUE });
+          return true;
+        });
+
+        await expect(tick(8)).resolves.toEqual([`retryDeferredHandoffs: ${ISSUE} left a newer hand-off request alone`]);
+        await expectNewerRequestSurvives();
+      });
+
+      it('appends nothing after a newer start requested while the retried spawn is refused', async () => {
+        spawn.mockImplementationOnce(async () => {
+          deferred.recordHandoffRequested({ workspacePath: workspace, issueId: ISSUE });
+          return noNetwork;
+        });
+
+        await tick(2);
+        await expectNewerRequestSurvives();
+      });
     });
   });
 
