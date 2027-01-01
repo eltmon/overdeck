@@ -13,6 +13,7 @@ import {
 } from '../../../packages/contracts/src/connect.ts';
 import { AUTOMATIC_SECONDS } from '../../../packages/contracts/src/to-approve.ts';
 import { DRAFT_LINE, checkLegal, parseLegal, renderLegal } from '../../../scripts/render-legal.mjs';
+import { EARLIER_MAX } from '../../../src/dashboard/server/services/chat-ties.ts';
 import { ACCOUNT_SESSION_TTL_MS } from '../../../services/account/src/account-page/session.ts';
 import { DEVICE_GRANT_TTL_MS } from '../../../services/account/src/device-flow.ts';
 import { RETENTION } from '../../../services/account/src/maintenance.ts';
@@ -114,6 +115,7 @@ describe('docs/legal', () => {
       SHARED_FILE_KEPT_MS: `The copy of a file that you send to a space is deleted after ${days(SHARED_FILE_KEPT_MS)}, or when you press Disconnect.`,
       HOST_RECONNECT_WINDOW_MS: `or ${minutes(HOST_RECONNECT_WINDOW_MS)} after the host is gone`,
       AUTOMATIC_SECONDS: `a countdown of ${AUTOMATIC_SECONDS.min} seconds to ${AUTOMATIC_SECONDS.max * 1000 / HOUR} hour`,
+      EARLIER_MAX: `the last ${EARLIER_MAX} messages that a connected conversation answered`,
       SESSION_MAX_AGE_S: `joining a shared session in the browser works for ${days(SESSION_MAX_AGE_S * 1000)}.`,
     };
     expect(RETENTION.billingUnresolvedMs, 'the text gives one time for both kinds of message ids').toBe(RETENTION.billingEventsMs);

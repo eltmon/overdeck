@@ -30,9 +30,6 @@ export const BACKEND_HEALTH_LIVE_POLL_MS = 60_000;
 
 /** Polls backend health and feeds the connection store. Renders nothing. */
 export function BackendHealthPoller() {
-  // Dashboard lifecycle state from event store (restart events)
-  const dashboardLifecycle = useDashboardStore(selectDashboardLifecycle);
-
   const streamVouches = useConnectionState((s) => s.streamLive && s.serverReachable);
 
   // Backend health check — every 5s while the stream cannot vouch for the
@@ -52,9 +49,6 @@ export function BackendHealthPoller() {
   useEffect(() => {
     useConnectionState.getState().setServerReachable(!backendUnreachable);
   }, [backendUnreachable, dataUpdatedAt, errorUpdatedAt]);
-  useEffect(() => {
-    useConnectionState.getState().setRestarting(dashboardLifecycle.active);
-  }, [dashboardLifecycle.active]);
   return null;
 }
 

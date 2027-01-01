@@ -4,6 +4,7 @@ import {
   isServerWriteBlocked,
   isWriteBlockedPhase,
   probeServerHealth,
+  RESTART_NOTICE_LIMIT_MS,
   showFirstLoadScreen,
   useConnectionState,
   type ConnectionInputs,
@@ -120,6 +121,74 @@ describe('store setters', () => {
     useConnectionState.getState().registerReconnect(null);
     useConnectionState.getState().requestReconnect();
     expect(fn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('planned restart notice (PAN-8411)', () => {
+  const store = () => useConnectionState.getState();
+  const phase = () => deriveConnectionPhase(store());
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    useConnectionState.setState({ ...base });
+  });
+
+  afterEach(() => {
+    store().endRestartNotice();
+    vi.useRealTimers();
+  });
+
+  it('is restarting from the notice until the limit, then unreachable', () => {
+    store().startRestartNotice();
+    expect(phase()).toBe('restarting');
+    store().setStreamLive(false);
+    store().setServerReachable(false);
+
+    vi.advanceTimersByTime(RESTART_NOTICE_LIMIT_MS - 1);
+    expect(phase()).toBe('restarting');
+    vi.advanceTimersByTime(1);
+    expect(phase()).toBe('unreachable');
+    expect(RESTART_NOTICE_LIMIT_MS).toBe(60_000);
+  });
+
+  it('starts the limit again on a second notice', () => {
+    store().startRestartNotice();
+    vi.advanceTimersByTime(RESTART_NOTICE_LIMIT_MS - 1_000);
+    store().startRestartNotice();
+
+    vi.advanceTimersByTime(RESTART_NOTICE_LIMIT_MS - 1);
+    expect(phase()).toBe('restarting');
+    vi.advanceTimersByTime(1);
+    expect(phase()).toBe('live');
+  });
+
+  it('ends in the update that makes the stream live again, without a completed event', () => {
+    store().startRestartNotice();
+    store().setStreamLive(false);
+    const updates: Array<[boolean, boolean]> = [];
+    const unsubscribe = useConnectionState.subscribe((s) => updates.push([s.streamLive, s.restarting]));
+
+    store().setStreamLive(true);
+    unsubscribe();
+
+    expect(updates).toEqual([[true, false]]);
+    expect(phase()).toBe('live');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('holds while the old server still delivers on a stream that never went down', () => {
+    store().startRestartNotice();
+    store().setStreamLive(true);
+
+    expect(phase()).toBe('restarting');
+  });
+
+  it('leaves no timer behind when an event ends it', () => {
+    store().startRestartNotice();
+    store().endRestartNotice();
+
+    expect(phase()).toBe('live');
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
