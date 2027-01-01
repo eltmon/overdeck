@@ -20,7 +20,7 @@ import { getHarnessBehavior } from './runtimes/behavior.js';
 import type { RuntimeName } from './runtimes/types.js';
 import { bashPathEntry } from './windows/git-bash.js';
 
-export { isWindowsInteropPath, npmProgramPath, resolveExecutable, resolveExecutableDetailed } from './executable-search.js';
+export { isWindowsInteropPath, npmProgramPaths, resolveExecutable, resolveExecutableDetailed } from './executable-search.js';
 export type { ExecutableCommandRunner, ExecutableResolution, ExecutableResolutionOptions } from './executable-search.js';
 
 const HARNESS_BINARY_BY_RUNTIME: Record<RuntimeName, string> = {
@@ -86,7 +86,7 @@ export async function listHarnessInstalls(
     return path === null ? [] : [path];
   }
 
-  const { platform } = effectiveOptions;
+  const { platform, arch } = effectiveOptions;
   const { join, resolve } = pathsOf(platform);
   const cwd = effectiveOptions.cwd ?? process.cwd();
   const home = resolve(cwd, effectiveOptions.home ?? homedir());
@@ -101,7 +101,7 @@ export async function listHarnessInstalls(
   ];
 
   const installs = new Map<string, string>();
-  for (const candidate of directories.flatMap((directory) => candidatesIn(directory, binary, platform))) {
+  for (const candidate of directories.flatMap((directory) => candidatesIn(directory, binary, platform, arch))) {
     try {
       await accessExecutable(candidate);
     } catch {
