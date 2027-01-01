@@ -1,0 +1,937 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T20:14:09.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8431: Accessibility: keyboard and focus",
+    "updated": "2027-01-01T20:14:11.241Z"
+  },
+  "plan": {
+    "id": "pan-8431",
+    "title": "Accessibility: keyboard and focus",
+    "status": "proposed",
+    "uid": "9c7b890c-7516-4c5e-bf25-2f5525f1f9c7",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-01T20:14:09.000Z",
+    "updated": "2027-01-01T20:14:11.241Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8431",
+        "label": "PAN-8431",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "accessibility",
+      "keyboard",
+      "focus",
+      "frontend"
+    ],
+    "narratives": {
+      "Problem": "People who use only a keyboard cannot leave the terminal, lose the focus behind the model list and the issue window, and cannot do what only the mouse can drag; single keys act by accident for people who use speech control.",
+      "Proposal": "Give the terminal a written exit key, let the two windows take and return the focus, add menus and keys for everything that is dragged, add a skip link and a switch for single keys, and take the focus from invisible controls.",
+      "NonGoals": "- No new way to change the status of an issue on the board: dragging has none today, and the action menu changes it.\n- No change of the dnd-kit keyboard sensor, and no repair of a mouse drag by one place down, which changes nothing today.\n- No words for screen readers about a move, a new answer or the text of a terminal: #8432.\n- No change of nested buttons, colors, text size, forced colors or phone screens: #8428 to #8430 and #8433 to #8436.\n- No arrow keys in the model list, and no change of the other small menus of the message box, such as the effort list.\n- No second skip link to the message box.\n- No focus handling for the moment while the code of the issue window still loads.\n- No merge of PR #8425 and no copy of its files."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Board: Move up and Move down order a card inside its column; no new way to change a status.",
+        "rationale": "PRD D-7. The ticket says that dragging changes the status; the code and features/dashboard-views.mdx say that it only orders a column."
+      },
+      {
+        "summary": "Shift+Escape leaves the terminal, and the words show while it has the focus.",
+        "rationale": "PRD D-1 and D-2. The ticket names this key as the example."
+      },
+      {
+        "summary": "Four drag handles that the ticket does not name get keys too.",
+        "rationale": "PRD D-9. The result it asks for covers everything that can be dragged."
+      },
+      {
+        "summary": "The switch for single keys is in Settings → Appearance, saved in the browser, on at first.",
+        "rationale": "PRD D-10. The other preferences of this browser are saved there."
+      },
+      {
+        "summary": "With the switch off, typing on Home without a focused field does nothing.",
+        "rationale": "PRD D-10. Speech control that types letters would fill the message box by accident."
+      },
+      {
+        "summary": "The issue window takes the focus itself, not its first button.",
+        "rationale": "PRD D-5. Enter and the answer keys keep their meaning."
+      },
+      {
+        "summary": "One skip link, to the content.",
+        "rationale": "PRD D-11."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "terminal-exit",
+          "expected": "A key that is written on the screen moves the focus out of the terminal.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A key that is written on the screen leaves the terminal."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "terminal-exit",
+            "criterion": "terminal-exit.ac1"
+          }
+        },
+        {
+          "id": "window-focus",
+          "expected": "The issue window takes the focus, closes with Escape and gives the focus back.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The issue window and the model list take the focus, close with Escape and give the focus back."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "window-focus",
+            "criterion": "window-focus.ac4"
+          }
+        },
+        {
+          "id": "model-list-focus",
+          "expected": "The model list takes the focus, closes with Escape and gives the focus back.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The issue window and the model list take the focus, close with Escape and give the focus back."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "window-focus",
+            "criterion": "window-focus.ac2"
+          }
+        },
+        {
+          "id": "move-without-drag",
+          "expected": "A card of the board and an issue of an order book can be moved with a menu or keys.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "What can be dragged can also be moved with a menu or keys."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "card-order",
+            "criterion": "card-order.ac1"
+          }
+        },
+        {
+          "id": "resize-without-drag",
+          "expected": "Every edge that the mouse can drag can be moved with keys.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Some things work only with the mouse: the width of the lists, of split panes, of the work dock and of the diff, the height of the terminal drawer, opening the Deacon tile, and scrolling the row of numbers on Work: List."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "handle-keys",
+            "criterion": "handle-keys.ac2"
+          }
+        },
+        {
+          "id": "mouse-only-rest",
+          "expected": "The Deacon tile opens, and the row of numbers on Work: List scrolls, with the keyboard.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Some things work only with the mouse: the width of the lists, of split panes, of the work dock and of the diff, the height of the terminal drawer, opening the Deacon tile, and scrolling the row of numbers on Work: List."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "handle-keys",
+            "criterion": "handle-keys.ac4"
+          }
+        },
+        {
+          "id": "skip-link",
+          "expected": "A link skips the bars and goes to the content.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A link skips to the content, single-key shortcuts can be turned off, and nothing invisible takes the focus."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "skip-link",
+            "criterion": "skip-link.ac2"
+          }
+        },
+        {
+          "id": "single-keys-off",
+          "expected": "A person can turn the single-key shortcuts off.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A link skips to the content, single-key shortcuts can be turned off, and nothing invisible takes the focus."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "single-keys",
+            "criterion": "single-keys.ac2"
+          }
+        },
+        {
+          "id": "nothing-invisible",
+          "expected": "No invisible control takes the focus.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A link skips to the content, single-key shortcuts can be turned off, and nothing invisible takes the focus."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "skip-link",
+            "criterion": "skip-link.ac3"
+          }
+        }
+      ],
+      "sizeJustification": "One group of the accessibility report with one result: a dashboard that works with the keyboard alone. Its eight rows close together, one browser test proves them, and the same pages for users describe them. Nearly all files are small, equal changes: nine drag handles use one helper, seven listeners ask one function, and three windows share one Tab module. Sibling issues would each edit the same report rows, the same shortcut page and the same browser test.",
+      "canonicalFilename": "2027-01-01-PAN-8431-accessibility-keyboard-and-focus.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "terminal-exit",
+        "title": "Shift+Escape leaves every terminal, and the terminal says so",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T20:14:09.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8431",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/XTerminal.tsx",
+            "src/dashboard/frontend/src/components/XTerminal.test.tsx",
+            "src/dashboard/frontend/src/components/terminal/terminalKeys.ts",
+            "src/dashboard/frontend/src/components/terminal/terminalKeys.test.ts",
+            "src/dashboard/frontend/src/components/chat/sharing/SharedTerminalView.tsx",
+            "src/dashboard/frontend/src/components/chat/sharing/__tests__/SharedTerminalView.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/terminal/terminalKeys.test.ts src/components/XTerminal.test.tsx src/components/chat/sharing/__tests__/SharedTerminalView.test.tsx"
+          ],
+          "expected_outputs": [
+            "terminalKeys.test.ts, XTerminal.test.tsx and SharedTerminalView.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "owns": [
+            "leave a terminal with the keyboard"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8431.md: move the key handling out of XTerminal.tsx, add the exit key and its words, and let Tab pass through the read-only viewer."
+        },
+        "items": [
+          {
+            "id": "terminal-exit.ac1",
+            "title": "Shift+Escape in a focused terminal blurs it, sends nothing to the program, and stops the event so that an issue window or dialog around the terminal stays open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-exit.ac2",
+            "title": "While the focus is in the terminal, it renders the words \"Shift+Esc leaves the terminal\" at the top; the text field of the terminal exposes the description \"Press Shift+Escape to leave the terminal.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-exit.ac3",
+            "title": "The terminal still sends Escape without Shift to the program, Ctrl+C still copies a selection, and Ctrl+V still respects the paste setting of the terminal.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-exit.ac4",
+            "title": "The read-only terminal of a shared session passes Tab on, so the focus moves to the next control.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-exit.ac5",
+            "title": "XTerminal.tsx contains at most the 1058 lines that it has on main.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "window-focus",
+        "title": "The model list and the issue window take the focus and give it back",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T20:14:09.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8431",
+          "requiresInspection": true,
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/focusables.ts",
+            "src/dashboard/frontend/src/lib/focusables.test.ts",
+            "src/dashboard/frontend/src/components/shared/Modal.tsx",
+            "src/dashboard/frontend/src/components/chat/useFloatingPickerPosition.ts",
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ModelPicker.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.tsx",
+            "src/dashboard/frontend/src/components/drawer/useDrawerFocus.ts",
+            "src/dashboard/frontend/src/components/drawer/useDrawerFocus.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/useDrawerKeys.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/focusables.test.ts src/components/shared/__tests__/Modal.test.tsx src/components/chat/__tests__/ModelPicker.test.tsx src/components/chat/__tests__/useFloatingPickerPosition.test.tsx src/components/drawer/useDrawerFocus.test.tsx src/components/drawer/useDrawerKeys.test.tsx src/components/drawer/IssueDrawer.test.tsx"
+          ],
+          "expected_outputs": [
+            "The named test files pass; Modal.test.tsx and useDrawerKeys.test.tsx are unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ],
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "keyboard-proof"
+          ],
+          "owns": [
+            "take and return the focus of the model list and the issue window"
+          ],
+          "parallelSafeReason": "No other building item edits these files, and the shared Tab module is used only here."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8431.md: share one Tab and focusable-elements module, focus the list once it is placed, and give the issue window its own focus handling."
+        },
+        "items": [
+          {
+            "id": "window-focus.ac1",
+            "title": "The first and every later open of the model list puts the focus in its search field; a locked picker puts it on the list that shows the reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-focus.ac2",
+            "title": "Escape in the model list, also from the search field, closes only the list and returns the focus to its button; choosing a model returns it too; Tab cycles inside the list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-focus.ac3",
+            "title": "Opening an issue moves the focus to the issue window; Tab and Shift+Tab cycle inside it, and focus that lands on the page behind returns to the window.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-focus.ac4",
+            "title": "Closing the issue window returns the focus to the element that opened it without scrolling the page; when that element is gone, Home selects its next row as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-focus.ac5",
+            "title": "The answer keys, Enter to send and the arrows that scroll keep their effect right after the issue window opens, and shared dialogs keep their own focus behavior.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "card-order",
+        "title": "Move a card up or down in its column from its action menu",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T20:14:09.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8431",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/KanbanBoard.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/hooks/useDragDrop.ts",
+            "src/dashboard/frontend/src/components/KanbanBoard/hooks/__tests__/useDragDrop.test.ts",
+            "src/dashboard/frontend/src/components/KanbanBoard/columns/ColumnContent.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/columns/ColumnContent.move.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/KanbanBoard/hooks/__tests__/useDragDrop.test.ts src/components/KanbanBoard/columns/ColumnContent.move.test.tsx src/components/IssueActionMenu/IssueActionMenu.test.tsx src/components/KanbanBoard.test.tsx"
+          ],
+          "expected_outputs": [
+            "The named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-8"
+          ],
+          "owns": [
+            "order the cards of a column without dragging"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8431.md: add moveCard to the board order, find the visible neighbors in the column, and show the two entries in the action menu."
+        },
+        "items": [
+          {
+            "id": "card-order.ac1",
+            "title": "The action menu of a card shows \"Move up in this column\" and \"Move down in this column\"; each moves the card past exactly one card that the person sees.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-order.ac2",
+            "title": "The first card of a list shows no \"Move up in this column\" and the last one no \"Move down in this column\"; in the rolled-up backlog the neighbors come from the same project group.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-order.ac3",
+            "title": "After a move the focus returns to the menu button of the same card, and the order lasts until another sort is chosen, as after a drag.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-order.ac4",
+            "title": "A drag with the mouse still applies its order inside the column, and a drop on another column preserves the order of both.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-order.ac5",
+            "title": "The select box and the cost button of a card are visible when they have the focus.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "book-order",
+        "title": "Move an issue up or down in an order book without dragging",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T20:14:09.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8431",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/orders/BookIssueList.tsx",
+            "src/dashboard/frontend/src/components/orders/IssueRow.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/BookIssueList.test.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/IssueRowMenu.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/orders/__tests__/BookIssueList.test.tsx src/components/orders/__tests__/IssueRowMenu.test.tsx"
+          ],
+          "expected_outputs": [
+            "BookIssueList.test.tsx and IssueRowMenu.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ],
+          "owns": [
+            "order an order book without dragging"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8431.md: add the two buttons and menu entries to a row, send the order of the neighbor that shows, and keep the focus on the moved row."
+        },
+        "items": [
+          {
+            "id": "book-order.ac1",
+            "title": "Each open row of an editable order book has \"Move up\" and \"Move down\"; a press sends one PATCH with the lane and the order of the neighbor row that shows, and the row moves past it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "book-order.ac2",
+            "title": "When landed rows are hidden between two open ones, one press moves the issue past the next open one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "book-order.ac3",
+            "title": "At the first and last place the button keeps the focus, exposes aria-disabled and sends nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "book-order.ac4",
+            "title": "When the row has moved, the focus is on the same control of that row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "book-order.ac5",
+            "title": "The ⋯ menu on touch screens shows \"Move up\" and \"Move down\"; landed rows and the read-only list of the Flywheel show neither.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "handle-keys",
+        "title": "Resize every pane, open Deacon and scroll the row of numbers with the keyboard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T20:14:09.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8431",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/shared/resizeHandle.ts",
+            "src/dashboard/frontend/src/components/shared/resizeHandle.test.ts",
+            "src/dashboard/frontend/src/components/shared/resizeHandles.test.tsx",
+            "src/dashboard/frontend/src/components/frame/LeftColumn.tsx",
+            "src/dashboard/frontend/src/components/frame/RightColumn.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftColumn.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/RightColumn.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/PaneLayoutView.tsx",
+            "src/dashboard/frontend/src/components/Stage/stage.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/extensions/BrowserExtensionSidePanel.tsx",
+            "src/dashboard/frontend/src/components/dock/WorkDock.tsx",
+            "src/dashboard/frontend/src/components/dock/__tests__/WorkDock.test.tsx",
+            "src/dashboard/frontend/src/components/DiffPanelShell.tsx",
+            "src/dashboard/frontend/src/components/terminal/TerminalDrawer.tsx",
+            "src/dashboard/frontend/src/pages/FlywheelPage.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ActivityView/AgentSection.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/DeaconStatus.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/DeaconStatus.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/primitives/MetricStrip.tsx",
+            "src/dashboard/frontend/src/components/primitives/MetricStrip.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/shared/resizeHandle.test.ts src/components/shared/resizeHandles.test.tsx src/components/frame/__tests__/LeftColumn.test.tsx src/components/frame/__tests__/RightColumn.test.tsx src/components/dock/__tests__/WorkDock.test.tsx src/components/CommandDeck/DeaconStatus.test.tsx src/components/primitives/MetricStrip.test.tsx"
+          ],
+          "expected_outputs": [
+            "The named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-8"
+          ],
+          "owns": [
+            "resize panes with keys"
+          ],
+          "parallelSafeReason": "No other building item edits these files; the helper for handles is new and used only here."
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8431.md: write one keyboard helper for drag handles, use it in the nine places of the table, and make Deacon and the row of numbers reachable."
+        },
+        "items": [
+          {
+            "id": "handle-keys.ac1",
+            "title": "Each of the nine handles in the table of WI-5 is a Tab stop named as there, shows its focus, and exposes its current, smallest and largest value.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handle-keys.ac2",
+            "title": "On each handle the arrow of its row grows the pane by one step and the opposite arrow shrinks it, Home and End go to the limits, and the new size persists where a mouse drag persists it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handle-keys.ac3",
+            "title": "A handle passes every other key on to the page, and a mouse drag still saves the size that it saved before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handle-keys.ac4",
+            "title": "Enter and Space open and close the Deacon tile and its logs, and both buttons expose whether they are open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handle-keys.ac5",
+            "title": "When the row of numbers on Work: List is wider than the page, it accepts the focus and the arrow keys scroll it; when it fits, it is no Tab stop.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "single-keys",
+        "title": "One switch turns the single-key shortcuts off",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T20:14:09.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8431",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/hooks/useUIPreferences.ts",
+            "src/dashboard/frontend/src/lib/shortcuts/keys.ts",
+            "src/dashboard/frontend/src/lib/shortcuts/singleKeys.ts",
+            "src/dashboard/frontend/src/lib/shortcuts/registry.ts",
+            "src/dashboard/frontend/src/lib/shortcuts/ShortcutsSheet.tsx",
+            "src/dashboard/frontend/src/lib/shortcuts/__tests__/keys.test.ts",
+            "src/dashboard/frontend/src/lib/shortcuts/__tests__/registry.test.ts",
+            "src/dashboard/frontend/src/lib/shortcuts/__tests__/ShortcutsSheet.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard.test.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.test.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/__tests__/GodViewConfluence.test.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/AgentsDirectory.test.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoom.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/AppearanceSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/__tests__/AppearanceSection.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/GodViewConfluence.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/AgentsDirectory.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoom.tsx",
+            "src/dashboard/frontend/src/components/home/useTypeToFocus.ts",
+            "src/dashboard/frontend/src/components/home/__tests__/useTypeToFocus.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/shortcuts/__tests__/keys.test.ts src/lib/shortcuts/__tests__/registry.test.ts src/lib/shortcuts/__tests__/ShortcutsSheet.test.tsx src/components/Settings/__tests__/AppearanceSection.test.tsx src/components/home/__tests__/useTypeToFocus.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/KanbanBoard.test.tsx src/components/Pipeline/PipelineView.test.tsx src/components/GodView/confluence/__tests__/GodViewConfluence.test.tsx src/components/Agents/directory/AgentsDirectory.test.tsx src/components/resources/MachineRoom.test.tsx"
+          ],
+          "expected_outputs": [
+            "The named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ],
+          "owns": [
+            "turn single-key shortcuts off"
+          ],
+          "parallelSafeReason": "Only card-order edits one of these files, KanbanBoard.tsx, and the edge puts this item after it."
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8431.md: save the preference, ask it in the registry and in the listeners outside it, and show it in Settings and in the shortcuts sheet."
+        },
+        "items": [
+          {
+            "id": "single-keys.ac1",
+            "title": "Settings → Appearance shows the switch \"Single-key shortcuts\", on at first; its value persists in this browser and applies at the next key press without a reload.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "single-keys.ac2",
+            "title": "When it is off, letters, digits and signs without Ctrl, Alt or ⌘ do nothing outside text fields: registry shortcuts, G chords, the answer keys, the board, Work: List, God View, the Agents page, Resources and typing on Home.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "single-keys.ac3",
+            "title": "When it is off, shortcuts with Ctrl, Alt or ⌘, and Enter, Escape and the arrow keys still do what they did before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "single-keys.ac4",
+            "title": "While it is off, the sheet \"Keyboard shortcuts\" still opens from the Help menu, lists no single key and shows where to turn them on.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "single-keys.ac5",
+            "title": "When it is on, each of these letters, digits and signs still runs the action that it ran before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skip-link",
+        "title": "A link skips to the content, and the hidden bulk bar takes no focus",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T20:14:09.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8431",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/SkipLink.tsx",
+            "src/dashboard/frontend/src/App/SkipLink.test.tsx",
+            "src/dashboard/frontend/src/components/BulkActionBar.tsx",
+            "src/dashboard/frontend/src/components/BulkActionBar.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App/SkipLink.test.tsx src/components/BulkActionBar.test.tsx"
+          ],
+          "expected_outputs": [
+            "SkipLink.test.tsx and BulkActionBar.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-8"
+          ],
+          "owns": [
+            "skip to the content"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8431.md: add the skip link before the top bar and make the bulk bar inert while no issue is chosen."
+        },
+        "items": [
+          {
+            "id": "skip-link.ac1",
+            "title": "The first Tab on a desktop page shows the link \"Skip to content\"; it is invisible while it has no focus.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skip-link.ac2",
+            "title": "Enter on the link moves the focus to the main content and preserves the address of the page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skip-link.ac3",
+            "title": "When no issue is chosen, Tab skips \"Close Out\" and \"Cancel\" of the bulk bar; with a chosen issue both take the focus and act as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "keyboard-proof",
+        "title": "Prove the keyboard paths in the browser and document them",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T20:14:09.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8431",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8431-keyboard.spec.ts",
+            "features/keyboard-shortcuts.mdx",
+            "features/dashboard-views.mdx",
+            "features/mission-control.mdx",
+            "configuration/appearance.mdx",
+            "configuration/order-books.mdx",
+            "changelog.d/pan-8431.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-8431-keyboard.spec.ts --workers=1",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "pan-8431-keyboard.spec.ts passes in Chromium",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "FR-8"
+          ],
+          "reviews": [
+            "leave a terminal with the keyboard",
+            "take and return the focus of the model list and the issue window",
+            "order the cards of a column without dragging",
+            "resize panes with keys",
+            "skip to the content"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-8431.md: write the Playwright spec that uses only keys, correct the pages for users, and update the accessibility report if PR #8425 is on main."
+        },
+        "items": [
+          {
+            "id": "keyboard-proof.ac1",
+            "title": "A Playwright spec in its own isolated browser context, with seeded pages and no login, leaves a terminal with Shift+Escape, and Tab then reaches a control outside it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keyboard-proof.ac2",
+            "title": "The same spec opens the model list and the issue window with Enter, finds the focus inside, never reaches the page behind in 60 Tabs, and finds the focus on the opener after Escape.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keyboard-proof.ac3",
+            "title": "The same spec passes when it moves a card down from its menu and finds the focus on the menu button of that card, resizes the lists with an arrow key, uses \"Skip to content\", and finds no invisible Tab stop on the board.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keyboard-proof.ac4",
+            "title": "The page \"Keyboard shortcuts\" contains Shift+Escape, the resize keys and the switch for single keys; \"Dashboard views\" and \"Order books\" describe Move up and Move down and no longer say that a card moves between columns.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keyboard-proof.ac5",
+            "title": "If docs/ACCESSIBILITY.md is on main, the eight rows of group D in the report read as repaired and the audit spec presses Shift+Escape and looks for the focus in the issue window itself; if it is not, the branch creates none of the files of PR #8425 and the pull request says that the rows wait.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "card-order",
+        "to": "single-keys",
+        "type": "blocks"
+      },
+      {
+        "from": "terminal-exit",
+        "to": "keyboard-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "window-focus",
+        "to": "keyboard-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "card-order",
+        "to": "keyboard-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "book-order",
+        "to": "keyboard-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "handle-keys",
+        "to": "keyboard-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "single-keys",
+        "to": "keyboard-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "skip-link",
+        "to": "keyboard-proof",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
