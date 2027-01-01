@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8479",
   "created": "2027-01-01T23:20:41.199Z",
-  "updated": "2027-01-01T23:20:41.199Z",
+  "updated": "2027-01-01T23:20:50.832Z",
   "gitState": {
     "branch": "feature/pan-8479",
     "dirty": false
@@ -23,5 +23,22 @@
   ],
   "tasksMapping": {},
   "agentModel": "agent:codex",
-  "items": {}
+  "items": {
+    "layout": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:20:50.832Z"
+    },
+    "layout.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:20:50.832Z"
+    },
+    "layout.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:20:50.832Z"
+    },
+    "layout.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:20:50.832Z"
+    }
+  }
 }
