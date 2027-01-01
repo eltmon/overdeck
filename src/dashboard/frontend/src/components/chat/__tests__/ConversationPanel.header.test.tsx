@@ -69,6 +69,9 @@ function defaultResponse(method: string, url: string): Response | undefined {
   }
   if (method === 'GET' && url === '/api/conversations/test-conv/about') return Response.json({ summary: 'It adds a header.', messageCount: 3, generatedAt: null });
   if (method === 'GET' && url === '/api/agent-requests') return Response.json({ requests: [] });
+  if (method === 'GET' && url === '/api/questions') return Response.json({ questions: [], endedIds: [] });
+  // PAN-8208: the line about the newest delegation of the conversation.
+  if (method === 'GET' && url.startsWith('/api/agent-directory/log?callerId=')) return Response.json({ records: [], nextCursor: null });
   // PAN-6385: ConversationHeader reads registered projects for the status line's project chip.
   if (method === 'GET' && url === '/api/registered-projects') return Response.json([]);
   // PAN-7880: the bar above the composer reads the connected chat spaces.
