@@ -177,6 +177,8 @@ export interface GateDoor<P> {
   status?(payload: P, status: GateStatus, text: string): Promise<void>;
   /** Is the writer still on the list? Asked freshly; throws when the list cannot be read. */
   allowed(payload: P): Promise<boolean>;
+  /** The same for anybody, whoever wrote the message (PAN-8410). Absent where no message goes out by itself. */
+  allows?(payload: P, personId: string): Promise<boolean>;
   /** The message as it is now, in the form the owner read it. */
   current(payload: P): Promise<'same' | 'gone' | 'unknown' | { readonly text: string }>;
   /** Hands the message on. */

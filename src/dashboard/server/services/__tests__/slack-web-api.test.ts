@@ -11,7 +11,7 @@ import { IntegrationRequestError } from '../integration-requests.js';
 import { ChatFileTryLater } from '../chat-files.js';
 import { IntegrationTokens, ProviderUnauthorizedError } from '../integration-tokens.js';
 import { gaveNoAnswer } from '../linear-command-run.js';
-import { createSlackWebApi, isSlackTransient, SLACK_ANSWER_MAX_CHARS, listSlackChannelMembers, listSlackChannels, listSlackMembers, loadSlackFile, SLACK_CALL_TIMEOUT_MS, SLACK_FILE_TIMEOUT_MS, SlackApiError } from '../slack-web-api.js';
+import { createSlackWebApi, isOutsideSlackWorkspace, isSlackTransient, SLACK_ANSWER_MAX_CHARS, listSlackChannelMemberIds, listSlackChannelMembers, listSlackChannels, listSlackMembers, loadSlackFile, SLACK_CALL_TIMEOUT_MS, SLACK_FILE_TIMEOUT_MS, SlackApiError } from '../slack-web-api.js';
 import { LINE_BREAK_ANSWERS } from './fixtures/line-break-answers.js';
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 
@@ -597,6 +597,39 @@ describe('listSlackMembers (PAN-6603 WI-2)', () => {
       expect(await failure(listSlackChannelMembers(deps(), 'T1', 'C0WEB'))).toMatchObject({ code: 'refused' });
       expect(sent).toHaveLength(1);
     });
+
+    it('names everybody by id, also who is not in users.list, and says when the list was cut off (PAN-8410)', async () => {
+      answer(inChannel(['U1', 'UGUEST'], 'next=='));
+      answer(inChannel(['USTRANGER']));
+      expect(await listSlackChannelMemberIds(deps(), 'T1', 'C0WEB')).toEqual({ ids: ['U1', 'UGUEST', 'USTRANGER'], truncated: false });
+      expect(sent.map((request) => request.url.split('/').at(-1))).toEqual(['conversations.members', 'conversations.members']);
+      for (let page = 1; page <= 10; page += 1) answer(inChannel([`U${page}`], `c${page}`));
+      expect((await listSlackChannelMemberIds(deps(), 'T1', 'C0WEB')).truncated).toBe(true);
+    });
+
+    it.each([['is empty', []], ['has something else in it', ['U1', 7]]])('takes no list that %s', async (_what, ids) => {
+      answer(inChannel(ids));
+      expect(await failure(listSlackChannelMemberIds(deps(), 'T1', 'C0WEB'))).toMatchObject({ code: 'unavailable' });
+    });
+  });
+});
+
+describe('isOutsideSlackWorkspace (PAN-8410)', () => {
+  const ask = (user: object | undefined) => {
+    answer({ ok: true, user });
+    return isOutsideSlackWorkspace(deps(), 'T1', 'U7');
+  };
+
+  it('a stranger, a guest and a person of another workspace are from outside', async () => {
+    expect(await ask({ id: 'U7', team_id: 'T1', is_restricted: false })).toBe(false);
+    expect([sent[0]!.url, form(0)]).toEqual(['https://slack.com/api/users.info', { user: 'U7' }]);
+    for (const user of [{ team_id: 'T1', is_stranger: true }, { team_id: 'T1', is_restricted: true }, { team_id: 'T1', is_ultra_restricted: true }, { team_id: 'T2' }, {}]) {
+      expect(await ask(user), JSON.stringify(user)).toBe(true);
+    }
+  });
+
+  it('fails without a user in the answer', async () => {
+    expect(await failure(ask(undefined))).toMatchObject({ code: 'unavailable' });
   });
 });
 
