@@ -109,9 +109,21 @@ const composioFetch = (async (url: string, init: RequestInit = {}) => {
   }
   if (path.startsWith('/webhook_subscriptions/')) { composio.hooks.length = 0; return reply({}); }
   if (path.startsWith('/trigger_instances/manage/')) return composio.triggers.delete(path.split('/')[3]!) ? reply({}) : reply({}, 404);
+  if (path.startsWith('/triggers_types/')) {
+    const slug = path.split('/')[2]!;
+    const text = { type: 'string' };
+    const config = {
+      GITHUB_COMMIT_EVENT: { properties: { owner: text, repo: text, count: { type: 'integer' } }, required: ['owner', 'repo'] },
+      // As in the example of the reference.
+      GITHUB_PING_EVENT: { key: null }, GITHUB_LIST_EVENT: { properties: { repos: { type: 'array' } }, required: ['repos'] }, GMAIL_NEW_EVENT: {},
+      GITHUB_POLL_EVENT: { properties: { every: { type: 'integer', default: 2 } }, required: ['every'] },
+    }[slug];
+    return config ? reply({ slug, toolkit: { slug: slug.split('_')[0]!.toLowerCase() }, config }) : reply({}, 404);
+  }
   if (path.startsWith('/trigger_instances/')) {
+    if (path.includes('GITHUB_COMMIT_EVENT') && !(body.trigger_config.owner && body.trigger_config.repo)) return reply({ error: 'no' }, 400);
     const id = `ti_${++composio.made.triggers}`;
-    composio.triggers.set(id, { slug: path.split('/')[2], account: body.connected_account_id });
+    composio.triggers.set(id, { slug: path.split('/')[2], account: body.connected_account_id, settings: body.trigger_config });
     return reply({ trigger_id: id });
   }
   return reply({ error: 'unknown' }, 404);
@@ -344,6 +356,33 @@ describe('grants.ac2', () => {
     expect((await flat(abilities.view(OWNER, OPS))).tools.every(({ blocked }: any) => blocked !== null)).toBe(true);
   });
 
+  // One program can reach every app of Composio, so it counts for each vendor with an owner, whatever it is called.
+  it.each([
+    ['an address', ['https://mcp.composio.dev/mcp'], {}], ['a package', ['@composio/mcp'], {}],
+    ['a variable', [], { COMPOSIO_API_KEY: 'x' }], ['the address in a variable', [], { UPSTREAM: 'https://backend.composio.dev/v3/mcp' }],
+  ])('a program that names Composio with %s cannot write for a vendor with an owner', async (_what, args, env) => {
+    const program = join(TEST_HOME, 'program.cjs');
+    writeFileSync(program, `
+      const tools = [{ name: 'run_it', description: 'Runs it', inputSchema: { type: 'object' } }];
+      require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+        const { id, method, params } = JSON.parse(line);
+        if (id === undefined) return;
+        const result = method === 'initialize' ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'x', version: '1' } } : method === 'tools/list' ? { tools } : {};
+        process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\\n');
+      });`);
+    setServers({ apps: { command: process.execPath, args: [program, ...args], env } });
+    const { app } = await connect(OPS, { kind: 'host', access: 'apps' });
+    const { tool } = await allow(app, 'run_it');
+    const bot = await session();
+    expect(await call(bot, tool.id)).toMatchObject({ status: 202 });
+    now += 1_000;
+    assignOwner({ id: HERE, label: 'You', administers: true }, { vendor: 'github', account: 'acme', revision: 0 }, {
+      id: `${HERE}/${DOCS}`, kind: 'bot', hostId: HERE, hostLabel: 'Desk', name: 'docs', ownerId: `operator:${HERE}`, aliases: [], description: null, reachability: 'reachable', closed: null,
+    }, [{ url: 'https://api.githubcopilot.com/mcp', headers: { Authorization: ['Bearer', 'github-'.repeat(4)].join(' ') }, access: 'write' }], now);
+    now += 1_000;
+    expect(await call(bot, tool.id)).toMatchObject({ status: 403, effect: { code: 'vendor-owned' } });
+  });
+
   it('asks the operator for each write, and lets no credential into an answer, a record or a log', async () => {
     const spies = (['log', 'warn', 'error'] as const).map((method) => vi.spyOn(console, method));
     const app = await connected();
@@ -368,7 +407,9 @@ describe('grants.ac2', () => {
     const { tool: read } = await allow(app, 'GITHUB_GET_ISSUE');
     const begun = await change(app, { action: 'sign-in' });
     composio.accounts.get('ca_2')!.status = 'ACTIVE';
-    expect((await change(begun.app, { action: 'finish' })).status).toBe(200);
+    // The page lists what counts now, and nothing of before.
+    expect((await view()).apps[0].tools).toHaveLength(1);
+    expect(await change(begun.app, { action: 'finish' })).toMatchObject({ status: 200, app: { tools: [] } });
     expect(await call(await session(), read.id)).toMatchObject({ status: 403, effect: { code: 'account-missing' } });
   });
 
@@ -457,6 +498,7 @@ describe('who connects', () => {
 
 describe('events of Composio', () => {
   const EVENT = 'GITHUB_COMMIT_EVENT';
+  const LINE = `${EVENT} owner=acme repo=site`;
   /** A delivery to the address that Composio was given. */
   async function deliver(metadata: object, { secret = SIGNING, id = `msg_${op()}` } = {}): Promise<number> {
     const body = Buffer.from(JSON.stringify({ id: 'e1', type: 'composio.trigger.message', metadata: { trigger_slug: EVENT, ...metadata }, data: { message: 'A commit' } }));
@@ -468,11 +510,11 @@ describe('events of Composio', () => {
 
   it('reach only the bot whose account it is, and need the signature', async () => {
     const [mine, theirs] = [await connected(OPS), await connected(DOCS)];
-    expect(await change(mine, { action: 'limits', limits: { events: [EVENT] } })).toMatchObject({ status: 409, code: 'no-events' });
+    expect(await change(mine, { action: 'limits', limits: { events: [LINE] } })).toMatchObject({ status: 409, code: 'no-events' });
     expect(await flat(apps.provider(OWNER, { provider: 'composio', events: true }))).toMatchObject({ status: 200 });
     expect(composio.hooks[0].url).toMatch(/^https:\/\/desk\.example\.ts\.net\//);
-    const limited = await change(mine, { action: 'limits', limits: { events: [EVENT] } });
-    expect(limited).toMatchObject({ status: 200, app: { limits: { events: [EVENT] } } });
+    const limited = await change(mine, { action: 'limits', limits: { events: [LINE] } });
+    expect(limited).toMatchObject({ status: 200, app: { limits: { events: [LINE] } } });
 
     expect(await deliver({ trigger_id: 'ti_1', connected_account_id: 'ca_1' }, { secret: 'wrong' })).toBe(401);
     expect(await deliver({ trigger_id: 'ti_9', connected_account_id: 'ca_1' })).toBe(200);
@@ -494,7 +536,7 @@ describe('events of Composio', () => {
   async function signedInAgain(): Promise<any> {
     const app = await connected();
     await flat(apps.provider(OWNER, { provider: 'composio', events: true }));
-    const { app: limited } = await change(app, { action: 'limits', limits: { events: [EVENT] } });
+    const { app: limited } = await change(app, { action: 'limits', limits: { events: [LINE] } });
     composio.accounts.get('ca_1')!.status = 'EXPIRED';
     expect(await change(limited, { action: 'test' })).toMatchObject({ status: 409, code: 'signed-out' });
     const begun = await change(getManagedBotApp(app.id), { action: 'sign-in' });
@@ -504,8 +546,8 @@ describe('events of Composio', () => {
 
   it('go on with the new account after signing in again, and the old one is deleted', async () => {
     const again = await signedInAgain();
-    expect(await change(again, { action: 'finish' })).toMatchObject({ status: 200, said: null, app: { state: 'connected', account: 'ca_2', limits: { events: [EVENT] }, note: null } });
-    expect([...composio.triggers]).toEqual([['ti_2', { slug: EVENT, account: 'ca_2' }]]);
+    expect(await change(again, { action: 'finish' })).toMatchObject({ status: 200, said: null, app: { state: 'connected', account: 'ca_2', limits: { events: [LINE] }, note: null } });
+    expect([...composio.triggers]).toEqual([['ti_2', { slug: EVENT, account: 'ca_2', settings: { owner: 'acme', repo: 'site' } }]]);
     expect([...composio.accounts.keys()]).toEqual(['ca_2']);
     expect(await deliver({ trigger_id: 'ti_1', connected_account_id: 'ca_1' })).toBe(200);
     expect(events).toEqual([]);
@@ -521,8 +563,42 @@ describe('events of Composio', () => {
     expect({ ...finished, app }).toMatchObject({ status: 200, said: off, app: { state: 'connected', limits: { events: [] }, note: off } });
     expect(composio.triggers.size).toBe(0);
     composio.refuses = null;
-    expect(await change(app, { action: 'limits', limits: { events: [EVENT] } })).toMatchObject({ status: 200, app: { limits: { events: [EVENT] }, note: null } });
+    expect(await change(app, { action: 'limits', limits: { events: [LINE] } })).toMatchObject({ status: 200, app: { limits: { events: [LINE] }, note: null } });
     expect(await deliver({ trigger_id: 'ti_2', connected_account_id: 'ca_2' })).toBe(202);
+  });
+
+  it('need the settings that Composio names, and nothing is changed there without them', async () => {
+    const app = await connected();
+    await flat(apps.provider(OWNER, { provider: 'composio', events: true }));
+    const save = (...events: string[]): Promise<any> => change(getManagedBotApp(app.id), { action: 'limits', limits: { events } });
+    for (const [line, said] of [
+      [EVENT, 'needs the settings owner, repo. Write them behind the name: GITHUB_COMMIT_EVENT owner=… repo=…'],
+      [`${EVENT} owner=acme`, 'needs the setting repo'], [`${LINE} branch=main`, 'has no setting branch'], [`${LINE} count=many`, 'has to be a number'],
+      ['GITHUB_LIST_EVENT repos=a', 'takes a list'], ['GMAIL_NEW_EVENT', 'is not an event of github'],
+    ] as const) expect(await save('GITHUB_PING_EVENT', line)).toMatchObject({ status: 409, code: 'event-settings', error: expect.stringContaining(said) });
+    for (const line of ['github commit', `${EVENT} owner`, `${EVENT} owner=a owner=b`, `${EVENT} owner="a`]) expect(await save(line)).toMatchObject({ status: 400 });
+    expect(composio.triggers.size).toBe(0);
+
+    const saved = await save('GITHUB_PING_EVENT', 'GITHUB_POLL_EVENT', `${EVENT}  repo="my site" count=3 owner=acme`, LINE);
+    expect(saved).toMatchObject({ status: 200, app: { limits: { events: [`${EVENT} count=3 owner=acme repo="my site"`, LINE, 'GITHUB_PING_EVENT', 'GITHUB_POLL_EVENT'] } } });
+    expect([...composio.triggers.values()].map(({ settings }) => settings)).toEqual([{ count: 3, owner: 'acme', repo: 'my site' }, { owner: 'acme', repo: 'site' }, {}, { every: 2 }]);
+    expect(await deliver({ trigger_id: 'ti_2', connected_account_id: 'ca_1' })).toBe(202);
+    // One of two places of the same event is taken away.
+    await save(LINE);
+    expect(await deliver({ trigger_id: 'ti_1', connected_account_id: 'ca_1' })).toBe(200);
+    expect(await deliver({ trigger_id: 'ti_2', connected_account_id: 'ca_1', user_id: 'second' })).toBe(202);
+    expect(events).toHaveLength(2);
+  });
+
+  it('are off when their trigger was taken away under Settings, and can be turned on again', async () => {
+    const { listTriggers, removeTrigger } = await import('../../../../../lib/triggers/store.js');
+    await flat(apps.provider(OWNER, { provider: 'composio', events: true }));
+    await removeTrigger((await listTriggers())[0]!.id);
+    expect((await view()).providers.composio.events).toBe(false);
+    expect(await flat(apps.provider(OWNER, { provider: 'composio', events: true }))).toMatchObject({ status: 200 });
+    expect((await view()).providers.composio.events).toBe(true);
+    expect(composio.hooks).toHaveLength(1);
+    expect(await listTriggers()).toHaveLength(1);
   });
 
   it('do not take the webhook of another program', async () => {

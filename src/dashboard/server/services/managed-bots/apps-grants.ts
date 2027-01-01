@@ -21,18 +21,18 @@ import { emitActivityEntry } from '../../../../lib/activity-logger.js';
 import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.js';
 import { hostServers } from '../../../../lib/mcp/host-servers.js';
 import { callRemoteTool, listRemoteTools } from '../../../../lib/mcp/remote-tools.js';
-import { listManagedBotToolGrants, MANAGED_BOT_TOOL_CALL, type ManagedBotToolGrantRecord, revokeManagedBotToolGrant } from '../../../../lib/overdeck/managed-bot-ability-records.js';
+import { listManagedBotToolGrants, MANAGED_BOT_TOOL_CALL, managedBotAccountOf, type ManagedBotToolGrantRecord, revokeManagedBotToolGrant } from '../../../../lib/overdeck/managed-bot-ability-records.js';
 import {
-  changeManagedBotApp, getManagedBotApp, insertManagedBotApp, listManagedBotApps, type ManagedBotAppOutcome, managedBotAppOfAccount, managedBotAppOfTrigger, type ManagedBotAppRecord, noteManagedBotApp,
+  changeManagedBotApp, getManagedBotApp, insertManagedBotApp, listManagedBotApps, listManagedBotAppTriggers, type ManagedBotAppOutcome, managedBotAppOfAccount, managedBotAppOfTrigger, type ManagedBotAppRecord, noteManagedBotApp,
 } from '../../../../lib/overdeck/managed-bot-app-records.js';
-import { readAppSecret, readComposioKey, readGoogleClient, removeAppSecret, writeAppSecret } from '../../../../lib/overdeck/managed-bot-app-secrets.js';
+import { type ManagedBotAppSecrets, readAppSecret, readComposioKey, readGoogleClient, removeAppSecret, writeAppSecret } from '../../../../lib/overdeck/managed-bot-app-secrets.js';
 import { endWaitingManagedBotEffects, managedBotEffectUses } from '../../../../lib/overdeck/managed-bot-effect-records.js';
 import { getManagedBot, managedBotMirrorOf } from '../../../../lib/overdeck/managed-bot-records.js';
 import { triggerFunnelBaseUrl } from '../../../../lib/triggers/setup.js';
-import { createTrigger, removeTrigger, setTriggerSigningSecret } from '../../../../lib/triggers/store.js';
+import { createTrigger, listTriggers, removeTrigger, setTriggerSigningSecret } from '../../../../lib/triggers/store.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { getTrustedOrigins } from '../../routes/origin-validation.js';
-import { ComposioClient, ComposioError } from './apps-composio.js';
+import { ComposioClient, ComposioError, readComposioEvent } from './apps-composio.js';
 import type { AppPatch, ManagedBotAppProvider } from './apps-provider.js';
 import { googleManagedBotApps } from './apps-google.js';
 import { composioAppProvider, hostAppProvider } from './apps-providers.js';
@@ -110,11 +110,14 @@ export function grantsManagedBotApps(admission: Pick<ManagedBotAdmission, 'ident
 
   const grantsOf = (app: Pick<ManagedBotAppRecord, 'id' | 'botId'>): ManagedBotToolGrantRecord[] => listManagedBotToolGrants(app.botId).filter(({ accountId }) => managedBotAppOfAccount(accountId) === app.id);
 
-  function shown(app: ManagedBotAppRecord, provider: ManagedBotAppProvider): ManagedBotApp {
+  /** With the tools that count for the account and the reach as they are now. What was allowed for others is in the list of all tools, as blocked. */
+  async function shown(app: ManagedBotAppRecord, provider: ManagedBotAppProvider): Promise<ManagedBotApp> {
+    const source = await provider.source(app);
+    const account = source && managedBotAccountOf(source, source.accountKey);
     return {
       id: app.id, botId: app.botId, projectKey: app.projectKey, kind: app.kind, access: app.access, title: provider.title(app.access), account: app.account,
       host: provider.host(app), scopes: provider.scopes(app.access), state: app.state, limits: app.limits, version: app.version, note: app.note,
-      tools: grantsOf(app).map(({ id, operation, asks }) => {
+      tools: grantsOf(app).filter(({ accountId }) => accountId === account?.id).map(({ id, operation, asks }) => {
         const { uses, lastAtMs } = managedBotEffectUses(MANAGED_BOT_TOOL_CALL, id, deps.now() - USES_MS);
         return { id, operation, asks, uses, lastUsedAt: lastAtMs === null ? null : new Date(lastAtMs).toISOString() };
       }),
@@ -122,8 +125,8 @@ export function grantsManagedBotApps(admission: Pick<ManagedBotAdmission, 'ident
     };
   }
 
-  const done = (status: number, app: ManagedBotAppRecord, provider: ManagedBotAppProvider, more: Partial<Pick<ManagedBotAppAnswer, 'url' | 'said'>> = {}): ManagedBotAnswer => {
-    const body: ManagedBotAppAnswer = { app: shown(app, provider), url: null, said: null, ...more };
+  const done = async (status: number, app: ManagedBotAppRecord, provider: ManagedBotAppProvider, more: Partial<Pick<ManagedBotAppAnswer, 'url' | 'said'>> = {}): Promise<ManagedBotAnswer> => {
+    const body: ManagedBotAppAnswer = { app: await shown(app, provider), url: null, said: null, ...more };
     return { status, body };
   };
 
@@ -168,20 +171,23 @@ export function grantsManagedBotApps(admission: Pick<ManagedBotAdmission, 'ident
     return done(200, app, provider, { said });
   }
 
+  const areEventsHeard = async (secret: ManagedBotAppSecrets['composio'] | null): Promise<boolean> => secret?.events !== undefined && (await listTriggers()).some(({ id }) => id === secret.events!.trigger);
+
   async function composioEvents(wanted: boolean): Promise<ManagedBotAnswer> {
     const secret = await readAppSecret('composio');
     if (!secret) return answer(409, 'no-key', 'Save the API key of your Composio project first.');
-    if ((secret.events !== undefined) === wanted) return { status: 200, body: { status: wanted ? 'on' : 'off' } };
+    if (wanted ? await areEventsHeard(secret) : secret.events === undefined) return { status: 200, body: { status: wanted ? 'on' : 'off' } };
     const client = new ComposioClient(secret.apiKey, deps.fetch);
     try {
-      if (!wanted) {
-        await client.unsubscribe(secret.events!.subscription).catch((error: unknown) => {
+      // Also before a new one, when somebody took the trigger away under Settings: the webhook would lead to nothing.
+      if (secret.events !== undefined) {
+        await client.unsubscribe(secret.events.subscription).catch((error: unknown) => {
           if (!(error instanceof ComposioError && error.code === 'missing')) throw error;
         });
-        await removeTrigger(secret.events!.trigger);
+        await removeTrigger(secret.events.trigger);
         await writeAppSecret('composio', { apiKey: secret.apiKey });
-        return { status: 200, body: { status: 'off' } };
       }
+      if (!wanted) return { status: 200, body: { status: 'off' } };
       const base = deps.publicBase();
       if (base === null) return answer(409, 'not-reachable', 'Composio cannot reach this Overdeck. Give it a public address for webhooks first: `pan triggers` shows the command for Tailscale Funnel.');
       const { trigger, hookPath } = await createTrigger({ name: 'Composio events', target: { kind: 'bot-apps' }, verify: 'composio' });
@@ -214,12 +220,12 @@ export function grantsManagedBotApps(admission: Pick<ManagedBotAdmission, 'ident
       const mayConnect = 'bot' in at;
       const [google, composio, host] = await Promise.all([readAppSecret('google'), readAppSecret('composio'), mayConnect ? deps.hostServers() : { servers: [], problems: [] }]);
       const body: ManagedBotAppsView = {
-        apps: listManagedBotApps(botId).flatMap((app) => {
+        apps: await Promise.all(listManagedBotApps(botId).flatMap((app) => {
           const provider = providerOf(app.kind);
           return provider ? [shown(app, provider)] : [];
-        }),
+        })),
         projects: mayConnect ? at.bot.projects : [],
-        providers: { google: { saved: google !== null }, composio: { saved: composio !== null, events: composio?.events !== undefined, reachable: deps.publicBase() !== null } },
+        providers: { google: { saved: google !== null }, composio: { saved: composio !== null, events: await areEventsHeard(composio), reachable: deps.publicBase() !== null } },
         hostServers: host.servers.map(({ name, kind, target }) => ({ name, kind, target })), problems: host.problems, mayConnect,
       };
       return { status: 200, body };
@@ -287,8 +293,8 @@ export function grantsManagedBotApps(admission: Pick<ManagedBotAdmission, 'ident
     async change(credential, appId, body) {
       const caller = await operator(credential);
       if (!caller) return refusals.operatorInPerson;
-      const input = objectWith(body, ['action', 'version', 'operationId', 'address', 'limits']);
-      if (!input) return refusals.badRequest('a change has only these fields: action, version, operationId, address, limits');
+      const input = objectWith(body, ['action', 'version', 'operationId', 'address', 'connectedAt', 'limits']);
+      if (!input) return refusals.badRequest('a change has only these fields: action, version, operationId, address, connectedAt, limits');
       const { action, version, operationId, address, limits } = input;
       if (!isOperationId(operationId)) return BAD_OPERATION;
       if (!Number.isSafeInteger(version)) return refusals.badRequest('a change names the version you looked at');
@@ -304,9 +310,10 @@ export function grantsManagedBotApps(admission: Pick<ManagedBotAdmission, 'ident
       if (!app || !provider) return UNKNOWN;
       const at = await botAt(app.botId);
       if ('refused' in at) return at.refused;
-      // Another tab has finished it, or the same request came twice.
-      if (app.version !== version && action === 'finish' && app.state === 'connected') return done(200, app, provider);
-      if (app.version !== version && action !== 'limits') return refusalOf({ kind: 'stale', version: app.version });
+      // Another tab has finished it, or the same request came twice. Other changes, such as of the limits, leave the sign-in open.
+      const isFinished = (now: ManagedBotAppRecord): boolean => now.state === 'connected' && now.connectedAtMs !== null && new Date(now.connectedAtMs).toISOString() !== (input['connectedAt'] ?? null);
+      if (app.version !== version && action === 'finish' && isFinished(app)) return done(200, app, provider);
+      if (app.version !== version && action !== 'limits' && action !== 'finish') return refusalOf({ kind: 'stale', version: app.version });
       switch (action) {
         case 'sign-in': return beginSignIn(app, provider, operationId, caller, 200);
         case 'finish': {
@@ -316,7 +323,7 @@ export function grantsManagedBotApps(admission: Pick<ManagedBotAdmission, 'ident
           if ('refused' in finished) {
             // Asked again after somebody, or another tab, has finished it.
             const now = getManagedBotApp(appId);
-            return now && now.version > app.version && now.state === 'connected' ? done(200, now, provider) : finished.refused;
+            return now && now.version > app.version && isFinished(now) ? done(200, now, provider) : finished.refused;
           }
           return connected(app, provider, finished.done, operationId, caller);
         }
@@ -364,7 +371,7 @@ export function grantsManagedBotApps(admission: Pick<ManagedBotAdmission, 'ident
       const IGNORED = { status: 200, body: { outcome: 'ignored' } };
       const { trigger_id: trigger, trigger_slug: slug, connected_account_id: account } = event?.metadata ?? {};
       const app = event?.type === 'composio.trigger.message' && typeof trigger === 'string' ? managedBotAppOfTrigger(trigger) : null;
-      if (!app || app.state !== 'connected' || app.account !== account || typeof slug !== 'string' || !app.limits.events?.includes(slug)) return IGNORED;
+      if (!app || app.state !== 'connected' || app.account !== account || typeof slug !== 'string' || !listManagedBotAppTriggers(app.id).some((entry) => entry.trigger === trigger && app.limits.events?.includes(entry.event) && readComposioEvent(entry.event)?.name === slug)) return IGNORED;
       const outcome = await deps.receive({
         source: 'app', key: `${app.id}\0${id}`, subject: { event: 'app.event', actor: null, ref: slug, branch: null, head: null, url: null },
         place: { projectKey: app.projectKey, botId: app.botId }, text: `Event: ${slug}\n\n${JSON.stringify(event.data ?? {}, null, 2)}`,

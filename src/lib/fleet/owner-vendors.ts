@@ -80,7 +80,7 @@ export function vendorOfToolkit(slug: string): string | null {
 }
 
 /** Services that pass calls on to other vendors. What one of them can reach says neither its address nor its name. */
-const GATEWAYS: ReadonlySet<string> = new Set(['composio.dev']);
+const GATEWAYS: ReadonlySet<string> = new Set(['composio', 'composio.dev']);
 export const isVendorGateway = (vendor: string): boolean => GATEWAYS.has(vendor);
 
 /** Every vendor that a connected server can stand for: by its address, and by its name when that is a known one. */

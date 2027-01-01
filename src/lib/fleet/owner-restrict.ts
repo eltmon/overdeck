@@ -55,8 +55,10 @@ export interface NamedServer {
   readonly name: string;
   readonly url: string;
   readonly headers: Readonly<Record<string, string>>;
-  /** What it reaches, when Overdeck itself keeps it to that (an app of a managed bot, PAN-8197). Otherwise its name and address tell. */
+  /** What it can stand for, when that is more than its name and address say (an app of a managed bot, PAN-8197). */
   readonly vendors?: readonly string[];
+  /** Overdeck itself keeps it to `vendors`. Without this they are a guess from its words, and a gateway among them can reach everybody. */
+  readonly isKeptToVendors?: boolean;
 }
 
 type Access = { readonly kind: 'open' | 'read' } | { readonly kind: 'write'; readonly accounts: ReadonlyArray<{ readonly vendor: string; readonly account: string }> };
@@ -69,7 +71,7 @@ function accessOf(server: NamedServer, nowMs: number): Access {
   const known = accountOfServer(server, nowMs);
   if (known) return known.access === 'read' ? { kind: 'read' } : { kind: 'write', accounts: [known] };
   const vendors = server.vendors ?? vendorsOfServer(server);
-  const isGateway = server.vendors === undefined && vendors.some(isVendorGateway);
+  const isGateway = server.isKeptToVendors !== true && vendors.some(isVendorGateway);
   const named = listOwnerships(nowMs).filter(({ vendor }) => isGateway || vendors.includes(vendor));
   const accounts = named.length > 0 ? named : accountsWithPartOf(server, nowMs);
   return accounts.length === 0 ? { kind: 'open' } : { kind: 'write', accounts };

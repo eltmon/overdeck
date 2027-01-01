@@ -12,7 +12,7 @@ import type { CallableMcpServer, RemoteToolList, RemoteToolResult } from '../../
 import { getManagedBotApp, listManagedBotAppTriggers, type ManagedBotAppRecord, noteManagedBotApp, setManagedBotAppTriggers } from '../../../../lib/overdeck/managed-bot-app-records.js';
 import { readAppSecret } from '../../../../lib/overdeck/managed-bot-app-secrets.js';
 import { objectWith } from './authority-admission.js';
-import { ComposioClient, ComposioError, isComposioToolkit } from './apps-composio.js';
+import { ComposioClient, ComposioError, composioEventLine, isComposioToolkit, readComposioEvent } from './apps-composio.js';
 import type { ManagedBotAppProvider, Refused } from './apps-provider.js';
 import { chatAnswer as answer } from './chats-binding.js';
 
@@ -25,9 +25,10 @@ export interface HostProviderDeps {
   readonly callTool: (server: CallableMcpServer, name: string, definition: string, args: Readonly<Record<string, unknown>>) => Promise<RemoteToolResult>;
 }
 
-/** What a server of this computer can stand for. A program does not say what it does with its key, so every word counts. */
+/** What a server of this computer can stand for. A program does not say what it does with its key, so every word counts, and each address it is given. */
 function hostVendors({ name, server }: HostServer): string[] {
-  return 'url' in server ? vendorsOfServer({ name, url: server.url }) : [...new Set([name, server.command, ...server.args, ...Object.keys(server.env)].flatMap(vendorsNamedIn))].sort();
+  return 'url' in server ? vendorsOfServer({ name, url: server.url })
+    : [...new Set([name, server.command, ...server.args, ...Object.keys(server.env), ...Object.values(server.env).filter((value) => URL.canParse(value)).map((value) => new URL(value).hostname)].flatMap(vendorsNamedIn))].sort();
 }
 
 export function hostAppProvider(deps: HostProviderDeps): ManagedBotAppProvider {
@@ -96,7 +97,15 @@ const userOf = (app: Pick<ManagedBotAppRecord, 'id'>): string => `overdeck-${cre
 /** `pending`: the account of an open sign-in. `left`: accounts that are used no more and are still to be deleted there. */
 const signInsOf = (app: ManagedBotAppRecord): { readonly pending?: string; readonly left?: readonly string[] } => JSON.parse(app.cursor ?? '{}') as { pending?: string; left?: string[] };
 const EVENTS_LOST = 'Composio did not make the events for the new sign-in, so they start no rule now. Name them again at this app.';
-const COMPOSIO_EVENT = /^[A-Z][A-Z0-9_]{2,127}$/;
+const refuseEvent = (problem: string): Refused => refuse(409, 'event-settings', problem);
+
+/** Makes the trigger of one line. Asks Composio first what the event needs, because its own refusal does not say. */
+async function addEvent(client: ComposioClient, app: ManagedBotAppRecord, account: string, line: string): Promise<{ readonly trigger: string } | { readonly problem: string }> {
+  const event = readComposioEvent(line);
+  if (event === null) return { problem: `${line} is not written as an event.` };
+  const asked = await client.eventSettings(app.access, event);
+  return 'problem' in asked ? asked : { trigger: await client.addTrigger(event.name, account, userOf(app), asked.settings) };
+}
 
 /** False when Composio did not do it. */
 const isDone = (asked: Promise<unknown>): Promise<boolean> => asked.then(() => true, (error: unknown) => {
@@ -110,7 +119,9 @@ async function moveEvents(client: ComposioClient, app: ManagedBotAppRecord, acco
   let made: Array<{ readonly trigger: string; readonly event: string }> = [];
   const areMade = await isDone((async () => {
     for (const event of app.limits.events ?? []) {
-      made = [...made, { trigger: await client.addTrigger(event, account, userOf(app)), event }];
+      const added = await addEvent(client, app, account, event);
+      if ('problem' in added) throw new ComposioError('refused');
+      made = [...made, { trigger: added.trigger, event }];
       // Each step is stored, so that a stop in the middle leaves no trigger that nobody knows.
       setManagedBotAppTriggers(app.id, [...old, ...made]);
     }
@@ -168,26 +179,38 @@ export function composioAppProvider(fetchFn: typeof fetch): ManagedBotAppProvide
     },
     async limits(app, value) {
       const input = objectWith(value, ['events']);
-      const events = input?.['events'];
-      if (!Array.isArray(events) || events.length > MANAGED_BOT_APP_LIMIT_MAX || !events.every((event): event is string => typeof event === 'string' && COMPOSIO_EVENT.test(event))) return refuse(400, 'invalid-request', 'events must be names as Composio writes them, such as GITHUB_COMMIT_EVENT');
+      const named = input?.['events'];
+      const read = Array.isArray(named) && named.length <= MANAGED_BOT_APP_LIMIT_MAX ? named.map(readComposioEvent) : [null];
+      if (!read.every((event) => event !== null)) return refuse(400, 'invalid-request', 'events must be names as Composio writes them, each with the settings it needs, such as GITHUB_COMMIT_EVENT owner=acme repo=site');
+      const events = [...new Set(read.map(composioEventLine))].sort();
       const secret = await readAppSecret('composio');
       if (events.length > 0 && !secret?.events) return refuse(409, 'no-events', 'Turn on the events of Composio under Services first.');
       if (app.account === null) return refuse(409, 'not-connected', 'Finish the sign-in first.');
       const { account } = app;
       return withClient(async (client) => {
         let known = listManagedBotAppTriggers(app.id);
+        const added = events.filter((event) => !known.some((entry) => entry.event === event));
+        // Before anything is changed there.
+        for (const event of added) {
+          const asked = await client.eventSettings(app.access, readComposioEvent(event)!);
+          if ('problem' in asked) return refuseEvent(asked.problem);
+        }
         // Each step is stored, so that a stop in the middle leaves no trigger that nobody knows.
         for (const entry of known.filter(({ event }) => !events.includes(event))) {
           await client.removeTrigger(entry.trigger);
           known = known.filter(({ trigger }) => trigger !== entry.trigger);
           setManagedBotAppTriggers(app.id, known);
         }
-        for (const event of new Set(events)) {
-          if (known.some((entry) => entry.event === event)) continue;
-          known = [...known, { trigger: await client.addTrigger(event, account, userOf(app)), event }];
+        for (const event of added) {
+          const made = await addEvent(client, app, account, event).catch((error: unknown) => {
+            if (error instanceof ComposioError && error.code === 'refused') return { problem: `Composio refused the event ${event}. Check its settings.` };
+            throw error;
+          });
+          if ('problem' in made) return refuseEvent(made.problem);
+          known = [...known, { trigger: made.trigger, event }];
           setManagedBotAppTriggers(app.id, known);
         }
-        return { patch: { limits: { events: [...new Set(events)].sort() }, note: null } };
+        return { patch: { limits: { events }, note: null } };
       });
     },
     async source(app) {
@@ -200,7 +223,7 @@ export function composioAppProvider(fetchFn: typeof fetch): ManagedBotAppProvide
         appId: app.id, projectKey: app.projectKey, vendor: `composio/${app.access}`, host: MANAGED_BOT_COMPOSIO_HOST, accountKey: JSON.stringify([app.id, app.epoch, account]),
         blocked: !secret ? 'The API key of Composio is gone. Save it again under Services.' : app.state === 'signed-out' ? SIGN_IN_AGAIN : null,
         // Nothing of the key counts here: one key opens the accounts of all bots, and only the app says where a call goes.
-        writesAs: { name: app.access, url: `https://${MANAGED_BOT_COMPOSIO_HOST}`, headers: {}, vendors: [...new Set([vendor, 'composio.dev'])].filter((name): name is string => name !== null) },
+        writesAs: { name: app.access, url: `https://${MANAGED_BOT_COMPOSIO_HOST}`, headers: {}, vendors: [...new Set([vendor, 'composio.dev'])].filter((name): name is string => name !== null), isKeptToVendors: true },
         list: () => client.tools(app.access),
         call: (operation, definition, args) => client.execute(app.access, account, userOf(app), operation, definition, args),
       };

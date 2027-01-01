@@ -52,6 +52,34 @@ export interface ComposioAccount {
   readonly isActive: boolean;
 }
 
+/** One event that the operator named: `GITHUB_COMMIT_EVENT owner=acme repo=site`. */
+export interface ComposioEvent {
+  readonly name: string;
+  readonly settings: Readonly<Record<string, string>>;
+}
+const EVENT_LINE = /^[A-Z][A-Z0-9_]{2,127}(?:\s+[A-Za-z_][\w.-]{0,63}=(?:"[^"]*"|[^\s"]+))*$/;
+
+/** Null when it is not written so. */
+export function readComposioEvent(line: unknown): ComposioEvent | null {
+  if (typeof line !== 'string' || line.length > 500 || !EVENT_LINE.test(line.trim())) return null;
+  const settings = [...line.matchAll(/\s([\w.-]+)=(?:"([^"]*)"|([^\s"]+))/g)].map(([, name, quoted, bare]) => [name!, quoted ?? bare ?? ''] as const);
+  return new Set(settings.map(([name]) => name)).size === settings.length ? { name: /^\S+/.exec(line.trim())![0], settings: Object.fromEntries(settings) } : null;
+}
+/** The one way in which Overdeck keeps it. */
+export const composioEventLine = ({ name, settings }: ComposioEvent): string => [name, ...Object.entries(settings).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, value]) => `${key}=${/^[^\s"]+$/.test(value) ? value : `"${value}"`}`)].join(' ');
+
+/** A setting in the type that Composio asks for; undefined when a line cannot hold it. */
+function settingOf(value: string, type: unknown): string | number | boolean | undefined {
+  switch (type) {
+    case 'integer': return /^-?\d{1,15}$/.test(value) ? Number(value) : undefined;
+    case 'number': return value.trim() !== '' && Number.isFinite(Number(value)) ? Number(value) : undefined;
+    case 'boolean': return value === 'true' ? true : value === 'false' ? false : undefined;
+    case 'array': case 'object': return undefined;
+    default: return value;
+  }
+}
+const recordOf = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {});
+
 export class ComposioClient {
   constructor(private readonly apiKey: string, private readonly fetchFn: typeof fetch = fetch) {}
 
@@ -184,8 +212,32 @@ export class ComposioClient {
     await this.request('DELETE', `/webhook_subscriptions/${encodeURIComponent(id)}`);
   }
 
-  async addTrigger(event: string, account: string, user: string): Promise<string> {
-    const made = await this.request('POST', `/trigger_instances/${encodeURIComponent(event)}/upsert`, { connected_account_id: account, user_id: user, trigger_config: {} });
+  /** What the trigger of this event is made with, or why it cannot be made, in words for the operator. */
+  async eventSettings(toolkit: string, { name, settings }: ComposioEvent): Promise<{ readonly settings: Readonly<Record<string, unknown>> } | { readonly problem: string }> {
+    const { toolkit: owner, config } = await this.request('GET', `/triggers_types/${encodeURIComponent(name)}?toolkit_versions=latest`);
+    if (text(recordOf(owner)['slug']).toLowerCase() !== toolkit) return { problem: `${name} is not an event of ${toolkit}.` };
+    const { properties, required } = recordOf(config);
+    const known = recordOf(properties);
+    const typeOf = (key: string): Record<string, unknown> => (Object.hasOwn(known, key) ? recordOf(known[key]) : {});
+    const needed = list(required).filter((key): key is string => typeof key === 'string');
+    const unknown = Object.keys(settings).filter((key) => !Object.hasOwn(known, key) && !needed.includes(key));
+    if (unknown.length > 0) return { problem: `${name} has no setting ${unknown.join(', ')}.` };
+    const values = new Map<string, unknown>();
+    for (const [key, value] of Object.entries(settings)) {
+      const { type } = typeOf(key);
+      const read = settingOf(value, type);
+      if (read === undefined) return { problem: type === 'array' || type === 'object' ? `${name} takes a list or a structure as ${key}, and that cannot be written here.` : `The setting ${key} of ${name} has to be ${type === 'boolean' ? 'true or false' : 'a number'}.` };
+      values.set(key, read);
+    }
+    for (const key of needed) if (!values.has(key) && typeOf(key)['default'] !== undefined) values.set(key, typeOf(key)['default']);
+    const missing = needed.filter((key) => !values.has(key));
+    return missing.length > 0
+      ? { problem: `${name} needs ${missing.length === 1 ? 'the setting' : 'the settings'} ${missing.join(', ')}. Write ${missing.length === 1 ? 'it' : 'them'} behind the name: ${[composioEventLine({ name, settings }), ...missing.map((key) => `${key}=…`)].join(' ')}` }
+      : { settings: Object.fromEntries(values) };
+  }
+
+  async addTrigger(event: string, account: string, user: string, settings: Readonly<Record<string, unknown>>): Promise<string> {
+    const made = await this.request('POST', `/trigger_instances/${encodeURIComponent(event)}/upsert`, { connected_account_id: account, user_id: user, trigger_config: settings });
     const id = text(made['trigger_id']);
     if (id === '') throw new ComposioError('unsure');
     return id;

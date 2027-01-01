@@ -61,7 +61,7 @@ export interface ManagedBotAppLimits {
   readonly leadMinutes?: number
   /** Chosen in the file picker of Google. */
   readonly files?: readonly ManagedBotAppFile[]
-  /** Slugs of the Composio events that start the rules of the bot. */
+  /** The Composio events that start the rules of the bot, each with its settings: `GITHUB_COMMIT_EVENT owner=acme repo=site`. */
   readonly events?: readonly string[]
 }
 
@@ -143,8 +143,11 @@ export interface ManagedBotAppInput {
 export type ManagedBotAppChange = { readonly version: number; readonly operationId: string } & (
   /** Starts the sign-in, also again. For `files` it opens the file picker. */
   | { readonly action: "sign-in" }
-  /** Looks whether the sign-in is done. `address`: where the browser ended, when that was another computer. */
-  | { readonly action: "finish"; readonly address?: string }
+  /**
+   * Looks whether the sign-in is done. `address`: where the browser ended, when that was another computer. `connectedAt`: of the connection when
+   * the sign-in began, which tells a sign-in that another tab has finished from any other change.
+   */
+  | { readonly action: "finish"; readonly address?: string; readonly connectedAt?: string | null }
   | { readonly action: "limits"; readonly limits: ManagedBotAppLimits }
   /** Reads one thing, and answers a count, never what it read. */
   | { readonly action: "test" }
