@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PASSED_OWNER } from '../../../../../tests/helpers/passed.js';
+import { PASSED_OWNER, passedByApproval } from '../../../../../tests/helpers/passed.js';
 import type { ApprovalGate } from '../approval-gate.js';
 import type { PreparedMessage } from '../approval-kept-answers.js';
 import { AnswerFiles } from '../chat-answer-files.js';
@@ -146,6 +146,27 @@ describe('the thread', () => {
   });
 });
 
+describe('whom it is for (PAN-8410)', () => {
+  it('a reply names the person, a new message and a reply to the owner name nobody', async () => {
+    await connect(TEAM, 'Team');
+    const ownersId = await read(TEAM);
+    await ties.enqueue(TEAM, { thread: '2.2', eventId: 'by-mia', requester: 'mia', name: 'Mia', text: 'and the budget?', files: 0, passed: passedByApproval('m-1') });
+    const { message } = (await ties.messages()).at(-1)!;
+    await ties.change(message, { state: 'sending', conversation: 'otter', sentAt: 1 });
+    for (const replyTo of [message.id, ownersId, null]) await prepare({ replyTo });
+    expect(kept.map(({ person }) => person)).toEqual([{ id: 'mia', name: 'Mia' }, null, null]);
+    // The page gets `to`, which has no id.
+    expect(kept[0]!.to).toEqual({ writer: 'Mia', at: '1970-01-01T00:00:01.000Z' });
+  });
+
+  it('a reply to a message from before the update names nobody', async () => {
+    const tie = await connect(TEAM, 'Team');
+    vi.spyOn(ties, 'earlier').mockResolvedValue({ tie, message: { id: 'old', thread: '2.2', writer: 'Mia', at: 1_000 } });
+    expect(await prepare({ replyTo: 'old' })).toMatchObject({ ok: true, thread: 'reply' });
+    expect(kept[0]).toMatchObject({ person: null, to: { writer: 'Mia' } });
+  });
+});
+
 describe('what goes along', () => {
   const put = (name: string, content: string): Promise<void> => writeFile(join(dir, 'project', name), content);
 
@@ -167,6 +188,7 @@ describe('what goes along', () => {
     });
     expect(kept[0]!.files).toMatchObject({ names: ['budget.csv', 'shot.png', '.env', 'token.txt', 'plan.md'], kept: ['budget.csv', 'shot.png'] });
     expect(kept[0]!.text).not.toMatch(/\.env|token\.txt|plan\.md/);
+    expect(kept[0]!.secret).toBe(true);
   });
 
   it('takes a secret and a call to everybody out of the text', async () => {
@@ -174,6 +196,9 @@ describe('what goes along', () => {
     await prepare({ text: `<!channel> use ${token}` });
     expect(kept[0]!.text).not.toContain(token);
     expect(kept[0]!.text).not.toContain('<!channel>');
+    expect(kept[0]!.secret).toBe(true);
+    await prepare();
+    expect(kept[1]).not.toHaveProperty('secret');
   });
 
   it('refuses a call that has nothing to send, and keeps no file of it', async () => {

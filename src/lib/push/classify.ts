@@ -218,13 +218,18 @@ const SERVICE_NAMES: Record<ToApproveEntry['service'], string> = {
  * keeps titles. The category is `permission`: an app from before this change shows only the kinds it knows.
  *
  * PAN-8246: every countdown has a notification of its own, which names the time and replaces the one before. So has an
- * automatic try that failed. ntfy sends only the public title, so the time stands there too.
+ * automatic try that failed. ntfy sends only the public title, so the time stands there too. A message of somebody else
+ * goes on, one of Overdeck goes out to a person (PAN-8410).
  */
 export function pendingItemFromToApprove(entry: ToApproveEntry): PendingItem {
   const { id, revision, text, target, quoted, thread } = entry;
   const isPrepared = entry.prepared !== undefined;
   const what = isPrepared ? 'a message to a chat' : entry.kind === 'answer' ? 'an answer' : 'a message';
-  const writer = entry.writerName ?? entry.writerId;
+  const isOut = entry.kind === 'answer';
+  const way = isOut ? 'out' : 'on';
+  const subject = isPrepared ? 'A message to a chat' : isOut ? 'An answer' : 'A message';
+  const person = entry.outgoing?.person;
+  const who = person ? person.name ?? person.id : entry.writerName ?? entry.writerId;
   const countdown = entry.automatic?.countdown ?? null;
   const hasFailed = entry.automatic?.stopped === 'failed';
   const time = countdown === null ? '' : countdownWords(countdown.seconds);
@@ -234,13 +239,14 @@ export function pendingItemFromToApprove(entry: ToApproveEntry): PendingItem {
   const whole = !isPrepared && text.length <= PREVIEW_MAX && quoted === null && !entry.quoteMissing && !entry.mixed && entry.files === 0 && target.projects.length === 0 && !thread?.messages.length && !hasFailed;
   const title = `Approval · ${what}`;
   const [suffix, body, before] = countdown !== null
-    ? [` goes on in ${time}`, `A message goes on in ${time} unless you stop it.`, `Goes on in ${time}: `]
+    ? [` goes ${way} in ${time}`, `${isPrepared ? 'A message goes out to a chat' : `${subject} goes ${way}`} in ${time} unless you stop it.`, `Goes ${way} in ${time}${isOut ? ' to ' : ': '}`]
     : hasFailed
-      ? [' did not go on', 'A message did not go on. It waits for your approval.', 'Did not go on: ']
+      ? [` did not go ${way}`, `${subject} did not go ${way}. It waits for your approval.`, `Did not go ${way}${isOut ? ' to ' : ': '}`]
       : isPrepared
         ? ['', 'A conversation wants to send a message. It waits for you.', 'To ']
-        : ['', `${entry.kind === 'answer' ? 'An answer' : 'A message'} waits for your approval.`, entry.kind === 'answer' ? 'Answer to ' : ''];
-  const from = isPrepared ? `${entry.placeLabel}, ${SERVICE_NAMES[entry.service]}` : `${writer}, ${SERVICE_NAMES[entry.service]}, ${entry.placeLabel}`;
+        : ['', `${subject} waits for your approval.`, isOut ? 'Answer to ' : ''];
+  // While it waits, a prepared message names its place. Its writer is the owner.
+  const from = isPrepared && countdown === null && !hasFailed ? `${entry.placeLabel}, ${SERVICE_NAMES[entry.service]}` : `${who}, ${SERVICE_NAMES[entry.service]}, ${entry.placeLabel}`;
   const wave = countdown?.endsAt ?? (hasFailed ? 'failed' : undefined);
   return {
     subject: 'to-approve',

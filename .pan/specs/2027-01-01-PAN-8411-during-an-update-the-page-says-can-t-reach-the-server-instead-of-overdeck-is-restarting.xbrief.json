@@ -1,0 +1,499 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T15:05:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8411: During an update the page says \"Can't reach the server\" instead of \"Overdeck is restarting\"",
+    "updated": "2027-01-01T15:04:05.235Z"
+  },
+  "plan": {
+    "id": "pan-8411",
+    "title": "During an update the page says \"Can't reach the server\" instead of \"Overdeck is restarting\"",
+    "status": "running",
+    "uid": "60777068-1345-4500-93d4-588535f73bfb",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2027-01-01T15:05:00Z",
+    "updated": "2027-01-01T15:04:05.235Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8411",
+        "label": "PAN-8411",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "restart",
+      "connection-state"
+    ],
+    "narratives": {
+      "Problem": "During a planned restart every open page shows the red \"Can't reach the server\", because nothing announces the restart and the page has no reliable start or end for the restarting phase.",
+      "Proposal": "The command that restarts asks the running server to tell every subscribed page before SIGTERM, the connection store shows the notice until the stream is back or 60 seconds are over, and the old server gets time to finish its shutdown.",
+      "NonGoals": "- pan down, pan shutdown and pan up over a running dashboard must not announce a restart\n- The desktop app's own restart and its update (the app quits and installs itself) get no notice here\n- A page or an installed phone app from an older build must not receive the event; it shows the red line as today\n- The restart that installs this change is not covered, because the old server has no such route\n- No new setting, environment variable or feature flag for the operator\n- No stored or replayed lifecycle event\n- No removal of the unused restart marker in src/dashboard/server/pending-lifecycle.ts\n- No change to the restart gate, its approval or the restart hold"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The stop door announces through an HTTP route before SIGTERM, not the signal handler",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Only restartDashboard and pan restart --full announce; pan down, pan shutdown and pan up do not",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Reuse dashboard.lifecycle_started, live only, behind a subscribe flag of the page",
+        "rationale": "PRD D-3 and D-4"
+      },
+      {
+        "summary": "The notice ends when the stream is live again, on completed or failed, or after 60 seconds",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "An announced restart that does not happen leaves the amber line for at most 60 seconds",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "Repair the cut-off shutdown here instead of filing it",
+        "rationale": "The issue asks for a repair when it is small; it is one new module, one option of runMain and one wait, with a 4 second limit (PRD D-8)"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "restart-notice",
+          "expected": "Before a planned restart stops the server, every open page is told and shows the amber line instead of the red one",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Before the server stops for a planned restart (`pan reload`, `pan restart`, an update from Home, the post-merge deploy), it tells every open page, and the page shows \"Overdeck is restarting\" instead of the red line."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "page-notice",
+            "criterion": "page-notice.ac4"
+          }
+        },
+        {
+          "id": "every-client",
+          "expected": "The phone app and a second computer on the network show the same line",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same holds for the phone app and for a second computer on the network."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "page-notice",
+            "criterion": "page-notice.ac1"
+          }
+        },
+        {
+          "id": "notice-clears",
+          "expected": "When the new server answers, the line goes away by itself, also without the completed event",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When the new server answers, the line goes away by itself, also when the page missed the \"completed\" event."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "page-notice",
+            "criterion": "page-notice.ac2"
+          }
+        },
+        {
+          "id": "held-message-sent",
+          "expected": "A message that was written during the restart is sent afterwards",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A message that was written meanwhile is sent."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "page-notice",
+            "criterion": "page-notice.ac4"
+          }
+        },
+        {
+          "id": "notice-limit",
+          "expected": "After about 60 seconds without the server, the page says that it cannot reach the server",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The notice ends after a limit: if the server is not back after about 60 seconds, the page says \"Can't reach the server\", because then something is wrong."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "page-notice",
+            "criterion": "page-notice.ac3"
+          }
+        },
+        {
+          "id": "real-failure-red",
+          "expected": "A crash, a lost network or pan down shows the red line at once",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A real failure (crash, network gone, `pan down`) still shows the red line at once."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "restart-notice",
+            "criterion": "restart-notice.ac2"
+          }
+        },
+        {
+          "id": "restart-not-delayed",
+          "expected": "The notice does not delay the restart noticeably and no page can hold it up",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The notice must not delay the restart noticeably, and a page that does not answer must not hold it up."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "restart-notice",
+            "criterion": "restart-notice.ac3"
+          }
+        },
+        {
+          "id": "shutdown-finishes",
+          "expected": "The old server finishes its shutdown before it is killed",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Find out whether it had finished its shutdown by then. If not, say what was cut off, and repair it here if it is small, otherwise file it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "finish-shutdown",
+            "criterion": "finish-shutdown.ac4"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "planned restart notice",
+          "owner": "page-notice",
+          "check": "On an isolated dashboard with an open page, POST /api/system/restart-notice and then a stop and start on the same port show the amber line and never the red one"
+        }
+      ],
+      "sizeJustification": "The three parts change one behavior, a planned restart, and share the stop door; most of the listed files get a few lines or are tests and docs.",
+      "canonicalFilename": "2027-01-01-PAN-8411-during-an-update-the-page-says-can-t-reach-the-server-instead-of-overdeck-is-restarting.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "restart-notice",
+        "title": "The server tells open pages before a planned restart",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T15:05:00Z",
+        "metadata": {
+          "issueLabel": "pan-8411",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "page-notice"
+          ],
+          "files_scope": [
+            "packages/contracts/src/rpc.ts",
+            "src/dashboard/server/ws-rpc.ts",
+            "src/dashboard/server/ws-rpc-event-filter.ts",
+            "src/dashboard/server/routes/restart-gate.ts",
+            "src/lib/dashboard-restart-notice.ts",
+            "src/lib/platform-lifecycle.ts",
+            "src/cli/commands/restart.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "tests/unit/lib/dashboard-restart-notice.test.ts",
+            "tests/unit/lib/platform-lifecycle.test.ts",
+            "src/dashboard/server/__tests__/ws-rpc-event-filter.test.ts",
+            "src/dashboard/server/routes/__tests__/restart-notice-route.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/dashboard-restart-notice.test.ts tests/unit/lib/platform-lifecycle.test.ts src/dashboard/server/__tests__/ws-rpc-event-filter.test.ts src/dashboard/server/routes/__tests__/restart-notice-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the four named test files pass",
+            "typecheck completes without errors"
+          ],
+          "owns": [
+            "send the restart notice before SIGTERM"
+          ],
+          "excludes": [
+            "show and end the restart notice on the page",
+            "finish the shutdown of the old server"
+          ],
+          "interfaces": [
+            {
+              "name": "planned restart notice",
+              "expects": "One live-only dashboard.lifecycle_started event (sequence -1, trigger planned-restart), sent only to a page that subscribed with restartNotice: true, before the server gets SIGTERM"
+            }
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8411.md: announce a planned restart from the stop door to every subscribed page, before SIGTERM."
+        },
+        "items": [
+          {
+            "id": "restart-notice.ac1",
+            "title": "Given a running dashboard, when restartDashboard (pan reload, pan restart, pan connect, Home's update, the supervisor) or the stop of pan restart --full runs, then it sends POST /api/system/restart-notice to the dashboard's API port before the first SIGTERM",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restart-notice.ac2",
+            "title": "When stopDashboard runs without the announceRestart option, as pan down and pan up call it, then it sends no restart notice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restart-notice.ac3",
+            "title": "When the running server answers 404, refuses the connection or does not answer within 1,000 ms, then announceDashboardRestart resolves without an error and the restart goes on",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restart-notice.ac4",
+            "title": "POST /api/system/restart-notice emits one dashboard.lifecycle_started event to live subscribers without storing that event for replay, and returns { ok: true } without waiting for any page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restart-notice.ac5",
+            "title": "A page that subscribed with restartNotice: true receives dashboard.lifecycle_started; a page that subscribed without the flag receives no such event and its stream stays open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-notice",
+        "title": "The page shows the notice and ends it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T15:05:00Z",
+        "metadata": {
+          "issueLabel": "pan-8411",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/connectionState.ts",
+            "src/dashboard/frontend/src/components/EventRouter.tsx",
+            "src/dashboard/frontend/src/App/AppHealthHosts.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/connectionState.test.ts",
+            "src/dashboard/frontend/src/components/EventRouter.test.tsx",
+            "src/dashboard/frontend/tests/pan-8411-planned-restart.spec.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/EXTERNAL-EVENT-STREAM.md",
+            "changelog.d/pan-8411.md"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/connectionState.test.ts src/components/EventRouter.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-8411-planned-restart.spec.ts tests/pan-7212-notices-in-place.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "connectionState.test.ts and EventRouter.test.tsx pass",
+            "both Playwright specs pass in their own isolated browser context and dashboard",
+            "lint:docs reports no error"
+          ],
+          "owns": [
+            "show and end the restart notice on the page"
+          ],
+          "excludes": [
+            "send the restart notice before SIGTERM"
+          ],
+          "interfaces": [
+            {
+              "name": "planned restart notice",
+              "expects": "One live-only dashboard.lifecycle_started event (sequence -1, trigger planned-restart), sent only to a page that subscribed with restartNotice: true, before the server gets SIGTERM"
+            }
+          ],
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8411.md: let EventRouter start the notice in the connection store, and end it on a returned stream, an event or the limit."
+        },
+        "items": [
+          {
+            "id": "page-notice.ac1",
+            "title": "Given an open page, when dashboard.lifecycle_started arrives on its event stream, then the connection phase is restarting, the message box shows \"Overdeck is restarting\", and this comes from EventRouter, which the browser app, the phone app and the pop-out pages mount",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-notice.ac2",
+            "title": "When the stream bootstraps again after it was down, then the phase returns to live in the same store update, also when no dashboard.lifecycle_completed event arrived",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-notice.ac3",
+            "title": "When 60 seconds pass after the notice and the server does not answer, then the page shows \"Can't reach the server\"; a second notice within that time starts the 60 seconds again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-notice.ac4",
+            "title": "The browser test restarts an isolated dashboard after the notice: every recorded text of the message box shows the amber line and never \"Can't reach the server\", and a message written during the restart is sent once; its second case stops the server without a notice and shows the red line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-notice.ac5",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains who sends the notice, who does not (pan down, pan up), and the three ways it ends; docs/EXTERNAL-EVENT-STREAM.md marks dashboard.lifecycle_started as live only; changelog.d/pan-8411.md contains a Fixed entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "finish-shutdown",
+        "title": "The old server finishes its shutdown",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T15:05:00Z",
+        "metadata": {
+          "issueLabel": "pan-8411",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/shutdown-exit.ts",
+            "src/dashboard/server/main.ts",
+            "src/lib/platform-lifecycle.ts",
+            "src/dashboard/server/__tests__/shutdown-exit.test.ts",
+            "tests/unit/lib/platform-lifecycle.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/shutdown-exit.test.ts tests/unit/lib/platform-lifecycle.test.ts"
+          ],
+          "expected_outputs": [
+            "shutdown-exit.test.ts and platform-lifecycle.test.ts pass"
+          ],
+          "owns": [
+            "finish the shutdown of the old server"
+          ],
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8411.md: let the shutdown handler own the exit, and let the stop door wait for the process within its grace."
+        },
+        "items": [
+          {
+            "id": "finish-shutdown.ac1",
+            "title": "Given a running dashboard without hanging steps, when it receives SIGTERM, then it logs \"shutdown finished in <n> ms\" and exits with code 0 instead of 130",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finish-shutdown.ac2",
+            "title": "When a shutdown step hangs, then the process logs a warning and exits with code 0 after 4 seconds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finish-shutdown.ac3",
+            "title": "When the server fiber ends without a shutdown signal, for example because the port bind fails, then the process exits with the code of Effect's default teardown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finish-shutdown.ac4",
+            "title": "Given a process that frees its ports and ends within the 5 second grace, when stopDashboard runs, then it sends no SIGKILL; a process that still lives when the grace is over receives SIGKILL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finish-shutdown.ac5",
+            "title": "On SIGTERM the handler saves the kept GitHub answers and the queued ledger entries before it waits for any other step; docs/DASHBOARD-ARCHITECTURE.md contains who ends the process and both limits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "restart-notice",
+        "to": "page-notice",
+        "type": "blocks"
+      },
+      {
+        "from": "restart-notice",
+        "to": "finish-shutdown",
+        "type": "blocks"
+      },
+      {
+        "from": "page-notice",
+        "to": "finish-shutdown",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

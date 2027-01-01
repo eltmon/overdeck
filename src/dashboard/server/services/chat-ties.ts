@@ -21,8 +21,8 @@
  * is posted. `asked` keeps the first words of a question until then, and `quoted` those of the message it quotes,
  * which is whole until the delivery (PAN-8023). Nothing here logs.
  *
- * A finished message leaves the store. Its tie remembers the id, the thread, the writer's name and the time of the last
- * 50, and no words, so that its conversation can prepare a later message for one of these threads (PAN-8348).
+ * A finished message leaves the store. Its tie remembers the id, the thread, the writer's name and id, and the time of the
+ * last 50, and no words, so that its conversation can prepare a later message for one of these threads (PAN-8348).
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
@@ -65,6 +65,8 @@ export interface EarlierMessage {
   readonly thread: string;
   /** Null for the owner. */
   readonly writer: string | null;
+  /** The provider's id of the writer (PAN-8410). Absent for the owner, and for a message from before that. */
+  readonly writerId?: string;
   readonly at: number;
 }
 
@@ -179,13 +181,13 @@ function isOneOf<T extends string>(options: readonly T[], value: unknown): value
 /** A wrong one is dropped: it costs the thread of one message. */
 function earlierFrom(value: unknown): readonly EarlierMessage[] {
   if (!isObject(value)) return [];
-  const { id, thread, writer, at } = value;
-  return isText(id) && isText(thread) && (writer === null || typeof writer === 'string') && isNumber(at) ? [{ id, thread, writer, at }] : [];
+  const { id, thread, writer, writerId, at } = value;
+  return isText(id) && isText(thread) && (writer === null || typeof writer === 'string') && isNumber(at) ? [{ id, thread, writer, ...(isText(writerId) ? { writerId } : {}), at }] : [];
 }
 
 /** Null for a message without a thread, and for one that no conversation has read. */
 function earlierOf({ id, thread, writer, at, conversation }: TiedMessage): EarlierMessage | null {
-  return thread === null || conversation === null ? null : { id, thread, writer: writer.owner ? null : writer.name, at };
+  return thread === null || conversation === null ? null : { id, thread, ...(writer.owner ? { writer: null } : { writer: writer.name, writerId: writer.id }), at };
 }
 
 /** Built anew, so no unknown field is kept; null when a field is wrong. */

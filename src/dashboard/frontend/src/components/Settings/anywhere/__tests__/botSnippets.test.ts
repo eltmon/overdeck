@@ -1,4 +1,4 @@
-import { buildConnectorPairLink } from '@overdeck/contracts';
+import { buildConnectorPairLink, ETARGET_LINE } from '@overdeck/contracts';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -34,7 +34,7 @@ import {
   tokenSetup,
   xaiExample,
 } from '../botSnippets';
-import { connectMessage, connectMessageFor, connectPlatformFor, writeClipboard } from '../connectMessage';
+import { connectMessage, connectMessageFor, connectPlatformFor, connectVersion, writeClipboard } from '../connectMessage';
 
 const TAILSCALE_URL = 'https://box.tail1.ts.net/mcp';
 const TOKEN = 'odk_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd';
@@ -291,6 +291,31 @@ describe('every function except tokenSetup never emits a secret-shaped token', (
 
   it('does appear in tokenSetup output', () => {
     expect(tokenSetup({ platform: 'hermes', reach: 'tailscale', token: TOKEN, origin: TAILSCALE_URL })).toMatch(TOKEN_PATTERN);
+  });
+});
+
+describe('the version a connect text names (PAN-8413)', () => {
+  const pairingString = 'overdeck-connector:/pair#v=1';
+  const cases = [
+    { name: 'npm has the server version', environment: { serverVersion: '0.104.1', npmVersion: '0.104.1' }, version: '0.104.1', line: false },
+    { name: 'npm has only an older one', environment: { serverVersion: '0.104.1', npmVersion: '0.104.0' }, version: '0.104.0', line: false },
+    { name: 'npm has not answered', environment: { serverVersion: '0.104.1' }, version: '0.104.1', line: true },
+    { name: 'there is no environment', environment: null, version: 'latest', line: false },
+  ];
+
+  it.each(cases)('connectMessageFor when $name', ({ environment, version, line }) => {
+    const lines = connectMessageFor({ platform: 'hermes', botName: 'bot', pairingString, environment }).split('\n');
+    const command = lines.findIndex((entry) => entry.startsWith('npx '));
+    expect(lines[command]).toContain(`@overdeck/core@${version} `);
+    expect(lines[command + 1]).toBe(line ? ETARGET_LINE : '');
+    expect(lines.includes(ETARGET_LINE)).toBe(line);
+  });
+
+  it.each(cases)('connectorCommands when $name', ({ environment, version, line }) => {
+    const lines = connectorCommands({ ...connectVersion(environment), pairingString, serve: false }).split('\n');
+    expect(lines[0] === `# ${ETARGET_LINE}`).toBe(line);
+    expect(lines.filter((entry) => entry.startsWith(`npx -y @overdeck/core@${version} `))).toHaveLength(2);
+    expect(lines).toHaveLength(line ? 3 : 2);
   });
 });
 

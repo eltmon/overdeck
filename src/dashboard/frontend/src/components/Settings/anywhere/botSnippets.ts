@@ -3,6 +3,8 @@
  * must match these functions.
  */
 
+import { ETARGET_LINE } from '@overdeck/contracts';
+
 export const CONNECTOR_LOCAL_URL = 'http://127.0.0.1:7466/mcp';
 export const TAILSCALE_PLACEHOLDER_ORIGIN = 'https://YOUR-MACHINE.YOUR-TAILNET.ts.net';
 export const PUBLIC_MCP_PLACEHOLDER_URL = 'https://YOUR-MACHINE.YOUR-TAILNET.ts.net:8443/mcp';
@@ -283,12 +285,15 @@ export function oauthLevelForScopes(scopes: readonly string[]): OauthLevel {
   return 'read';
 }
 
-export function connectorCommands({ version, pairingString, serve }: {
+export function connectorCommands({ version, mayBeMissing, pairingString, serve }: {
   version: string;
+  /** PAN-8413: as in `connectMessage`. */
+  mayBeMissing?: boolean;
   pairingString: string;
   serve: boolean;
 }): string {
   const lines = [
+    ...(mayBeMissing ? [`# ${ETARGET_LINE}`] : []),
     `npx -y @overdeck/core@${version} mcp connector login`,
     `npx -y @overdeck/core@${version} mcp connector pair ${shellQuote(pairingString)}`,
   ];

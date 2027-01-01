@@ -37,7 +37,7 @@ function requestExpiryText(request: ConnectorRequestRow): string {
 
 interface ConnectorRequestItemProps {
   request: ConnectorRequestRow;
-  environment: { label?: string; serverVersion?: string } | undefined;
+  environment: { label?: string; serverVersion?: string; npmVersion?: string } | undefined;
   onChanged: () => void;
 }
 

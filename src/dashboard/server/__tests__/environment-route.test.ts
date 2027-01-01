@@ -9,10 +9,12 @@ import { join } from 'node:path';
 
 import { Effect, Schema } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EnvironmentDescriptor } from '@overdeck/contracts';
 
+import { askNpm, resetNpmVersionsForTests } from '../../../lib/npm-versions.js';
 import { environmentRouteLayer } from '../routes/environment.js';
+import { getOverdeckVersion } from '../routes/misc/shared.js';
 
 const INTERNAL_TOKEN = 'internal-token-must-not-leak-0123456789';
 
@@ -43,6 +45,8 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  resetNpmVersionsForTests();
+  vi.unstubAllGlobals();
   if (originalHome === undefined) delete process.env.OVERDECK_HOME;
   else process.env.OVERDECK_HOME = originalHome;
   if (originalToken === undefined) delete process.env.OVERDECK_INTERNAL_TOKEN;
@@ -75,6 +79,24 @@ describe('GET /api/environment (PAN-3762)', () => {
     expect(res.text).not.toContain('serverPath');
     expect(res.text).not.toContain(home);
     expect(res.text).not.toContain(INTERNAL_TOKEN);
+  });
+
+  it('names the published version in npmVersion and keeps serverVersion, without asking npm (PAN-8413)', async () => {
+    const home = await useFreshHome();
+    const routeFetch = vi.fn();
+    vi.stubGlobal('fetch', routeFetch);
+    const before = await getEnvironment();
+    expect(before.json).not.toHaveProperty('npmVersion');
+
+    const serverVersion = await getOverdeckVersion();
+    const listing = async () => new Response(JSON.stringify({ versions: { '0.0.1': {} } }));
+    await askNpm(serverVersion, 'foreground', { fetchImpl: listing, cachePath: join(home, 'npm-versions.json') });
+
+    const after = await getEnvironment();
+    expect(after.json.npmVersion).toBe('0.0.1');
+    expect(after.json.serverVersion).toBe(serverVersion);
+    expect(before.json.serverVersion).toBe(serverVersion);
+    expect(routeFetch).not.toHaveBeenCalled();
   });
 
   it('answers 503 naming the file when the identity file is corrupt, and never re-mints it', async () => {

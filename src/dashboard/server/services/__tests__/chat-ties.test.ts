@@ -435,6 +435,27 @@ describe('the threads of earlier messages (PAN-8348)', () => {
     expect(await ties.earlier(byOther.id)).toBeNull();
   });
 
+  it('the tie remembers the id of the writer, and none for the owner', async () => {
+    await connect();
+    const byOwner = await deliver();
+    const byOther = await deliver({ requester: OTHER, name: 'Mia', thread: '2.2', passed: passedByApproval('m-1') });
+    const ids = async () => Promise.all([byOwner, byOther].map(async ({ id }) => (await ties.earlier(id))?.message.writerId));
+    expect(await ids()).toEqual([undefined, OTHER]);
+    for (const { id } of [byOwner, byOther]) await ties.remove(id);
+    ties = open();
+    expect(await ids()).toEqual([undefined, OTHER]);
+
+    // One that was remembered before PAN-8410 has no id, and a wrong id costs only itself.
+    for (const writerId of [undefined, 7]) {
+      const file = JSON.parse(await readFile(path, 'utf8')) as { ties: { recent: { writerId?: unknown }[] }[] };
+      file.ties[0]!.recent[1]!.writerId = writerId;
+      await writeFile(path, JSON.stringify(file));
+      ties = open();
+      expect(await ids()).toEqual([undefined, undefined]);
+      expect((await ties.earlier(byOther.id))?.message.writer).toBe('Mia');
+    }
+  });
+
   it('the tie remembers the last 50 messages', async () => {
     await connect();
     const ids: string[] = [];

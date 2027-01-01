@@ -3,16 +3,16 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { registrationFor } from '../../../src/lib/mcp/connector/connect-output.js';
+import { CORE_PIN } from './core-pin.js';
 
 // PAN-6238 WI-3 (FR-1, NFR-2): the Antigravity CLI plugin manifest, mcp_config.json, LICENSE,
 // the shared copies, and a package-wide secret scan.
 const pkg = (path: string) => new URL(`../../../integrations/antigravity/${path}`, import.meta.url);
 const packageDir = fileURLToPath(pkg(''));
-// PAN-5486 / PAN-6238 D-4: the release flow stamps the pin and the manifest version from the root version.
-const ROOT_VERSION = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf-8')).version as string;
+// PAN-5486 / PAN-6238 D-4 / PAN-8413: the pin and the manifest version name one published core version.
 
 describe('integrations/antigravity manifest', () => {
-  it('plugin.json carries the expected keys and follows the root version', () => {
+  it('plugin.json carries the expected keys and follows the core version', () => {
     const plugin = JSON.parse(readFileSync(pkg('plugin.json'), 'utf-8'));
 
     expect(plugin.name).toBe('overdeck');
@@ -22,7 +22,7 @@ describe('integrations/antigravity manifest', () => {
     expect(typeof plugin.description).toBe('string');
     expect(plugin.description.length).toBeGreaterThan(0);
     expect(plugin.description).toContain('Antigravity CLI');
-    expect(plugin.version).toBe(ROOT_VERSION);
+    expect(plugin.version).toBe(CORE_PIN);
     expect(plugin).not.toHaveProperty('$schema');
     expect(plugin.logo).toBe('assets/logo.svg');
     expect(existsSync(pkg(plugin.logo))).toBe(true);
@@ -37,12 +37,12 @@ describe('integrations/antigravity manifest', () => {
     }
   });
 
-  it('mcp_config.json declares exactly the connector registration at the root version', () => {
+  it('mcp_config.json declares exactly the connector registration at the core version', () => {
     const mcp = JSON.parse(readFileSync(pkg('mcp_config.json'), 'utf-8'));
 
     expect(Object.keys(mcp.mcpServers)).toEqual(['overdeck']);
     expect(mcp.mcpServers.overdeck.command).toBe('npx');
-    expect(mcp.mcpServers.overdeck.args).toEqual(registrationFor({ version: ROOT_VERSION, env: {} }).args);
+    expect(mcp.mcpServers.overdeck.args).toEqual(registrationFor({ version: CORE_PIN, env: {} }).args);
   });
 
   it('LICENSE is a byte copy and the shared copies exist', () => {

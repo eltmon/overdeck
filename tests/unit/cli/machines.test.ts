@@ -2,6 +2,7 @@
  * PAN-4645 WI-14: `pan machines link|list|unlink` against a mocked dashboard.
  * PAN-4654 WI-8: `pan machines versions|update` and their formatters.
  */
+import { ETARGET_LINE } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let apiUrl = 'http://localhost:3011';
@@ -296,6 +297,16 @@ describe('pan machines versions|update (PAN-4654 WI-8)', () => {
     expect(stdout[0]).toMatch(/^MACHINE\s+STATE\s+OVERDECK\s+CLAUDE\s+CODEX\s+UPDATE/);
     expect(stdout.at(-1)).toBe('lab: install Overdeck 0.73.0 on lab: npm install -g @overdeck/core@0.73.0');
     expect((fetchMock.mock.calls[0] as [string])[0]).toBe('http://localhost:3011/api/machines/versions');
+  });
+
+  it('versions adds the ETARGET line under an install line that npm may not have (PAN-8413)', async () => {
+    const install = { version: '0.73.0', on: 'peer', command: 'npm install -g @overdeck/core@0.73.0', mayBeMissing: true };
+    answer(200, { rows: [fleetRow('lab', { state: 'unsupported', report: null, updateSupported: false, install })] });
+    await runMachinesVersions({});
+    expect(stdout.slice(-2)).toEqual([
+      'lab: install Overdeck 0.73.0 on lab: npm install -g @overdeck/core@0.73.0',
+      `  ${ETARGET_LINE}`,
+    ]);
   });
 
   it('update posts when-idle by default and prints what started and what was skipped', async () => {

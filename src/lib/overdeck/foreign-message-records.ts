@@ -28,9 +28,15 @@
  * message that counts has its deadline in `auto_at`, an absolute time, and the length of its countdown in
  * `auto_seconds`. A claim by the countdown names the deadline it saw, and a press, a stop and a second dashboard
  * all change it, so only one of them wins. `auto_off` keeps a message out of the countdown: `owner` when the
- * owner stopped it, `failed` when a delivery did not arrive. `auto_told` is 1 while the last text to the writer
+ * owner stopped it, `failed` when a delivery may have arrived. `auto_told` is 1 while the last text to the writer
  * says that the message goes on by itself. After a press `auto_seconds` is null, so a sent message that still has
  * it went on by its countdown.
+ *
+ * `foreign_message_recipients` (PAN-8410) holds the people for whom messages of Overdeck go out by themselves: one
+ * person in one place, with the members of the place at that moment. Such a message counts in the same columns.
+ * `auto_person` names its person for the limit of an hour. `auto_off` can also be `limit`, and `look` when the last look
+ * before the claim refused it, so that nothing was sent. `auto_told` of an answer is 1 while its thread has not heard
+ * yet that it waits.
  *
  * The tables are created here, idempotently, the first time each database handle
  * is used (the `agent-question-records.ts` pattern).
@@ -53,11 +59,22 @@ export interface ForeignMessageContext {
   readonly files: number;
   /**
    * For an answer that has files of its own (PAN-8250): the key of their set in `chat-files.ts`, every name of it, and
-   * the names of the files that were kept for the answer.
+   * the names of the files that were kept for the answer. `sources` says where each kept one was on this computer, and
+   * what was in it when it was copied (PAN-8410).
    */
-  readonly answerFiles?: { readonly key: string; readonly names: readonly string[]; readonly kept: readonly string[] };
+  readonly answerFiles?: {
+    readonly key: string;
+    readonly names: readonly string[];
+    readonly kept: readonly string[];
+    readonly sources?: readonly { readonly name: string; readonly path: string; readonly sha256: string }[];
+  };
   /** For a message that a conversation prepared by itself (PAN-8348). One waits for each tie. */
   readonly prepared?: ToApprovePrepared & { readonly tieId: string };
+  /**
+   * An answer with files, or a prepared message (PAN-8410): whom it is for, null when that is not certain, and whether a
+   * secret was found in it. Absent on one from before that, which always waits.
+   */
+  readonly outgoing?: { readonly person: { readonly id: string; readonly name: string | null } | null; readonly secret?: true };
 }
 
 /** The event of an answer that waits with its files; `messageId` is the chat message it answers. */
@@ -104,9 +121,12 @@ export interface ForeignMessageRecord extends NewForeignMessage {
   readonly autoAtMs: number | null;
   /** How long that countdown is in all. */
   readonly autoSeconds: number | null;
-  readonly autoOff: 'owner' | 'failed' | null;
+  readonly autoOff: AutoOff | null;
   readonly autoTold: boolean;
 }
+
+/** Why no countdown takes an entry. `limit` and `look` are only for an outgoing one. */
+export type AutoOff = 'owner' | 'failed' | 'limit' | 'look';
 
 /** One account of one writer at one door whose messages go on by themselves. */
 export interface ForeignMessagePerson {
@@ -117,6 +137,21 @@ export interface ForeignMessagePerson {
   readonly writerName: string | null;
   readonly seconds: number;
   readonly sinceMs: number;
+}
+
+/** One person in one place for whom messages of Overdeck go out by themselves (PAN-8410). */
+export interface ForeignMessageRecipient {
+  readonly id: string;
+  readonly door: string;
+  readonly account: string;
+  readonly placeKey: string;
+  readonly placeLabel: string;
+  readonly personId: string;
+  readonly personName: string | null;
+  readonly seconds: number;
+  readonly sinceMs: number;
+  /** The ids of everybody in the place when it was switched on; null where the service does not tell who is from outside. */
+  readonly members: readonly string[] | null;
 }
 
 /** A comment in a tracker. `trackerCommentRef` makes it, so both sides of the table use one key. */
@@ -163,7 +198,7 @@ interface Row {
   passed_on: string | null;
   auto_at: number | null;
   auto_seconds: number | null;
-  auto_off: 'owner' | 'failed' | null;
+  auto_off: AutoOff | null;
   auto_told: number;
 }
 
@@ -177,13 +212,27 @@ interface PersonRow {
   since: number;
 }
 
+interface RecipientRow {
+  id: string;
+  door: string;
+  account: string;
+  place_key: string;
+  place_label: string;
+  person_id: string;
+  person_name: string | null;
+  seconds: number;
+  since: number;
+  members: string | null;
+}
+
 const CREATE_TABLES = [
-  'CREATE TABLE IF NOT EXISTS `foreign_messages` (`id` text PRIMARY KEY NOT NULL, `event_key` text NOT NULL UNIQUE, `kind` text NOT NULL, `parent_id` text, `door` text NOT NULL, `payload` text NOT NULL, `writer_id` text NOT NULL, `writer_name` text, `place_key` text NOT NULL, `place_label` text NOT NULL, `thread_key` text NOT NULL, `target` text NOT NULL, `text` text NOT NULL, `context` text, `edited_text` text, `reason` text, `answer_first` integer NOT NULL, `status` text NOT NULL, `revision` integer NOT NULL, `repeats` integer NOT NULL, `arrived_at` integer NOT NULL, `claimed_at` integer, `ended_at` integer, `last_error` text, `passed_on` text, `auto_at` integer, `auto_seconds` integer, `auto_off` text, `auto_told` integer NOT NULL DEFAULT 0)',
+  'CREATE TABLE IF NOT EXISTS `foreign_messages` (`id` text PRIMARY KEY NOT NULL, `event_key` text NOT NULL UNIQUE, `kind` text NOT NULL, `parent_id` text, `door` text NOT NULL, `payload` text NOT NULL, `writer_id` text NOT NULL, `writer_name` text, `place_key` text NOT NULL, `place_label` text NOT NULL, `thread_key` text NOT NULL, `target` text NOT NULL, `text` text NOT NULL, `context` text, `edited_text` text, `reason` text, `answer_first` integer NOT NULL, `status` text NOT NULL, `revision` integer NOT NULL, `repeats` integer NOT NULL, `arrived_at` integer NOT NULL, `claimed_at` integer, `ended_at` integer, `last_error` text, `passed_on` text, `auto_at` integer, `auto_seconds` integer, `auto_off` text, `auto_told` integer NOT NULL DEFAULT 0, `auto_person` text)',
   'CREATE INDEX IF NOT EXISTS `foreign_messages_status` ON `foreign_messages` (`status`, `arrived_at`)',
   'CREATE TABLE IF NOT EXISTS `foreign_message_settings` (`key` text PRIMARY KEY NOT NULL, `value` text NOT NULL)',
   'CREATE TABLE IF NOT EXISTS `foreign_message_comments` (`comment_key` text PRIMARY KEY NOT NULL, `issue_id` text NOT NULL, `entry_id` text, `was_approved` integer NOT NULL DEFAULT 0)',
   'CREATE INDEX IF NOT EXISTS `foreign_message_comments_issue` ON `foreign_message_comments` (`issue_id`)',
   'CREATE TABLE IF NOT EXISTS `foreign_message_people` (`id` text PRIMARY KEY NOT NULL, `door` text NOT NULL, `account` text NOT NULL, `writer_id` text NOT NULL, `writer_name` text, `seconds` integer NOT NULL, `since` integer NOT NULL, UNIQUE (`door`, `account`, `writer_id`))',
+  'CREATE TABLE IF NOT EXISTS `foreign_message_recipients` (`id` text PRIMARY KEY NOT NULL, `door` text NOT NULL, `account` text NOT NULL, `place_key` text NOT NULL, `place_label` text NOT NULL, `person_id` text NOT NULL, `person_name` text, `seconds` integer NOT NULL, `since` integer NOT NULL, `members` text, UNIQUE (`door`, `account`, `place_key`, `person_id`))',
 ].join(';\n');
 
 /** The columns that came after PAN-7881, for a table from before them. */
@@ -193,6 +242,7 @@ const LATER_COLUMNS: readonly (readonly [name: string, type: string])[] = [
   ['auto_seconds', 'integer'],
   ['auto_off', 'text'],
   ['auto_told', 'integer NOT NULL DEFAULT 0'],
+  ['auto_person', 'text'],
 ];
 
 const LIVE = "('waiting', 'sending')";
@@ -312,11 +362,18 @@ export function livePreparedMessage(tieId: string): ForeignMessageRecord | null 
   return rows(`SELECT * FROM foreign_messages WHERE kind = 'answer' AND status IN ${LIVE} AND json_extract(context, '$.prepared.tieId') = ?`, tieId)[0] ?? null;
 }
 
-/** Keeps a prepared message in the place of `before`. False, and nothing is kept, when `before` does not wait any more as it was. */
+/**
+ * Keeps a prepared message in the place of `before`. False, and nothing is kept, when `before` does not wait any more as
+ * it was. It keeps what stopped the countdown of `before`, or a conversation could undo a stop by preparing its message
+ * again. Not `look`: nothing was sent then, and this one may be the correction.
+ */
 export function insertPreparedMessage(message: NewForeignMessage, before: ForeignMessageRecord | null, nowMs: number): boolean {
   return database().transaction(() => {
     if (before !== null && !endForeignMessage(before.id, before.revision, 'waiting', { status: 'withdrawn', nowMs })) return false;
     insertForeignMessage(message);
+    if (before !== null) {
+      database().prepare("UPDATE foreign_messages SET auto_off = (SELECT NULLIF(auto_off, 'look') FROM foreign_messages WHERE id = ?) WHERE id = ?").run(before.id, message.id);
+    }
     return true;
   })();
 }
@@ -411,7 +468,7 @@ export function endForeignMessage(
  */
 export function purgeForeignMessage(id: string, nowMs: number): boolean {
   return database().prepare(`
-    UPDATE foreign_messages SET status = 'disconnected', text = '', edited_text = NULL, payload = '{}', context = NULL, passed_on = NULL, last_error = NULL, auto_at = NULL, auto_seconds = NULL, ended_at = ?, revision = revision + 1
+    UPDATE foreign_messages SET status = 'disconnected', text = '', edited_text = NULL, payload = '{}', context = NULL, passed_on = NULL, last_error = NULL, auto_at = NULL, auto_seconds = NULL, auto_person = NULL, ended_at = ?, revision = revision + 1
     WHERE id = ? AND status IN ${LIVE}
   `).run(nowMs, id).changes === 1;
 }
@@ -520,19 +577,71 @@ export function deleteForeignMessagePerson(id: string): boolean {
   return database().prepare('DELETE FROM foreign_message_people WHERE id = ?').run(id).changes === 1;
 }
 
+/** The people for whom messages of Overdeck go out by themselves, the first one switched on first. */
+export function listForeignMessageRecipients(): ForeignMessageRecipient[] {
+  return database().prepare('SELECT * FROM foreign_message_recipients ORDER BY since, id').all<RecipientRow>().map((row) => ({
+    id: row.id, door: row.door, account: row.account, placeKey: row.place_key, placeLabel: row.place_label, personId: row.person_id, personName: row.person_name,
+    seconds: row.seconds, sinceMs: row.since, members: row.members === null ? null : JSON.parse(row.members) as string[],
+  }));
+}
+
+/** False when there is a rule for this person in this place already: then only its seconds and the names change, and never the members. */
+export function putForeignMessageRecipient({ id, door, account, placeKey, placeLabel, personId, personName, seconds, sinceMs, members }: ForeignMessageRecipient): boolean {
+  const db = database();
+  return db.transaction(() => {
+    const isKnown = db.prepare('UPDATE foreign_message_recipients SET seconds = ?, place_label = ?, person_name = ? WHERE door = ? AND account = ? AND place_key = ? AND person_id = ?')
+      .run(seconds, placeLabel, personName, door, account, placeKey, personId).changes === 1;
+    if (isKnown) return false;
+    db.prepare('INSERT INTO foreign_message_recipients (id, door, account, place_key, place_label, person_id, person_name, seconds, since, members) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, door, account, placeKey, placeLabel, personId, personName, seconds, sinceMs, members === null ? null : JSON.stringify(members));
+    return true;
+  })();
+}
+
+/** False when there is no such rule. */
+export function setForeignMessageRecipientSeconds(id: string, seconds: number): boolean {
+  return database().prepare('UPDATE foreign_message_recipients SET seconds = ? WHERE id = ?').run(seconds, id).changes === 1;
+}
+
+/** False when there is no such rule. */
+export function deleteForeignMessageRecipient(id: string): boolean {
+  return database().prepare('DELETE FROM foreign_message_recipients WHERE id = ?').run(id).changes === 1;
+}
+
+/** How many messages for this person went out by themselves since then, or count or are being sent now. A press clears `auto_seconds`, so what the owner sends does not count. */
+export function countAutomaticMessagesFor(person: string, sinceMs: number): number {
+  return database().prepare(`
+    SELECT COUNT(*) AS n FROM foreign_messages WHERE auto_person = ? AND auto_seconds IS NOT NULL
+      AND (status = 'sending' OR (status = 'waiting' AND auto_at IS NOT NULL) OR (status = 'sent' AND ended_at > ?))
+  `).get<{ n: number }>(person, sinceMs)?.n ?? 0;
+}
+
 /** Whether a countdown can start, runs, or has to be taken back at its writer. Asked every second. */
 export function hasCountdownWork(): boolean {
   return database().prepare(`
     SELECT EXISTS (SELECT 1 FROM foreign_message_people)
+        OR EXISTS (SELECT 1 FROM foreign_message_recipients)
         OR EXISTS (SELECT 1 FROM foreign_messages WHERE status = 'waiting' AND (auto_at IS NOT NULL OR auto_told = 1)) AS n
   `).get<{ n: number }>()?.n === 1;
 }
 
-/** False when the entry was decided, stopped or started meanwhile. */
-export function startForeignCountdown(id: string, revision: number, countdown: { readonly atMs: number; readonly seconds: number }): boolean {
+/** False when the entry was decided, stopped or started meanwhile. `person`: of an outgoing message, whose thread hears nothing of it. */
+export function startForeignCountdown(id: string, revision: number, { atMs, seconds, person = null }: { readonly atMs: number; readonly seconds: number; readonly person?: string | null }): boolean {
   return database().prepare(
-    "UPDATE foreign_messages SET auto_at = ?, auto_seconds = ?, auto_told = 1 WHERE id = ? AND status = 'waiting' AND revision = ? AND auto_at IS NULL AND auto_off IS NULL",
-  ).run(countdown.atMs, countdown.seconds, id, revision).changes === 1;
+    "UPDATE foreign_messages SET auto_at = ?, auto_seconds = ?, auto_person = ?, auto_told = CASE WHEN kind = 'answer' THEN auto_told ELSE 1 END WHERE id = ? AND status = 'waiting' AND revision = ? AND auto_at IS NULL AND auto_off IS NULL",
+  ).run(atMs, seconds, person, id, revision).changes === 1;
+}
+
+/** Too many messages went out for its person, so this one waits until the owner decides. */
+export function limitForeignMessage(id: string, revision: number): boolean {
+  return database().prepare(
+    "UPDATE foreign_messages SET auto_off = 'limit' WHERE id = ? AND status = 'waiting' AND revision = ? AND auto_at IS NULL AND auto_off IS NULL",
+  ).run(id, revision).changes === 1;
+}
+
+/** The thread of this answer has to hear that it waits, as soon as no countdown will send it. */
+export function oweForeignCountdownText(id: string): void {
+  database().prepare("UPDATE foreign_messages SET auto_told = 1 WHERE id = ? AND status = 'waiting'").run(id);
 }
 
 /** Ends the countdown with this deadline. The entry can count again. */
@@ -547,19 +656,21 @@ export function holdForeignMessage(id: string, revision: number): boolean {
   ).run(id, revision).changes === 1;
 }
 
-/** Takes back what `holdForeignMessage` did. */
+/** Takes back what `holdForeignMessage`, the limit and a last look did. One that may have arrived keeps waiting. */
 export function releaseForeignMessage(id: string): boolean {
-  return database().prepare("UPDATE foreign_messages SET auto_off = NULL WHERE id = ? AND status = 'waiting' AND auto_off = 'owner'").run(id).changes === 1;
+  return database().prepare(
+    "UPDATE foreign_messages SET last_error = CASE WHEN auto_off = 'look' THEN NULL ELSE last_error END, auto_off = NULL WHERE id = ? AND status = 'waiting' AND auto_off IN ('owner', 'limit', 'look')",
+  ).run(id).changes === 1;
 }
 
-/** The countdown with this deadline could not send its entry, which waits for the owner now. */
+/** The countdown with this deadline could not send its entry, which waits for the owner now. It was not claimed, so nothing was sent. */
 export function failForeignCountdown(id: string, atMs: number, error: string): boolean {
   return database().prepare(
-    "UPDATE foreign_messages SET auto_at = NULL, auto_off = 'failed', last_error = ? WHERE id = ? AND status = 'waiting' AND auto_at = ?",
+    "UPDATE foreign_messages SET auto_at = NULL, auto_off = CASE WHEN kind = 'answer' THEN 'look' ELSE 'failed' END, last_error = ? WHERE id = ? AND status = 'waiting' AND auto_at = ?",
   ).run(error, id, atMs).changes === 1;
 }
 
-/** True once for each time the writer was told that the message goes on and it does not: they have to hear it. */
+/** True once for each time the writer was told that the message goes on and it does not, or for an answer whose thread has not heard that it waits: they have to hear it. */
 export function takeBackForeignCountdownText(id: string): boolean {
   return database().prepare("UPDATE foreign_messages SET auto_told = 0 WHERE id = ? AND status = 'waiting' AND auto_at IS NULL AND auto_told = 1").run(id).changes === 1;
 }

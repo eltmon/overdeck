@@ -585,7 +585,8 @@ connected place, for a conversation that has several. The conversation comes fro
 token, never from the body. The call sends nothing: it answers **200**
 `{ status: "waits", place, service, thread, replaced, kept, refused, folders, note }`,
 where `thread` is `new` or `reply` and `replaced` says that an older message, which
-still waited, was dropped. Only the owner can send it, in "To approve".
+still waited, was dropped. Only the owner decides whether it goes out: with Send in "To approve", or with a
+countdown that they switched on for the person (PAN-8410).
 
 | Status | `code` | When |
 | --- | --- | --- |
@@ -689,7 +690,10 @@ the root session, a paired device or a paired phone. Everything else is **403**
 `owner-only`: an approval hands a text of somebody else to a model, and every
 unisolated agent on this machine can read the internal token. Who may switch on
 a countdown decides about texts that nobody reads first, so those routes have the
-same rule, and the list of the people is only in the feed of the first GET. The feed
+same rule, and the list of the people is only in the feed of the first GET. They
+also serve the countdown of messages of Overdeck (PAN-8410): there `automatic`
+answers **400** `no-person` when nobody can be sure whom the message is for, and
+**409** `people-not-read` when Overdeck cannot read who is in the place. The feed
 `toApprove` of `GET /api/needs-you/feeds` follows the same rule. This is no
 boundary against a process of the server's OS user, which can read the database and the files that wait.
 

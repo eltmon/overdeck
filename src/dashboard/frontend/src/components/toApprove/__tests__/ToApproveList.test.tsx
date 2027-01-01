@@ -33,6 +33,21 @@ describe('the list of To approve with countdowns', () => {
     expect(screen.queryByTestId('to-approve-automatic-summary')).toBeNull();
   });
 
+  it('says what goes out, and what goes on or out (PAN-8410)', () => {
+    const out = (seconds: number, id: string) => counting(seconds, { id, kind: 'answer', answerFirst: null, outgoing: { person: { id: 'U2', name: 'Mia' }, waits: null } });
+    const { unmount } = renderWithClient(<ToApproveList feed={feedOf(out(30, 'a'))} />);
+    expect(screen.getByTestId('to-approve-automatic-summary')).toHaveTextContent('1 message goes out automatically, in 30 seconds.');
+    unmount();
+    renderWithClient(<ToApproveList feed={feedOf(out(30, 'a'), out(60, 'b'), counting(12))} />);
+    expect(screen.getByTestId('to-approve-automatic-summary')).toHaveTextContent('3 messages go on or out automatically, the next one in 12 seconds.');
+  });
+
+  it('shows under Decided what went out by itself, with its files (PAN-8410)', () => {
+    const sent = decided({ kind: 'answer', automaticAfter: 30, editedText: null, files: { passedOn: ['budget.csv'], left: [] } });
+    renderWithClient(<ToApproveList feed={{ ...feedOf(), decided: [sent] }} />);
+    expect(screen.getByTestId('to-approve-decided-row')).toHaveTextContent(/^Sent automatically after 30 s · Answer to Mia · Slack.*Sent: budget\.csv$/);
+  });
+
   it('shows under Decided what went on by itself', () => {
     renderWithClient(<ToApproveList feed={{ ...feedOf(), decided: [decided({ automaticAfter: 30, editedText: null }), decided({ id: 'm-9' })] }} />);
     const [automatic, approved] = screen.getAllByTestId('to-approve-decided-row');
