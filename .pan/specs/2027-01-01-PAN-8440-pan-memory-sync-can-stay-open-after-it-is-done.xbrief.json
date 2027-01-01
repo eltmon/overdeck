@@ -1,0 +1,185 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T19:46:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8440: pan memory sync can stay open after it is done",
+    "updated": "2027-01-01T19:46:07.739Z"
+  },
+  "plan": {
+    "id": "pan-8440",
+    "title": "pan memory sync can stay open after it is done",
+    "status": "running",
+    "uid": "db4719b3-56a9-406f-bb77-da52f004f41b",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2027-01-01T19:46:00Z",
+    "updated": "2027-01-01T19:46:07.739Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8440",
+        "label": "PAN-8440",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "cli",
+      "memory",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "On success pan memory sync only returns, so an embedding download that outlives its 30 s limit keeps the process open for up to 15 minutes.",
+      "Proposal": "End every good path of memorySyncCommand through exitCli(0) and leave the code that pan sync runs as a step without an exit.",
+      "NonGoals": "- No change to the 30 s limit of the vector refresh, and no skipping of the refresh after a synced outcome.\n- No cancelling or resuming of the download that is still running at the exit; pan memory reindex finishes it, as documented.\n- No change to how pan memory add, edit, retire, lint or reindex end.\n- No exit in runOperatorMemorySyncStep, formatSyncOutcome or syncOperatorMemory, and no vector refresh in the pan sync step.\n- No general process.exit in runCli for all commands.\n- No change to the printed texts, the JSON output or the exit codes of failures."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Exit on all three good paths (plain sync, --status, --setup), without the timedOut condition of add and edit",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The result counts as printed after the vector refresh and its warning, so the 30 s limit stays",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Write a changelog entry",
+        "rationale": "The issue asks for one if a person can notice the hang; up to 15 minutes after the result is noticeable."
+      },
+      {
+        "summary": "Prove the exit with a real child process that runs a fixture, not with the built CLI",
+        "rationale": "PRD WI-1, traps: a workspace has no dist/, and the fixture needs injected dependencies."
+      }
+    ],
+    "metadata": {
+      "docsJustification": "configuration/memory.mdx already says that sync waits at most 30 seconds and that pan memory reindex finishes the download, so no page changes; only changelog.d/pan-8440.md is added.",
+      "expectedBehaviors": [
+        {
+          "id": "ends-when-done",
+          "expected": "pan memory sync ends with exit code 0 when it has printed its result, also when something in the process is still open",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The command ends as soon as its result is printed, in the good case too, with exit code 0."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "exit-on-success",
+            "criterion": "exit-on-success.ac1"
+          }
+        },
+        {
+          "id": "pan-sync-goes-on",
+          "expected": "pan sync goes on with its next step after its memory step",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`pan sync`, which calls the same code as a step, is not ended by it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "exit-on-success",
+            "criterion": "exit-on-success.ac4"
+          }
+        },
+        {
+          "id": "changelog-says-it",
+          "expected": "The changelog tells users about the fix",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a changelog entry if a person can notice the hang."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "exit-on-success",
+            "criterion": "exit-on-success.ac5"
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-8440-pan-memory-sync-can-stay-open-after-it-is-done.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "exit-on-success",
+        "title": "End pan memory sync on every good path",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T19:46:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/memory-sync.ts",
+            "tests/unit/cli/memory-sync.test.ts",
+            "tests/fixtures/memory-sync-open-handle-child.ts",
+            "changelog.d/pan-8440.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/memory-sync.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "memory-sync.test.ts passes, including 'ends with code 0 while a handle is still open' and 'runOperatorMemorySyncStep returns to its caller after a synced outcome'",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8440.md: make the good paths of memorySyncCommand return exitCli(0), update the five tests that expect a plain return, and add the open-handle test, the pan sync step test and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "exit-on-success.ac1",
+            "title": "Given a real child process that holds a ref'd timer open, when memorySyncCommand gets a synced outcome and its vector refresh reports a timeout, then the process prints the synced line and the 'vector index not refreshed' warning and exits with code 0 before the timer fires",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exit-on-success.ac2",
+            "title": "When the plain sync, --status or --setup succeeds, memorySyncCommand prints its whole result (with --json, parseable JSON) and then exits with code 0 through exitCli, whether or not the vector refresh timed out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exit-on-success.ac3",
+            "title": "When the outcome is not-configured, offline or failed, when --setup throws or does not reach synced, or when --setup and --status come together, the command still exits with code 1 and prints the same text as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exit-on-success.ac4",
+            "title": "When runOperatorMemorySyncStep gets a synced outcome, it prints the synced line, returns to its caller and never calls process.exit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exit-on-success.ac5",
+            "title": "changelog.d/pan-8440.md contains one Fixed bullet that tells users that pan memory sync now ends when it is done and names pan memory reindex for an index that was not refreshed, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}
