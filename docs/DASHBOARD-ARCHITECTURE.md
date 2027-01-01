@@ -567,7 +567,8 @@ The server decides it for all pages (`src/lib/overdeck/home-view.ts`, `GET` and 
   other address keeps the frame.
 - **The way back** (PAN-8326): for everybody, the entry in the Help menu and the row in the search window
   (`palette-home-actions.ts`). Both use `useGoToSimpleView()` (`lib/homeView.ts`): it stores `simple` and opens
-  Home, and stores nothing when the view is simple already, because a stored choice would outlive the first project.
+  Home. When the server says that the view is simple already, it stores nothing, because a stored choice would outlive
+  the first project.
   Only the choice changes. `BackToSimpleView` is a button on the full Home while a choice is stored and there is no
   project. The help answer has a history entry of its own
   (`useHelpAnswer.ts`), so Back in the browser leads to the question.
@@ -581,7 +582,8 @@ The server decides it for all pages (`src/lib/overdeck/home-view.ts`, `GET` and 
   A message of a person (`noteMessageOfPerson` in `conversation-message-door.ts`) ends the offer; one with the
   internal token does not, because the Deacon and agents send with it.
 - **Waiting questions:** `WaitingQuestions.tsx` counts `usePendingInputSubjects()`, the open questions of
-  conversations and agents, because nothing else of the frame could show them. Its line opens the full view.
+  conversations and agents, because nothing else of the frame could show them. Its line opens the full view and holds the windows of these questions closed
+  (`useHoldPopups`), but not one that the person asks for.
 - **One account:** the line and the button name the account of the default model's program
   (`simpleAccount.ts`), because only that one works from here until PAN-8316.
 - **The parts:** the box is `HomeComposer` with its `plain` prop. `callForHelp.ts` decides whether a sentence

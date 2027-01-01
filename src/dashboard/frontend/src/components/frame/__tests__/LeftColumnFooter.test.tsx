@@ -195,6 +195,15 @@ describe('the way back to the simple Home (PAN-8315)', () => {
     expect(puts()).toEqual([]);
   });
 
+  it('asks the server, because the page can still hold a simple view that somebody has left', async () => {
+    answerWith(EVERYTHING, () => Response.json({ ...EVERYTHING, view: 'simple' }));
+    renderFooter({ version: '0.90.0' }, { homeView: { view: 'simple', choice: null, answered: false, offerSimple: false } });
+    openHelp();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Back to the simple view' }));
+    await waitFor(() => expect(props.onTabChange).toHaveBeenCalledWith('home'));
+    expect(puts()).toEqual([['/api/home-view', '{"view":"simple"}']]);
+  });
+
   it('says when it did not work, and stays where it is', async () => {
     answerWith(EVERYTHING, () => Response.json({ error: 'EACCES' }, { status: 500 }));
     renderFooter({ version: '0.90.0' }, { activeTab: 'settings' });

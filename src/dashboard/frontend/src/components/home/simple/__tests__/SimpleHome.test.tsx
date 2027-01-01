@@ -128,7 +128,7 @@ describe('SimpleHome', () => {
 
   it('shows a question that waits, but not beside the answer to a call for help', async () => {
     answers['/api/conversations/pending-input'] = () => Response.json([{
-      name: 'conv-1', pendingAskUserQuestion: { toolId: 't', questions: [{ question: 'Which color?', header: 'Color', options: [] }], askedAt: '2027-01-01T09:00:00.000Z' },
+      name: 'conv-1', pendingAskUserQuestion: { toolUseId: 't', questions: [{ question: 'Which color?', header: 'Color', options: [] }], askedAt: '2027-01-01T09:00:00.000Z' },
     }]);
     show();
     expect(await screen.findByRole('button', { name: '1 question waits for you' })).toBeVisible();

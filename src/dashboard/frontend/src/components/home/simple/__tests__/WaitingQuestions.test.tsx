@@ -1,9 +1,11 @@
 /** PAN-8326: a question that waits is not hidden in the simple view. */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HomeViewState } from '@overdeck/contracts';
+import { useAskUserQuestionUiStore } from '../../../../lib/askUserQuestionUiStore';
 import { HOME_VIEW_QUERY_KEY } from '../../../../lib/homeView';
+import { useLoopPopupHold } from '../../../../lib/loop/loopPopupHold';
 import { WaitingQuestions } from '../WaitingQuestions';
 
 vi.mock('../../../../lib/wsTransport', async (importOriginal) => ({
@@ -15,7 +17,7 @@ const EVERYTHING: HomeViewState = { view: 'everything', choice: { view: 'everyth
 
 const question = (name: string) => ({
   name,
-  pendingAskUserQuestion: { toolId: `tool-${name}`, questions: [{ question: 'Which color?', header: 'Color', options: [] }], askedAt: '2027-01-01T09:00:00.000Z' },
+  pendingAskUserQuestion: { toolUseId: `tool-${name}`, questions: [{ question: 'Which color?', header: 'Color', options: [] }], askedAt: '2027-01-01T09:00:00.000Z' },
 });
 
 async function show(count: number, put: () => Response = () => Response.json(EVERYTHING)): Promise<QueryClient> {
@@ -48,6 +50,16 @@ describe('WaitingQuestions', () => {
     await waitFor(() => expect(client.getQueryData(HOME_VIEW_QUERY_KEY)).toEqual(EVERYTHING));
     const [, init] = vi.mocked(fetch).mock.calls.find(([, options]) => options?.method === 'PUT')!;
     expect(init!.body).toBe('{"view":"everything"}');
+  });
+
+  it('keeps the windows of the questions closed, but not one that the person asks for', async () => {
+    await show(2);
+    await screen.findByRole('button', { name: '2 questions wait for you' });
+    expect(Object.keys(useLoopPopupHold.getState().held).sort()).toEqual(['conv-0', 'conv-1']);
+    act(() => useAskUserQuestionUiStore.getState().requestReopen('conv-1'));
+    expect(Object.keys(useLoopPopupHold.getState().held)).toEqual(['conv-0']);
+    cleanup();
+    expect(useLoopPopupHold.getState().held).toEqual({});
   });
 
   it('says when it did not work, and stays', async () => {

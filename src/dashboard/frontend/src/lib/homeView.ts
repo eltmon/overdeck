@@ -14,14 +14,16 @@ export const HOME_VIEW_QUERY_KEY = ['home-view'] as const;
 
 const firstPaintView = (): HomeView => (document.documentElement.dataset.homeView === 'simple' ? 'simple' : 'everything');
 
+async function readHomeView(): Promise<HomeViewState> {
+  const res = await fetch('/api/home-view');
+  if (!res.ok) throw new Error(`GET /api/home-view failed: ${res.status}`);
+  return res.json();
+}
+
 export function useHomeView(): Pick<HomeViewState, 'view' | 'choice' | 'offerSimple'> {
   const { data } = useQuery({
     queryKey: HOME_VIEW_QUERY_KEY,
-    queryFn: async (): Promise<HomeViewState> => {
-      const res = await fetch('/api/home-view');
-      if (!res.ok) throw new Error(`GET /api/home-view failed: ${res.status}`);
-      return res.json();
-    },
+    queryFn: readHomeView,
     staleTime: 60_000,
     retry: false,
     ...usePageStatusPolling('homeView', 60_000),
@@ -29,19 +31,20 @@ export function useHomeView(): Pick<HomeViewState, 'view' | 'choice' | 'offerSim
   return { view: data?.view ?? firstPaintView(), choice: data?.choice ?? null, offerSimple: data?.offerSimple ?? false };
 }
 
-/** Stores the choice for the whole Overdeck. The view changes only when the server has it. */
-export function useSetHomeView() {
+async function storeHomeView(view: HomeView): Promise<HomeViewState> {
+  const res = await fetch('/api/home-view', {
+    method: 'PUT',
+    headers: await dashboardMutationJsonHeaders(),
+    body: JSON.stringify({ view }),
+  });
+  if (!res.ok) throw new Error(`PUT /api/home-view failed: ${res.status}`);
+  return res.json();
+}
+
+function useHomeViewMutation<T>(mutationFn: (value: T) => Promise<HomeViewState>) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (view: HomeView): Promise<HomeViewState> => {
-      const res = await fetch('/api/home-view', {
-        method: 'PUT',
-        headers: await dashboardMutationJsonHeaders(),
-        body: JSON.stringify({ view }),
-      });
-      if (!res.ok) throw new Error(`PUT /api/home-view failed: ${res.status}`);
-      return res.json();
-    },
+    mutationFn,
     onSuccess: async (state) => {
       // A read that began before the change must not bring the old view back.
       await queryClient.cancelQueries({ queryKey: HOME_VIEW_QUERY_KEY });
@@ -50,17 +53,29 @@ export function useSetHomeView() {
   });
 }
 
+/** Stores the choice for the whole Overdeck. The view changes only when the server has it. */
+export function useSetHomeView() {
+  return useHomeViewMutation(storeHomeView);
+}
+
+/**
+ * When the view is simple already, nothing is stored: a choice would keep the simple view after the first
+ * project. Only the server knows it: a page can hold the view from before a change that it has not heard of.
+ */
+async function storeSimpleView(): Promise<HomeViewState> {
+  const state = await readHomeView();
+  return state.view === 'simple' ? state : storeHomeView('simple');
+}
+
 /**
  * "Back to the simple view", the one rule of the Help menu and the search window (PAN-8326). `go` stores the
- * choice, then opens Home; it rejects when the server did not store it. When the view is simple already, it
- * only opens Home: a stored choice would keep the simple view after the first project.
+ * choice, then opens Home; it rejects when that did not work.
  */
 export function useGoToSimpleView(onOpenHome: () => void) {
-  const { view } = useHomeView();
-  const { mutateAsync, isPending, isError, reset } = useSetHomeView();
+  const { mutateAsync, isPending, isError, reset } = useHomeViewMutation<void>(storeSimpleView);
   // The promise also settles after the menu or the search window is gone; a callback of `mutate` would not run.
   const go = async (): Promise<void> => {
-    if (view !== 'simple') await mutateAsync('simple');
+    await mutateAsync();
     onOpenHome();
   };
   return { go, isPending, isError, reset };
