@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8465",
   "created": "2027-01-01T21:58:20.635Z",
-  "updated": "2027-01-01T22:24:00.761Z",
+  "updated": "2027-01-01T22:24:05.271Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "send-at-once.ac4": {
       "status": "completed",
       "doneAt": "2027-01-01T22:24:00.760Z"
+    },
+    "setting-ui": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8465",
+      "claimedAt": "2027-01-01T22:24:05.271Z"
     }
   }
 }
