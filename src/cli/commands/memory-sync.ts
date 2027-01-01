@@ -125,7 +125,7 @@ export async function memorySyncCommand(options: MemorySyncOptions, deps: Memory
     const status = await deps.status();
     if (options.json) console.log(JSON.stringify(status, null, 2));
     else printStatus(status);
-    return;
+    return exitCli(0);
   }
 
   if (options.setup !== undefined) {
@@ -148,8 +148,7 @@ export async function memorySyncCommand(options: MemorySyncOptions, deps: Memory
       }
       for (const line of formatted.lines) console.log(line);
     }
-    if (result.outcome.status !== 'synced') return exitCli(1);
-    return;
+    return exitCli(result.outcome.status === 'synced' ? 0 : 1);
   }
 
   const outcome = await deps.sync();
@@ -164,7 +163,8 @@ export async function memorySyncCommand(options: MemorySyncOptions, deps: Memory
     }
   }
 
-  if (!formatted.ok) return exitCli(1);
+  // A refresh that timed out cannot be cancelled and would keep the process open (PAN-8440).
+  return exitCli(formatted.ok ? 0 : 1);
 }
 
 export function registerMemorySyncCommand(memory: Command): void {
