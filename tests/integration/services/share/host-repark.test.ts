@@ -156,6 +156,7 @@ async function startHost(conversationId: string): Promise<Host> {
     openSocket: defaultOpenSocket,
     now: () => new Date(),
     isBotConversation: () => false,
+    prompts: { end: () => undefined, endExcept: () => undefined },
     reconnectDelaysMs: [0],
     createHub: (ctx) => new PeerHub(ctx, {
       createPeerConnection: (config) => new RTCPeerConnection(config) as unknown as HubPeerConnection,
@@ -164,6 +165,7 @@ async function startHost(conversationId: string): Promise<Host> {
         parseInitial: (sessionFile) => parseEntireConversation(sessionFile, { flushPendingToolUse: false }),
         watch: () => ({ stop: () => undefined }),
       }),
+      gate: { admit: async () => 'passed' },
       queue: {
         deliver: async () => ({ status: 200, body: {} }),
         activity: async () => ({ working: false, lastMessageId: null }),

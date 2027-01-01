@@ -123,6 +123,7 @@ function setup(scope: ShareScope, sendPayloads: (sink: TimelapseSink) => void = 
       return peer;
     },
     bridge,
+    gate: { admit: async () => 'passed' },
     queue,
     terminal,
     timelapse,

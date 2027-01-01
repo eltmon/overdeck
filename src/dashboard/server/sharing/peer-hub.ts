@@ -29,11 +29,14 @@
  * leaves the snapshot's admitted set loses their draft.
  *
  * Prompts (FR-5..FR-10, D-1, D-10): a `control` `submit` from a negotiated, eligible viewer whose
- * snapshot entry is `contributor` goes into the share's SubmitQueue; anyone else is answered
- * `rejected not_contributor`. Controller sends from ShareManager use the same queue. Each contributor
- * submit is acknowledged `queued`, then `sent` or `rejected`; a snapshot that removes the grant drops
- * the author's queued items as `grant_revoked`. Right before a delivery the bridge is told whom to
- * credit, and presence carries the queue's `agentWorking` and `queued`.
+ * snapshot entry is `contributor` goes to the approval gate (`deps.gate`, PAN-7885); anyone else is
+ * answered `rejected not_contributor`. The gate passes only the data owner, who can be a viewer from a
+ * second machine: that prompt goes into the share's SubmitQueue at once. Every other one waits for the
+ * owner, and `enqueueApproved` queues it after the yes. Its writer gets a `prompt-status` at each change.
+ * When the gate fails, the prompt is rejected. Controller sends from ShareManager are the owner's own and
+ * use the queue directly. Each contributor submit is acknowledged `queued`, then `sent` or `rejected`; a
+ * snapshot that removes the grant drops the author's queued items as `grant_revoked`. Right before a
+ * delivery the bridge is told whom to credit, and presence carries the queue's `agentWorking` and `queued`.
  *
  * Terminal (PAN-4477): a negotiated viewer turns its read-only terminal view on and off with a
  * `terminal-watch` control payload. While the watch is on, its `terminal` channel carries the
@@ -50,7 +53,7 @@
  * controller, never the raw snapshot value. After a hello negotiates, the host sends the peer its own
  * `identity`. A negotiated, eligible viewer that is the effective controller may send `command` (a
  * share command, checked by `controlRefusal` and relayed as a host frame) and `controller-send` (a
- * prompt queued as a controller send credited to that viewer); each is answered with a `command-ack`.
+ * prompt that goes to the same gate, credited to that viewer); each is answered with a `command-ack`.
  *
  * Timelapse (PAN-6708): a timelapse share sends `deps.timelapse` payloads on the sixth channel,
  * `timelapse`, once a peer's hello negotiated (a RangeError sends `unavailable too_large`). It is
@@ -67,6 +70,7 @@ import {
   SHARE_MAX_INBOUND_ENVELOPE_CHARS,
   SharedChannelReader,
   negotiateHello,
+  sharedPromptRefusal,
   shareScopeId,
   type ControlPayload,
   type ConversationPayload,
@@ -100,7 +104,8 @@ import {
   type ConversationSink,
 } from './conversation-bridge.js';
 import { DraftBoard } from './draft-board.js';
-import { productionSubmitQueueDeps, SubmitQueue, type QueuedPrompt, type SubmitQueueDeps } from './submit-queue.js';
+import { presenceOf } from './presence.js';
+import { deliveredText, productionSubmitQueueDeps, SubmitQueue, type QueuedPrompt, type SubmitQueueDeps } from './submit-queue.js';
 import { TerminalBridge, productionTerminalBridgeDeps, type TerminalSink } from './terminal-bridge.js';
 
 export const ICE_SERVERS_TIMEOUT_MS = 5_000;
@@ -111,6 +116,18 @@ const CLIENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 export type ControllerSendResult =
   | { ok: true; position: number }
   | { ok: false; reason: 'invalid_prompt' | 'too_long' | 'queue_full' };
+
+/** A prompt of a guest, as the hub hands it to the approval gate (PAN-7885). */
+export interface GuestPromptInput {
+  readonly clientId: string;
+  readonly source: 'contributor' | 'controller';
+  /** Who pressed Send. */
+  readonly writer: ShareIdentity;
+  /** The suggestion that a controller sent, as it was then. */
+  readonly draft: (ShareIdentity & { readonly text: string }) | null;
+}
+
+export type PromptStatus = Extract<ControlPayload, { kind: 'prompt-status' }>;
 
 /** What the hub needs from ShareManager. `sendFrame` returns false when the host socket cannot send. */
 export interface PeerHubContext {
@@ -158,6 +175,12 @@ export interface HostHub {
   queueView(): ShareQueueView;
   /** Queues a controller send; `draftGithubId` credits and clears that viewer's draft (D-1). */
   sendFromController(input: SendSharePromptRequest, controller: ShareIdentity | null): ControllerSendResult;
+  /** Whether this guest may still send prompts this way; null while no snapshot says it (PAN-7885). */
+  standingOf(githubId: number, source: GuestPromptInput['source']): boolean | null;
+  /** Queues a prompt that the data owner approved. `note` goes in front of its text. */
+  enqueueApproved(prompt: GuestPromptInput, text: string, note: string | null): ControllerSendResult;
+  /** Tells the writer what became of a prompt; nothing when they are not connected. */
+  tellWriter(prompt: GuestPromptInput, status: Omit<PromptStatus, 'kind' | 'clientId'>): void;
   /** The host's effective controller (D-2); null before the first snapshot. */
   controllerGithubId(): number | null;
   isHostAdmitted(githubId: number): boolean;
@@ -176,6 +199,13 @@ export interface PeerHubDeps {
     close(): void;
   };
   queue: SubmitQueueDeps;
+  /**
+   * The approval gate (PAN-7885). `passed`: the data owner wrote it. `refused`: too many wait, or the share ended.
+   * `holds` says whether the share is still there. Required, because without it every prompt would go on.
+   */
+  gate: {
+    admit(prompt: GuestPromptInput, text: string, owner: ShareIdentity, holds: () => boolean): Promise<'passed' | 'waits' | 'refused'>;
+  };
   terminal: { attach(sink: TerminalSink): Promise<() => void>; close(): void };
   /** The timelapse source of a timelapse share (PAN-6708); a conversation share has none. */
   timelapse?: { attach(sink: TimelapseSink): Promise<() => void>; close(): void };
@@ -206,7 +236,7 @@ interface PeerEntry {
   readonly draftReader: SharedChannelReader;
   /** The current drafts were sent; later relays follow. */
   draftsSynced: boolean;
-  /** Client ids this peer has queued; a repeat is ignored while the item waits (D-12). */
+  /** Client ids this peer has sent; a repeat is ignored while the prompt waits for the owner or in the queue (D-12). */
   readonly pendingAcks: Set<string>;
   localSent: boolean;
   remoteSet: boolean;
@@ -258,7 +288,7 @@ export class PeerHub implements HostHub {
     this.drafts = new DraftBoard({ now: () => deps.now(), onRelay: (payload) => this.relayDraft(payload) });
     this.queue = new SubmitQueue(deps.queue, {
       onDelivering: (item) =>
-        item.author ? deps.bridge.expectAuthor(item.text, { login: item.author.login, avatarUrl: item.author.avatarUrl }) : () => undefined,
+        item.author ? deps.bridge.expectAuthor(deliveredText(item), { login: item.author.login, avatarUrl: item.author.avatarUrl }) : () => undefined,
       onOutcome: (item, outcome) => this.onOutcome(item, outcome),
       onStatus: (status) => {
         this.queueStatus = status;
@@ -332,15 +362,46 @@ export class PeerHub implements HostHub {
   sendFromController(input: SendSharePromptRequest, controller: ShareIdentity | null): ControllerSendResult {
     const draft = input.draftGithubId === undefined ? undefined : this.drafts.list().find((d) => d.githubId === input.draftGithubId);
     const author = draft ? { githubId: draft.githubId, login: draft.login, avatarUrl: draft.avatarUrl } : controller;
-    const result = this.queue.enqueue({ clientId: null, source: 'controller', author, text: input.text });
+    const result = this.queue.enqueue({ clientId: null, source: 'controller', author, text: input.text, note: null });
     if (!result.ok) return result;
     // The draft is cleared only once its send is queued, so a refused send keeps it.
-    if (draft) {
-      this.drafts.take(draft.githubId);
-      const entry = this.peers.get(draft.githubId);
-      if (entry) this.sendEnvelope(entry, 'control', { kind: 'draft-sent' });
-    }
+    if (draft) this.clearDraft(draft.githubId);
     return { ok: true, position: result.position };
+  }
+
+  standingOf(githubId: number, source: GuestPromptInput['source']): boolean | null {
+    if (this.snapshot === null) return null;
+    const participant = this.snapshot.participants.find((p) => p.githubId === githubId);
+    if (!participant || participant.state !== 'admitted' || !this.hostAdmitted.has(githubId)) return false;
+    // A controller who handed control back keeps what they sent before.
+    return source === 'controller' || participant.contributor;
+  }
+
+  enqueueApproved({ clientId, source, writer, draft }: GuestPromptInput, text: string, note: string | null): ControllerSendResult {
+    const { githubId, login, avatarUrl } = draft ?? writer;
+    const result = this.queue.enqueue({ clientId, source, author: { githubId, login, avatarUrl }, text, note });
+    if (!result.ok) return result;
+    // While the prompt waited, its author may have begun another suggestion.
+    if (draft && this.drafts.list().some((d) => d.githubId === draft.githubId && d.text === draft.text)) this.clearDraft(draft.githubId);
+    return { ok: true, position: result.position };
+  }
+
+  tellWriter({ clientId, source, writer }: GuestPromptInput, { state, text, excerpt }: Omit<PromptStatus, 'kind' | 'clientId'>): void {
+    const entry = this.peers.get(writer.githubId);
+    if (!entry || entry.helloState !== 'negotiated') return;
+    if (state === 'ended') {
+      entry.pendingAcks.delete(clientId);
+      // A viewer from before PAN-7885 knows only this answer.
+      if (source === 'contributor') this.sendAck(entry, { kind: 'submit-ack', clientId, status: 'rejected', reason: 'delivery_refused' });
+    }
+    this.sendEnvelope(entry, 'control', { kind: 'prompt-status', clientId, state, text, excerpt });
+  }
+
+  /** The suggestion was sent as a prompt: it goes, and its author hears it. */
+  private clearDraft(githubId: number): void {
+    this.drafts.take(githubId);
+    const entry = this.peers.get(githubId);
+    if (entry) this.sendEnvelope(entry, 'control', { kind: 'draft-sent' });
   }
 
   controllerGithubId(): number | null {
@@ -561,7 +622,7 @@ export class PeerHub implements HostHub {
     if (typeof payload !== 'object' || payload === null) return;
     if (payload.kind === 'submit') {
       if (entry.helloState !== 'negotiated') return;
-      if (!this.readOnly) this.onSubmit(entry, payload.clientId, payload.text);
+      if (!this.readOnly) void this.onSubmit(entry, payload.clientId, payload.text);
       else if (typeof payload.clientId === 'string' && CLIENT_ID.test(payload.clientId)) {
         this.sendAck(entry, { kind: 'submit-ack', clientId: payload.clientId, status: 'rejected', reason: 'not_contributor' });
       }
@@ -578,7 +639,7 @@ export class PeerHub implements HostHub {
     }
     if (payload.kind === 'controller-send') {
       if (entry.helloState !== 'negotiated') return;
-      if (!this.readOnly) this.onControllerSend(entry, payload.clientId, payload.text, payload.draftGithubId);
+      if (!this.readOnly) void this.onControllerSend(entry, payload.clientId, payload.text, payload.draftGithubId);
       else if (typeof payload.clientId === 'string' && CLIENT_ID.test(payload.clientId)) {
         this.sendCommandAck(entry, payload.clientId, 'invalid_command');
       }
@@ -600,22 +661,35 @@ export class PeerHub implements HostHub {
     }
   }
 
-  private onSubmit(entry: PeerEntry, clientId: unknown, text: unknown): void {
+  /** Asks the approval gate. Without an answer of the gate the prompt is refused: nothing goes around it. */
+  private async ask(prompt: GuestPromptInput, text: string, owner: ShareIdentity): Promise<'passed' | 'waits' | 'refused' | 'failed'> {
+    try {
+      const answer = await this.deps.gate.admit(prompt, text, owner, () => !this.closed);
+      return answer === 'passed' && this.closed ? 'refused' : answer;
+    } catch {
+      return 'failed';
+    }
+  }
+
+  private async onSubmit(entry: PeerEntry, clientId: unknown, text: unknown): Promise<void> {
     if (typeof clientId !== 'string' || !CLIENT_ID.test(clientId) || typeof text !== 'string') return;
     if (entry.pendingAcks.has(clientId)) return;
     const participant = this.eligibleParticipant(entry.githubId);
-    if (!participant || !participant.contributor) {
-      this.sendAck(entry, { kind: 'submit-ack', clientId, status: 'rejected', reason: 'not_contributor' });
-      return;
-    }
-    const author = { githubId: participant.githubId, login: participant.login, avatarUrl: participant.avatarUrl };
-    const result = this.queue.enqueue({ clientId, source: 'contributor', author, text });
-    if (result.ok) {
-      entry.pendingAcks.add(clientId);
-      this.sendAck(entry, { kind: 'submit-ack', clientId, status: 'queued', position: result.position });
-    } else {
-      this.sendAck(entry, { kind: 'submit-ack', clientId, status: 'rejected', reason: result.reason });
-    }
+    const reject = (reason: SharedSubmitReason): void => {
+      entry.pendingAcks.delete(clientId);
+      this.sendAck(entry, { kind: 'submit-ack', clientId, status: 'rejected', reason });
+    };
+    if (!this.snapshot || !participant || !participant.contributor) return reject('not_contributor');
+    const refusal = sharedPromptRefusal(text);
+    if (refusal) return reject(refusal);
+    const writer = identityOf(participant);
+    entry.pendingAcks.add(clientId);
+    const answer = await this.ask({ clientId, source: 'contributor', writer, draft: null }, text, this.snapshot.dataOwner);
+    if (answer === 'waits') return this.sendAck(entry, { kind: 'submit-ack', clientId, status: 'queued' });
+    if (answer !== 'passed') return reject(answer === 'refused' ? 'queue_full' : 'delivery_refused');
+    const result = this.queue.enqueue({ clientId, source: 'contributor', author: writer, text, note: null });
+    if (result.ok) this.sendAck(entry, { kind: 'submit-ack', clientId, status: 'queued', position: result.position });
+    else reject(result.reason);
   }
 
   /** A viewer-controller's share command (FR-6, FR-8): checked, relayed as a host frame, mirrored, acked. */
@@ -640,19 +714,30 @@ export class PeerHub implements HostHub {
     this.sendCommandAck(entry, clientId, null);
   }
 
-  /** A viewer-controller's prompt (FR-7, D-11): queued as a controller send credited to that viewer. */
-  private onControllerSend(entry: PeerEntry, clientId: unknown, text: unknown, draftGithubId: unknown): void {
+  /** A viewer-controller's prompt (FR-7, D-11): a controller send credited to that viewer, once the gate let it through. */
+  private async onControllerSend(entry: PeerEntry, clientId: unknown, text: unknown, draftGithubId: unknown): Promise<void> {
     if (typeof clientId !== 'string' || !CLIENT_ID.test(clientId)) return;
+    if (entry.pendingAcks.has(clientId)) return;
     if (typeof text !== 'string') return this.sendCommandAck(entry, clientId, 'invalid_prompt');
     const validDraft = draftGithubId === undefined
       || (typeof draftGithubId === 'number' && Number.isSafeInteger(draftGithubId) && draftGithubId > 0);
     if (!validDraft) return this.sendCommandAck(entry, clientId, 'invalid_command');
     const participant = this.eligibleParticipant(entry.githubId);
-    if (!participant || this.controller.current(this.snapshot) !== entry.githubId) {
+    if (!this.snapshot || !participant || this.controller.current(this.snapshot) !== entry.githubId) {
       return this.sendCommandAck(entry, clientId, 'not_controller');
     }
-    const author = { githubId: participant.githubId, login: participant.login, avatarUrl: participant.avatarUrl };
-    const result = this.sendFromController(draftGithubId === undefined ? { text } : { text, draftGithubId }, author);
+    const refusal = sharedPromptRefusal(text);
+    if (refusal) return this.sendCommandAck(entry, clientId, refusal);
+    const writer = identityOf(participant);
+    const picked = draftGithubId === undefined ? undefined : this.drafts.list().find((d) => d.githubId === draftGithubId);
+    const draft = picked ? { ...identityOf(picked), text: picked.text } : null;
+    entry.pendingAcks.add(clientId);
+    const answer = await this.ask({ clientId, source: 'controller', writer, draft }, text, this.snapshot.dataOwner);
+    if (answer === 'waits') return this.sendCommandAck(entry, clientId, null);
+    entry.pendingAcks.delete(clientId);
+    // `delivery_refused` is no reason of a command-ack, and a viewer drops a reason that it does not know.
+    if (answer !== 'passed') return this.sendCommandAck(entry, clientId, answer === 'refused' ? 'queue_full' : 'invalid_command');
+    const result = this.sendFromController(draftGithubId === undefined ? { text } : { text, draftGithubId }, writer);
     if (result.ok) this.sendCommandAck(entry, clientId, null, result.position);
     else this.sendCommandAck(entry, clientId, result.reason);
   }
@@ -855,48 +940,18 @@ export class PeerHub implements HostHub {
   }
 }
 
-/** The roster a viewer sees: the data owner first, then every snapshot participant; built field by field. */
-export function presenceOf(
-  snapshot: RoomSnapshot,
-  scope: ShareScope,
-  label: string,
-  status: { agentWorking: boolean; queued: number } = { agentWorking: false, queued: 0 },
-  controllerGithubId: number = snapshot.controllerGithubId,
-): PresencePayload {
-  const owner = snapshot.dataOwner;
-  return {
-    controllerGithubId,
-    participants: [
-      {
-        githubId: owner.githubId,
-        login: owner.login,
-        avatarUrl: owner.avatarUrl,
-        state: 'admitted',
-        contributor: false,
-        isHost: true,
-      },
-      ...snapshot.participants.map((participant) => ({
-        githubId: participant.githubId,
-        login: participant.login,
-        avatarUrl: participant.avatarUrl,
-        state: participant.state,
-        contributor: participant.contributor,
-        isHost: false,
-      })),
-    ],
-    streams: [
-      scope.kind === 'conversation'
-        ? { streamId: shareScopeId(scope), label, kind: 'conversation', agentWorking: status.agentWorking, queued: status.queued }
-        : { streamId: shareScopeId(scope), label, kind: scope.kind },
-    ],
-  };
+/** Only the three fields that name a person, so nothing else of a participant or a draft is stored or sent on. */
+function identityOf({ githubId, login, avatarUrl }: ShareIdentity): ShareIdentity {
+  return { githubId, login, avatarUrl };
 }
 
-export function productionPeerHubDeps(conversationName: string): PeerHubDeps {
+/** The gate comes from `ShareManager`, because its door needs the hub. */
+export function productionPeerHubDeps(conversationName: string, gate: PeerHubDeps['gate']): PeerHubDeps {
   return {
     createPeerConnection: (config) => new RTCPeerConnection(config) as unknown as HubPeerConnection,
     bridge: new ConversationBridge(conversationName, productionBridgeDeps()),
     queue: productionSubmitQueueDeps(conversationName),
+    gate,
     terminal: new TerminalBridge(conversationName, productionTerminalBridgeDeps()),
     streamLabel: () => conversationLabel(conversationName),
     now: () => Date.now(),

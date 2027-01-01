@@ -220,7 +220,7 @@ const DOORS = new Map<string, string>([
   ['dashboard/server/services/managed-bots/chats-resume.ts|return decodeDoorResponse(await handleConversationMessage(name, { message, ...(steer ? { deliverAs: \'steer\' } : {}) }, { resolveSessionFile, generateAiTitle: async () => {} }));', 'not-held'],
   ['dashboard/server/routes/team-member.ts|spawn(input: { body: { issueId: string }; internalRequest: false; startedBy: string }): ReturnType<typeof spawnIssueAgentForRoute>;', 'open: PAN-7885'],
   ['dashboard/server/routes/team-member.ts|spawn: (input) => spawnIssueAgentForRoute(input),', 'open: PAN-7885'],
-  ['dashboard/server/sharing/submit-queue.ts|deliver: async (text) => decodeDoorResponse(await handleConversationMessage(conversationName, { message: text }, {', 'open: PAN-7885'],
+  ['dashboard/server/sharing/submit-queue.ts|deliver: async (text) => decodeDoorResponse(await handleConversationMessage(conversationName, { message: text }, {', 'gated'],
   ['dashboard/server/routes/conversations.ts|return yield* Effect.promise(async () => handleConversationCreate(body, {', 'open: PAN-7886'],
   ['dashboard/server/routes/fleet-work.ts|const [{ handleConversationCreate }, { generateAiTitle }, { conversationReadDependencies }] = await Promise.all([', 'open: PAN-7886'],
   ['dashboard/server/routes/fleet-work.ts|return readJsonResponse(await handleConversationCreate(body, {', 'open: PAN-7886'],

@@ -108,6 +108,7 @@ async function start(): Promise<{ emit: (result: ParseResult) => void; viewer: L
     {
       createPeerConnection: (config) => new RTCPeerConnection(config) as unknown as HubPeerConnection,
       bridge,
+      gate: { admit: async () => 'passed' },
       queue: {
         deliver: async () => ({ status: 200, body: {} }),
         activity: async () => ({ working: false, lastMessageId: null }),
@@ -156,6 +157,7 @@ async function startTwo(): Promise<{ a: LoopbackViewer; b: LoopbackViewer; deliv
     {
       createPeerConnection: (config) => new RTCPeerConnection(config) as unknown as HubPeerConnection,
       bridge,
+      gate: { admit: async () => 'passed' },
       queue: {
         deliver: async (text) => {
           delivered.push(text);
