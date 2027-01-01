@@ -34,6 +34,7 @@ import { promisify } from 'node:util';
 
 import { isBookkeepingOnlyDiff } from '../cloister/bookkeeping-paths.js';
 import { operatorPushRefusal } from '../projects/push-policy.js';
+import { ticketTextRefusal } from './ticket-text-check.js';
 
 import { pinnedGitEnv } from '../git/host-git-dir.js';
 import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
@@ -186,8 +187,11 @@ async function pushOne(issueId: string, repo: BranchPushRepo, git: BranchPushGit
     return { ...base, branch, ok: true, held: true, message: 'held: only .pan bookkeeping commits are unpushed; the next code push or `pan done` carries them' };
   }
   const ref = `refs/heads/${branch}`;
+  const ticketText = await ticketTextRefusal(issueId, repo.dir, env, ref);
+  if (ticketText !== null) return { ...base, branch, ok: false, message: ticketText };
   try {
-    const output = await git(['--git-dir', gitDir, 'push', 'origin', `${ref}:${ref}`], { timeoutMs: BRANCH_PUSH_TIMEOUT_MS, env });
+    // In the shell of an agent `git` is its shim, which refuses a push for a private ticket. The switch says that this is Overdeck's own.
+    const output = await git(['--git-dir', gitDir, 'push', 'origin', `${ref}:${ref}`], { timeoutMs: BRANCH_PUSH_TIMEOUT_MS, env: { ...env, OVERDECK_PAN_GIT_OP: '1' } });
     return { ...base, branch, ok: true, message: output };
   } catch (error) {
     const failure = error as Error & { stderr?: string };

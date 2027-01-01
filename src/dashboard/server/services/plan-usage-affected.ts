@@ -13,10 +13,13 @@
  * The harness side comes from its `planAccountRoute` capability, never a
  * harness-name comparison.
  *
- * A change selects routes: claude+native → claude-native; claude+pool → none
- * (Overdeck never sends Anthropic models through CLIProxy); codex+pool →
- * codex-cliproxy; codex+native → codex-native and codex-cliproxy (the auth
- * bridge refreshes codex-primary.json from the native login).
+ * A change selects routes: claude → none (a native swap: a running Claude Code
+ * session takes the new sign-in at its next request, so a restart would only
+ * burn tokens, PAN-8182; a pool pin: Overdeck never sends Anthropic models
+ * through CLIProxy); codex+pool → codex-cliproxy; codex+native → codex-native
+ * and codex-cliproxy (the auth bridge refreshes codex-primary.json from the
+ * native login). `claude-native` stays a route: the stranded scan in
+ * claude-account-sessions.ts selects its sessions by it.
  *
  * Only conversations are listed: agents keep the old account until their next
  * spawn. `busy` is "not at a turn boundary"; the restart route never
@@ -73,7 +76,7 @@ export function conversationRoute(conv: Pick<LegacyConversation, 'harness' | 'mo
 
 /** The routes a switch or swap for `provider` moves. */
 export function affectedRoutes(provider: 'claude' | 'codex', change: AccountChange): readonly TrafficRoute[] {
-  if (provider === 'claude') return change === 'native' ? ['claude-native'] : [];
+  if (provider === 'claude') return [];
   return change === 'native' ? ['codex-native', 'codex-cliproxy'] : ['codex-cliproxy'];
 }
 

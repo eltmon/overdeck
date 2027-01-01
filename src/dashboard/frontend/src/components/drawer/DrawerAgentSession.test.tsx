@@ -13,7 +13,9 @@ import { agentDisplayName } from '../../lib/agentConversation';
 
 const useQueryMock = vi.fn(() => ({ data: null }));
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: (...args: unknown[]) => useQueryMock(...args),
+  // The pinned questions (PAN-8359) are not what these tests are about: no feed, no card.
+  useQuery: (...args: unknown[]) =>
+    (args[0] as { queryKey?: readonly unknown[] } | undefined)?.queryKey?.[0] === 'agent-questions' ? { data: undefined } : useQueryMock(...args),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 

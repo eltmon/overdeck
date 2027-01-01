@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const { projectRootRef } = vi.hoisted(() => ({ projectRootRef: { current: '' } }));
 vi.mock('../../../src/lib/projects.js', () => ({
   findProjectByPath: () => ({ name: 'Project', path: projectRootRef.current }),
+  listProjectsSync: () => [{ key: 'project', config: { name: 'Project', path: projectRootRef.current } }],
   resolveInfraRepo: (_project: unknown, root: string) => ({ repoPath: root, recordsPath: '.pan' }),
 }));
 

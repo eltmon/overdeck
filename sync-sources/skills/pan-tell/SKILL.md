@@ -47,9 +47,9 @@ pan tell conv/2972 "Your message here"
 
 1. **Automatically sends Enter** - No forgotten second command
 2. **Properly escapes quotes** - Handles special characters
-3. **Saves to mail queue** - Backup if agent misses the message
-4. **Validates session exists** - Fails fast if agent not running
-5. **Reaches the main agent** - for Claude Code targets it checks the agent selector and switches input back to the main agent before sending; it refuses (exit 1, message saved to mail) when it cannot confirm the switch.
+3. **Saves a message for a stopped or paused agent** - `Message saved, not delivered now: <agent> gets it when it is resumed.` (exit 1). The text goes in with the first turn after the next resume. After 7 days, or when more than 10 newer messages are saved, the agent only sees that a message is waiting.
+4. **Says when nothing sends the text again** - for a message that was typed without a turn, or one for a conversation, it prints `Overdeck does not send it again.` (exit 1). Check the agent, then send it yourself.
+5. **Reaches the main agent** - for Claude Code targets it checks the agent selector and switches input back to the main agent before sending; it refuses (exit 1) when it cannot confirm the switch. The message is then saved, and an agent gets it when it is resumed.
 
 ## Steer a running turn
 

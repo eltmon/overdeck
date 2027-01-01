@@ -40,14 +40,15 @@ function httpsUrl(value: unknown): string | null {
   }
 }
 
-async function post(cfg: BillingConfig, deps: Deps, path: string, body: JsonObject): Promise<{ ok: true; json: JsonObject } | CreemFailure> {
+/** A POST with a JSON body, or a GET without one. */
+async function request(cfg: BillingConfig, deps: Deps, path: string, body?: JsonObject): Promise<{ ok: true; json: JsonObject } | CreemFailure> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CREEM_TIMEOUT_MS);
   try {
     const res = await deps.fetch(`${cfg.apiBase}${path}`, {
-      method: 'POST',
-      headers: { 'x-api-key': cfg.apiKey, 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify(body),
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { 'x-api-key': cfg.apiKey, ...(body === undefined ? {} : { 'content-type': 'application/json' }), accept: 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: controller.signal,
     });
     const text = await res.text();
@@ -79,7 +80,7 @@ export type CheckoutResult = { ok: true; checkoutId: string; checkoutUrl: string
 
 /** POST /v1/checkouts. The checkout URL must be https, because the account page links to it (D-12). */
 export async function createCheckout(cfg: BillingConfig, deps: Deps, input: CheckoutInput): Promise<CheckoutResult> {
-  const res = await post(cfg, deps, '/v1/checkouts', {
+  const res = await request(cfg, deps, '/v1/checkouts', {
     product_id: input.productId,
     request_id: input.requestId,
     success_url: input.successUrl,
@@ -92,11 +93,17 @@ export async function createCheckout(cfg: BillingConfig, deps: Deps, input: Chec
   return { ok: true, checkoutId, checkoutUrl };
 }
 
+/** GET /v1/checkouts: the checkout's status, or null when Creem did not answer one (PAN-8156 FR-9). */
+export async function checkoutStatus(cfg: BillingConfig, deps: Deps, creemCheckoutId: string): Promise<string | null> {
+  const res = await request(cfg, deps, `/v1/checkouts?checkout_id=${encodeURIComponent(creemCheckoutId)}`);
+  return res.ok && typeof res.json.status === 'string' ? res.json.status : null;
+}
+
 export type UpgradeResult = { ok: true; subscription: JsonObject } | CreemFailure;
 
 /** POST /v1/subscriptions/{id}/upgrade: move the subscription to another product, charging the difference now (D-2). */
 export async function upgradeSubscription(cfg: BillingConfig, deps: Deps, subscriptionId: string, productId: string): Promise<UpgradeResult> {
-  const res = await post(cfg, deps, `/v1/subscriptions/${encodeURIComponent(subscriptionId)}/upgrade`, {
+  const res = await request(cfg, deps, `/v1/subscriptions/${encodeURIComponent(subscriptionId)}/upgrade`, {
     product_id: productId,
     update_behavior: 'proration-charge-immediately',
   });
@@ -107,7 +114,7 @@ export type CancelResult = 'cancelled' | 'not_found' | { error: string };
 
 /** POST /v1/subscriptions/{id}/cancel with mode immediate (D-11). A 404 means there is nothing left to cancel. */
 export async function cancelSubscription(cfg: BillingConfig, deps: Deps, subscriptionId: string): Promise<CancelResult> {
-  const res = await post(cfg, deps, `/v1/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, { mode: 'immediate' });
+  const res = await request(cfg, deps, `/v1/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, { mode: 'immediate' });
   if (res.ok) return 'cancelled';
   if (res.status === 404) return 'not_found';
   return { error: `${res.status} ${res.detail}`.trim().slice(0, DETAIL_MAX) };
@@ -117,7 +124,7 @@ export type PortalResult = { ok: true; url: string } | CreemFailure;
 
 /** The Creem customer portal link (payment method, invoices, cancel). Only an https link is returned. */
 export async function portalLink(cfg: BillingConfig, deps: Deps, customerId: string): Promise<PortalResult> {
-  const res = await post(cfg, deps, CREEM_PORTAL_PATH, { customer_id: customerId });
+  const res = await request(cfg, deps, CREEM_PORTAL_PATH, { customer_id: customerId });
   if (!res.ok) return res;
   const url = httpsUrl(res.json.customer_portal_link);
   return url === null ? { ok: false, status: BAD_GATEWAY, detail: 'Creem returned no https customer_portal_link' } : { ok: true, url };

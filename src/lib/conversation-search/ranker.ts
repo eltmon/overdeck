@@ -30,7 +30,8 @@ export type ConversationSemanticStatus =
   | { state: 'ok' }
   | { state: 'dropped'; reason: 'timed-out' | 'embed-failed' }
   | { state: 'building'; progressPercent: number }
-  | { state: 'off' };
+  /** `no-key`: search is on and only the OpenAI key is missing (PAN-8159). */
+  | { state: 'off'; reason?: 'no-key' };
 
 export interface ConversationRankerStore {
   searchBm25(query: string, limit: number): Promise<RankedChunkRow[]> | RankedChunkRow[];

@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CodexAppServerHost, type CodexAppServerHostOptions, codexNotificationCost, installHostExitHandlers, parseArgs } from '../app-server-host.js';
+import { CodexAppServerHost, type CodexAppServerHostOptions, codexNotificationCost, installHostExitHandlers } from '../app-server-host.js';
+import { parseArgs } from '../app-server-host-args.js';
 import { EFFORT_LEVELS } from '@overdeck/contracts';
 import {
   CodexAppServerManager,

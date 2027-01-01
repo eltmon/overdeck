@@ -3,7 +3,7 @@ import { FEED_STAGE_META, type FeedTrailStep } from '@overdeck/contracts';
 import { useDashboardStore } from '../../lib/store';
 import { FeedLink, TimelineLine, TimelineList } from './FeedRow';
 import { linkLabel, timelineTime } from './feedText';
-import { openPath } from '../home/advanced/homeLinks';
+import { openPath } from '../home/homeLinks';
 import { useIssueTimeline, type TimelineEntry } from './useIssueTimeline';
 
 const MAX_LINES = 12;

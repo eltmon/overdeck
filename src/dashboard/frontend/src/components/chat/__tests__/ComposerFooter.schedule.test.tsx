@@ -189,3 +189,92 @@ describe('ComposerFooter: send when limits reset (PAN-4641)', () => {
     expect(screen.queryByTestId('limit-reset-notice')).not.toBeInTheDocument();
   });
 });
+
+describe('ComposerFooter: before the conversation starts (PAN-8169)', () => {
+  const waiting = (name: string) => ({
+    ...conversationNamed(name), sessionAlive: false,
+    startWait: { state: 'working' as const, line: 'Installing Claude Code', action: null },
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetComposerStore();
+    editorState.text = '';
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  async function type(text: string) {
+    expect(screen.getByTestId('composer-editor')).toBeEnabled();
+    fireEvent.change(screen.getByTestId('composer-editor'), { target: { value: text } });
+    fireEvent.click(screen.getByTitle('Send message (Enter)'));
+  }
+
+  it('keeps the message on the server and clears the editor', async () => {
+    const { posts, fetchMock } = stubServer({ supported: true, limited: false });
+    const onSend = vi.fn();
+    const onKept = vi.fn();
+    render(<ComposerFooter conversation={waiting('waiting-a')} onSend={onSend} onKept={onKept} />);
+    await type('also the sign-up page');
+    await waitFor(() => expect(posts).toEqual([
+      { url: '/api/conversations/waiting-a/scheduled-messages', body: { message: 'also the sign-up page', forStart: true, clientMessageId: expect.any(String) } },
+    ]));
+    await waitFor(() => expect(editorState.text).toBe(''));
+    expect(onKept).toHaveBeenCalledTimes(1);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/message'))).toBe(false);
+  });
+
+  it('sends the ordinary way when the conversation has started in the meantime', async () => {
+    const { fetchMock } = stubServer({ supported: true, limited: false });
+    const answer = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) => (init?.method === 'POST' && String(input).endsWith('/scheduled-messages')
+      ? Response.json({ error: 'The conversation has already started', code: 'already-started' }, { status: 409 })
+      : answer(input, init)));
+    const onSend = vi.fn();
+    render(<ComposerFooter conversation={waiting('waiting-b')} onSend={onSend} />);
+    await type('one more thing');
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith('one more thing', expect.any(String)));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/message'))).toBe(true));
+    expect(mockToastError).not.toHaveBeenCalled();
+  });
+
+  it('sends a message again under its id when the answer got lost, and not the ordinary way (PAN-8248)', async () => {
+    const { fetchMock, posts } = stubServer({ supported: true, limited: false });
+    const answer = fetchMock.getMockImplementation()!;
+    let lost = false;
+    fetchMock.mockImplementation(async (input, init) => {
+      const response = await answer(input, init);
+      if (init?.method !== 'POST' || !String(input).endsWith('/scheduled-messages') || lost) return response;
+      lost = true;
+      throw new TypeError('Failed to fetch');
+    });
+    const onSend = vi.fn();
+    render(<ComposerFooter conversation={waiting('waiting-d')} onSend={onSend} />);
+    await type('only once');
+    await waitFor(() => expect(mockToastError).toHaveBeenCalled());
+    await type('only once');
+    await waitFor(() => expect(editorState.text).toBe(''));
+    expect(posts).toHaveLength(2);
+    expect(posts[1]).toEqual(posts[0]);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/message'))).toBe(false);
+  });
+
+  it('leaves the text in the editor when it could not be kept', async () => {
+    const { fetchMock } = stubServer({ supported: true, limited: false });
+    const answer = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) => (init?.method === 'POST' && String(input).endsWith('/scheduled-messages')
+      ? Response.json({ error: 'Too many queued messages (max 20)', code: 'queue-full' }, { status: 409 })
+      : answer(input, init)));
+    const onSend = vi.fn();
+    render(<ComposerFooter conversation={waiting('waiting-c')} onSend={onSend} />);
+    await type('number twenty-one');
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('Too many queued messages (max 20)'));
+    expect(editorState.text).toBe('number twenty-one');
+    expect(onSend).not.toHaveBeenCalled();
+  });
+});

@@ -17,12 +17,9 @@ import { Effect } from 'effect'
 
 import { scanPendingInputs, type PendingInputsScan } from './agent-enrichment.js'
 import { resolvePiSessionPath } from './agents/transcript-resolver.js'
-import { capturePane, sendRawKeystroke, sessionExists, tmuxExecAsync, exactPaneTarget } from './tmux.js'
-import { sanitizePanePasteText } from './terminal-backends/pane-paste-text.js'
-import { randomUUID } from 'node:crypto'
-import { writeFile, unlink } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { sessionExists } from './tmux.js'
+import { resolveAgentPaneIo } from './terminal-backends/agent-pane-io.js'
+import type { SelectorKey } from './terminal-backends/selector-key.js'
 
 const PANE_CAPTURE_LINES = 90
 const KEYSTROKE_GAP_MS = 60
@@ -30,13 +27,15 @@ const DELIVERY_CONFIRM_WAIT_MS = 700
 
 /** The modal footer hint — the same signature the pane detector keys on. */
 const PI_ASK_FOOTER_RE = /Enter\s+select\b.*Esc\s+cancel/i
+/** The text of the cursor row, after "❯" and an optional "○". */
+const PI_ASK_CURSOR_ROW_RE = /❯\s*○?\s*(.*)$/
 /** Cursor on a numbered option: "❯ ○ 1 · Label" (boxed) or "❯ 1 - Label". */
 const PI_ASK_CURSOR_NUMBERED_RE = /❯\s*○?\s*(\d+)\s*[·.\-]/
 const PI_ASK_CURSOR_OTHER_RE = /❯\s*○?\s*Other\b/i
 
 export interface PiAskModalDeps {
   capture?: (sessionName: string, lines: number) => Promise<string>
-  sendKey?: (sessionName: string, key: string) => Promise<void>
+  sendKey?: (sessionName: string, key: SelectorKey) => Promise<void>
   sendText?: (sessionName: string, text: string) => Promise<void>
   sleep?: (ms: number) => Promise<void>
   sessionExists?: (sessionName: string) => Promise<boolean>
@@ -57,29 +56,26 @@ function normalizePaneText(text: string): string {
     .trim()
 }
 
-/** Paste text into the modal's Other input — no Enter; the caller sends that separately. */
-async function pasteTextIntoSession(sessionName: string, text: string): Promise<void> {
-  const sendId = randomUUID()
-  const tmpFile = join(tmpdir(), `pan-pi-ask-${sendId}.txt`)
-  const bufferName = `pan-pi-ask-${sendId}`
-  try {
-    // PAN-6231: the pane receives the sanitized text.
-    await writeFile(tmpFile, sanitizePanePasteText(text), 'utf-8')
-    await tmuxExecAsync(['load-buffer', '-b', bufferName, tmpFile], { encoding: 'utf-8' })
-    await tmuxExecAsync(['paste-buffer', '-b', bufferName, '-p', '-t', exactPaneTarget(sessionName)], { encoding: 'utf-8' })
-  } finally {
-    await unlink(tmpFile).catch(() => {})
-  }
-}
-
 /**
- * The cursor's current item position (0-based): numbered options come first,
- * then "Other (type your own)" as the final item. Null when unparseable.
+ * The cursor's current item position (0-based): the options come first, then
+ * "Other (type your own)" as the final item. Null when unparseable. PAN-8345:
+ * Oh My Pi rows carry no number, so the row is found by its label.
  */
-function piAskCursorPosition(pane: string, optionCount: number): number | null {
+function piAskCursorPosition(pane: string, optionLabels: readonly string[]): number | null {
+  const labels = optionLabels.map(normalizePaneText)
+  const optionCount = labels.length
   const lines = pane.split('\n')
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i]!
+    const row = PI_ASK_CURSOR_ROW_RE.exec(line)
+    if (!row) continue
+    const text = normalizePaneText(row[1]!)
+    const equal = labels.indexOf(text)
+    if (equal >= 0) return equal
+    // A wrapped row shows the start of its label.
+    const partial = labels.flatMap((label, n) => (text && (label.startsWith(text) || text.startsWith(label)) ? [n] : []))
+    if (partial.length > 1) return null
+    if (partial.length === 1) return partial[0]!
     const numbered = PI_ASK_CURSOR_NUMBERED_RE.exec(line)
     if (numbered) {
       const n = Number(numbered[1])
@@ -127,10 +123,11 @@ export async function answerPiAskModal(
     }
     const question = pending.questions[0]!
 
-    const capture = deps.capture ?? capturePane
-    const sendKey = deps.sendKey
-      ?? ((name: string, key: string) => Effect.runPromise(sendRawKeystroke(name, key, 'pi-ask-answer')))
-    const sendText = deps.sendText ?? pasteTextIntoSession
+    // PAN-8345: the pane that holds the session, Herdr or tmux.
+    const io = deps.capture && deps.sendKey && deps.sendText ? null : await resolveAgentPaneIo(sessionName)
+    const capture = deps.capture ?? ((_name: string, lines: number) => io!.read(lines))
+    const sendKey = deps.sendKey ?? ((_name: string, key: SelectorKey) => io!.sendKey(key, 'pi-ask-answer'))
+    const sendText = deps.sendText ?? ((_name: string, text: string) => io!.pasteText(text))
     const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
 
     // Drift guard: the modal must still be on screen, showing this question.
@@ -150,7 +147,7 @@ export async function answerPiAskModal(
     const isCustomText = optionIndex < 0
     const targetPosition = isCustomText ? question.options.length : optionIndex
 
-    const cursor = piAskCursorPosition(pane, question.options.length)
+    const cursor = piAskCursorPosition(pane, question.options.map((o) => o.label))
     if (cursor === null) {
       return { body: { error: 'Could not read the modal cursor — answer it from the terminal', code: 'cursor-unknown' }, status: 409 }
     }

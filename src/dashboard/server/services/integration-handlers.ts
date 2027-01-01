@@ -14,7 +14,8 @@
  */
 import type { ChatFileRef, DelegationCapabilities, DelegationCommand, DelegationEffect, DelegationProvider, IntegrationInstallView } from '@overdeck/contracts';
 import type { ForeignCommentRef } from '../../../lib/overdeck/foreign-message-records.js';
-import type { ApprovedMessage, GateDoor, Passed, WrittenMessage } from './approval-gate.js';
+import type { AnswerFile, PostFilesHow } from './approval-answer-files.js';
+import type { ApprovedMessage, GateDoor, GateStatus, Passed, WrittenMessage } from './approval-gate.js';
 import type { ChatFileLoader } from './chat-files.js';
 import type { IntegrationTokens } from './integration-tokens.js';
 
@@ -45,6 +46,8 @@ export interface HandlerDoor {
   written(command: DelegationCommand, context: IntegrationHandlerContext): Promise<WrittenMessage>;
   /** Posts a text of the gate where the command was written. */
   tell(command: DelegationCommand, text: string, context: IntegrationHandlerContext): Promise<void>;
+  /** Shows how far the command is, in one line that is changed in place (PAN-8249). Absent where the service cannot. */
+  status?(command: DelegationCommand, status: GateStatus, text: string): Promise<void>;
   /** The tracker comments that hold the words (PAN-7937). Absent where the service is no tracker. */
   comments?(command: DelegationCommand): readonly ForeignCommentRef[];
   current(command: DelegationCommand, context: IntegrationHandlerContext): ReturnType<GateDoor<DelegationCommand>['current']>;
@@ -52,6 +55,11 @@ export interface HandlerDoor {
   approved(command: DelegationCommand, as: ApprovedMessage, passed: Passed, context: IntegrationHandlerContext): ReturnType<GateDoor<DelegationCommand>['run']>;
   /** Posts an answer that the owner let through. Absent where no answer of a model is posted. */
   postAnswer?(command: DelegationCommand, text: string, context: IntegrationHandlerContext): Promise<void>;
+  /**
+   * Posts the files of such an answer where `postAnswer` posts the text (PAN-8250). It calls `arrived` once for each file
+   * that the place has, and throws `AnswerFilesRefused` when the service does not allow files.
+   */
+  postFiles?(command: DelegationCommand, files: readonly AnswerFile[], how: PostFilesHow, context: IntegrationHandlerContext): Promise<void>;
   /** Loads one file of the command (PAN-7891). Absent where the service brings only their number. */
   loadFile?(command: DelegationCommand, ref: ChatFileRef): ReturnType<ChatFileLoader>;
 }

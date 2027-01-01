@@ -182,7 +182,9 @@ describe('Prime Agent host (PAN-3668 WI-11)', () => {
     const sessionFile = join(agentDir, 'prime-sessions', 'file-uuid.jsonl');
     const child = new FakePrimeChild(standardResponder({ sessionFile, sessionId: 'id-uuid' }));
     const ctx = deps(child);
+    vi.stubEnv('GATEWAY_ACME_KEY', 'marker');
     await start(options(), ctx.deps);
+    vi.unstubAllEnvs();
 
     expect(token()).toMatch(/^[0-9a-f-]{36}$/);
     expect(readFileSync(join(agentDir, 'prime-agent-session-file'), 'utf8').trim()).toBe(sessionFile);
@@ -193,6 +195,8 @@ describe('Prime Agent host (PAN-3668 WI-11)', () => {
     const spawnArgs = ctx.spawnChild.mock.calls[0] as unknown as [string, string[], { cwd: string; env: NodeJS.ProcessEnv }];
     expect(spawnArgs[2].cwd).toBe(workspace);
     expect(spawnArgs[2].env.PI_SKIP_VERSION_CHECK).toBe('1');
+    expect(spawnArgs[2].env.PATH).toBe(process.env.PATH);
+    expect(spawnArgs[2].env.GATEWAY_ACME_KEY).toBeUndefined();
     expect(spawnArgs[1][spawnArgs[1].indexOf('--daemon-socket') + 1]).toMatch(/\/sockets\/pd-[0-9a-f]{16}\.sock$/);
   });
 

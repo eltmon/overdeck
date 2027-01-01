@@ -51,6 +51,26 @@ describe('shareCommand', () => {
     ]);
   });
 
+  it('adds the direct-connection note only for a share without the relay (PAN-8155)', async () => {
+    const note = 'Your free account connects viewers directly, without a relay. A viewer on a strict network may not get through.';
+    const snapshot = {
+      shortCode: VIEW.shortCode,
+      scope: VIEW.scope,
+      dataOwner: { githubId: 1, login: 'owner', avatarUrl: '' },
+      controllerGithubId: 1,
+      hostConnected: true,
+      participants: [],
+      blocked: [],
+    };
+    for (const relay of [false, true, undefined]) {
+      const io = captureIo();
+      const { deps: d } = deps(jsonResponse({ ...VIEW, snapshot: { ...snapshot, relay } }, 201));
+      await runCli(() => shareCommand('conv-name', {}, io, d));
+      expect(io.stdout.includes(note)).toBe(relay === false);
+      if (relay === false) expect(io.stdout.at(-1)).toBe(note);
+    }
+  });
+
   it('says the conversation is already shared on 200', async () => {
     const io = captureIo();
     const { deps: d } = deps(jsonResponse(VIEW, 200));

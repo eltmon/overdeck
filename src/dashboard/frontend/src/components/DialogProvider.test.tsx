@@ -156,6 +156,30 @@ describe('DialogProvider', () => {
       });
     });
 
+    it('focuses Cancel when the question asks for it, and keeps the color of its button', () => {
+      render(
+        <DialogProvider>
+          <TestConfirmComponent options={{ title: 'Merge', message: 'Merge?', confirmLabel: 'Merge to main', focusCancel: true }} onResult={vi.fn()} />
+        </DialogProvider>
+      );
+      fireEvent.click(screen.getByText('Open Confirm'));
+      expect(screen.getByText('Cancel')).toHaveFocus();
+      expect(screen.getByText('Merge to main').className).toMatch(/primary/i);
+    });
+
+    it('PAN-8036: the repeat of a held Enter presses no button of a question, a new Enter does', () => {
+      render(
+        <DialogProvider>
+          <TestConfirmComponent options={{ title: 'Start', message: 'Start?', confirmLabel: 'Proceed' }} onResult={vi.fn()} />
+        </DialogProvider>
+      );
+      fireEvent.click(screen.getByText('Open Confirm'));
+      // `fireEvent` says false when the default, the press of the button, was prevented.
+      expect(fireEvent.keyDown(screen.getByText('Proceed'), { key: 'Enter', repeat: true })).toBe(false);
+      expect(fireEvent.keyDown(screen.getByText('Cancel'), { key: 'Enter', repeat: true })).toBe(false);
+      expect(fireEvent.keyDown(screen.getByText('Proceed'), { key: 'Enter' })).toBe(true);
+    });
+
     it('focuses Confirm button for default variant', async () => {
       const onResult = vi.fn();
       render(

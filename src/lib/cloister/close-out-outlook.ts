@@ -15,8 +15,11 @@ export type CloseOutOutlook =
   | { status: 'not-live'; details: string }
   /** `since`: ISO time the delay counts from. The reader adds the delay, so a changed delay shows at once. */
   | { status: 'scheduled'; since: string }
-  /** `needsYou`: nothing but a person will move the issue. */
-  | { status: 'held'; reason: string; details: string; needsYou: boolean };
+  /**
+   * `needsYou`: nothing but a person will move the issue. `unfinished`: work of the issue is still open, and not only
+   * the close-out waits (a paused agent, a missed check). Then its merge releases no other issue (PAN-8314).
+   */
+  | { status: 'held'; reason: string; details: string; needsYou: boolean; unfinished?: true };
 
 type OutlookListener = (issueId: string, outlook: CloseOutOutlook | null) => void;
 
@@ -50,11 +53,11 @@ export function onCloseOutOutlookChanged(listener: OutlookListener): () => void 
 export function parseCloseOutOutlook(value: unknown): CloseOutOutlook | null | undefined {
   if (value === null) return null;
   if (typeof value !== 'object') return undefined;
-  const { status, details, since, reason, needsYou } = value as Record<string, unknown>;
+  const { status, details, since, reason, needsYou, unfinished } = value as Record<string, unknown>;
   if (status === 'not-live' && typeof details === 'string') return { status, details };
   if (status === 'scheduled' && typeof since === 'string' && Number.isFinite(Date.parse(since))) return { status, since };
   if (status === 'held' && typeof reason === 'string' && typeof details === 'string' && typeof needsYou === 'boolean') {
-    return { status, reason, details, needsYou };
+    return { status, reason, details, needsYou, ...(unfinished === true ? { unfinished } : {}) };
   }
   return undefined;
 }
@@ -85,5 +88,6 @@ export function heldOutlook(issueId: string, holds: readonly CloseOutHold[]): Cl
     details: `${texts.charAt(0).toUpperCase()}${texts.slice(1)}. ${howAHeldIssueCloses(issueId)}`,
     // With an open pull request, or after a reopen, the work goes on. A read that failed may hide either.
     needsYou: !has('open-pr') && !has('reopened') && !has('unreadable'),
+    unfinished: true,
   };
 }

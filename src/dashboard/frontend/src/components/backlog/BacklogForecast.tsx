@@ -5,6 +5,7 @@
  */
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { IssueAnchor } from '../issue-link/IssueAnchor';
 import type { SequenceWait } from './sequence';
 import type { RowStatus } from './list/rowStatus';
 import styles from './page/backlogPage.module.css';
@@ -39,7 +40,10 @@ export interface BacklogForecastProps {
 
 /** What a delayed issue waits for; null when only the order of the queue holds it. */
 export function forecastReason(reason: ForecastNode['waitReason']): string | null {
-  if (reason?.kind === 'blocked-by') return `After ${reason.blockers[0]} lands`;
+  if (reason?.kind === 'blocked-by') {
+    const first = reason.blockers[0]!;
+    return reason.landings?.[first]?.state.startsWith('main-') ? `After main is green for ${first}` : `After ${first} lands`;
+  }
   if (reason?.kind === 'zone-busy') return `After ${reason.holder}, same area: ${reason.zoneTitle}`;
   return null;
 }
@@ -74,21 +78,21 @@ export function BacklogForecast({ project = null, agents = 5, onSelectIssue, sta
   if (error || !data) return <div className={styles.empty}>The forecast could not be read{error ? `: ${error.message}` : ''}.</div>;
 
   const box = (node: ForecastNode, status: RowStatus) => (
-    <button
+    <IssueAnchor
       key={node.issue}
-      type="button"
+      issueId={node.issue}
       className={styles.box}
       data-testid="forecast-box"
       data-issue-id={node.issue}
       title={`${node.issue} ${node.title}: ${status.headline}${status.rest}`}
-      onClick={() => onSelectIssue(node.issue)}
+      onOpen={() => onSelectIssue(node.issue)}
     >
       <span className={styles.boxTitle}><span className={styles.boxId}>{node.issue}</span> {node.title}</span>
       <span className={styles.boxStatus} data-tone={status.tone}>
         <span aria-hidden className={styles.boxDot} />
         <span><b>{status.headline}</b>{status.rest}</span>
       </span>
-    </button>
+    </IssueAnchor>
   );
   const planned = (node: ForecastNode): RowStatus => ({ tone: 'wait', headline: forecastReason(node.waitReason) ?? 'Nothing holds it back', rest: '' });
   const section = (key: string, title: string, note: string, boxes: React.ReactNode) => (
@@ -129,17 +133,17 @@ export function BacklogForecast({ project = null, agents = 5, onSelectIssue, sta
                 {data.lanes.blocks.filter((block) => block.lane === lane).map((block) => {
                   const reason = forecastReason(block.waitReason) ?? turnWords(block, statusOf(block.issue));
                   return (
-                    <button
+                    <IssueAnchor
                       key={block.issue}
-                      type="button"
+                      issueId={block.issue}
                       className={styles.block}
                       style={{ left: block.start * UNIT, width: (block.end - block.start) * UNIT - 4 }}
                       title={`${block.issue} ${block.title}. ${reason}`}
-                      onClick={() => onSelectIssue(block.issue)}
+                      onOpen={() => onSelectIssue(block.issue)}
                     >
                       <span><span className={styles.boxId}>{block.issue}</span> {block.end - block.start > 1 ? block.title : ''}</span>
                       <small>{reason}</small>
-                    </button>
+                    </IssueAnchor>
                   );
                 })}
               </div>

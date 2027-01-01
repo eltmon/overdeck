@@ -11,7 +11,10 @@ import { relayStatusOf } from './relay-meter.ts';
 
 export const ACCOUNT_PATHS = { view: '/account-view', removeMachine: '/remove-machine', deleteAccount: '/delete-account', revokeDevice: '/revoke-device' } as const;
 
-/** Every table of the Directory DO; `/delete-account` empties each one and keeps the schema (D-6). */
+/**
+ * Every table of the Directory DO; `/delete-account` empties each one and keeps the schema (D-6). Rows of
+ * `integration_installs` whose uninstall failed stay for the next call (PAN-7695).
+ */
 export const ACCOUNT_TABLES = [
   'machines',
   'meta',
@@ -29,6 +32,8 @@ export const ACCOUNT_TABLES = [
   // PAN-6957: the browser bound to each install state.
   'integration_state_owners',
   'integration_events',
+  // PAN-7695: the uninstalls of removed machines that are tried again.
+  'integration_removals',
   // PAN-5022: phone notification-preferences boxes held for machines.
   'held_prefs',
 ] as const;

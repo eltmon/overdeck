@@ -10,13 +10,14 @@
  * This module uses Web APIs only; src/index.ts owns the `cloudflare:workers` import.
  */
 import { nextCheckDue, recheckDevice, recheckIntervalMs } from './device-recheck.ts';
+import { frameAllowed } from './frame-limit.ts';
 import { turnMintAllowed } from './turn-mint-limit.ts';
 import type { IceServer, ServiceToHostFrame, ServiceToViewerFrame, ShareIdentity } from '../../../packages/contracts/src/sharing.ts';
 import { timingSafeEqualHex } from './codes.ts';
 import type { Deps, Env, RoomInitBody, RoomStatusBody } from './env.ts';
 import { HDR_HOST_TOKEN_HASH, HDR_IDENTITY, INTERNAL, parseTurnConfig } from './env.ts';
 import { decodeHostFrame, decodeViewerFrame } from './protocol.ts';
-import { fetchIceServers } from './turn.ts';
+import { fetchIceServers, STUN_ONLY_ICE_SERVERS } from './turn.ts';
 import {
   createRoom,
   HOST_RECONNECT_WINDOW_MS,
@@ -90,6 +91,8 @@ function safeClose(ws: WebSocket, code: number, reason: string): void {
 
 export class RoomHost {
   private record: RoomRecord | null = null;
+  /** PAN-8155: sockets closed for too many messages; whatever they still send is dropped. */
+  private readonly overLimit = new WeakSet<WebSocket>();
 
   constructor(
     private readonly ctx: DurableObjectState,
@@ -124,7 +127,9 @@ export class RoomHost {
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const attachment = ws.deserializeAttachment() as Attachment | null;
-    if (!attachment) return;
+    if (!attachment || this.overLimit.has(ws)) return;
+    // Beside the frame, never before it: a limiter call that delayed one frame could let the next overtake it.
+    this.ctx.waitUntil(this.enforceFrameLimit(ws, attachment));
     if (attachment.role === 'host') {
       const decoded = decodeHostFrame(message);
       if (!decoded.ok) return safeSend(ws, { type: 'error', code: decoded.code });
@@ -135,6 +140,17 @@ export class RoomHost {
     const decoded = decodeViewerFrame(message);
     if (!decoded.ok) return safeSend(ws, { type: 'error', code: decoded.code });
     await this.apply({ kind: 'viewer-frame', githubId: attachment.identity.githubId, frame: decoded.frame });
+  }
+
+  /**
+   * PAN-8155: closes a socket with 1008 once its GitHub user is over FRAME_LIMIT. Host and viewer
+   * count apart, so nobody in the lobby can use up the host's messages.
+   */
+  private async enforceFrameLimit(ws: WebSocket, attachment: Attachment): Promise<void> {
+    const githubId = attachment.role === 'host' ? this.record?.dataOwner.githubId : attachment.identity.githubId;
+    if (githubId === undefined || (await frameAllowed(this.env.FRAME_LIMIT, `${attachment.role}:${githubId}`))) return;
+    this.overLimit.add(ws);
+    safeClose(ws, 1008, 'too many messages');
   }
 
   private recheckInterval(): number {
@@ -216,7 +232,7 @@ export class RoomHost {
     if (this.record) return new Response(null, { status: 409 });
     const body = (await req.json()) as RoomInitBody;
     const record = createRoom(
-      { shortCode: body.shortCode, scope: body.scope, dataOwner: body.dataOwner, hostTokenHash: body.hostTokenHash },
+      { shortCode: body.shortCode, scope: body.scope, dataOwner: body.dataOwner, hostTokenHash: body.hostTokenHash, relay: body.relay },
       body.createdAt,
     );
     await this.ctx.storage.put(STORAGE_KEY, record);
@@ -334,12 +350,19 @@ export class RoomHost {
     }
   }
 
-  /** Mints TURN credentials for the host or an admitted viewer; any failure is `turn_unavailable`. */
+  /**
+   * Mints TURN credentials for the host or an admitted viewer; any failure is `turn_unavailable`.
+   * A room whose host has no relay (PAN-8155) gets STUN only, with no mint and nothing counted.
+   */
   private async sendIceServers(target: 'host' | { githubId: number }): Promise<void> {
+    const tag = target === 'host' ? HOST_TAG : viewerTag(target.githubId);
+    if (this.record?.relay === false) {
+      for (const ws of this.ctx.getWebSockets(tag)) safeSend(ws, { type: 'ice-servers', iceServers: STUN_ONLY_ICE_SERVERS });
+      return;
+    }
     // PAN-5701: the cap is per GitHub user across every room, so many rooms do not multiply it.
     const githubId = target === 'host' ? this.record?.dataOwner.githubId : target.githubId;
     if (githubId !== undefined && !(await turnMintAllowed(this.env.TURN_MINT_LIMIT, githubId))) {
-      const tag = target === 'host' ? HOST_TAG : viewerTag(target.githubId);
       for (const ws of this.ctx.getWebSockets(tag)) safeSend(ws, { type: 'error', code: 'turn_unavailable' });
       return;
     }
@@ -347,7 +370,6 @@ export class RoomHost {
     const frame: { type: 'ice-servers'; iceServers: IceServer[] } | { type: 'error'; code: 'turn_unavailable' } = result.ok
       ? { type: 'ice-servers', iceServers: result.iceServers }
       : { type: 'error', code: 'turn_unavailable' };
-    const tag = target === 'host' ? HOST_TAG : viewerTag(target.githubId);
     for (const ws of this.ctx.getWebSockets(tag)) safeSend(ws, frame);
   }
 }

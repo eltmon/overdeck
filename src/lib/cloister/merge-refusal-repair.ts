@@ -3,6 +3,8 @@
  *
  * - A workflow file that GitHub does not let Overdeck write: the issue's agent
  *   is asked once per head to merge the target branch.
+ * - A workspace that is not at the reviewed head (PAN-8279): the agent is asked
+ *   once per head to push its commits for a review, or to catch up.
  * - No agent, or nothing moved for 45 minutes: `merge.refusal-escalated`, which
  *   puts the issue in "Needs you".
  * - A merge that is tried again for 45 minutes: the same entry. The tries go on.
@@ -67,10 +69,14 @@ function knownPullRequest(prUrl: string | null): { open: boolean; head: string |
   return known ? { open: known.value.state === 'open', head: shortHead(known.value.headSha) } : null;
 }
 
+function pullRequestName(refusal: MergeRefusal): string {
+  const pr = /\/pull\/(\d+)/.exec(refusal.prUrl ?? '')?.[1];
+  return pr ? `PR #${pr}` : 'the pull request';
+}
+
 export function buildWorkflowMergePrompt(issueId: string, refusal: MergeRefusal): string {
   const files = refusal.workflowFiles?.files.join(', ') || 'a workflow file';
-  const pr = /\/pull\/(\d+)/.exec(refusal.prUrl ?? '')?.[1];
-  const pullRequest = pr ? `PR #${pr}` : 'the pull request';
+  const pullRequest = pullRequestName(refusal);
   const operatorPushes = issuePushPolicy(issueId) === 'operator'; // PAN-7128: only the operator pushes this branch.
   return [
     `MERGE MAIN INTO YOUR BRANCH: ${pullRequest} of ${issueId}${refusal.head ? ` (head ${refusal.head})` : ''} is approved, but GitHub refuses to merge it.`,
@@ -85,6 +91,28 @@ export function buildWorkflowMergePrompt(issueId: string, refusal: MergeRefusal)
     '',
     'If GitHub refuses your push for the same reason, do not try another credential. Run:',
     `pan ask ${issueId} "${pullRequest} is approved and stuck: GitHub does not let Overdeck change ${files}. Please open it on GitHub and press Merge there." --option "I have merged it" --option "Leave it open"`,
+  ].join('\n');
+}
+
+/** PAN-8279: the agent never presses Merge itself; it gets a review of its commits, or asks the operator. */
+export function buildUnreviewedWorkspacePrompt(issueId: string, refusal: MergeRefusal): string {
+  const pullRequest = pullRequestName(refusal);
+  const operatorPushes = issuePushPolicy(issueId) === 'operator'; // PAN-7128: only the operator pushes this branch.
+  const branch = 'origin/$(git branch --show-current)';
+  return [
+    `YOUR WORKSPACE STOPS THE MERGE: ${pullRequest} of ${issueId}${refusal.head ? ` (head ${refusal.head})` : ''} is approved, but it was not merged.`,
+    `The reason: ${refusal.reason}`,
+    '',
+    '0. If the issue has several repositories, do this in the one that the reason names.',
+    '1. Commit or discard any uncommitted work first (never git stash).',
+    '2. Run `git fetch origin`, then `git status -sb`. It says whether the workspace is ahead of the pushed branch or behind it.',
+    '3. Ahead: these commits need a review. First undo with `git revert` what does not belong to the issue. '
+      + `If the workspace is behind as well, run \`git merge ${branch}\`. `
+      + (operatorPushes
+        ? `Commit locally, then run \`pan done ${issueId}\`; the operator pushes the new head.`
+        : `Push the branch, then run \`pan review request ${issueId}\`. The new head needs a fresh approval and green checks.`),
+    `4. Behind only, or at the same commit: run \`git merge --ff-only ${branch}\`, then:`,
+    `pan ask ${issueId} "${pullRequest} is approved, and its workspace is at its head again. Please press Merge on the issue page." --option "I have merged it" --option "Leave it open"`,
   ].join('\n');
 }
 
@@ -111,7 +139,7 @@ async function settle(issueId: string, workspacePath: string, deps: MergeRefusal
   if (refusal.passing) {
     return now - Date.parse(refusal.passing.since) >= PASSING_REASON_LIMIT_MS ? escalate(`still ${refusal.passing.reason} after 45 minutes`) : null;
   }
-  if (!refusal.workflowFiles) return null; // "Needs you" shows it already.
+  if (!refusal.workflowFiles && !refusal.unreviewedWorkspace) return null; // "Needs you" shows it already.
   // The new head is there, and its review and checks are under way.
   if (known?.head && refusal.head && known.head !== refusal.head) return null;
 
@@ -126,10 +154,11 @@ async function settle(issueId: string, workspacePath: string, deps: MergeRefusal
   }
   const target = await (deps.resolveTarget ?? resolveIssueFeedbackTarget)(issueId);
   if ('needsYou' in target) return escalate('no agent can be reached');
+  const prompt = refusal.workflowFiles ? buildWorkflowMergePrompt(issueId, refusal) : buildUnreviewedWorkspacePrompt(issueId, refusal);
   let failure: string | null = null;
   try {
     const key = `merge-refusal:${issueId.toLowerCase()}:${refusal.head ?? refusal.at}`;
-    const outcome = await (deps.deliver ?? deliverRepair)(target.agentId, buildWorkflowMergePrompt(issueId, refusal), key, SOURCE);
+    const outcome = await (deps.deliver ?? deliverRepair)(target.agentId, prompt, key, SOURCE);
     if (!outcome.delivered && !outcome.queuedToMail) failure = outcome.reason ?? 'delivery was not accepted';
   } catch (error) {
     failure = error instanceof Error ? error.message : String(error);
@@ -139,7 +168,7 @@ async function settle(issueId: string, workspacePath: string, deps: MergeRefusal
     return escalate('no agent can be reached');
   }
   append(workspacePath, { type: 'merge.repair-requested', issueId, source: SOURCE, data: { agentId: target.agentId, ...(refusal.head ? { head: refusal.head } : {}) } });
-  return `asked ${target.agentId} to merge main`;
+  return `asked ${target.agentId} ${refusal.workflowFiles ? 'to merge main' : 'about its workspace, which is not at the reviewed head'}`;
 }
 
 /** Look through every journal once, a few at a time. */

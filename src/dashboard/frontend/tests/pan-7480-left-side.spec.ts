@@ -183,8 +183,8 @@ test.describe('the menu', () => {
     await expect(page.getByTestId('sidebar-work-dot')).toBeVisible();
     await expect(page.getByTestId('sidebar-usage')).toHaveAccessibleName('Usage, 93% used');
 
-    await page.getByTestId('sidebar-orders').hover();
-    await expect(page.getByRole('tooltip')).toHaveText('Order books');
+    await page.getByTestId('sidebar-backlog').hover();
+    await expect(page.getByRole('tooltip')).toHaveText('Backlog');
     await page.mouse.move(900, 500);
     await page.getByTestId('sidebar-bots').focus();
     await page.keyboard.press('Tab');
@@ -472,8 +472,8 @@ test.describe('links', () => {
           await page.getByTestId('project-switcher-row-Beta').click();
           await expect(page.getByTestId('project-switcher-name')).toHaveText('Beta');
         } else {
-          await page.getByTestId('left-menu').getByRole('button', { name: 'Order books' }).click();
-          await expect(page).toHaveURL(/\/orders/);
+          await page.getByTestId('left-menu').getByRole('button', { name: 'Backlog' }).click();
+          await expect(page).toHaveURL(/\/backlog$/);
         }
         await page.goBack();
       }

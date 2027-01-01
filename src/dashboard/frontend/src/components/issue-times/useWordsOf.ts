@@ -37,6 +37,14 @@ export function useStandingOf(): StandingOf {
   };
 }
 
+/** True until the agents, the conversations and the states are read: the words of a list can still change (PAN-8276). */
+export function useStandingsReading(): boolean {
+  const statesLoaded = useDashboardStore((state) => state.bootstrapComplete);
+  const { sessionTreesLoaded } = useDeckProjects({ poll: false });
+  const { loaded } = useIssueBuilders();
+  return !(sessionTreesLoaded && loaded && statesLoaded);
+}
+
 /** The words of each issue. */
 export function useWordsOf(): WordsOf {
   const derivedById = useDashboardStore((state) => state.derivedIssueStateByIssueId);

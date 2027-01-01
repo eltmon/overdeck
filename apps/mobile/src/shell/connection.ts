@@ -54,7 +54,7 @@ export class ConnectionError extends Error {
 
 export const connectionText = {
   directoryOffline: () => 'Not connected to overdeck.ai.',
-  noPath: (label: string) => `No direct path to ${label}. Install Tailscale on it or use the relay plan.`,
+  noPath: (label: string) => `No direct path to ${label}. Install Tailscale on it and on this phone.`,
   removed: (label: string) => `This phone was removed from ${label}. Pair again.`,
   pairingRefused: (label: string) => `This pairing code expired or was already used. Create a new one on ${label}.`,
   identity: (label: string) => `${label} did not prove the identity in the pairing code. Pair again from its Settings.`,

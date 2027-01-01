@@ -21,6 +21,20 @@ describe('whyNotRunning', () => {
     ]);
   });
 
+  it('says how far a merged blocker is, and still that it is parked (PAN-8314)', () => {
+    const nodes = (state = {}) => [node('A-1', { blockers: ['A-2'], landings: { 'A-2': { state: 'main-checking' } } }), node('A-2', { state })];
+    const words = { 'A-2': 'Parked' };
+    expect(why(nodes(), [needs('A-2', 'A-1')], {}, words)).toEqual(['A-2 (merged, main is being checked) must land first.']);
+    expect(why(nodes({ parked: true }), [needs('A-2', 'A-1')], {}, words)).toEqual(['A-2 (Parked) must land first.']);
+  });
+
+  it('says once that the work before it was taken back, also of an issue in flight (PAN-8314)', () => {
+    const own = node('A-1', { blockers: ['A-2'], landings: { 'A-2': { state: 'taken-back' } }, takenBack: ['A-2', 'A-3'] });
+    const note = (id: string) => `${id}, which came before it, was taken back.`;
+    expect(why([own, node('A-2'), node('A-3')], [needs('A-2', 'A-1')], {})).toEqual(['A-2 (taken back) must land first.', note('A-3')]);
+    expect(why([own, node('A-2'), node('A-3')], [needs('A-2', 'A-1')], { group: null }).slice(-2)).toEqual([note('A-2'), note('A-3')]);
+  });
+
   it('says when the whole epic waits', () => {
     const nodes = [node('A-1', { blockers: ['A-2'] }), node('A-2'), node('A-9', { isEpic: true })];
     expect(why(nodes, [child('A-9', 'A-1'), needs('A-2', 'A-9')], {}, { 'A-2': 'In review' })).toEqual(['A-2 (In review) must land first, because all of A-9 waits for it.']);

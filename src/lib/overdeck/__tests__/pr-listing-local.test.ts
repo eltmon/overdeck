@@ -27,6 +27,9 @@ import { SimulatedGh } from '../../github-state/__tests__/simulated-gh.js';
 import { SimulatedGitHub } from '../../github-state/__tests__/simulated-github.js';
 import { setGitHubLocalState } from '../../github-state/local-state.js';
 import { localStateFrom } from '../../github-state/local-view.js';
+import type { LocalPullRequest } from '../../github-state/local-state.js';
+import { GitHubStateStore } from '../../github-state/store.js';
+import { factsFromRest } from '../../github-state/types.js';
 import { isTransientForgeFailure, listOpenPullRequestsSnapshot } from '../../pipeline-membership-gather.js';
 import { choosePrForBranch, prFromGhRow } from '../derived-issue-state.js';
 import { withCiNone } from '../github-member-prs.js';
@@ -34,7 +37,7 @@ import {
   type GhPrRow, invalidateRepoPullRequests, isPartialListing, listRepoPullRequests, peekPullRequestIssueIds, peekRepoPullRequests, readOpenRepoPullRequests,
   readOpenRepoPullRequestsNow, readRepoPullRequests, readRepoPullRequestsStaleOk,
 } from '../pr-listing.js';
-import { keepFinishedPullRequests, onOlderPullRequests, resetLocalListingForTests } from '../pr-listing-local.js';
+import { keepFinishedPullRequests, onOlderPullRequests, resetLocalListingForTests, rowFromLocal } from '../pr-listing-local.js';
 
 const REPO = 'O/Repo';
 const PATH = '/projects/repo';
@@ -121,6 +124,15 @@ describe('the same rows as the old listing', () => {
     expect(comparable(await readRepoPullRequestsStaleOk(PATH))).toEqual(old.all);
     expect(gh.count()).toBe(before);
   });
+});
+
+it('a row has the lines that name the ticket: known, empty, too long, and not known (PAN-8314)', () => {
+  const lines = (body?: string | null) => {
+    const record = new GitHubStateStore().applyPr(REPO, factsFromRest({ number: 1, state: 'closed', merged: true, ...(body === undefined ? {} : { body }) }))!;
+    const row = rowFromLocal(REPO, { ...record, checkRows: [], checksRead: false } as LocalPullRequest);
+    return 'referenceLines' in row ? row.referenceLines : 'absent';
+  };
+  expect([lines('Closes #8314'), lines('A text.'), lines(null), lines(`Closes #1 ${'x'.repeat(2_000)}`), lines()]).toEqual(['Closes #8314', '', '', null, 'absent']);
 });
 
 describe('what is not known', () => {

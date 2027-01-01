@@ -1,14 +1,18 @@
+/**
+ * The Board of Work: the strip "Needs you" and one column per group. Which issues show, and in which
+ * group, comes from `selectWorkIssues` through `work/WorkIssues.tsx`, the same as for the List (PAN-8035).
+ */
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useDashboardStore, selectAgents, selectIssuesByCycle } from '../lib/store';
+import { useDashboardStore, selectAgents } from '../lib/store';
 import {
   DndContext,
   DragOverlay,
   closestCorners,
   useDroppable,
 } from '@dnd-kit/core';
-import { Issue, Agent, STATUS_ORDER, STATUS_LABELS, CanonicalState } from '../types';
-import { Tag } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import { Issue, Agent, STATUS_LABELS, CanonicalState } from '../types';
 // PAN-1048 — SpecialistAgent type retired; specialist-style indicators now
 // derive directly from role-tagged AgentSnapshots (review / test / ship).
 import { openIssuePlanDialog } from '../lib/planDialogStore';
@@ -18,8 +22,9 @@ import { cleanupWorkspace } from '../lib/cleanupWorkspace';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 import { getIssueWorkAgentMap } from '../lib/workAgents';
 import { useBulkSelection } from '../hooks/useBulkSelection';
-import { useProjectResolver } from '../lib/selectors/projectOf';
-import { matchesWorkQuery } from '../lib/work/workRoute';
+import { pauseAfterFailure } from '../lib/readAgain';
+import { NO_WORK_FILTERS, type WorkFilters } from '../lib/work/workFilters';
+import type { WorkGroup } from '../lib/work/workIssues';
 import { BulkActionBar } from './BulkActionBar';
 import { BulkCloseOutDialog } from './BulkCloseOutDialog';
 import { BulkCloseOutProgress, type BulkCloseResult } from './BulkCloseOutProgress';
@@ -33,31 +38,18 @@ import {
 } from './KanbanBoard/dialogs';
 import { DragOverlayCard } from './KanbanBoard/cards';
 import { ColumnContent } from './KanbanBoard/columns';
-import { CanceledListView } from './KanbanBoard/CanceledListView';
-import { buildBoardColumns } from './KanbanBoard/planColumns';
 import { NeedsYouStrip } from './KanbanBoard/NeedsYouStrip';
-import { useStandingOf } from './issue-times/useWordsOf';
+import { useStandingOf, useStandingsReading } from './issue-times/useWordsOf';
 import { BoardColumnNav } from './KanbanBoard/BoardColumnNav';
 import { useDragDrop } from './KanbanBoard/hooks/useDragDrop';
-import { KanbanFilterBar, VirtualizedIssueList } from './KanbanBoard/views';
-import {
-  COLUMN_COLORS,
-  applyDerivedStateToIssue,
-
-  generateMockRallyData,
-  groupByCanceledType,
-  groupByLabels,
-  groupByProject,
-  groupByStatus,
-} from './KanbanBoard/kanban-utils';
-import type { CycleFilter, IssueCost, PlanningState } from './KanbanBoard/types';
+import { DoneMore } from './work/DoneMore';
+import { COLUMN_COLORS, applyDerivedStateToIssue } from './KanbanBoard/kanban-utils';
+import type { IssueCost, PlanningState } from './KanbanBoard/types';
 
 export {
   applyDerivedStateToIssue,
   getPipelineCallToAction,
   groupByCanceledType,
-  groupByLabels,
-  groupByStatus,
   shouldShowAgentDoneBadge,
   shouldShowReviewReadyBadge,
 } from './KanbanBoard/kanban-utils';
@@ -68,25 +60,23 @@ export {
   DraggableCardWrapper,
   FeatureCard,
   IssueCard,
-  ListIssueRow,
 } from './KanbanBoard/cards';
 
 export type { IssueCost } from './KanbanBoard/types';
 
-// Fetch costs for all issues
+// Fetch costs for all issues. It throws when the read fails, so that the costs stay on the cards.
 async function fetchIssueCosts(): Promise<Record<string, IssueCost>> {
-  try {
-    const costMap: Record<string, IssueCost> = {};
-    for (const issue of await fetchCostsByIssue()) {
-      costMap[issue.issueId.toLowerCase()] = issue as unknown as IssueCost;
-    }
-    return costMap;
-  } catch {
-    return {};
+  const costMap: Record<string, IssueCost> = {};
+  for (const issue of await fetchCostsByIssue()) {
+    costMap[issue.issueId.toLowerCase()] = issue as unknown as IssueCost;
   }
+  return costMap;
 }
 
 interface KanbanBoardProps {
+  /** The groups of `selectWorkIssues`: one column each. */
+  groups: readonly WorkGroup[];
+  filters?: WorkFilters;
   selectedIssue?: string | null;
   onSelectIssue?: (issueId: string | null) => void;
   bulkSelectedIds?: Set<string>;
@@ -107,21 +97,16 @@ interface UndoEntry {
 
 const openPlanWindow = (issue: Issue) => openIssuePlanDialog(issue.identifier);
 
-export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssue: externalOnSelectIssue, bulkSelectedIds, onBulkToggle, onBulkSelectAll, onBulkDeselectAll, keyboardShortcutsDisabled = false, project = null, query = '' }: KanbanBoardProps) {
+export function KanbanBoard({ groups, filters = NO_WORK_FILTERS, selectedIssue: externalSelectedIssue, onSelectIssue: externalOnSelectIssue, bulkSelectedIds, onBulkToggle, onBulkSelectAll, onBulkDeselectAll, keyboardShortcutsDisabled = false, project = null, query = '' }: KanbanBoardProps) {
   const queryClient = useQueryClient();
   const [internalSelectedIssue, setInternalSelectedIssue] = useState<string | null>(null);
   // PAN-1234: keyboard navigation focus target on the Board lens.
   const [focusedIssueId, setFocusedIssueId] = useState<string | null>(null);
-  const resolver = useProjectResolver();
   const [tasksDialogIssue, setTasksDialogIssue] = useState<Issue | null>(null); // Tasks viewer
-  const [cycleFilter, setCycleFilter] = useState<CycleFilter>('current'); // Default to current cycle
-  const [includeCompleted, setIncludeCompleted] = useState(false);
-  // PAN-2908 C-BOARD: the Done column collapses to the cycle's recent N
-  // (planColumns cap); this expands it on demand.
-  const [showAllDone, setShowAllDone] = useState(false);
   const boardRef = useRef<HTMLDivElement>(null); // PAN-7061: scroll target for BoardColumnNav
 
   const standingOf = useStandingOf();
+  const standingsReading = useStandingsReading();
   // Rally feature expand/collapse state (lifted from ColumnContent for expand/collapse all)
   const [collapsedFeatures, setCollapsedFeatures] = useState<Set<string>>(new Set());
 
@@ -158,18 +143,17 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
   const onSelectIssue = externalOnSelectIssue || setInternalSelectedIssue;
 
   // Event-sourced state from Zustand store (PAN-433 read model)
-  const issues = useDashboardStore(selectIssuesByCycle(cycleFilter, includeCompleted)) as unknown as Issue[];
   const {
     activeDragIssue,
-    activeDragStatus,
+    activeDragGroup,
     activeOverId,
-    columnOrderOverrides,
+    columns: groupColumns,
     dropAnimation,
     handleDragEnd,
     handleDragOver,
     handleDragStart,
     sensors,
-  } = useDragDrop(issues);
+  } = useDragDrop(groups, filters.sort);
   const agents = useDashboardStore(selectAgents) as unknown as Agent[];
   const openIssue = useDashboardStore((state) => state.openIssue);
   const openXbriefViewer = useDashboardStore((state) => state.openXbriefViewer);
@@ -182,9 +166,15 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
     [agents],
   );
   const derivedIssueStateByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId);
+  // A merged issue says so on its card, also while the tracker does not know it.
+  const columns = groupColumns.map((column) => ({
+    ...column,
+    issues: column.issues.map((issue) => applyDerivedStateToIssue(issue, derivedIssueStateByIssueId[issue.identifier])),
+  }));
+  const issues = columns.flatMap((column) => column.issues);
 
   // Bulk selection state — key based on filters so selection survives data refreshes
-  const internalBulkSelection = useBulkSelection(`${cycleFilter}-${includeCompleted}-${project ?? ''}-${query}`);
+  const internalBulkSelection = useBulkSelection(JSON.stringify([project, query, filters.show, filters.phase, filters.blocked, filters.noPr, filters.ready, filters.closedOut]));
   const bulkSelection = useMemo(() =>
     bulkSelectedIds && onBulkToggle && onBulkSelectAll && onBulkDeselectAll
       ? { selectedIds: bulkSelectedIds, toggle: onBulkToggle, selectAll: onBulkSelectAll, deselectAll: onBulkDeselectAll, clear: () => onBulkDeselectAll(Array.from(bulkSelectedIds)), isSelected: (id: string) => bulkSelectedIds.has(id), count: bulkSelectedIds.size }
@@ -238,25 +228,21 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
     },
   });
 
-  // Memoize selected issues and active-agent filtering — pre-index agents by issueId for O(1) lookup
-  const selectedIssues = useMemo(
-    () => issues.filter(i => bulkSelection.isSelected(i.identifier)),
-    [issues, bulkSelection]
-  );
-  const issuesWithAgents = useMemo(() => {
-    // Build a Set of issueIds that have at least one active agent
-    const selectedIssueById = new Map(selectedIssues.map(issue => [issue.identifier.toLowerCase(), issue]));
-    const activeAgentIssueIds = new Set<string>();
-    for (const agent of agents) {
-      if (!agent.issueId || agent.status === 'dead' || agent.status === 'stopped' || agent.status === 'failed') continue;
-      const issue = selectedIssueById.get(agent.issueId.toLowerCase());
-      if (agent.paused && derivedIssueStateByIssueId[issue?.identifier ?? '']?.state === 'merged') continue;
-      activeAgentIssueIds.add(agent.issueId.toLowerCase());
-    }
-    return selectedIssues.filter(issue => activeAgentIssueIds.has(issue.identifier.toLowerCase()));
-  }, [selectedIssues, agents]);
+  // The React Compiler memoizes this component. A manual memo with other dependencies than it finds
+  // makes it skip the whole Board (reactCompilerCoverage.test.ts).
+  const selectedIssues = issues.filter(i => bulkSelection.isSelected(i.identifier));
+  // The issues that have at least one active agent; the Map and the Set keep the lookup O(1).
+  const selectedIssueById = new Map(selectedIssues.map(issue => [issue.identifier.toLowerCase(), issue]));
+  const activeAgentIssueIds = new Set<string>();
+  for (const agent of agents) {
+    if (!agent.issueId || agent.status === 'dead' || agent.status === 'stopped' || agent.status === 'failed') continue;
+    const issue = selectedIssueById.get(agent.issueId.toLowerCase());
+    if (agent.paused && derivedIssueStateByIssueId[issue?.identifier ?? '']?.state === 'merged') continue;
+    activeAgentIssueIds.add(agent.issueId.toLowerCase());
+  }
+  const issuesWithAgents = selectedIssues.filter(issue => activeAgentIssueIds.has(issue.identifier.toLowerCase()));
 
-  const handleBulkCloseOut = useCallback(() => {
+  const handleBulkCloseOut = () => {
     setAsksBulkCloseOut(false);
     const issuesWithoutAgents = selectedIssues.filter(i => !issuesWithAgents.some(wa => wa.identifier === i.identifier));
     const ids = issuesWithoutAgents.map(i => i.identifier);
@@ -271,7 +257,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
     if (ids.length > 0) {
       bulkCloseOutMutation.mutate(ids);
     }
-  }, [selectedIssues, issuesWithAgents, bulkCloseOutMutation]);
+  };
 
   const handleCloseProgress = useCallback(() => {
     setShowBulkProgress(false);
@@ -405,130 +391,31 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
     queryKey: ['issueCosts'],
     queryFn: fetchIssueCosts,
     staleTime: 10000,
-    refetchInterval: 60_000,
+    ...pauseAfterFailure(60_000),
   });
 
-  // PAN-6510: the shared Work filters — one registered project key and the search text.
-  const filteredIssuesBase = useMemo(() => (issues ?? []).filter((issue) =>
-    (!project || resolver.issue(issue.identifier) === project) && matchesWorkQuery([issue.identifier, issue.title], query),
-  ), [issues, project, query, resolver]);
-
-  const filteredIssuesWithReviewState = useMemo(() => (
-    filteredIssuesBase.map((issue) => applyDerivedStateToIssue(issue, derivedIssueStateByIssueId[issue.identifier]))
-  ), [filteredIssuesBase, derivedIssueStateByIssueId]);
-
-  // Inject mock Rally data for visual testing (?mockRally=true)
-  const mockRallyEnabled = useMemo(() => {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('mockRally') === 'true';
-  }, []);
-
-  const filteredIssues = useMemo(() => {
-    if (!mockRallyEnabled) return filteredIssuesWithReviewState;
-    return [...filteredIssuesWithReviewState, ...generateMockRallyData()];
-  }, [filteredIssuesWithReviewState, mockRallyEnabled]);
-
-  // Detect if any filtered issues use Rally hierarchy (for expand/collapse all button)
-  const hasAnyRallyHierarchy = useMemo(() =>
-    filteredIssues.some(i => i.artifactType?.includes('PortfolioItem')),
-    [filteredIssues]
-  );
-
-  // Collect all feature identifiers for expand/collapse all
-  const allFeatureIds = useMemo(() =>
-    filteredIssues
-      .filter(i => i.artifactType?.includes('PortfolioItem'))
-      .map(i => i.identifier),
-    [filteredIssues]
-  );
-
-  const expandAllFeatures = useCallback(() => {
-    setCollapsedFeatures(new Set());
-  }, []);
-
-  const collapseAllFeatures = useCallback(() => {
-    setCollapsedFeatures(new Set(allFeatureIds));
-  }, [allFeatureIds]);
-
+  // The Rally features, for the button that opens and closes all of them.
+  const allFeatureIds = issues.filter((issue) => issue.artifactType?.includes('PortfolioItem')).map((issue) => issue.identifier);
   const allExpanded = collapsedFeatures.size === 0;
-
-  const refreshTrackers = useCallback(async () => {
-    try {
-      await fetch('/api/trackers/refresh', { method: 'POST' });
-      await refreshDashboardState(queryClient);
-    } catch (e) {
-      console.error('Refresh failed:', e);
-    }
-  }, [queryClient]);
 
   const issueWorkAgentsById = useMemo(() => getIssueWorkAgentMap(agents), [agents]);
 
-  // Group by labels for list view - MUST be before any conditional returns (Rules of Hooks)
-  const groupedByLabels = useMemo(() => groupByLabels(filteredIssues), [filteredIssues]);
-  const groupedByProject = useMemo(() => groupByProject(filteredIssues), [filteredIssues]);
-  const groupedByCanceledType = useMemo(() => groupByCanceledType(filteredIssues), [filteredIssues]);
-
-
-  const grouped = useMemo(() => groupByStatus(filteredIssues, includeCompleted), [filteredIssues, includeCompleted]);
-
   // Planning-state is embedded in each issue from the /api/issues response
   // (computed server-side via cheap filesystem checks). No per-card fetches needed.
-  const planningStateById = useMemo(() => {
-    const map: Record<string, PlanningState> = {};
-    for (const issue of filteredIssues) {
-      map[issue.identifier] = {
-        hasPlan: issue.hasPlan ?? false,
-        hasTasks: issue.hasTasks ?? false,
-        planningComplete: issue.planningComplete ?? false,
-      };
-    }
-    return map;
-  }, [filteredIssues]);
+  const planningStateById: Record<string, PlanningState> = Object.fromEntries(issues.map((issue) => [issue.identifier, {
+    hasPlan: issue.hasPlan ?? false,
+    hasTasks: issue.hasTasks ?? false,
+    planningComplete: issue.planningComplete ?? false,
+  }]));
 
-  // Sort Todo: planning-complete first, then updatedAt desc
-  const sortedGrouped = useMemo(() => {
-    const result = { ...grouped };
-    if (result.todo) {
-      result.todo = [...result.todo].sort((a, b) => {
-        const aReady = planningStateById[a.identifier]?.planningComplete ? 1 : 0;
-        const bReady = planningStateById[b.identifier]?.planningComplete ? 1 : 0;
-        if (aReady !== bReady) return bReady - aReady;
-        return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
-      });
-    }
+  // Only issues with a branch at work have a stack. Asking for every issue made the address too long
+  // for the server: 1961 IDs gave 21 KB, and it answered 431.
+  const stackIssueIds = columns.filter((column) => column.id === 'building' || column.id === 'review').flatMap((column) => column.issues.map((issue) => issue.identifier));
+  const stackHealthByIssue = useWorkspaceStackHealthQuery(stackIssueIds, pauseAfterFailure(30_000)).data?.workspaces ?? {};
 
-    for (const status of Object.keys(result)) {
-      const order = columnOrderOverrides[status];
-      if (!order) continue;
-      const rank = new Map(order.map((id, index) => [id, index]));
-      result[status] = [...result[status]].sort((a, b) => {
-        const aRank = rank.get(a.identifier) ?? Number.MAX_SAFE_INTEGER;
-        const bRank = rank.get(b.identifier) ?? Number.MAX_SAFE_INTEGER;
-        if (aRank !== bRank) return aRank - bRank;
-        return 0;
-      });
-    }
-
-    return result;
-  }, [columnOrderOverrides, grouped, planningStateById]);
-
-  const kanbanIssueIds = useMemo(() => {
-    if (cycleFilter === 'all' || cycleFilter === 'backlog' || cycleFilter === 'canceled') return [];
-    return STATUS_ORDER
-      .filter((status) => status !== 'backlog')
-      .flatMap((status) => sortedGrouped[status].map((issue) => issue.identifier));
-  }, [cycleFilter, sortedGrouped]);
-  const stackHealthByIssue = useWorkspaceStackHealthQuery(kanbanIssueIds).data?.workspaces ?? {};
-
-  // PAN-1234: board-view keyboard navigation state (j/k across columns).
-  const isBoardView = cycleFilter !== 'all' && cycleFilter !== 'backlog' && cycleFilter !== 'canceled';
-  const boardColumns = useMemo(() => {
-    if (!isBoardView) return [];
-    return STATUS_ORDER
-      .filter((status) => status !== 'backlog')
-      .map((status) => sortedGrouped[status].map((issue) => issue.identifier));
-  }, [isBoardView, sortedGrouped]);
-  const boardFlatIds = useMemo(() => boardColumns.flat(), [boardColumns]);
+  // PAN-1234: board-view keyboard navigation (j/k) goes through the columns that show.
+  const boardColumns = columns.map((column) => column.issues.map((issue) => issue.identifier));
+  const boardFlatIds = boardColumns.flat();
 
   // Drop focus when the focused card leaves the board or the lens changes.
   useEffect(() => {
@@ -538,8 +425,6 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
   }, [boardFlatIds, focusedIssueId]);
 
   useEffect(() => {
-    if (!isBoardView) return;
-
     const handleKeyDown = (e: KeyboardEvent) => {
       if (keyboardShortcutsDisabled) return;
       const target = e.target as HTMLElement;
@@ -611,90 +496,26 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isBoardView, boardColumns, boardFlatIds, focusedIssueId, externalOnSelectIssue, keyboardShortcutsDisabled]);
-
-  // PAN-2908 C-BOARD v2: Plan column split lives in planColumns.ts.
-  const renderedColumns = buildBoardColumns(sortedGrouped, agents, planningStateById);
+  }, [boardColumns, boardFlatIds, focusedIssueId, externalOnSelectIssue, keyboardShortcutsDisabled]);
 
   return (
     <div className="space-y-4">
-      {/* Filter bar */}
-      <KanbanFilterBar
-        cycleFilter={cycleFilter}
-        onCycleFilterChange={setCycleFilter}
-        includeCompleted={includeCompleted}
-        onIncludeCompletedChange={setIncludeCompleted}
-        onRefreshTrackers={refreshTrackers}
-        issueCount={issues?.length || 0}
-        hasAnyRallyHierarchy={hasAnyRallyHierarchy}
-        allExpanded={allExpanded}
-        onExpandAllFeatures={expandAllFeatures}
-        onCollapseAllFeatures={collapseAllFeatures}
-      />
-
-      {/* All Issues - List View (grouped by labels); PAN-6446: virtualized */}
-      {cycleFilter === 'all' || cycleFilter === 'backlog' ? (
-        <VirtualizedIssueList
-          groups={cycleFilter === 'all'
-            ? Object.entries(groupedByLabels).map(([label, labelIssues]) => ({
-              key: label,
-              issues: labelIssues,
-              header: (
-                <div className="flex items-center gap-2">
-                  <Tag className="w-4 h-4 text-primary" />
-                  <h3 className="font-semibold text-foreground">{label}</h3>
-                  <span className="text-sm text-muted-foreground">({labelIssues.length})</span>
-                </div>
-              ),
-            }))
-            : groupedByProject.map((group) => ({
-              key: group.name,
-              issues: group.issues,
-              header: (
-                <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: group.color || '#6b7280' }} />
-                  <h3 className="font-semibold text-foreground">{group.name}</h3>
-                  <span className="text-sm text-muted-foreground">({group.issues.length})</span>
-                </div>
-              ),
-            }))}
-          emptyMessage={cycleFilter === 'backlog' ? 'No backlog items' : undefined}
-          issueWorkAgentsById={issueWorkAgentsById}
-          agents={agents}
-          specialists={specialists}
-          issueCosts={issueCosts}
-          costsLoading={costsLoading}
-          selectedIssue={selectedIssue}
-          onSelectIssue={onSelectIssue}
-          onPlan={openPlanWindow}
-          isBulkSelected={bulkSelection.isSelected}
-          onBulkToggle={bulkSelection.toggle}
-        />
-      ) : cycleFilter === 'canceled' ? (
-        <CanceledListView
-          groups={groupedByCanceledType}
-          issueWorkAgentsById={issueWorkAgentsById}
-          agents={agents}
-          specialists={specialists}
-          issueCosts={issueCosts}
-          costsLoading={costsLoading}
-          selectedIssue={selectedIssue}
-          onSelectIssue={onSelectIssue}
-          onPlan={openPlanWindow}
-          isBulkSelected={bulkSelection.isSelected}
-          onBulkToggle={bulkSelection.toggle}
-        />
-      ) : (
-        <>
-        <NeedsYouStrip onOpenIssue={openIssue} project={project} query={query} />
-        <BoardColumnNav
-          boardRef={boardRef}
-          columns={renderedColumns.map((c) => ({
-            key: c.key,
-            title: c.title,
-            count: (c.key === 'done' && showAllDone && c.fullIssues ? c.fullIssues : c.issues).length,
-          }))}
-        />
+        {/* The strip is not filtered by group, so it shows only beside all groups. */}
+        {filters.show === null && filters.phase === null && <NeedsYouStrip onOpenIssue={openIssue} project={project} query={query} />}
+        {allFeatureIds.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setCollapsedFeatures(new Set(allExpanded ? allFeatureIds : []))}
+            className="flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            title={allExpanded ? 'Collapse all features' : 'Expand all features'}
+          >
+            {allExpanded ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            {allExpanded ? 'Collapse all' : 'Expand all'}
+          </button>
+        )}
+        {columns.length > 1 && (
+          <BoardColumnNav boardRef={boardRef} columns={columns.map((column) => ({ key: column.id, title: column.title, count: column.issues.length + column.more }))} />
+        )}
         <DndContext
           sensors={sensors}
           collisionDetection={closestCorners}
@@ -703,24 +524,19 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
           onDragEnd={handleDragEnd}
         >
           <div ref={boardRef} className="flex gap-4 overflow-x-auto overflow-y-hidden pb-4" data-testid="board-columns">
-            {(() => {
-              const columns = renderedColumns;
-              return columns.map((column) => {
-                const status = column.key;
-                const rawColumnIssues = column.issues ?? [];
-                const columnIssues = status === 'done' && showAllDone && column.fullIssues ? column.fullIssues : rawColumnIssues;
-                const columnIssueIds = columnIssues.map((i) => i.identifier);
-                const selectedInColumn = columnIssueIds.filter((id) => bulkSelection.isSelected(id));
-                const allSelected = columnIssueIds.length > 0 && selectedInColumn.length === columnIssueIds.length;
-                const someSelected = selectedInColumn.length > 0 && selectedInColumn.length < columnIssueIds.length;
+            {columns.map((column) => {
+              const columnIssueIds = column.issues.map((issue) => issue.identifier);
+              const selectedInColumn = columnIssueIds.filter((id) => bulkSelection.isSelected(id));
+              const allSelected = columnIssueIds.length > 0 && selectedInColumn.length === columnIssueIds.length;
+              const someSelected = selectedInColumn.length > 0 && selectedInColumn.length < columnIssueIds.length;
 
             return (
-              <DroppableColumn key={status} status={status as CanonicalState} activeDragStatus={activeDragStatus} overId={activeOverId} issueIds={columnIssues.map(i => i.id)}>
+              <DroppableColumn key={column.id} groupId={column.id} activeDragGroup={activeDragGroup} overId={activeOverId} issueIds={column.issues.map(i => i.id)} alone={columns.length === 1}>
                 <div
                   className="flex-1 min-w-0"
-                  data-testid={`kanban-column-${status.replace(/_/g, '-')}`}
+                  data-testid={`kanban-column-${column.id}`}
                 >
-                  <div className={`border-t-4 ${COLUMN_COLORS[status]} bg-card rounded-lg transition-colors`}>
+                  <div className={`border-t-4 ${COLUMN_COLORS[column.id] ?? 'border-border'} bg-card rounded-lg transition-colors`}>
                   <div className="px-4 py-3 border-b border-border bg-card">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
@@ -742,12 +558,13 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
                         />
                         <h3 className="font-semibold text-foreground">{column.title}</h3>
                       </div>
-                      <span className="text-sm text-muted-foreground">{columnIssues.length}</span>
+                      <span className="text-sm text-muted-foreground">{column.issues.length + column.more}</span>
                     </div>
                   </div>
                   <ColumnContent
-                    issues={columnIssues}
+                    issues={column.issues}
                     standingOf={standingOf}
+                    standingsReading={standingsReading}
                     issueWorkAgentsById={issueWorkAgentsById}
                     agents={agents}
                     specialists={specialists}
@@ -766,32 +583,20 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
                     onBulkToggle={bulkSelection.toggle}
                     planningStateById={planningStateById}
                     workspaceByIssueId={stackHealthByIssue}
-                    rollup={column.rollup === true}
+                    rollup={column.id === 'not-started'}
                   />
-                  {status === 'done' && (column.overflowCount ?? 0) > 0 && (
-                    <button
-                      type="button"
-                      data-testid="done-column-overflow-toggle"
-                      className="w-full border-t border-border bg-card px-4 py-2 text-left text-[11px] text-muted-foreground transition-colors hover:text-foreground"
-                      onClick={() => setShowAllDone((value) => !value)}
-                    >
-                      {showAllDone ? 'Collapse to recent' : `…and ${column.overflowCount} more this cycle — show all`}
-                    </button>
-                  )}
+                  <DoneMore group={column} className="bg-card" />
                   {/* TODO(PAN-1242): + New issue column footer button — see PRD §4.7.6 */}
                   </div>
                 </div>
               </DroppableColumn>
             );
-              });
-            })()}
+            })}
           </div>
           <DragOverlay dropAnimation={dropAnimation}>
             {activeDragIssue ? <DragOverlayCard issue={activeDragIssue} /> : null}
           </DragOverlay>
         </DndContext>
-        </>
-      )}
 
       {/* Undo Toast */}
       <UndoToast
@@ -826,7 +631,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
 
       {/* Bulk Action Bar */}
       <BulkActionBar
-        count={bulkSelection.count}
+        count={selectedIssues.length}
         onCloseOut={() => setAsksBulkCloseOut(true)}
         onCancel={bulkSelection.clear}
       />
@@ -852,20 +657,21 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
 }
 
 // DroppableColumn component
-export function DroppableColumn({ status, activeDragStatus, overId, issueIds, children }: { status: CanonicalState; activeDragStatus?: CanonicalState | null; overId?: string | null; issueIds?: string[]; children: React.ReactNode }) {
+export function DroppableColumn({ groupId, activeDragGroup, overId, issueIds, alone = false, children }: { groupId: string; activeDragGroup?: string | null; overId?: string | null; issueIds?: string[]; alone?: boolean; children: React.ReactNode }) {
   const { isOver, setNodeRef } = useDroppable({
-    id: status,
+    id: groupId,
   });
 
-  const isOverColumn = isOver || (overId !== undefined && overId !== null && (overId === status || issueIds?.includes(overId) === true));
-  const isBlocked = isOverColumn && activeDragStatus !== undefined && activeDragStatus !== null && activeDragStatus !== status;
+  const isOverColumn = isOver || (overId !== undefined && overId !== null && (overId === groupId || issueIds?.includes(overId) === true));
+  const isBlocked = isOverColumn && activeDragGroup !== undefined && activeDragGroup !== null && activeDragGroup !== groupId;
 
   return (
     <div
       ref={setNodeRef}
-      data-testid={`droppable-column-${status}`}
-      // 220 px is the least a card needs; the board scrolls sideways when five do not fit (PAN-7061)
-      className={`flex-1 min-w-[min(220px,100%)] transition-all ${isBlocked ? 'cursor-not-allowed opacity-60' : isOverColumn ? 'rounded-lg outline outline-2 -outline-offset-2 outline-primary/40' : ''}`}
+      data-testid={`droppable-column-${groupId}`}
+      // 220 px is the least a card needs; the board scrolls sideways when five do not fit (PAN-7061).
+      // One group alone does not stretch its cards over the page (PAN-8035).
+      className={`flex-1 min-w-[min(220px,100%)] ${alone ? 'max-w-[480px] ' : ''}transition-all ${isBlocked ? 'cursor-not-allowed opacity-60' : isOverColumn ? 'rounded-lg outline outline-2 -outline-offset-2 outline-primary/40' : ''}`}
     >
       {children}
     </div>

@@ -69,7 +69,8 @@ Settings API and shown in **Settings → Telemetry**.
 Vitest (`VITEST` set) and `NODE_ENV=test` still block telemetry unconditionally,
 as they did before automatic exclusions existed — a belt-and-braces check
 inside `AnalyticsService`, independent of `resolveTelemetryState()`. Every CI
-workflow (`ci.yml`, `windows-smoke.yml`, `windows-conversation.yml`) and every test harness that spawns a
+workflow (`ci.yml`, `windows-smoke.yml`, `windows-conversation.yml`,
+`windows-terminal.yml`) and every test harness that spawns a
 real server or CLI process additionally sets `OVERDECK_TELEMETRY=0` itself, so
 a CI run or test process never relies on the auto-exclusion alone.
 
@@ -317,6 +318,14 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/activity`
 - `/api/activity/feed`
 - `/api/agent-directory`
+- `/api/agent-directory/log`
+- `/api/agent-directory/log/:id`
+- `/api/agent-directory/log/:id/cancel`
+- `/api/agent-directory/log/export.jsonl`
+- `/api/agent-directory/log/summary`
+- `/api/agent-directory/match`
+- `/api/agent-directory/policy`
+- `/api/agent-directory/targets`
 - `/api/agent-isolation/settings`
 - `/api/agent-requests`
 - `/api/agent-requests/:id/sign-in`
@@ -497,6 +506,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/conversations/:name/release/complete`
 - `/api/conversations/:name/release/transfer/:transferId`
 - `/api/conversations/:name/release/undo`
+- `/api/conversations/:name/restart`
 - `/api/conversations/:name/resume`
 - `/api/conversations/:name/rewind`
 - `/api/conversations/:name/rewind/options`
@@ -588,6 +598,9 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/machines/projects/:key/file`
 - `/api/machines/projects/:key/source`
 - `/api/machines/self`
+- `/api/machines/work/bot-turns`
+- `/api/machines/work/bot-turns/:id`
+- `/api/machines/work/bot-turns/stop`
 - `/api/machines/work/conversations`
 - `/api/machines/work/issues/:id/start`
 - `/api/machines/work/lanes`
@@ -596,6 +609,44 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/machines/work/projects`
 - `/api/machines/work/projects/:jobId`
 - `/api/machines/work/workers`
+- `/api/managed-bots`
+- `/api/managed-bots/:id/abilities`
+- `/api/managed-bots/:id/chats`
+- `/api/managed-bots/:id/context`
+- `/api/managed-bots/:id/items`
+- `/api/managed-bots/:id/memory`
+- `/api/managed-bots/:id/requests`
+- `/api/managed-bots/:id/work`
+- `/api/managed-bots/abilities`
+- `/api/managed-bots/abilities/skill`
+- `/api/managed-bots/authority`
+- `/api/managed-bots/chats`
+- `/api/managed-bots/chats/:id`
+- `/api/managed-bots/chats/:id/files`
+- `/api/managed-bots/chats/:id/invite`
+- `/api/managed-bots/chats/:id/messages`
+- `/api/managed-bots/chats/:id/remove`
+- `/api/managed-bots/chats/:id/state`
+- `/api/managed-bots/effects`
+- `/api/managed-bots/effects/:id/decide`
+- `/api/managed-bots/files/:id`
+- `/api/managed-bots/find`
+- `/api/managed-bots/grants/:id/revoke`
+- `/api/managed-bots/items`
+- `/api/managed-bots/items/:id`
+- `/api/managed-bots/items/:id/change`
+- `/api/managed-bots/items/:id/state`
+- `/api/managed-bots/jobs/:id`
+- `/api/managed-bots/jobs/:id/stop`
+- `/api/managed-bots/memory/:id`
+- `/api/managed-bots/memory/:id/change`
+- `/api/managed-bots/suggestions`
+- `/api/managed-bots/suggestions/:id/decide`
+- `/api/managed-bots/tools/:id/revoke`
+- `/api/managed-bots/work`
+- `/api/managed-bots/work/:id`
+- `/api/managed-bots/work/:id/stop`
+- `/api/managed-bots/work/targets`
 - `/api/memory/inject`
 - `/api/memory/session/start`
 - `/api/memory/turn`
@@ -665,6 +716,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/registered-projects/refresh`
 - `/api/resources/actions/execute`
 - `/api/resources/actions/preview`
+- `/api/self/chat-answer-files`
+- `/api/self/chat-messages`
 - `/api/self/cli`
 - `/api/self/done`
 - `/api/self/handoff`
@@ -675,6 +728,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/self/lanes/wait`
 - `/api/self/machine-link-requests`
 - `/api/self/machine-link-requests/:id/wait`
+- `/api/self/mcp-tools`
 - `/api/self/memory/facts`
 - `/api/self/memory/search`
 - `/api/self/pull-request-watches`
@@ -689,6 +743,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/self/worker-report`
 - `/api/self/workers`
 - `/api/self/workers/:id`
+- `/api/self/workers/:id/files/:name`
+- `/api/self/workers/:id/stop`
 - `/api/self/workers/:id/wait`
 - `/api/settings/resolved`
 - `/api/shutdown`
@@ -705,10 +761,14 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/telemetry/client-config`
 - `/api/tickets/:key/work`
 - `/api/to-approve`
+- `/api/to-approve/:id/answer-first`
 - `/api/to-approve/:id/approve`
+- `/api/to-approve/:id/automatic`
 - `/api/to-approve/:id/decline`
 - `/api/to-approve/:id/files/:n`
+- `/api/to-approve/:id/hold`
 - `/api/to-approve/notice-seen`
+- `/api/to-approve/people`
 - `/api/ui/open`
 - `/api/usage-limit-hold`
 - `/api/usage-limit-hold/:id/auto-continue`
@@ -720,6 +780,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/versions/self`
 - `/api/versions/self/update`
 - `/api/workers`
+- `/api/workers/:id/files/:name`
 - `/api/workers/:id/status`
 - `/api/workers/:id/stop`
 - `/api/workspace-registry/:id/timelapse`
@@ -798,6 +859,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `linear-mcp-auth`
 - `linked-conversations`
 - `machines`
+- `managed-bots`
 - `mcp`
 - `mcp-oauth`
 - `memory`
@@ -938,6 +1000,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 
 #### `mcp_tool` values
 
+- `add_bot_item`
 - `add_order_book_epic`
 - `add_order_book_issues`
 - `add_skill_pack`
@@ -952,6 +1015,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `answer_question`
 - `archive_conversation`
 - `ask_operator`
+- `attach_chat_files`
 - `browser_act`
 - `browser_annotations`
 - `browser_capture`
@@ -998,7 +1062,11 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `link_machine`
 - `link_machine_wait`
 - `link_pull_request`
+- `list_agents`
+- `list_bot_abilities`
+- `list_bot_items`
 - `list_bot_tasks`
+- `list_bots`
 - `list_conversations`
 - `list_machines`
 - `list_order_book_candidates`
@@ -1008,10 +1076,14 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `list_scheduled`
 - `list_skill_packs`
 - `list_workers`
+- `match_capability`
 - `memory_add`
 - `memory_search`
+- `prepare_chat_message`
 - `preview_order_book_brief`
 - `preview_skill_pack`
+- `read_bot_skill`
+- `read_bot_work`
 - `read_conversation`
 - `remove_order_book_issue`
 - `report_bot_task`
@@ -1027,11 +1099,14 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `send_message`
 - `set_skill_pack`
 - `sign_in_wait`
+- `start_bot_issue`
+- `start_bot_workers`
 - `start_conversation`
 - `start_issue`
 - `start_order_book`
 - `start_worker`
 - `stop_conversation`
+- `suggest_bot_note`
 - `task_block`
 - `task_cancel`
 - `task_claim`
@@ -1040,9 +1115,11 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `task_wait`
 - `unarchive_conversation`
 - `unwatch_pull_request`
+- `update_bot_item`
 - `update_order_book`
 - `update_order_book_issue`
 - `update_scheduled`
+- `use_connected_tool`
 - `wait_ci`
 - `wait_job`
 - `wait_pull_request`
@@ -1213,8 +1290,8 @@ ORDER BY installs DESC
 
 ## Hosted services
 
-The overdeck.ai account, directory and share Workers (`services/account`,
-`services/connect` and `services/share`) send no telemetry to PostHog. They keep
+The overdeck.ai account, directory, share and vault Workers (`services/account`,
+`services/connect`, `services/share` and `services/vault`) send no telemetry to PostHog. They keep
 only Cloudflare's own request metrics. The events above already measure the
 link, pairing and relay funnel from the machines. Both the account and
 directory Workers hold GitHub account ids and device ids by design, so any

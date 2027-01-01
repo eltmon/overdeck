@@ -44,6 +44,11 @@ const PROVIDER_ENV_KEYS = new Set([
   'SEMGREP_APP_TOKEN',
 ]);
 
+/** The key of a custom gateway (PAN-8204) reaches only an agent that runs on it, through its launcher. */
+export function isGatewayKeyVariable(name: string): boolean {
+  return name.startsWith('GATEWAY_');
+}
+
 /** All keys that should be stripped by default. */
 const STRIPPED_KEYS = new Set([...LEAKED_ENV_KEYS, ...PROVIDER_ENV_KEYS]);
 
@@ -61,7 +66,7 @@ export function buildChildEnv(
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(baseEnv)) {
     if (v === undefined) continue;
-    if (STRIPPED_KEYS.has(k)) continue;
+    if (STRIPPED_KEYS.has(k) || isGatewayKeyVariable(k)) continue;
     out[k] = v;
   }
   if (overrides) {

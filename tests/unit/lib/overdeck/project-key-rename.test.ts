@@ -35,6 +35,12 @@ const LAZY_DDL = [
   'CREATE TABLE IF NOT EXISTS `browser_history` (`entry_id` text PRIMARY KEY NOT NULL, `project_key` text, `profile_id` text NOT NULL, `url` text NOT NULL, `title` text NOT NULL DEFAULT \'\', `visit_count` integer NOT NULL DEFAULT 1, `last_visited_at` integer NOT NULL)',
   'CREATE TABLE IF NOT EXISTS `browser_profiles` (`profile_id` text PRIMARY KEY NOT NULL, `name` text NOT NULL, `kind` text NOT NULL, `owner_kind` text, `owner_ref` text, `source_json` text, `created_at` integer NOT NULL, `updated_at` integer NOT NULL)',
   'CREATE TABLE IF NOT EXISTS `browser_profile_bindings` (`scope_kind` text NOT NULL, `scope_ref` text NOT NULL, `profile_id` text NOT NULL, `updated_at` integer NOT NULL, PRIMARY KEY (`scope_kind`, `scope_ref`))',
+  'CREATE TABLE IF NOT EXISTS `managed_bot_projects` (`bot_id` text NOT NULL, `project_key` text NOT NULL, `host_local` integer NOT NULL, PRIMARY KEY (`bot_id`, `project_key`))',
+  'CREATE TABLE IF NOT EXISTS `managed_bot_chats` (`id` text PRIMARY KEY NOT NULL, `project_key` text, `host_local` integer NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS `managed_bot_memory` (`id` text PRIMARY KEY NOT NULL, `project_key` text, `host_local` integer NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS `managed_bot_items` (`id` text PRIMARY KEY NOT NULL, `project_key` text, `host_local` integer NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS `managed_bot_work` (`id` text PRIMARY KEY NOT NULL, `project_key` text, `host_local` integer NOT NULL)',
+  ...['managed_bot_accounts', 'managed_bot_tool_grants', 'managed_bot_suggestions'].map((table) => `CREATE TABLE IF NOT EXISTS \`${table}\` (\`id\` text PRIMARY KEY NOT NULL, \`project_key\` text)`),
   SEEN_DDL,
 ];
 

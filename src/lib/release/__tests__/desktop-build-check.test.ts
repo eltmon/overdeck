@@ -1,14 +1,15 @@
-/** PAN-7790: a version needs a green desktop build of its own files. */
+/** PAN-7790, PAN-8242: a version needs a green desktop build and Windows trial of its own files. */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parse } from 'yaml';
 
 const gh = vi.hoisted(() => ({ run: null as unknown as (args: string[]) => Promise<{ stdout: string }> }));
 vi.mock('../../github-quota/run-gh.js', () => ({ runGh: (args: string[]) => gh.run(args) }));
 
-import { checkDesktopBuild } from '../desktop-build-check.js';
+import { checkDesktopBuild, checkWindowsTrial } from '../desktop-build-check.js';
 
 let repo: string;
 let runs: Array<{ head_sha: string; status: string; conclusion: string | null; html_url: string }>;
@@ -27,6 +28,10 @@ function commit(path: string, text: string): string {
 const run = (head_sha: string, conclusion: string | null, status = 'completed') => ({ head_sha, status, conclusion, html_url: `https://github.com/run/${head_sha.slice(0, 4)}` });
 const starts = () => sent.filter((what) => what.startsWith('workflow run'));
 const START = 'workflow run desktop-build.yml --repo eltmon/overdeck --ref main';
+const CHECKS = [
+  { name: 'the desktop build', check: checkDesktopBuild, workflow: 'desktop-build.yml', minutes: 30, proved: 'macOS, Windows and Linux built' },
+  { name: 'the Windows trial', check: checkWindowsTrial, workflow: 'windows-conversation.yml', minutes: 35, proved: 'a conversation ran in the installed app' },
+];
 const NO_GREEN = 'Desktop builds: no green build of a commit in this checkout, so a new one starts.';
 /** What the command printed and what it asked of GitHub, without the two reads before them. */
 const after = () => sent.filter((what) => !what.startsWith('api '));
@@ -47,6 +52,46 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   rmSync(repo, { recursive: true, force: true });
+});
+
+describe.each(CHECKS)('the check for $name', ({ check, workflow, minutes, proved }) => {
+  it('starts the workflow on main when these files never ran, and is red', async () => {
+    runs = [run('0'.repeat(40), 'success')]; // a commit that is not here
+    expect(await check(repo)).toEqual({ ok: false, isRunning: true, detail: `started on main, takes about ${minutes} minutes: https://github.com/eltmon/overdeck/actions/workflows/${workflow}` });
+    expect(starts()).toEqual([`workflow run ${workflow} --repo eltmon/overdeck --ref main`]);
+    expect(sent[0]).toContain(`actions/workflows/${workflow}/runs?event=workflow_dispatch`);
+  });
+
+  it('is green with a green run of these files, names it and starts nothing', async () => {
+    runs = [run(mainOfGitHub, 'success')];
+    expect(await check(repo)).toEqual({ ok: true, isRunning: false, detail: `${proved}: ${runs[0]!.html_url}` });
+    expect(starts()).toEqual([]);
+  });
+
+  it.each([
+    ['is not finished', run('', null, 'in_progress'), true, 'still running'],
+    ['failed', run('', 'failure'), false, 'failure'],
+  ])('is red when the newest run %s, names it and starts nothing', async (_what, newest, isRunning, words) => {
+    runs = [{ ...newest, head_sha: mainOfGitHub }, run(mainOfGitHub, 'success')];
+    const build = await check(repo);
+    expect(build).toMatchObject({ ok: false, isRunning, detail: expect.stringContaining(words) });
+    expect(build.detail).toContain(newest.html_url);
+    expect(starts()).toEqual([]);
+  });
+});
+
+describe('checkWindowsTrial', () => {
+  it('says why it starts a new run', async () => {
+    await checkWindowsTrial(repo);
+    expect(after()[0]).toBe('Windows trial: no green run of a commit in this checkout, so a new one starts.');
+  });
+
+  it('starts a workflow that can be started on main and runs every job of it', () => {
+    const trial = parse(readFileSync(join(import.meta.dirname, '../../../..', '.github/workflows/windows-conversation.yml'), 'utf8')) as { on: Record<string, unknown>; jobs: Record<string, { if?: string }> };
+    expect(trial.on).toHaveProperty('workflow_dispatch');
+    expect(Object.keys(trial.jobs)).toEqual(['installer', 'packed-app']);
+    expect(Object.values(trial.jobs).filter((job) => job.if !== undefined)).toEqual([]);
+  });
 });
 
 describe('checkDesktopBuild', () => {

@@ -1,3 +1,5 @@
+import * as realFs from 'node:fs';
+import * as realFsPromises from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -165,63 +167,78 @@ function guardedPromiseOpen<T extends (...args: never[]) => Promise<unknown>>(
   } as T;
 }
 
-function withGuardedSyncFs(actual: Record<string, unknown>): Record<string, unknown> {
+/** A wrapper around a missing function would fail much later, at the first write, without saying what is missing. */
+function originalFunction(moduleId: string, module: Record<string, unknown>, name: string): never {
+  const original = module[name];
+  if (typeof original !== 'function') {
+    throw new Error(`[test-guard] ${moduleId} has no function ${name}: the guard for file writes got an incomplete module (docs/TESTING.md, "Partial mocks of a built-in module")`);
+  }
+  return original as never;
+}
+
+function withGuardedSyncFs(moduleId: string, actual: Record<string, unknown>): Record<string, unknown> {
   const constants = actual.constants as Record<string, number> | undefined;
   return {
     ...actual,
-    writeFileSync: guarded(actual.writeFileSync as never, [0]),
-    appendFileSync: guarded(actual.appendFileSync as never, [0]),
-    mkdirSync: guarded(actual.mkdirSync as never, [0]),
-    rmSync: guardedRemoval(actual.rmSync as never),
-    rmdirSync: guarded(actual.rmdirSync as never, [0]),
-    unlinkSync: guarded(actual.unlinkSync as never, [0]),
-    renameSync: guarded(actual.renameSync as never, [0, 1]),
-    cpSync: guarded(actual.cpSync as never, [0, 1]),
-    cp: guarded(actual.cp as never, [0, 1]),
-    copyFileSync: guarded(actual.copyFileSync as never, [1]),
-    copyFile: guarded(actual.copyFile as never, [1]),
-    symlinkSync: guarded(actual.symlinkSync as never, [1]),
-    symlink: guarded(actual.symlink as never, [1]),
-    truncateSync: guarded(actual.truncateSync as never, [0]),
-    truncate: guarded(actual.truncate as never, [0]),
-    openSync: guardedOpen(actual.openSync as never, constants),
-    open: guardedOpen(actual.open as never, constants),
-    createWriteStream: guarded(actual.createWriteStream as never, [0]),
-    promises: withGuardedPromiseFs(actual.promises as Record<string, unknown>, constants),
+    writeFileSync: guarded(originalFunction(moduleId, actual, 'writeFileSync'), [0]),
+    appendFileSync: guarded(originalFunction(moduleId, actual, 'appendFileSync'), [0]),
+    mkdirSync: guarded(originalFunction(moduleId, actual, 'mkdirSync'), [0]),
+    rmSync: guardedRemoval(originalFunction(moduleId, actual, 'rmSync')),
+    rmdirSync: guarded(originalFunction(moduleId, actual, 'rmdirSync'), [0]),
+    unlinkSync: guarded(originalFunction(moduleId, actual, 'unlinkSync'), [0]),
+    renameSync: guarded(originalFunction(moduleId, actual, 'renameSync'), [0, 1]),
+    cpSync: guarded(originalFunction(moduleId, actual, 'cpSync'), [0, 1]),
+    cp: guarded(originalFunction(moduleId, actual, 'cp'), [0, 1]),
+    copyFileSync: guarded(originalFunction(moduleId, actual, 'copyFileSync'), [1]),
+    copyFile: guarded(originalFunction(moduleId, actual, 'copyFile'), [1]),
+    symlinkSync: guarded(originalFunction(moduleId, actual, 'symlinkSync'), [1]),
+    symlink: guarded(originalFunction(moduleId, actual, 'symlink'), [1]),
+    truncateSync: guarded(originalFunction(moduleId, actual, 'truncateSync'), [0]),
+    truncate: guarded(originalFunction(moduleId, actual, 'truncate'), [0]),
+    openSync: guardedOpen(originalFunction(moduleId, actual, 'openSync'), constants),
+    open: guardedOpen(originalFunction(moduleId, actual, 'open'), constants),
+    createWriteStream: guarded(originalFunction(moduleId, actual, 'createWriteStream'), [0]),
+    promises: withGuardedPromiseFs(`${moduleId}.promises`, actual.promises as Record<string, unknown>, constants),
   };
 }
 
 function withGuardedPromiseFs(
+  moduleId: string,
   actual: Record<string, unknown>,
   constants: Record<string, number> | undefined,
 ): Record<string, unknown> {
   return {
     ...actual,
-    writeFile: guardedPromise(actual.writeFile as never, [0]),
-    appendFile: guardedPromise(actual.appendFile as never, [0]),
-    mkdir: guardedPromise(actual.mkdir as never, [0]),
-    rm: guardedPromiseRemoval(actual.rm as never),
-    rmdir: guardedPromise(actual.rmdir as never, [0]),
-    unlink: guardedPromise(actual.unlink as never, [0]),
-    rename: guardedPromise(actual.rename as never, [0, 1]),
-    cp: guardedPromise(actual.cp as never, [0, 1]),
-    copyFile: guardedPromise(actual.copyFile as never, [1]),
-    symlink: guardedPromise(actual.symlink as never, [1]),
-    truncate: guardedPromise(actual.truncate as never, [0]),
-    open: guardedPromiseOpen(actual.open as never, constants),
+    writeFile: guardedPromise(originalFunction(moduleId, actual, 'writeFile'), [0]),
+    appendFile: guardedPromise(originalFunction(moduleId, actual, 'appendFile'), [0]),
+    mkdir: guardedPromise(originalFunction(moduleId, actual, 'mkdir'), [0]),
+    rm: guardedPromiseRemoval(originalFunction(moduleId, actual, 'rm')),
+    rmdir: guardedPromise(originalFunction(moduleId, actual, 'rmdir'), [0]),
+    unlink: guardedPromise(originalFunction(moduleId, actual, 'unlink'), [0]),
+    rename: guardedPromise(originalFunction(moduleId, actual, 'rename'), [0, 1]),
+    cp: guardedPromise(originalFunction(moduleId, actual, 'cp'), [0, 1]),
+    copyFile: guardedPromise(originalFunction(moduleId, actual, 'copyFile'), [1]),
+    symlink: guardedPromise(originalFunction(moduleId, actual, 'symlink'), [1]),
+    truncate: guardedPromise(originalFunction(moduleId, actual, 'truncate'), [0]),
+    open: guardedPromiseOpen(originalFunction(moduleId, actual, 'open'), constants),
   };
 }
 
+// PAN-8307: the originals come from the static imports above, not from `importOriginal()`. Vitest 5.1.2 keeps a mock and
+// its original in one record, so a second import that starts while the original loads turns it into an empty module,
+// without an error. The imports of this file have ended before it registers a mock. Both objects are built here, so a
+// missing function stops the test file before its first test.
+const guardedFs = withGuardedSyncFs('node:fs', realFs);
+const guardedFsPromises = withGuardedPromiseFs(
+  'node:fs/promises',
+  realFsPromises,
+  realFsPromises.constants,
+);
+
 for (const moduleId of ['fs', 'node:fs']) {
-  vi.doMock(moduleId, async (importOriginal) => {
-    const actual = await importOriginal<Record<string, unknown>>();
-    return withGuardedSyncFs(actual);
-  });
+  vi.doMock(moduleId, () => guardedFs);
 }
 
 for (const moduleId of ['fs/promises', 'node:fs/promises']) {
-  vi.doMock(moduleId, async (importOriginal) => {
-    const actual = await importOriginal<Record<string, unknown>>();
-    return withGuardedPromiseFs(actual, actual.constants as Record<string, number> | undefined);
-  });
+  vi.doMock(moduleId, () => guardedFsPromises);
 }

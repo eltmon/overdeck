@@ -48,7 +48,7 @@ export function webPushTopic(tag: string): string {
 }
 
 export function webPushPayload(n: NeedsYouNotification): string {
-  return JSON.stringify({ title: n.title, body: n.body, url: n.url, tag: n.tag, ...(n.approve ? { approve: n.approve } : {}) });
+  return JSON.stringify({ title: n.title, body: n.body, url: n.url, tag: n.tag, ...(n.approve ? { approve: n.approve } : {}), ...(n.wait ? { wait: n.wait } : {}) });
 }
 
 function endpointHost(endpoint: string): string {

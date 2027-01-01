@@ -164,7 +164,7 @@ async function openDraft(page: Page, baseUrl: string, entry: Case, theme: 'light
   await page.route('**/api/conversations/pending-input', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: [] }));
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
-  await page.goto(`${baseUrl}/orders?project=${PROJECT_KEY}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${baseUrl}/backlog/orders?project=${PROJECT_KEY}`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: entry.title })).toBeVisible({ timeout: 30_000 });
   // PAN-7687: the panel opens with a click only.
   await page.getByRole('button', { name: '+ Add issues' }).click();

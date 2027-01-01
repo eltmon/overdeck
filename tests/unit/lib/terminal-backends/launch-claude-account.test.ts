@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { claudeLaunchEnv, launchAgentPane } from '../../../../src/lib/terminal-backends/launch.js';
 import * as claudeAccount from '../../../../src/lib/claude-account.js';
 import * as claudeAuth from '../../../../src/lib/claude-auth.js';
+import * as gitBash from '../../../../src/lib/windows/git-bash.js';
 import type {
   AgentPaneRef,
   StartAgentSpec,
@@ -69,11 +70,11 @@ afterEach(() => {
 
 describe('claudeLaunchEnv (ac1)', () => {
   it("returns CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG for 'claude-code'", () => {
-    expect(claudeLaunchEnv('claude-code', 'conversation')).toEqual({ CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' });
+    expect(claudeLaunchEnv('claude-code', 'conversation', {})).toEqual({ CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' });
   });
 
   it('returns {} for every other harness', () => {
-    expect(claudeLaunchEnv('codex', 'work')).toEqual({});
+    expect(claudeLaunchEnv('codex', 'work', {})).toEqual({});
   });
 });
 
@@ -145,6 +146,31 @@ describe('launchAgentPane env for Claude Code panes (ac2)', () => {
     }, fakeBackend(specs));
 
     expect(specs[0]?.env?.['ENABLE_CLAUDEAI_MCP_SERVERS']).toBeUndefined();
+  });
+});
+
+describe('launchAgentPane Git Bash on Windows (PAN-8132)', () => {
+  const launch = async (harness: string) => {
+    const specs: StartAgentSpec[] = [];
+    await launchAgentPane({
+      cwd: '/w/conversations',
+      agentId: 'conv-git-bash',
+      argv,
+      env: {},
+      tokens: { role: 'conversation', harness, model: 'm' },
+    }, fakeBackend(specs));
+    return specs[0]?.env;
+  };
+
+  it('names the Git Bash that Overdeck found to Claude Code, and to no other harness', async () => {
+    const programEnv = { CLAUDE_CODE_GIT_BASH_PATH: 'C:\\Git\\bin\\bash.exe' };
+    vi.spyOn(gitBash, 'claudeProgramEnv').mockResolvedValue(programEnv);
+    expect(await launch('claude-code')).toMatchObject(programEnv);
+    expect(await launch('codex')).not.toHaveProperty('CLAUDE_CODE_GIT_BASH_PATH');
+  });
+
+  it('adds nothing on another system', async () => {
+    expect(await launch('claude-code')).not.toHaveProperty('CLAUDE_CODE_GIT_BASH_PATH');
   });
 });
 

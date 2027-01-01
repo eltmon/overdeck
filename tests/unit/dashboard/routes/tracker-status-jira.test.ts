@@ -6,6 +6,7 @@ import type { IntegrationInstallView } from '@overdeck/contracts';
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eventually } from '../../../helpers/eventually.js';
 
 const mocks = vi.hoisted(() => ({
   listProjectsSync: vi.fn(),
@@ -26,6 +27,7 @@ import { trackersRouteLayer } from '../../../../src/dashboard/server/routes/misc
 import { type DirectoryClient, setDirectoryClient } from '../../../../src/dashboard/server/services/directory-client.js';
 import { IntegrationInstalls, setIntegrationInstalls } from '../../../../src/dashboard/server/services/integration-installs.js';
 import { type JiraCallOutcome, type JiraOAuthClient, setJiraOAuthClient } from '../../../../src/dashboard/server/services/jira-oauth.js';
+import { jiraSignInAvailability, noteJiraSignInNotOffered, resetJiraSignInAvailabilityForTests } from '../../../../src/dashboard/server/services/jira-sign-in-availability.js';
 import { clearJiraBindingsSnapshot, jiraBindingsPath, markDisconnected, selectBinding } from '../../../../src/lib/tracker/jira-bindings.js';
 import { NO_SIGN_IN } from '../../../../src/lib/user-access.js';
 
@@ -61,13 +63,14 @@ afterEach(async () => {
   setDirectoryClient(null);
   setIntegrationInstalls(null);
   setJiraOAuthClient(null);
+  await resetJiraSignInAvailabilityForTests();
   vi.unstubAllEnvs();
   await rm(home, { recursive: true, force: true });
 });
 
 describe('GET /api/tracker-status with a Jira project (PAN-5152)', () => {
-  it('lists Jira with hasKey true when a token and a site are configured', async () => {
-    mocks.loadYamlConfig.mockReturnValue({ config: { trackerKeys: { jira: fakeToken } } });
+  it('lists Jira with hasKey true when a token, its e-mail and a site are configured', async () => {
+    mocks.loadYamlConfig.mockReturnValue({ config: { trackerKeys: { jira: fakeToken, jiraEmail: 'ada@example.com' } } });
 
     const { status, body } = await request('GET', '/api/tracker-status');
     expect(status).toBe(200);
@@ -138,7 +141,7 @@ describe('GET /api/tracker-status per Jira site (PAN-6924)', () => {
     expect(noFetch).not.toHaveBeenCalled();
   });
 
-  async function jira(...projects: unknown[]): Promise<{ hasKey: boolean; sites: Record<string, string>; rows: Array<{ message: string }>; text: string }> {
+  async function jira(...projects: unknown[]): Promise<{ hasKey: boolean; sites: Record<string, string>; rows: Array<{ site: string | null; state: string; message: string; repair: string | null }>; text: string }> {
     mocks.listProjectsSync.mockReturnValue(projects);
     const { body } = await request('GET', '/api/tracker-status');
     const entry = body.configured.find((candidate: { type: string }) => candidate.type === 'jira');
@@ -196,7 +199,114 @@ describe('GET /api/tracker-status per Jira site (PAN-6924)', () => {
     await writeFile(jiraBindingsPath(), 'not json');
     const status = await jira(project(A));
     expect(status.sites).toEqual({ [A]: 'unavailable' });
-    expect(status.rows[0]?.message).toContain('jira-sites.json');
+    expect(status.rows[0]).toMatchObject({ message: expect.stringContaining('jira-sites.json'), repair: null });
+  });
+
+  it('gives a project without any site one row without a site (PAN-8217)', async () => {
+    const none = { site: null, address: null, state: 'missing', message: 'No Jira site is set up yet', repair: 'token' };
+    await rm(jiraBindingsPath());
+    const status = await jira(project(), project());
+    expect(status.rows).toEqual([none]);
+    expect(status.hasKey).toBe(false);
+  });
+
+  it('a Cloud token without an e-mail address is missing and says so (PAN-8217)', async () => {
+    mocks.loadYamlConfig.mockReturnValue({ config: { trackerKeys: { jira: fakeToken } } });
+    const status = await jira(project('https://c.atlassian.net'), project(DC, 'datacenter'));
+    expect(status.rows).toEqual([
+      { site: 'https://c.atlassian.net', address: 'https://c.atlassian.net', state: 'missing', message: 'The saved API token needs the e-mail address of its account', repair: 'token' },
+      { site: DC, address: DC, state: 'token', message: 'Uses an API token', repair: null },
+    ]);
+    expect(status.hasKey).toBe(false);
+  });
+});
+
+describe('the repair of a Jira site (PAN-8217)', () => {
+  const CLOUD = 'https://new.atlassian.net';
+  const BOUND = 'https://a.atlassian.net';
+  const DC = 'https://jira.example.com';
+  const GRANT = '1'.repeat(64);
+  const project = (site?: string, deployment?: string) => ({ key: site ?? 'none', config: { name: 'P', path: '/p', tracker: 'jira', issue_prefix: 'P', jira: { site, deployment } } });
+  const healthz = vi.fn<typeof fetch>();
+  let outcome: JiraCallOutcome;
+
+  beforeEach(async () => {
+    outcome = 'ok';
+    healthz.mockReset();
+    vi.stubGlobal('fetch', healthz);
+    signedIn(true);
+    setJiraOAuthClient({ lastOutcome: () => outcome } as unknown as JiraOAuthClient);
+    mocks.loadYamlConfig.mockReturnValue({ config: { trackerKeys: {} } });
+    await selectBinding(BOUND, { cloudId: 'cloud-a', workspaceId: GRANT, deviceId: 'device-1' }, null);
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  function signedIn(value: boolean): void {
+    setDirectoryClient({ status: () => ({ signedIn: value }) } as unknown as DirectoryClient);
+  }
+  async function repairOf(...args: Parameters<typeof project>): Promise<string> {
+    mocks.listProjectsSync.mockReturnValue([project(...args)]);
+    const { body } = await request('GET', '/api/tracker-status');
+    const [row] = body.configured.find((entry: { type: string }) => entry.type === 'jira').jiraSites;
+    return `${row.state} ${row.repair}`;
+  }
+  /** Lets the process learn what overdeck.ai offers. */
+  async function offers(availability: 'available' | 'unavailable' | 'unknown'): Promise<void> {
+    await resetJiraSignInAvailabilityForTests();
+    healthz.mockImplementation(async () => Response.json({ jira: availability === 'available' }, { status: availability === 'unknown' ? 503 : 200 }));
+    jiraSignInAvailability(true);
+    await eventually(() => expect(healthz).toHaveBeenCalled());
+    if (availability !== 'unknown') await eventually(() => expect(jiraSignInAvailability(true)).toBe(availability));
+  }
+
+  it('is the sign-in only while overdeck.ai offers it', async () => {
+    for (const [availability, repair] of [['available', 'sign_in'], ['unavailable', 'token'], ['unknown', 'token']] as const) {
+      await offers(availability);
+      expect(await repairOf(CLOUD), availability).toBe(`missing ${repair}`);
+      outcome = 'needs_reconnect';
+      expect(await repairOf(BOUND), availability).toBe(`needs_reconnect ${repair}`);
+      outcome = 'ok';
+      await markDisconnected(GRANT);
+      expect(await repairOf(BOUND), availability).toBe(`disconnected ${repair}`);
+      await selectBinding(BOUND, { cloudId: 'cloud-a', workspaceId: GRANT, deviceId: 'device-1' }, null);
+    }
+    await rm(jiraBindingsPath());
+    await offers('available');
+    expect(await repairOf()).toBe('missing sign_in');
+  });
+
+  it('is the token for a site that Atlassian does not sign in to', async () => {
+    await offers('available');
+    expect(await repairOf(DC, 'datacenter')).toBe('missing token');
+    expect(await repairOf(DC)).toBe('missing token');
+    expect(await repairOf('jira.example.com')).toBe('missing token');
+    expect(await repairOf(DC, 'cloud')).toBe('missing sign_in');
+  });
+
+  it('is nothing for a site that works or that Settings cannot repair, and asks overdeck.ai nothing', async () => {
+    for (const [last, state] of [['ok', 'connected'], ['no_permission', 'no_permission'], ['unavailable', 'unavailable']] as const) {
+      outcome = last;
+      expect(await repairOf(BOUND)).toBe(`${state} null`);
+    }
+    mocks.loadYamlConfig.mockReturnValue({ config: { trackerKeys: { jira: fakeToken, jiraEmail: 'dev@example.com' } } });
+    expect(await repairOf(CLOUD)).toBe('token null');
+    expect(healthz).not.toHaveBeenCalled();
+  });
+
+  it('on a machine signed out of overdeck.ai is the account or the token, and asks overdeck.ai nothing', async () => {
+    signedIn(false);
+    expect(await repairOf(BOUND)).toBe('signed_out account');
+    expect(await repairOf(CLOUD)).toBe('missing token');
+    await markDisconnected(GRANT);
+    expect(await repairOf(BOUND)).toBe('disconnected token');
+    expect(healthz).not.toHaveBeenCalled();
+  });
+
+  it('is the token as soon as overdeck.ai refuses a sign-in', async () => {
+    await offers('available');
+    expect(await repairOf(CLOUD)).toBe('missing sign_in');
+    noteJiraSignInNotOffered();
+    expect(await repairOf(CLOUD)).toBe('missing token');
   });
 });
 

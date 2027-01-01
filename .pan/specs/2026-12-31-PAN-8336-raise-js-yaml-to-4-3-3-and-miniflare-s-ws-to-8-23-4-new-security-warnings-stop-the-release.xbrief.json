@@ -1,0 +1,94 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T16:00:00Z",
+    "updated": "2026-12-31T15:55:36.554Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8336"
+  },
+  "plan": {
+    "id": "pan-8336",
+    "title": "Raise js-yaml to 4.3.3 and Miniflare's ws to 8.23.4",
+    "status": "running",
+    "uid": "a0521afa-f898-4b66-9656-bf3defc9c7ef",
+    "created": "2026-12-31T16:00:00Z",
+    "updated": "2026-12-31T15:55:36.554Z",
+    "narratives": {
+      "Problem": "The lock audit of scripts/clean-install-check.mjs refuses 5 findings (js-yaml 4.3.2, and ws 8.23.1 under miniflare), so pan release stable refuses release 0.104.0.",
+      "Proposal": "Follow docs/DEPENDENCIES.md, Raise one package and nothing else. js-yaml: new floor ^4.3.3 and a temporary override for the lock run. miniflare/ws: Miniflare pins it and ws has no dependencies, so change the version and sha512 of its lock line by hand. Risk: Bun moves other packages; git diff bun.lock must name only these two.",
+      "NonGoals": "No other package moves. No new row in scripts/clean-install-exceptions.json. No jump to js-yaml 5."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "raise-yaml-ws",
+        "title": "Raise js-yaml to 4.3.3 and Miniflare's ws to 8.23.4",
+        "status": "pending",
+        "narrative": {
+          "Action": "Set js-yaml ^4.3.3 in package.json, lock 4.3.3, change the miniflare/ws lock line to 8.23.4, add the two repaired rows to docs/DEPENDENCIES.md and a Fixed entry in changelog.d/pan-8336.md."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-8336",
+          "requiresInspection": false,
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "docs/DEPENDENCIES.md",
+            "changelog.d/pan-8336.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "node scripts/clean-install-check.mjs --pack"
+          ],
+          "expected_outputs": [
+            "the lock audit reports 0 refused and 0 stale"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "raise-yaml-ws.ac1",
+            "title": "Given the raised lock file, git diff bun.lock shows only the js-yaml lines at 4.3.3 and the miniflare/ws line at 8.23.4, and package.json returns ^4.3.3 for js-yaml",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "raise-yaml-ws.ac2",
+            "title": "bun install --force --frozen-lockfile passes and the clean install check refuses nothing, with no new exception row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "raise-yaml-ws.ac3",
+            "title": "Given the raised packages, the Vitest run of the files that import js-yaml and of the Miniflare Worker tests reports no failed test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "raise-yaml-ws.ac4",
+            "title": "Given the change, npm run lint:docs returns exit code 0, docs/DEPENDENCIES.md shows both repaired findings and changelog.d/pan-8336.md shows a Fixed entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-31-PAN-8336-raise-js-yaml-to-4-3-3-and-miniflare-s-ws-to-8-23-4.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

@@ -166,6 +166,32 @@ describe('the box of a live session', () => {
     renderDock({ conversations: [{ ...CONVERSATION, sessionAlive: false, createdAt: new Date().toISOString() }] });
     expect(screen.getByText('To Fix the login')).toBeInTheDocument();
   });
+
+  it('writes to a conversation that waits for its start, however old it is (PAN-8169)', () => {
+    renderDock({ conversations: [{ ...CONVERSATION, sessionAlive: false, spawnError: 'boom', startWait: { state: 'working', line: 'Installing Claude Code', action: null } }] });
+    expect(screen.getByText('Installing Claude Code')).toBeInTheDocument();
+    expect(screen.queryByText(/has ended/)).not.toBeInTheDocument();
+  });
+
+  it('still says what the start waits for after a message was kept (PAN-8248)', async () => {
+    const waiting = (line: string): IssueConversation => ({ ...CONVERSATION, sessionAlive: false, startWait: { state: 'working', line, action: null } });
+    const at = resolveIssueTab('overview')!;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const dock = (line: string) => (
+      <QueryClientProvider client={client}>
+        <DialogProvider>
+          <IssueMessageDock issueId="PAN-1" entry={at.entry} view={at.view} session={shownSession([], [waiting(line)], 'conv-seven')} listsLoaded projectKey="overdeck" onOpenConversation={vi.fn()} />
+        </DialogProvider>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(dock('Installing Claude Code'));
+    expect(screen.getByText('Installing Claude Code')).toBeInTheDocument();
+    write('Also the sign-up page');
+    enter();
+    expect(await screen.findByText('Kept. Installing Claude Code')).toBeInTheDocument();
+    rerender(dock('Starting Claude Code'));
+    expect(screen.getByText('Kept. Starting Claude Code')).toBeInTheDocument();
+  });
 });
 
 describe('the first message', () => {
