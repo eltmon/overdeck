@@ -418,6 +418,7 @@ function printPackPreview(preview: PackPreview, notAppliedLabels: NotAppliedLabe
   if (manifest.mcpServers) {
     rows.push(['MCP servers', Object.entries(manifest.mcpServers).map(([n, s]) => `${n} (${s.url})`).join(', ')]);
   }
+  if (manifest.playbooks) rows.push(['Playbooks', manifest.playbooks.join(', ')]);
   rows.push(['Not applied', listOrNone(notAppliedLabels(manifest.capabilities))]);
   if (disclosure) rows.push(['Disclosure', disclosure]);
   if (runtime) rows.push(['Requires', listOrNone(manifest.capabilities.requiresCli)]);

@@ -17,6 +17,8 @@ export interface FirstMessageRecord {
   /** Attachment paths after the create moved them. */
   attachments: string[];
   createdAt: string;
+  /** The server keeps the first message of this conversation, so a missing kept text means a cancelled one (PAN-8248). */
+  kept?: true;
 }
 
 const KEY_PREFIX = 'overdeck:first-message:';
@@ -45,7 +47,7 @@ function parseRecord(raw: string | null): FirstMessageRecord | null {
     ) {
       return null;
     }
-    return { body: value.body, attachments: value.attachments, createdAt: value.createdAt };
+    return { body: value.body, attachments: value.attachments, createdAt: value.createdAt, ...(value.kept === true ? { kept: true } : {}) };
   } catch {
     return null;
   }
@@ -72,7 +74,8 @@ function sweepStoredRecords(now: number): void {
 }
 
 export function rememberFirstMessage(
-  created: { name: string; createdAt?: string; attachments?: string[] },
+  /** The create answer. Every server that keeps first messages sends `startWait`, also as null. */
+  created: { name: string; createdAt?: string; attachments?: string[]; startWait?: unknown },
   sent: { text?: string; attachments?: readonly string[] },
 ): void {
   const moved = created.attachments ?? [];
@@ -88,6 +91,7 @@ export function rememberFirstMessage(
     body,
     attachments: [...moved],
     createdAt: created.createdAt ?? new Date().toISOString(),
+    ...('startWait' in created ? { kept: true } : {}),
   };
   records.set(created.name, record);
   try {

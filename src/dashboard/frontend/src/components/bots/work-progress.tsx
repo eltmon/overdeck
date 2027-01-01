@@ -44,6 +44,10 @@ function whyOf({ code, after }: ManagedBotWorkTaskView): string | null {
     case 'after': return `It starts when ${after.join(' and ')} ${after.length === 1 ? 'is' : 'are'} done.`;
     case 'after-failed': return 'A task that had to be done first was not.';
     case 'budget-paused': return 'It cannot start now, for example because the budget is used up. Overdeck tries again.';
+    case 'budget-reached': return 'The budget of the bot is used up. It starts after the reset, or when the operator raises it.';
+    case 'budget-busy': return 'The bot works on as much as its budget allows at once.';
+    case 'budget-not-enforceable': return 'The bot has a ceiling, and Overdeck would not hear in time what this worker costs. Use Claude Code and a model with a known price, or take the ceiling away.';
+    case 'budget-stopped': return 'The budget of the bot was used up, so the worker was stopped. Its branch is still there.';
     case 'capability-mismatch': return 'The worker lacks a capability that this task needs. You can allow this one job on the Agents page under Delegations, or ask the bot for a task without it.';
     case 'start-failed': return 'The worker could not start.';
     case 'start-unknown': return 'Overdeck stopped while the worker started, so nobody knows whether it did. It is not started twice.';

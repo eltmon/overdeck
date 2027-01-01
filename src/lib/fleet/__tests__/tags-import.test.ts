@@ -81,7 +81,7 @@ describe('import.ac1: an import is repeatable and owns only its tags', () => {
   it('keeps manual tags, and takes away only what the registry had brought', async () => {
     catalogTags.edit(OWNER, QA, 0, { tags: ['screenshots', 'mine'] });
     await approve();
-    const tags = () => catalogTags.list([QA], () => ({ visible: true, denied: null }))[0]!.tags;
+    const tags = () => catalogTags.list([QA], () => ({ visible: true, denied: null }), new Map())[0]!.tags;
     expect(tags()).toEqual([{ tag: 'mine', origins: ['operator'] }, { tag: 'mobile-qa', origins: ['registry'] }, { tag: 'screenshots', origins: ['operator', 'registry'] }]);
 
     serve([{ name: 'Phone QA', capabilities: [] }]);

@@ -30,7 +30,7 @@
  *   refused unless the file is one.
  * - `postFiles` (PAN-8250) asks for an address for each file, sends the bytes there without the token, and then shares
  *   all of them in the thread with one call. That call is never repeated: when it has no answer, the files may stand
- *   in the channel, and Slack would show them twice.
+ *   in the channel, and Slack would show them twice. `comment` stands above them, and `hasPosted` finds it (PAN-8194).
  * - `listSlackMembers` (PAN-6603) is `users.list` for the allowlist's member picker, and
  *   `listSlackChannelMembers` (PAN-7895) keeps those that `conversations.members` names for one channel.
  *   `listSlackChannels` is `users.conversations` for the channel defaults. They stand apart from
@@ -150,7 +150,7 @@ export type SlackFile =
 export interface SlackWebApi {
   post(teamId: string, message: SlackPost): Promise<void>;
   /** Resolves when all files stand in the thread, or in the channel. */
-  postFiles(teamId: string, to: InPlace, files: readonly { readonly name: string; readonly bytes: Buffer }[], signal: AbortSignal): Promise<void>;
+  postFiles(teamId: string, to: InPlace, files: readonly { readonly name: string; readonly bytes: Buffer }[], signal: AbortSignal, comment?: string): Promise<void>;
   /** Returns the message's `ts`; null when Slack names none, so that nobody posts it again. */
   postLine(teamId: string, message: InThread & { readonly text: string }): Promise<string | null>;
   /** Replaces the text of a message that `postLine` made. */
@@ -158,6 +158,8 @@ export interface SlackWebApi {
   postEphemeral(teamId: string, message: { readonly channel: string; readonly threadTs: string | null; readonly user: string; readonly text: string }): Promise<void>;
   /** The thread's messages before the time `before` (a Slack `ts`), its root first. */
   readThread(teamId: string, thread: InThread & { readonly before: string }): Promise<SlackThread>;
+  /** Whether the app has posted something with these words in the thread since `sinceMs`. Rejects when there is more than it can look at. */
+  hasPosted(teamId: string, thread: InThread & { readonly words: string; readonly sinceMs: number }): Promise<boolean>;
   /** The text of one message as Slack has it now; null when it was deleted. */
   readMessage(teamId: string, message: InThread & { readonly ts: string }): Promise<string | null>;
   /** The channel's name without `#`; null when it has none. */
@@ -362,7 +364,7 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
       await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'chat.postMessage', { write: true, json }));
     },
 
-    async postFiles(teamId, { channel, threadTs }, files, signal) {
+    async postFiles(teamId, { channel, threadTs }, files, signal, comment) {
       const uploaded: { readonly id: string; readonly title: string }[] = [];
       for (const { name, bytes } of files) {
         const form = { filename: name, length: String(bytes.length) };
@@ -373,7 +375,7 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
       }
       signal.throwIfAborted();
       // From here on the signal stops nothing: only Slack can say whether the files stand in the channel.
-      const json = { files: uploaded, channel_id: channel, ...threadField(threadTs) };
+      const json = { files: uploaded, channel_id: channel, ...threadField(threadTs), ...(comment === undefined ? {} : { initial_comment: escapeText(comment) }) };
       await deps.tokens.withToken('slack', teamId, async ({ accessToken }) => {
         await callSlack(fetchFn, accessToken, 'files.completeUploadExternal', { write: true, json }).catch((error: unknown) => {
           throw error instanceof SlackApiError && error.code === 'unavailable' ? new SlackApiError('unconfirmed', 'Slack did not confirm the files', { cause: error }) : error;
@@ -406,6 +408,23 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
         const body = await callSlack(fetchFn, token.accessToken, 'conversations.replies', { write: false, form });
         const messages = Array.isArray(body['messages']) ? body['messages'] : [];
         return { messages: messages.flatMap((value: unknown) => threadMessage(value, token.appUserId)), more: body['has_more'] === true };
+      });
+    },
+
+    hasPosted(teamId, { channel, threadTs, words, sinceMs }) {
+      return deps.tokens.withToken('slack', teamId, async (token) => {
+        let cursor = '';
+        for (let page = 0; page < SLACK_LIST_MAX_PAGES; page += 1) {
+          const form = { channel, ts: threadTs, oldest: String(sinceMs / 1_000), limit: String(SLACK_THREAD_LIMIT), ...(cursor === '' ? {} : { cursor }) };
+          const body = await callSlack(fetchFn, token.accessToken, 'conversations.replies', { write: false, form });
+          if (!Array.isArray(body['messages'])) throw new SlackApiError('unavailable', 'Slack answered a malformed thread');
+          if (body['messages'].flatMap((value: unknown) => threadMessage(value, token.appUserId)).some(({ fromBot, text }) => fromBot && text.includes(words))) return true;
+          const metadata = body['response_metadata'];
+          const next = isRecord(metadata) ? metadata['next_cursor'] : undefined;
+          if (typeof next !== 'string' || next === '') return false;
+          cursor = next;
+        }
+        throw new SlackApiError('unavailable', 'the thread has too many messages to look through');
       });
     },
 
@@ -536,6 +555,15 @@ export async function listSlackMembers(
   const members = entries.map(slackMember).filter((member) => member !== null);
   members.sort((a, b) => a.name.localeCompare(b.name));
   return { members, truncated };
+}
+
+/** Who a user id is in this workspace: Overdeck's own app, another app of it, or anybody else (PAN-8194). */
+export async function slackUserKind(deps: SlackWebApiDeps, teamId: string, user: string): Promise<'overdeck' | 'app' | 'other'> {
+  return deps.tokens.withToken('slack', teamId, async (token) => {
+    if (token.appUserId === user) return 'overdeck';
+    const { user: info } = await callSlack(deps.fetch ?? fetch, token.accessToken, 'users.info', { write: false, form: { user } });
+    return isRecord(info) && info['is_bot'] === true && info['deleted'] !== true && info['team_id'] === teamId ? 'app' : 'other';
+  });
 }
 
 /** The people of one channel: the ids that Slack names for it, with what `listSlackMembers` says of them (PAN-7895). */

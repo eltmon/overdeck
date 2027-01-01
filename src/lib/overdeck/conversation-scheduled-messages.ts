@@ -376,20 +376,35 @@ export type InsertStartMessageResult =
   | { status: 'queue-full' };
 
 /** Adds the first message of a new conversation as it is: the create door already checked it. */
-export function insertFirstStartMessage(name: string, text: string, now: number): ScheduledMessage {
+export function insertFirstStartMessage(name: string, text: string, now: number, clientMessageId: string | null = null): ScheduledMessage {
   const result = getOverdeckDatabase().prepare(`
     INSERT INTO conversation_scheduled_messages
-      (conversation_id, text, status, not_before, reset_source, limit_window, attempts, created_at, updated_at)
-    VALUES ((SELECT id FROM conversations WHERE name = ?), ?, 'pending', ?, 'start', NULL, 0, ?, ?)
-  `).run(name, text, now, now, now);
+      (conversation_id, text, status, not_before, reset_source, limit_window, attempts, created_at, updated_at, client_message_id)
+    VALUES ((SELECT id FROM conversations WHERE name = ?), ?, 'pending', ?, 'start', NULL, 0, ?, ?, ?)
+  `).run(name, text, now, now, now, clientMessageId);
   return getScheduledMessage(Number(result.lastInsertRowid))!;
 }
 
-export function insertStartMessage(name: string, text: unknown, now: number): InsertStartMessageResult {
+export function insertStartMessage(name: string, text: unknown, now: number, clientMessageId: string | null = null): InsertStartMessageResult {
   const checked = checkScheduledText(text);
   if (!checked.ok) return { status: 'invalid', code: checked.code, error: checked.error };
   if (countUndelivered(name) >= MAX_SCHEDULED_PER_CONVERSATION) return { status: 'queue-full' };
-  return { status: 'kept', message: insertFirstStartMessage(name, checked.text, now) };
+  return { status: 'kept', message: insertFirstStartMessage(name, checked.text, now, clientMessageId) };
+}
+
+/** The message a page already sent under this id, whatever became of it since (PAN-8248). */
+export function findByClientMessageId(name: string, clientMessageId: string): ScheduledMessage | null {
+  const row = getOverdeckDatabase()
+    .prepare(`${SELECT_ROW} WHERE c.name = ? AND m.client_message_id = ? ORDER BY m.id LIMIT 1`)
+    .get<ScheduledRow>(name, clientMessageId);
+  return row ? rowToMessage(row) : null;
+}
+
+/** The text of the first kept message as it is now, also when it is delivered. Null: there is none (PAN-8248). */
+export function firstStartText(name: string): string | null {
+  return getOverdeckDatabase()
+    .prepare(`SELECT text FROM conversation_scheduled_messages WHERE ${START_ROWS} ORDER BY id LIMIT 1`)
+    .get<{ text: string }>(name)?.text ?? null;
 }
 
 /** The `start` rows not delivered yet, in queue order. */

@@ -177,8 +177,8 @@ export type AgentDirectoryResponse = typeof AgentDirectoryResponse.Type
 export const DelegationTargetKind = Schema.Literals(["role", "bot", "a2a"])
 export type DelegationTargetKind = typeof DelegationTargetKind.Type
 
-/** Who a tag or a description comes from. `card` and `profile` give descriptions only, never a tag. */
-export const TargetOrigin = Schema.Literals(["operator", "registry", "card", "profile"])
+/** Who a tag or a description comes from. `card` and `profile` give descriptions only, never a tag. `assignment` gives `write:<vendor>` only (PAN-8213). */
+export const TargetOrigin = Schema.Literals(["operator", "registry", "card", "profile", "assignment"])
 export type TargetOrigin = typeof TargetOrigin.Type
 
 export const TargetReachability = Schema.Literals(["reachable", "connecting", "unreachable", "not-linked"])
@@ -186,10 +186,28 @@ export type TargetReachability = typeof TargetReachability.Type
 
 export const TargetTag = Schema.Struct({
   tag: Schema.String,
-  /** `operator`, `registry` or both. */
+  /** `operator`, `registry` or both; `assignment` alone for `write:<vendor>`. */
   origins: Schema.Array(TargetOrigin),
 })
 export type TargetTag = typeof TargetTag.Type
+
+/** How many jobs a target does at once, as this Overdeck keeps to it, and how busy it is (PAN-8212). It never says whose jobs they are. */
+export const TargetLoad = Schema.Struct({
+  /** Null is any number. */
+  limit: Schema.NullOr(Schema.Number),
+  /** What holds while the operator has chosen no number. */
+  standard: Schema.NullOr(Schema.Number),
+  isSet: Schema.Boolean,
+  /** A job that waits longer ends, and nothing is started. */
+  waitMinutes: Schema.Number,
+  /** 0 until somebody changed it. */
+  revision: Schema.Number,
+  active: Schema.Number,
+  waiting: Schema.Number,
+  /** Since when the first in the line waits. */
+  waitingSince: Schema.NullOr(Schema.String),
+})
+export type TargetLoad = typeof TargetLoad.Type
 
 /** Being listed, being reachable and being granted are three separate facts; a tag changes none of them. */
 export const DelegationTarget = Schema.Struct({
@@ -212,6 +230,8 @@ export const DelegationTarget = Schema.Struct({
   selectable: Schema.Boolean,
   /** Why it is not selectable; null when it is. */
   unavailable: Schema.NullOr(Schema.String),
+  /** Only for a target whose limit this Overdeck keeps. A bot has its own, where it runs. */
+  load: Schema.optional(TargetLoad),
 })
 export type DelegationTarget = typeof DelegationTarget.Type
 
@@ -262,6 +282,91 @@ export const TargetChange = Schema.Struct({
   after: TargetValues,
 })
 export type TargetChange = typeof TargetChange.Type
+
+/** What a key can do at its vendor. `read`: the vendor itself refuses every write with it. */
+export const VendorAccess = Schema.Literals(["read", "write"])
+export type VendorAccess = typeof VendorAccess.Type
+
+/** `draining`: nobody writes until the writes of the old owner have ended. `free`: nobody owns it, and no rule holds. */
+export const VendorOwnerState = Schema.Literals(["active", "draining", "free"])
+export type VendorOwnerState = typeof VendorOwnerState.Type
+
+export const VendorOwnerParty = Schema.Struct({ id: Schema.String, name: Schema.String })
+export type VendorOwnerParty = typeof VendorOwnerParty.Type
+
+/** The one agent that writes at a vendor for an account, whatever the project (PAN-8213). It never holds a key. */
+export const VendorOwnership = Schema.Struct({
+  /** The one id of the vendor, as in `write:<vendor>`. */
+  vendor: Schema.String,
+  label: Schema.String,
+  account: Schema.String,
+  state: VendorOwnerState,
+  /** Goes up with each change. Another revision voids every grant of before. */
+  revision: Schema.Number,
+  /** While it drains, the old one. */
+  owner: Schema.NullOr(VendorOwnerParty),
+  next: Schema.NullOr(VendorOwnerParty),
+  /** How many connected keys it has. Without one for reading, other agents get none. */
+  writeKeys: Schema.Number,
+  readKeys: Schema.Number,
+  changedAt: Schema.String,
+})
+export type VendorOwnership = typeof VendorOwnership.Type
+
+/** A connected server with a key, for the operator to say which account it belongs to. */
+export const VendorConnection = Schema.Struct({
+  projectKey: Schema.String,
+  /** The name it has in the project. */
+  name: Schema.String,
+  host: Schema.String,
+  /** Every vendor it can stand for, by its address and by its name. */
+  vendors: Schema.Array(Schema.String),
+  /** The account that has this key already. */
+  account: Schema.NullOr(Schema.Struct({ vendor: Schema.String, account: Schema.String, access: VendorAccess })),
+})
+export type VendorConnection = typeof VendorConnection.Type
+
+/** Why the owner of an account cannot do a change now. */
+export const VendorWriteBlock = Schema.Literals(["paused", "archived", "gone", "other-project"])
+export type VendorWriteBlock = typeof VendorWriteBlock.Type
+
+/** A change that somebody asked for and that waits, because the owner cannot do it now (PAN-8213). For the operator only. */
+export const VendorWriteRequest = Schema.Struct({
+  id: Schema.String,
+  /** Goes up with each change; a decision names the one it saw. */
+  revision: Schema.Number,
+  vendor: Schema.String,
+  label: Schema.String,
+  account: Schema.String,
+  /** Who asked, as their credential named them. */
+  requester: Schema.String,
+  issueId: Schema.NullOr(Schema.String),
+  projectKey: Schema.NullOr(Schema.String),
+  /** What they want to have changed, in their words. */
+  intent: Schema.String,
+  owner: VendorOwnerParty,
+  ownerRevision: Schema.Number,
+  blocked: VendorWriteBlock,
+  /** The operator said to wait for the owner. */
+  waiting: Schema.Boolean,
+  /** The owner had begun, so nobody else gets it. */
+  begun: Schema.Boolean,
+  requestedAt: Schema.String,
+  /** When nobody has decided by then, it ends. */
+  until: Schema.String,
+})
+export type VendorWriteRequest = typeof VendorWriteRequest.Type
+
+/** `GET /api/agent-directory/vendors`, for the operator only. */
+export const VendorOwnersResponse = Schema.Struct({
+  ownerships: Schema.Array(VendorOwnership),
+  connections: Schema.Array(VendorConnection),
+  /** The bots of this computer, which alone can own an account. */
+  bots: Schema.Array(VendorOwnerParty),
+  /** Changes that wait for a decision, or for their owner. */
+  requests: Schema.Array(VendorWriteRequest),
+})
+export type VendorOwnersResponse = typeof VendorOwnersResponse.Type
 
 export const RegistryIssueCode = Schema.Literals([
   // The row changed nothing, and what was imported for its target before stays.

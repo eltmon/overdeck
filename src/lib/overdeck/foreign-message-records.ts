@@ -280,6 +280,15 @@ export function insertForeignMessage(message: NewForeignMessage): void {
   );
 }
 
+/** Keeps the message only while `holds` says yes, in one step with the question. Throws when the event already has an entry. */
+export function insertForeignMessageWhile(message: NewForeignMessage, holds: () => boolean): boolean {
+  return database().transaction(() => {
+    if (!holds()) return false;
+    insertForeignMessage(message);
+    return true;
+  })();
+}
+
 export function getForeignMessage(id: string): ForeignMessageRecord | null {
   return rows('SELECT * FROM foreign_messages WHERE id = ?', id)[0] ?? null;
 }
@@ -396,9 +405,20 @@ export function endForeignMessage(
   ).run(end.status, end.reason ?? null, end.nowMs, id, from, revision).changes === 1;
 }
 
-/** What became of the files, whatever the status of the entry is. */
+/**
+ * Ends an entry of an account that was disconnected, also one that is being sent, and deletes what its writer sent: the words, the
+ * message as the service brought it, and what stood around it. Who wrote, where and when stays. False: it ended meanwhile.
+ */
+export function purgeForeignMessage(id: string, nowMs: number): boolean {
+  return database().prepare(`
+    UPDATE foreign_messages SET status = 'disconnected', text = '', edited_text = NULL, payload = '{}', context = NULL, passed_on = NULL, last_error = NULL, auto_at = NULL, auto_seconds = NULL, ended_at = ?, revision = revision + 1
+    WHERE id = ? AND status IN ${LIVE}
+  `).run(nowMs, id).changes === 1;
+}
+
+/** What became of the files, whatever the status of the entry is. One whose account was disconnected keeps no names. */
 export function setForeignMessageFiles(id: string, files: ForeignMessageFiles): void {
-  database().prepare('UPDATE foreign_messages SET passed_on = ? WHERE id = ?').run(JSON.stringify(files), id);
+  database().prepare("UPDATE foreign_messages SET passed_on = ? WHERE id = ? AND status <> 'disconnected'").run(JSON.stringify(files), id);
 }
 
 /**

@@ -26,6 +26,7 @@ import { defaultParentGone } from '../../../lib/agents/worker/parent-gone.js';
 import type { WorkerReport } from '../../../lib/agents/worker/report.js';
 import { WAIT_STARTUP_GRACE_MS } from '../../../lib/agents/worker/wait.js';
 import {
+  isFollowedHere,
   listRemoteStandIns,
   mirrorRemoteReport,
   readRemoteStandIn,
@@ -95,8 +96,8 @@ export class RemoteWorkerFollower {
   async start(): Promise<void> {
     this.stopped = false;
     for (const { localId, standIn } of await this.deps.list()) {
-      // An external A2A agent is followed by `fleet/client-send.ts`; there is no machine to ask.
-      if (standIn.state === 'running' && !standIn.a2a) this.track(localId);
+      // An external A2A agent and the owner of a vendor are followed in this dashboard; there is no machine to ask.
+      if (standIn.state === 'running' && !isFollowedHere(standIn)) this.track(localId);
     }
   }
 

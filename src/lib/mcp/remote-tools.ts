@@ -1,6 +1,8 @@
 /**
- * PAN-8189: Overdeck as the client of a remote MCP server, for the connected tools of a managed bot
- * (`services/managed-bots/memory-abilities.ts`). Each call is one short session: connect, list, maybe call, close.
+ * PAN-8189: Overdeck as the client of an MCP server, for the connected tools of a managed bot
+ * (`services/managed-bots/memory-abilities.ts`). Each call is one short session: connect, list, maybe call, close. A server that is
+ * a program of this computer (PAN-8197, `host-servers.ts`) runs only as long as that. It gets the variables it is set up with and
+ * the few that every program needs, and none of the dashboard.
  *
  * The server is somebody else's, and so is everything it says. The credential goes to its address only: a redirect is an
  * error. An error of the transport can hold the address with a key in it, so only a fixed word leaves this module.
@@ -8,17 +10,27 @@
 import { createHash } from 'node:crypto';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { CallToolResultSchema, type Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { ManagedBotOperationOffer } from '@overdeck/contracts';
 
 import { networkFetch } from '../network/outbound.js';
 import { redactSensitiveText } from '../secret-redaction.js';
+import { isOpenEndedTool } from './open-ended-tools.js';
 
 export interface RemoteMcpServer {
   readonly url: string;
   readonly headers: Readonly<Record<string, string>>;
 }
+
+export interface ProgramMcpServer {
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly env: Readonly<Record<string, string>>;
+}
+
+export type CallableMcpServer = RemoteMcpServer | ProgramMcpServer;
 
 export type RemoteToolResult =
   | { readonly kind: 'done'; readonly text: string; readonly isError: boolean }
@@ -42,9 +54,14 @@ const sha256 = (value: unknown): string => createHash('sha256').update(JSON.stri
 
 const HOLDS_CREDENTIAL = /auth|key|token|secret|cookie|pass|session|signature/i;
 
+/** `--api-key=x` and `--api-key x` as the name and the value. */
+const argumentPairs = (args: readonly string[]): Array<[string, string]> =>
+  args.map((arg, at) => (arg.includes('=') ? [arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)] : [arg, args[at + 1] ?? '']));
+
 /** The text without the credentials of this server. */
-function withoutOwnCredentials(text: string, { url, headers }: RemoteMcpServer): string {
-  return [...Object.entries(headers), ...new URL(url).searchParams]
+function withoutOwnCredentials(text: string, server: CallableMcpServer): string {
+  const named = 'url' in server ? [...Object.entries(server.headers), ...new URL(server.url).searchParams] : [...Object.entries(server.env), ...argumentPairs(server.args)];
+  return named
     .filter(([name]) => HOLDS_CREDENTIAL.test(name))
     .flatMap(([, value]) => [value, ...value.split(/\s+/)])
     .filter((part) => part.length >= 8)
@@ -53,11 +70,11 @@ function withoutOwnCredentials(text: string, { url, headers }: RemoteMcpServer):
 }
 
 /** The same, and without anything else that looks like a credential. */
-const cleaned = (text: string, server: RemoteMcpServer): string => redactSensitiveText(withoutOwnCredentials(text, server));
+const cleaned = (text: string, server: CallableMcpServer): string => redactSensitiveText(withoutOwnCredentials(text, server));
 
-function offer(tool: Tool, server: RemoteMcpServer): ManagedBotOperationOffer | null {
+function offer(tool: Tool, server: CallableMcpServer): ManagedBotOperationOffer | null {
   const schema = JSON.stringify(tool.inputSchema);
-  if (tool.name.length > NAME_MAX || schema.length > SCHEMA_MAX) return null;
+  if (tool.name.length > NAME_MAX || schema.length > SCHEMA_MAX || isOpenEndedTool(tool.name)) return null;
   const description = tool.description ?? '';
   const readOnly = tool.annotations?.readOnlyHint === true;
   return {
@@ -74,12 +91,15 @@ function failureOf(error: unknown): 'signed-out' | 'unreachable' {
   return code === 401 || code === 403 || (error as Error | null)?.name === 'UnauthorizedError' ? 'signed-out' : 'unreachable';
 }
 
-async function withClient<T>(server: RemoteMcpServer, run: (client: Client) => Promise<T>): Promise<T> {
+async function withClient<T>(server: CallableMcpServer, run: (client: Client) => Promise<T>): Promise<T> {
   const client = new Client({ name: 'overdeck', version: '0.0.0' });
-  const transport = new StreamableHTTPClientTransport(new URL(server.url), {
-    requestInit: { headers: { ...server.headers }, redirect: 'error' },
-    fetch: (url, init) => networkFetch(String(url), init, { lane: 'foreground' }),
-  });
+  const transport = 'url' in server
+    ? new StreamableHTTPClientTransport(new URL(server.url), {
+      requestInit: { headers: { ...server.headers }, redirect: 'error' },
+      fetch: (url, init) => networkFetch(String(url), init, { lane: 'foreground' }),
+    })
+    // Its error output can hold a key, so nobody reads it.
+    : new StdioClientTransport({ command: server.command, args: [...server.args], env: { ...server.env }, stderr: 'ignore' });
   try {
     await client.connect(transport, { timeout: LIST_MS });
     return await run(client);
@@ -88,7 +108,7 @@ async function withClient<T>(server: RemoteMcpServer, run: (client: Client) => P
   }
 }
 
-async function offers(client: Client, server: RemoteMcpServer): Promise<ManagedBotOperationOffer[]> {
+async function offers(client: Client, server: CallableMcpServer): Promise<ManagedBotOperationOffer[]> {
   const found: ManagedBotOperationOffer[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < MAX_PAGES && found.length < MAX_TOOLS; page += 1) {
@@ -100,7 +120,7 @@ async function offers(client: Client, server: RemoteMcpServer): Promise<ManagedB
   return found.slice(0, MAX_TOOLS);
 }
 
-export async function listRemoteTools(server: RemoteMcpServer): Promise<RemoteToolList> {
+export async function listRemoteTools(server: CallableMcpServer): Promise<RemoteToolList> {
   try {
     return { kind: 'tools', tools: await withClient(server, (client) => offers(client, server)) };
   } catch (error) {
@@ -109,7 +129,7 @@ export async function listRemoteTools(server: RemoteMcpServer): Promise<RemoteTo
 }
 
 /** Calls the operation, when the server still describes it as `definition` says. */
-export async function callRemoteTool(server: RemoteMcpServer, name: string, definition: string, args: Readonly<Record<string, unknown>>): Promise<RemoteToolResult> {
+export async function callRemoteTool(server: CallableMcpServer, name: string, definition: string, args: Readonly<Record<string, unknown>>): Promise<RemoteToolResult> {
   let isOut = false;
   try {
     return await withClient(server, async (client): Promise<RemoteToolResult> => {

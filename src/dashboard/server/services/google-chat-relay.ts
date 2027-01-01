@@ -9,14 +9,16 @@
  */
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { approvalGate } from './approval-gate.js';
+import { type ChatRoomPort, makeChatRooms } from './chat-rooms.js';
 import { startChatThreadRelay, type ChatRelayAsks, type ChatThreadRelay, type ChatThreadRelayOptions } from './chat-thread-relay.js';
 import type { ChatStatusPost } from './chat-status-line.js';
 import type { ChatTiePort } from './chat-tie-runner.js';
-import { isGoogleChatOffline, isGoogleChatTransient, loadGoogleChatFile, type GoogleChatApi, type GoogleChatCallOptions } from './google-chat-api.js';
+import { GoogleChatPostError, isGoogleChatOffline, isGoogleChatTransient, loadGoogleChatFile, type GoogleChatApi, type GoogleChatCallOptions } from './google-chat-api.js';
 import { GOOGLE_CHAT_NAME, GOOGLE_CHAT_TEXT } from './google-chat-request.js';
 import { safeGoogleChatText } from './google-chat-text.js';
 import { TIE_HOW_TO_ANSWER } from './chat-tie-text.js';
-import type { GoogleChatThreadRecord } from './google-chat-threads.js';
+import type { GoogleChatThreadRecord, GoogleChatThreadStore } from './google-chat-threads.js';
+import type { IntegrationInstalls } from './integration-installs.js';
 
 export interface GoogleChatRelayDeps extends Pick<ChatThreadRelayOptions<GoogleChatThreadRecord>, 'store' | 'isStarting' | 'derivedState' | 'activity' | 'recentMessages' | 'now' | 'log'> {
   readonly api: Pick<GoogleChatApi, 'isOnline' | 'post'>;
@@ -70,6 +72,28 @@ export function googleChatTiePort(api: Pick<GoogleChatApi, 'isOnline' | 'post' |
     statusPost: ({ installationId, place, thread, eventId }) => googleChatStatusPost(api, { installationId, space: place, thread, eventId }),
     loadFile: ({ installationId, place }, { ref }) => loadGoogleChatFile(api, installationId, place, ref),
   };
+}
+
+/** How a managed bot answers in a thread, for a rule (PAN-8192) or for a person who asked it there (PAN-8194). Google makes no second post with the same id. */
+export function googleChatRooms({ api, store, installs, now }: {
+  readonly api: Pick<GoogleChatApi, 'isOnline' | 'post' | 'postFile'>;
+  readonly store: GoogleChatThreadStore;
+  readonly installs: Pick<IntegrationInstalls, 'get'>;
+  readonly now?: () => number;
+}): ChatRoomPort {
+  return makeChatRooms<GoogleChatThreadRecord>({
+    ...posting(api),
+    door: 'google-chat',
+    store,
+    installs,
+    now,
+    post: ({ key, installationId, space, threads }, post) =>
+      api.post(installationId, { space, thread: threads.at(-1) ?? null, viewer: null }, { key, what: post.what, markdown: 'markdown' in post ? post.markdown : post.text }),
+    postFile: ({ key, installationId, space, threads }, { id, name, bytes }, signal) =>
+      api.postFile(installationId, { space, thread: threads.at(-1) ?? null, viewer: null }, { key, what: id, name, bytes }, { signal }),
+    isUnsure: (error) => error instanceof GoogleChatPostError && (error.reason === 'timeout' || error.reason === 'upstream_unavailable'),
+    labelOf: async ({ direct }) => (direct ? 'a direct message in Google Chat' : 'a Google Chat space'),
+  });
 }
 
 export function startGoogleChatRelay({ api, enabled, holdAnswer = approvalGate.holdAnswer, ...shared }: GoogleChatRelayDeps): ChatThreadRelay {

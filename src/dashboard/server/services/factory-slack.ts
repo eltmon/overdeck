@@ -50,6 +50,7 @@ import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps,
 import { hasLoadableFile } from './chat-files.js';
 import { everybodyAllowed } from './chat-place-people.js';
 import { approvedQuote, isQuoteAlone, waitingQuote } from './chat-request.js';
+import { registerChatRooms } from './chat-rooms.js';
 import { chatStatusLines, type ChatStatusLines } from './chat-status-line.js';
 import { emptyChatRecord } from './chat-threads.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
@@ -63,7 +64,7 @@ import { SlackAskWatch } from './slack-ask-watch.js';
 import { SlackAsks } from './slack-asks.js';
 import { parseAskValue, plainSlackText, plainSlackThread, readSlackRequest, shownSlackText, SLACK_BUTTONS_MAX, SLACK_NAME, SLACK_TEXT, slackSyntax, type SlackRequest, type SlackStart } from './slack-request.js';
 import type { ChatTieRunner } from './chat-tie-runner.js';
-import { slackStatusPost, slackTiePort, startSlackThreadRelay } from './slack-thread-relay.js';
+import { slackChatRooms, slackStatusPost, slackTiePort, startSlackThreadRelay } from './slack-thread-relay.js';
 import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from './slack-threads.js';
 import { createSlackWebApi, isSlackTransient, loadSlackFile, SlackApiError, type SlackWebApi } from './slack-web-api.js';
 
@@ -177,6 +178,12 @@ function slackPort(api: SlackWebApi): ChatPort<Ask, SlackThreadRecord> {
       return channel.startsWith('D') ? post(ask, message) : api.postEphemeral(installationId, { channel, threadTs: messageTs === threadTs ? null : threadTs, user, text: message.text });
     },
     placeOf: ({ installationId, channel, threadTs }) => (channel.startsWith('D') ? null : { provider: 'slack', installationId, place: channel, thread: threadTs }),
+    /** The mentions before the words are Slack's own tokens, so nobody can write one for somebody else. */
+    routeOf({ channel, threadTs, raw }) {
+      const opening = /^(?:\s*<@[^<>]*>[\s,:]*)*/.exec(raw)![0];
+      const mentioned = [...opening.matchAll(/<@([A-Z0-9]+)(?:\|[^<>]*)?>/g)].map((match) => match[1]!);
+      return { place: channel, isDirect: channel.startsWith('D'), thread: threadTs, words: plainSlackText(raw.slice(opening.length)), mentioned };
+    },
     loadFile: ({ installationId }, ref) => loadSlackFile(api, installationId, ref),
     isTransient: isSlackTransient,
   };
@@ -340,8 +347,10 @@ export function startSlackDelegation({ tokens, handlers, installs, chatTies }: {
   const unregister = handlers.register(handler);
   const relay = startSlackThreadRelay({ store, api, isStarting: handler.isStarting, asks: new SlackAskWatch({ ...shared, asks, newId: randomUUID }) });
   const untie = chatTies?.register('slack', slackTiePort(api));
+  const closeRooms = registerChatRooms('slack', slackChatRooms({ api, store, installs }));
   return () => {
     unregister();
+    closeRooms();
     untie?.();
     relay.stop();
   };

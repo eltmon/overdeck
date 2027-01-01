@@ -1,0 +1,416 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:08:40.000Z",
+    "updated": "2027-01-01T04:13:40.989Z",
+    "author": "overdeck",
+    "description": "Plan for PAN-8194: Managed bots: route Slack, Google Chat, GitHub and Linear threads to named bots"
+  },
+  "plan": {
+    "id": "pan-8194",
+    "title": "Managed bots: route Slack, Google Chat, GitHub and Linear threads to named bots",
+    "status": "running",
+    "author": "agent:codex",
+    "sequence": 4,
+    "created": "2026-12-30T21:08:40.000Z",
+    "updated": "2027-01-01T04:13:40.989Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8194",
+        "label": "PAN-8194",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8192",
+        "label": "Prerequisite PAN-8192",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8191",
+        "label": "Prerequisite PAN-8191",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "managed-bots"
+    ],
+    "narratives": {
+      "Problem": "Bind authorized requests to bots and return files, progress, questions and results in the right thread. Support provider identities and explicit mention or label routing with owner-only approval delivery.",
+      "Proposal": "After PAN-8192 (automation), PAN-8191 (work), follow .pan/drafts/pan-8194.md. A requester may supply task input. Only a separately authenticated operator with the relevant grant may approve a sensitive effect. Never derive that grant from chat text, task ownership, schedule creation, relay identity or worker ancestry.",
+      "NonGoals": "No release or automatic implementation start. Do not replace the connected bot API."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "thread",
+          "expected": "Two bots in one Slack thread receive only their addressed turns. A Google Chat space default resolves on the right host while an unbound message retains existing handling.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "thread",
+            "criterion": "thread.ac1"
+          }
+        },
+        {
+          "id": "tracker",
+          "expected": "A repeated assignment and mention of the same job starts one conversation. A stale check cannot satisfy the current revision.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "tracker",
+            "criterion": "tracker.ac1"
+          }
+        },
+        {
+          "id": "reply",
+          "expected": "A host restart after a successful file post produces one file card and one final answer in the starting thread. An expired request records a safe failure.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reply",
+            "criterion": "reply.ac1"
+          }
+        },
+        {
+          "id": "connections",
+          "expected": "A connected account shows the actual handle and allowed audience. Preview opens without sending an external message.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "connections",
+            "criterion": "connections.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "Routing changes the persisted conversation key shared by four existing integrations. Reader and writer changes must land together to avoid routing replies to the wrong audience. Four user guides plus the developer note account for five paths. The new provider adapters ship separately.",
+      "canonicalFilename": "2026-12-30-PAN-8194-managed-bots-route-slack-google-chat-github-and-linear-threads-to-named-bots.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "thread",
+        "title": "Bind a chat or tracker thread to a named bot",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:08:40.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8194",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/chat-threads.ts",
+            "src/dashboard/server/services/slack-threads.ts",
+            "src/dashboard/server/services/google-chat-threads.ts",
+            "src/dashboard/server/services/managed-bots/routes-thread.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/routes-thread.test.ts",
+            "src/dashboard/server/routes/managed-bots.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/routes-thread.test.ts"
+          ],
+          "expected_outputs": [
+            "Two bots in one Slack thread receive only their addressed turns. A Google Chat space default resolves on the right host while an unbound message retains existing handling.",
+            "When access is revoked mid-thread, previous messages remain attributed context but cannot trigger a turn. A forged sender starts nothing."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Introduce a provider adapter around existing admission and reply paths. Key by provider, installation, bot, host, thread or topic and audience. Resolve explicit mentions, dedicated Slack bot identities, DMs and channel or space defaults. Reject ambiguity and cross-tenant identities. Validate authorized senders on every turn. Preserve owner review for outsiders and mark prior messages, quotations and attachments as untrusted. Follow FR-1. In `src/dashboard/server/services/managed-bots/routes-thread.ts` add `threadManagedBotRoutes`. Integrate with `src/dashboard/server/services/chat-delegation.ts`, `src/dashboard/server/services/chat-threads.ts`, `src/dashboard/server/services/slack-threads.ts`, `src/dashboard/server/services/google-chat-threads.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/routes-thread.test.ts`. See WI-1 of .pan/drafts/pan-8194.md."
+        },
+        "items": [
+          {
+            "id": "thread.ac1",
+            "title": "Two bots in one Slack thread receive only their addressed turns. A Google Chat space default resolves on the right host while an unbound message retains existing handling.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thread.ac2",
+            "title": "When access is revoked mid-thread, previous messages remain attributed context but cannot trigger a turn. A forged sender starts nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tracker",
+        "title": "Route tracker work and follow-ups",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:08:40.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8194",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/github-delegations.ts",
+            "src/dashboard/server/services/linear-agent-api.ts",
+            "src/dashboard/server/services/factory-github.ts",
+            "src/dashboard/server/services/linear-conversation-relay.ts",
+            "src/dashboard/server/services/managed-bots/routes-tracker.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/routes-tracker.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/routes-tracker.test.ts"
+          ],
+          "expected_outputs": [
+            "The tracker test shows that a repeated assignment and mention of the same job starts one conversation. A stale check cannot satisfy the current revision.",
+            "An unknown bot or unapproved repository returns a safe explanation. A quoted command never approves, merges or deploys."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Support bot mentions on GitHub issues, pull requests and review discussions. Resolve Linear bot labels and mentions to one registered target. Validate installation, actor and repository before routing. Deduplicate deliveries across mention and assignment, preserve existing delegations and attach to a live job. Limit check events to the expected head. Allow scoped progress, inline review notes and final outcomes using the configured service identity. Follow FR-2. In `src/dashboard/server/services/managed-bots/routes-tracker.ts` add `trackerManagedBotRoutes`. Integrate with `src/dashboard/server/services/github-delegations.ts`, `src/dashboard/server/services/linear-agent-api.ts`, `src/dashboard/server/services/factory-github.ts`, `src/dashboard/server/services/linear-conversation-relay.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/routes-tracker.test.ts`. See WI-2 of .pan/drafts/pan-8194.md."
+        },
+        "items": [
+          {
+            "id": "tracker.ac1",
+            "title": "The tracker test shows that a repeated assignment and mention of the same job starts one conversation. A stale check cannot satisfy the current revision.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker.ac2",
+            "title": "An unknown bot or unapproved repository returns a safe explanation. A quoted command never approves, merges or deploys.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reply",
+        "title": "Return results to the original audience",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:08:40.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8194",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-thread-relay.ts",
+            "src/dashboard/server/services/chat-file-delivery.ts",
+            "src/dashboard/server/services/slack-web-api.ts",
+            "src/dashboard/server/services/google-chat-relay.ts",
+            "src/dashboard/server/services/managed-bots/routes-reply.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/routes-reply.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/routes-reply.test.ts"
+          ],
+          "expected_outputs": [
+            "A host restart after a successful file post produces one file card and one final answer in the starting thread. An expired request records a safe failure.",
+            "The reply test shows that a public reply cannot settle a permission. Only the designated approver gets the private decision and a declined request exposes no sensitive content."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Store a delivery ledger keyed by job, turn, destination and artifact. Resume acknowledged thread associations across disconnects for up to a day. Support progress, rendered cards, scoped file snapshots, meeting a request with no public reply, and deep links to authorized chats. Separate questions from private operator decisions. Reconcile ambiguous delivery without blindly resending. Follow FR-3. In `src/dashboard/server/services/managed-bots/routes-reply.ts` add `replyManagedBotRoutes`. Integrate with `src/dashboard/server/services/chat-thread-relay.ts`, `src/dashboard/server/services/chat-file-delivery.ts`, `src/dashboard/server/services/slack-web-api.ts`, `src/dashboard/server/services/google-chat-relay.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/routes-reply.test.ts`. See WI-3 of .pan/drafts/pan-8194.md."
+        },
+        "items": [
+          {
+            "id": "reply.ac1",
+            "title": "A host restart after a successful file post produces one file card and one final answer in the starting thread. An expired request records a safe failure.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reply.ac2",
+            "title": "The reply test shows that a public reply cannot settle a permission. Only the designated approver gets the private decision and a declined request exposes no sensitive content.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "connections",
+        "title": "Manage provider mappings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:08:40.000Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8194",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/BotConnectDialog.tsx",
+            "src/dashboard/frontend/src/components/bots/routes-connections.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/routes-connections.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/routes-connections.test.tsx"
+          ],
+          "expected_outputs": [
+            "A connected account shows the actual handle and allowed audience. Preview opens without sending an external message.",
+            "Disconnect stops outstanding sends and invalidates mappings. Reconnecting does not replay old requests."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Offer a guided setup with provider, identity, example mention, channel defaults, allowed requesters and test preview. Show who performs actions and posts replies. Support disconnect and switching bot destinations without moving earlier private conversations. Follow FR-4. In `src/dashboard/frontend/src/components/bots/routes-connections.tsx` add `ConnectionsManagedBotRoutes`. Integrate with `src/dashboard/frontend/src/components/bots/BotConnectDialog.tsx`. Cover both outcomes in `src/dashboard/frontend/src/components/bots/__tests__/routes-connections.test.tsx`. See WI-4 of .pan/drafts/pan-8194.md."
+        },
+        "items": [
+          {
+            "id": "connections.ac1",
+            "title": "A connected account shows the actual handle and allowed audience. Preview opens without sending an external message.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connections.ac2",
+            "title": "Disconnect stops outstanding sends and invalidates mappings. Reconnecting does not replay old requests.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:08:40.000Z",
+        "metadata": {
+          "kind": "docs",
+          "difficulty": "simple",
+          "issueLabel": "pan-8194",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/slack.mdx",
+            "configuration/google-chat.mdx",
+            "configuration/linear-agent.mdx",
+            "configuration/issue-trackers.mdx",
+            "docs/managed-bots/routes.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "configuration/slack.mdx shows how to bind a chat or tracker thread to a named bot with prerequisites, a refusal and a recovery path.",
+            "docs/managed-bots/routes.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Explain how to bind a chat or tracker thread to a named bot in configuration/slack.mdx and configuration/google-chat.mdx and configuration/linear-agent.mdx and configuration/issue-trackers.mdx. Include prerequisites, a worked example, who may approve, failure recovery and how to stop it. In docs/managed-bots/routes.md record state ownership, authorization checks and the test evidence for thread, tracker, reply, connections. Keep module headers in sync."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "configuration/slack.mdx shows how to bind a chat or tracker thread to a named bot with prerequisites, a refusal and a recovery path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "docs/managed-bots/routes.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "thread",
+        "to": "tracker",
+        "type": "blocks"
+      },
+      {
+        "from": "tracker",
+        "to": "reply",
+        "type": "blocks"
+      },
+      {
+        "from": "reply",
+        "to": "connections",
+        "type": "blocks"
+      },
+      {
+        "from": "connections",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

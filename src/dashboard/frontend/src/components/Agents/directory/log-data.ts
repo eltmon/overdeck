@@ -97,6 +97,26 @@ export function useNewestDelegation(of: { callerId: string } | { workerId: strin
   });
 }
 
+const WAITING_MS = 5_000;
+
+/**
+ * What a caller asked for and nobody has started yet (PAN-8212), oldest first. It is asked for again while something is not started, and
+ * when the newest delegation of this caller changes; so somebody who never waits costs one request for each delegation.
+ */
+export function useWaitingDelegations(callerId: string, follow: boolean) {
+  const { data: newest } = useNewestDelegation({ callerId }, follow);
+  const key = [DELEGATION_LOG_KEY, 'waiting', callerId];
+  return useQuery({
+    ...POLITE,
+    queryKey: [...key, newest?.id, newest?.revision],
+    queryFn: async () => (await read<DelegationLogPage>(`${LOG}?${new URLSearchParams({ callerId, state: 'queued', limit: '20' })}`)).records.toReversed(),
+    enabled: newest != null,
+    refetchInterval: ({ state: { data } }) => (data?.length ? WAITING_MS : false),
+    // The jobs of another caller are never shown in between.
+    placeholderData: (previous: DelegationLogRecord[] | undefined, query) => (query?.queryKey[2] === callerId ? previous : undefined),
+  });
+}
+
 /** Allows one refused job. Throws an error with words for the person. */
 export async function allowDelegation(id: string, reason: string): Promise<void> {
   const response = await fetch(`${LOG}/${encodeURIComponent(id)}/allow`, {
@@ -142,8 +162,8 @@ export const OUTCOME_TEXT: Record<DelegationLogOutcome, string> = {
 };
 const RED: ReadonlySet<DelegationLogOutcome> = new Set(['failed', 'timed-out', 'lost', 'not-delivered', 'unknown-delivery']);
 
-export function stateOf({ state, queuePosition, outcome }: DelegationLogRecord): { text: string; tone: string } {
-  if (state === 'queued') return { text: `Waiting, number ${queuePosition ?? 1} in line`, tone: 'text-state-waiting' };
+export function stateOf({ state, queue, outcome }: DelegationLogRecord): { text: string; tone: string } {
+  if (state === 'queued') return { text: queue === null ? 'Starting' : `Waiting, number ${queue.position} in line`, tone: 'text-state-waiting' };
   if (outcome === null) return { text: 'Running', tone: 'text-state-live' };
   if (RED.has(outcome)) return { text: OUTCOME_TEXT[outcome], tone: 'text-state-stuck' };
   if (outcome === 'needs-input' || outcome === 'needs-sign-in') return { text: OUTCOME_TEXT[outcome], tone: 'text-state-needs-you' };

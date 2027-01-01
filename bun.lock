@@ -93,7 +93,7 @@
     },
     "apps/desktop": {
       "name": "@overdeck/desktop",
-      "version": "0.104.0",
+      "version": "0.104.1",
       "bin": {
         "overdeck-desktop": "./bin/overdeck.mjs",
       },
@@ -170,7 +170,7 @@
     },
     "packages/contracts": {
       "name": "@overdeck/contracts",
-      "version": "0.104.0",
+      "version": "0.104.1",
       "dependencies": {
         "effect": "4.2.2",
       },
@@ -211,7 +211,7 @@
     },
     "packages/okf": {
       "name": "@overdeck/okf",
-      "version": "0.104.0",
+      "version": "0.104.1",
       "bin": {
         "overdeck-okf": "./bin/overdeck-okf.mjs",
       },
@@ -242,7 +242,7 @@
     },
     "packages/timelapse": {
       "name": "@overdeck/timelapse",
-      "version": "0.104.0",
+      "version": "0.104.1",
       "bin": {
         "overdeck-timelapse": "./bin/overdeck-timelapse.mjs",
       },
@@ -254,7 +254,7 @@
     },
     "packages/xbrief": {
       "name": "@overdeck/xbrief",
-      "version": "0.104.0",
+      "version": "0.104.1",
       "bin": {
         "xbrief": "bin/xbrief.mjs",
       },

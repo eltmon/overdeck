@@ -147,7 +147,7 @@ context
 
 context
   .command('validate')
-  .description('Check the layer templates and every fleet.yaml (fleet policy)')
+  .description('Check the layer templates and every fleet.yaml (fleet policy) and playbook')
   .action(lazyAction(() => import('./commands/context-layers.js'), 'contextValidateCommand'));
 
 context

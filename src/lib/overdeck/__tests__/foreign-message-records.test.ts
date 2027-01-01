@@ -22,6 +22,7 @@ import {
   listLiveForeignMessages,
   livePreparedMessage,
   type NewForeignMessage,
+  purgeForeignMessage,
   reopenForeignMessage,
   reopenInterruptedForeignMessages,
   repeatForeignMessage,
@@ -175,6 +176,16 @@ describe('foreign message records', () => {
     endForeignMessage('a', 1, 'sending', { status: 'sent', nowMs: T0 });
     setForeignMessageFiles('a', { kept: [], left: [{ name: 'shot.png', why: 'no_images' }] });
     expect(listEndedForeignMessages(1)[0]?.passedOn).toEqual({ kept: [], left: [{ name: 'shot.png', why: 'no_images' }] });
+  });
+
+  it('takes no names of files for an entry whose account was disconnected while it was sent (PAN-8405)', () => {
+    insertForeignMessage(message('a'));
+    claimForeignMessage('a', 1, CLAIM);
+    expect(purgeForeignMessage('a', T0)).toBe(true);
+    setForeignMessageFiles('a', { kept: ['shot.png'], left: [] });
+    expect(reopenForeignMessage('a', 1, 'Not sent.')).toBe(false);
+    expect(getForeignMessage('a')).toMatchObject({ status: 'disconnected', text: '', payload: {}, passedOn: null, lastError: null });
+    expect(purgeForeignMessage('a', T0)).toBe(false);
   });
 
   it('adds the column for the files to a table from before, and keeps its rows', () => {

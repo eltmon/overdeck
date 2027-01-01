@@ -519,6 +519,19 @@ describe('a task with capabilities', () => {
     await workersFor(hers, [task('fix')]);
     expect(started()).toEqual([]);
   });
+
+  it('asks the same about a worker that waited for a place, and about its money (PAN-8212)', async () => {
+    const work = await sent(ADA);
+    await workersFor(work, [task('fix')]);
+    const confirm = (name = 'fix') => current.supervision.confirmWaiting({ id: work.id, task: name });
+    await expect(confirm()).resolves.toBeUndefined();
+    await expect(confirm('other')).rejects.toMatchObject({ code: 'access-lost' });
+    held = 'waits';
+    await expect(confirm()).rejects.toMatchObject({ code: 'access-lost' });
+    held = null;
+    authority.revokeManagedBotGrant('mbg_ada', now);
+    await expect(confirm()).rejects.toThrow('The work was stopped, or the access behind it was taken away');
+  });
 });
 
 describe('what may start', () => {

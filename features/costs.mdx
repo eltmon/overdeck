@@ -547,6 +547,43 @@ For example, a worker on `glm-5.4` used 100,000 input and 10,000 output tokens. 
 If a hard budget refuses a delegation, its row says so and no money is spent. Only you can raise a budget; an agent cannot approve its own
 request. To stop spending on work that runs, open its row and choose **Stop the worker**.
 
+## The budget of a managed bot
+
+A [managed bot](/configuration/bots#managed-bots) can have a limit for a day, for a month, or for both. At the limit its new work waits until the day or the month is over.
+
+**Before you start:** Overdeck runs, and you open it in a browser on this machine, signed in as the operator. You have a managed bot, here `Release Echo`. For a limit that also
+holds for work the bot starts by itself, the bot runs on this computer with Claude Code, and its model has [a price](#correct-a-price-or-map-a-model).
+
+1. Open **Bots** and click **Budget and upkeep** beside `Release Echo`. The page shows what the bot spent today and this month.
+2. Click **Set a budget**. Write 5 for a day, 60 for a month, and 1 for each turn. Write 2 under **Turns at the same time**, and check the time zone.
+3. Click **Save**. It counts from the next turn.
+
+Before each turn Overdeck sets &#36;1.00 aside, so two turns that start together cannot spend the same dollar. Say the bot has spent &#36;3.50 today, and one turn runs. Then
+&#36;0.50 is left, a second turn needs &#36;1.00, and it waits. When the first turn ends with a cost of &#36;0.20, the rest of its dollar is free again, and the second turn starts.
+
+**A refusal.** The bot has spent &#36;4.60 today. New work waits, and the page says why:
+
+```text
+New work waits until Jan 1, 2027, 12:00 AM (Europe/Berlin). The budget of this day is $5.00: $4.60 spent. That leaves $0.40, and a turn needs $1.00.
+```
+
+Wait for the reset, or click **Change the budget** and raise it. Work that waited goes on by itself when its person may still ask for it. Work that is not allowed any more does not start.
+
+**Who may change it.** Only you as the operator, signed in to this page. Somebody who asks the bot for work is a requester, not an approver: they cannot raise the budget, and neither can the bot, a rule
+or a worker. A higher budget approves no step of the bot. Those still [wait for your yes](/configuration/bots#who-may-ask-it-and-who-approves).
+
+| You see | What it means, and what to do |
+| --- | --- |
+| `1 turn without a known amount, estimated at $1.00` | A turn ended without a receipt or a price. Its estimate counts against the limit, so that the limit is not passed unseen. A late receipt replaces it. |
+| `Starts nothing by itself.` | The bot has a limit, but runs on a linked computer, with another harness, or with a model without a price. It still answers people. Give the model a price, choose Claude Code, or take the limit away. |
+| `It was stopped because the budget was used up.` | The turn needed more than its amount, and nothing was left. Raise the budget and send the message again. |
+| `Somebody changed the budget meanwhile.` | Read what is saved now, above the form. Save again to replace it. |
+
+A cost is known a few seconds after a model answered. So the last answer of a turn can go a little over the limit. The work agent of an issue counts for its issue, not for the bot.
+
+**To stop it:** empty the fields and save to take the limits away. To stop the spending, [pause the bot](/configuration/bots#stop-it-and-bring-it-back). What [looking around](/features/conversations#let-the-bot-look-around) and
+[tidying the memory](/configuration/memory#let-the-bot-tidy-its-memory) cost counts in the same budget, and each has its own switch.
+
 ## Get help
 
 Ask in the [Overdeck Discord](https://discord.gg/ZpHE2ZTv5P), or file an issue at

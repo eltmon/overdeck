@@ -76,8 +76,8 @@ function cutIn(text: string, maxBytes: number): { readonly end: number; readonly
   return { end: limit, next: limit };
 }
 
-/** The parts to post, in order. What five parts cannot hold is left out, and the last one says where it is. */
-export function splitMessage(text: string): string[] {
+/** The parts to post, in order. What the last part cannot hold is left out, and it says where the rest is. */
+export function splitMessage(text: string, { maxBytes, maxParts } = { maxBytes: PART_MAX_BYTES, maxParts: PARTS_MAX }): string[] {
   const parts: string[] = [];
   let rest = text.replaceAll('\r\n', '\n').trim();
   let open: Fence | null = null;
@@ -89,16 +89,16 @@ export function splitMessage(text: string): string[] {
       continue;
     }
     const opening: string = open === null ? '' : `${open.marker}${open.info}\n`;
-    if (bytesOf(opening + rest) <= PART_MAX_BYTES) return [...parts, opening + rest];
-    const last = parts.length === PARTS_MAX - 1;
+    if (bytesOf(opening + rest) <= maxBytes) return [...parts, opening + rest];
+    const last = parts.length === maxParts - 1;
     const note = last ? CUT_NOTE : '';
-    let room = PART_MAX_BYTES - bytesOf(opening + note);
+    let room = maxBytes - bytesOf(opening + note);
     for (;;) {
       const { end, next } = cutIn(rest, room);
       const body = opening + rest.slice(0, end);
       open = openFenceAfter(body);
       const part = `${body}${open === null ? '' : `\n${open.marker}`}${note}`;
-      const over = bytesOf(part) - PART_MAX_BYTES;
+      const over = bytesOf(part) - maxBytes;
       if (over > 0) {
         // The end of a code block that opened in this part needs room too.
         room -= over;

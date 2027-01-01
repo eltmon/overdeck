@@ -4,6 +4,9 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import type { UsageLimitHoldEntry, UsageLimitHoldSnapshot } from '@overdeck/contracts';
@@ -196,6 +199,49 @@ describe('deliveryOutcomeFromTranscriptTail', () => {
   it('readDeliveryOutcome reads through the injected tail', async () => {
     const text = jsonl([userRecord('2026-09-02T13:01:01.000Z'), reply('2026-09-02T13:01:05.000Z')]);
     expect(await readDeliveryOutcome(conv(), sentAtMs, deps(text, sentAtMs))).toEqual({ kind: 'confirmed' });
+  });
+});
+
+describe('readDeliveryOutcome of an agent with another transcript (PAN-8248)', () => {
+  const sentAtMs = Date.parse('2026-09-02T13:01:00.000Z');
+  const before = '2026-09-02T13:00:59.000Z';
+  const after = '2026-09-02T13:01:05.000Z';
+  const row = (role: 'user' | 'assistant', createdAt: string) => ({ role, createdAt });
+  const read = (harness: 'pi' | 'codex', overrides: UsageLimitDeps) => readDeliveryOutcome(conv({ harness }), sentAtMs, {
+    resolveSessionFile: async () => '/fake/session.jsonl',
+    readTail: async () => { throw new Error('read as a Claude Code transcript'); },
+    ...overrides,
+  });
+
+  describe.each(['pi', 'codex'] as const)('%s', (harness) => {
+    it('is confirmed by an answer after the paste', async () => {
+      const readMessages = async () => [row('assistant', before), row('user', after), row('assistant', after)];
+      expect(await read(harness, { readMessages })).toEqual({ kind: 'confirmed' });
+    });
+
+    it.each<[string, UsageLimitDeps]>([
+      ['only an older answer', { readMessages: async () => [row('assistant', before), row('user', after)] }],
+      ['no transcript', { resolveSessionFile: async () => null, readMessages: async () => [row('assistant', after)] }],
+      ['a transcript that cannot be read', { readMessages: async () => { throw new Error('EIO'); } }],
+      ['a transcript that cannot be found', { resolveSessionFile: async () => { throw new Error('EIO'); } }],
+    ])('is waiting with %s', async (_case, overrides) => {
+      expect(await read(harness, overrides)).toEqual({ kind: 'waiting' });
+    });
+  });
+
+  it('reads a real Pi transcript', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'pan-8248-pi-'));
+    try {
+      const sessions = join(home, '.overdeck', 'agents', 'conv-x', 'sessions');
+      mkdirSync(sessions, { recursive: true });
+      const path = join(sessions, '2026-06-15T18-00-00-000Z_sess-1.jsonl');
+      copyFileSync(fileURLToPath(new URL('../../../dashboard/server/services/__tests__/pi-conversation-parser.fixture.jsonl', import.meta.url)), path);
+      const outcome = (sentAt: string) => readDeliveryOutcome(conv({ harness: 'pi' }), Date.parse(sentAt), { resolveSessionFile: async () => path });
+      expect(await outcome('2026-06-15T18:00:02.500Z')).toEqual({ kind: 'confirmed' });
+      expect(await outcome('2026-06-15T19:00:00.000Z')).toEqual({ kind: 'waiting' });
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });
 

@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarClock, Loader2, Pause, Pencil, Play, Trash2 } from 'lucide-react';
 import { presetToCron, SCHEDULE_PRESET_DAYS, type SchedulePreset } from '@overdeck/contracts';
+import { goToBots } from '../bots/managedBotChatsApi';
 import { MenuItemButton } from '../shared/ContextMenu';
 import { Modal } from '../shared/Modal';
 import formStyles from '../shared/ModalForm.module.css';
@@ -59,9 +60,10 @@ export function ScheduleMenuItem({ conversation, onClose }: { conversation: { na
   );
 }
 
-type RepeatMode = 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'cron';
+export type RepeatMode = 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'cron';
 
-const REPEAT_OPTIONS: ReadonlyArray<{ value: RepeatMode; label: string }> = [
+/** Also in the form of a bot rule (`../bots/automation-form.tsx`). */
+export const REPEAT_OPTIONS: ReadonlyArray<{ value: RepeatMode; label: string }> = [
   { value: 'hourly', label: 'Hourly' },
   { value: 'daily', label: 'Daily' },
   { value: 'weekdays', label: 'Weekdays (Mon–Fri)' },
@@ -90,7 +92,7 @@ export function buildScheduleCron(mode: RepeatMode, time: string, day: string, c
   }
 }
 
-function browserTimeZone(): string {
+export function browserTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
@@ -347,6 +349,11 @@ export function ConversationScheduleDialog({ conversationName, onClose }: { conv
             })}
           </ul>
         )}
+        {/* PAN-8192: a rule also runs for events, looks first whether there is something to do, and keeps its runs. */}
+        <p className={formStyles.hint}>
+          A bot can also work at a time, or when something happens.{' '}
+          <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => { onClose(); goToBots({ view: 'rules' }); }}>Rules for bots</button>
+        </p>
       </div>
     </Modal>
   );

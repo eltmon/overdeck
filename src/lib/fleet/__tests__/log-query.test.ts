@@ -25,6 +25,7 @@ import type { AgentState } from '../../agents/agent-state-read.js';
 import { reportsDir } from '../../agents/worker/ids.js';
 import { startWorker, type StartWorkerDeps } from '../../agents/worker/start.js';
 import { ledgerLog, type NewDelegation } from '../log-ledger.js';
+import { admitQueue, claimNext, type QueueTarget, releaseQueue } from '../queue-admit.js';
 
 const LOG = '/api/agent-directory/log';
 const OPERATOR = { kind: 'root-session' } as DashboardCredential;
@@ -147,7 +148,6 @@ describe('the numbers', () => {
     expect(await list(`?from=${encodeURIComponent(new Date(Date.parse(start) + 1_500).toISOString())}`)).toEqual([2]);
 
     const first = (await call<DelegationLogPage>('?limit=2')).json;
-    expect(first.records.map(({ queuePosition }) => queuePosition)).toEqual([3, 2]);
     expect(await list(`?limit=2&cursor=${first.nextCursor}`)).toEqual([0]);
     // A page that is just full is the last one.
     expect((await call<DelegationLogPage>('?limit=3')).json.nextCursor).toBeNull();
@@ -165,6 +165,48 @@ describe('the numbers', () => {
     mkdirSync(reportsDir(workerId), { recursive: true });
     writeFileSync(join(reportsDir(workerId), '0001.json'), JSON.stringify({ seq: 1, at: new Date().toISOString(), status: 'done', body: 'Done.' }));
     expect((await call<DelegationLogPage>('')).json.records[0]).toMatchObject({ id, state: 'ended', outcome: 'completed' });
+  });
+});
+
+describe('the line of a target (PAN-8212)', () => {
+  const at = (name: string): QueueTarget => ({ key: `a2a:https://${name}.test/`, kind: 'a2a', label: name });
+  const join = (workerId: string, target: QueueTarget, more: Partial<NewDelegation> = {}) => {
+    const id = ask({ task: `Task of ${workerId}.`, ...more });
+    admitQueue({ workerId, delegationId: id, target, request: {} });
+    return id;
+  };
+  const OTHER = { caller: { kind: 'agent', id: 'agent-pan-2', label: 'work' }, parentId: 'agent-pan-2' };
+
+  it('tells each caller their own place at that target, and nothing about the one before them', async () => {
+    join('runs', at('phone'));
+    const before = join('before', at('phone'), OTHER);
+    const mine = join('mine', at('phone'));
+    join('runs-elsewhere', at('desk'));
+    const elsewhere = join('elsewhere', at('desk'));
+    const { json, text } = await call<DelegationLogPage>('?state=queued', agent('agent-pan-1'));
+    const places = Object.fromEntries(json.records.map(({ id, queue }) => [id, queue?.position]));
+    expect(places).toMatchObject({ [mine]: 2, [elsewhere]: 1 });
+    expect(json.records.find(({ id }) => id === mine)!.queue).toMatchObject({ target: 'phone', limit: 1, active: 1 });
+    expect(text).not.toContain('Task of before.');
+    expect((await call(`/${before}`, agent('agent-pan-1'))).status).toBe(404);
+    expect((await call(`/${before}/cancel`, agent('agent-pan-1'), { revision: 1 })).status).toBe(404);
+
+    releaseQueue('runs');
+    claimNext(at('phone').key);
+    expect((await call<{ record: DelegationLogRecord }>(`/${mine}`)).json.record.queue).toMatchObject({ position: 1, active: 1 });
+    // Its turn has come, and it is not at work yet.
+    expect((await call<{ record: DelegationLogRecord }>(`/${before}`)).json.record).toMatchObject({ state: 'queued', queue: null });
+  });
+
+  it('cancels one that waits once, and the next one moves up', async () => {
+    join('runs', at('phone'));
+    const first = join('first', at('phone'));
+    const second = join('second', at('phone'));
+    const { revision } = (await call<{ record: DelegationLogRecord }>(`/${first}`)).json.record;
+    expect((await call(`/${first}/cancel`, OPERATOR, { revision })).status).toBe(200);
+    expect((await call(`/${first}/cancel`, OPERATOR, { revision })).status).toBe(409);
+    expect((await call<DelegationLogPage>('?state=queued')).json.records.map(({ id, queue }) => [id, queue?.position])).toContainEqual([second, 1]);
+    expect((await call('?state=running')).status).toBe(400);
   });
 });
 

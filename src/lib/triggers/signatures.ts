@@ -9,6 +9,8 @@
  *   signed payload is `${t}.${rawBody}`, any matching `v1` passes (Stripe sends
  *   one per active secret while a secret rolls), and `t` must be within the
  *   tolerance of the server clock in both directions.
+ * - Composio (PAN-8197): `webhook-signature: v1,<base64>`, several with a space between them; the signed payload is
+ *   `${webhook-id}.${webhook-timestamp}.${rawBody}`, and the timestamp has the same tolerance.
  *
  * This is new code on `Buffer`, separate from the CI webhook route's checker,
  * because `src/lib` never imports dashboard server code.
@@ -53,4 +55,17 @@ export function verifyStripeSignature(
     .update(Buffer.concat([Buffer.from(`${timestamp}.`), rawBody]))
     .digest('hex');
   return signatures.some((signature) => equalStrings(signature, expected)) ? { ok: true } : { ok: false, reason: 'mismatch' };
+}
+
+export function verifyComposioSignature(
+  rawBody: Buffer,
+  { id, timestamp, signature }: { readonly id: string | undefined; readonly timestamp: string | undefined; readonly signature: string | undefined },
+  secret: string,
+  nowSeconds: number,
+  toleranceSeconds = 300,
+): SignatureCheck {
+  if (!id || !signature || !timestamp || !/^\d{1,12}$/.test(timestamp)) return { ok: false, reason: 'missing' };
+  if (Math.abs(nowSeconds - Number.parseInt(timestamp, 10)) > toleranceSeconds) return { ok: false, reason: 'stale' };
+  const expected = createHmac('sha256', secret).update(Buffer.concat([Buffer.from(`${id}.${timestamp}.`), rawBody])).digest('base64');
+  return signature.split(' ').some((part) => equalStrings(part.slice(part.indexOf(',') + 1), expected)) ? { ok: true } : { ok: false, reason: 'mismatch' };
 }

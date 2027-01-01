@@ -46,7 +46,7 @@ The reader matters. `GET /api/agent-directory/policy` shows an agent only when `
 The text has no time in it and is written only when it differs, so a second `pan sync` changes nothing. Without a `fleet.yaml` there is no text. `renderManagedLaunchContext` adds the project's text, or the operator's when the
 project has no file of its own. `collectSyncInputs` has a digest of each `fleet.yaml`, so an edit makes the startup sync run.
 
-Vendors with one owner come from the tags `write:<vendor>`. No tag of this form can be given until PAN-8213, so that part of the table is empty.
+Vendors with one owner come from the tags `write:<vendor>`, which are derived from the [owner of a vendor](./owner.md). A policy can forbid the owner, but it never names another writer.
 
 ## Requester and approver
 
