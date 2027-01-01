@@ -1,0 +1,304 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:54:00Z",
+    "author": "Overdeck",
+    "description": "Plan for PAN-8463 — Inspect Agent-Native links and map T3 mods to Overdeck capabilities"
+  },
+  "plan": {
+    "id": "pan-8463",
+    "title": "Inspect Agent-Native links and map T3 mods to Overdeck capabilities",
+    "status": "draft",
+    "author": "agent:codex",
+    "sequence": 1,
+    "created": "2027-01-01T21:54:00Z",
+    "updated": "2027-01-01T21:54:00Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8463",
+        "label": "PAN-8463",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "mods"
+    ],
+    "narratives": {
+      "Problem": "Pasting a mod link should produce a trustworthy explanation of compatibility and missing features before any code runs.",
+      "Proposal": "Accept canonical Agent-Native T3 mod links and supported BuilderIO source URLs. Resolve an immutable revision and manifest through allowlisted HTTPS endpoints. Bound fetch size, time, redirects and file count. Reject private destinations, traversal, symlinks, binary changes and missing provenance. Parse target, base, license evidence, touched paths and checks as untrusted data. Do not call npx or run hooks. Cache by digest. Classify each behavior as built in, declarative adaptation, source port required or unsupported. Compare actual thresholds, note limits, history and tool permissions. Map Thread Compaction to native modes and Simple Sidebar to available slots. Explain differences for Foyer Fleet, Live Activity, Workspace Panel, Captains and Inbox using pinned metadata where available. Unknown versions stay unverified. Give users a link to native controls or a reviewable port proposal.",
+      "NonGoals": "- No arbitrary URL fetching, automatic patch application, code execution or unlicensed copying."
+    },
+    "autoDecisions": [],
+    "metadata": {
+      "canonicalFilename": "2027-01-01-PAN-8463-inspect-agent-native-links-and-map-t3-mods-to-overdeck-capabilities.xbrief.json",
+      "expectedBehaviors": [
+        {
+          "id": "wi-1-case-1",
+          "expected": "The pinned Thread Compaction fixture returns source version 6, the T3 base, 46 changed files and 35 existing targets.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The pinned thread-compaction fixture reports source version 6, its T3 base, 46 changed files and 35 existing targets."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac1"
+          }
+        },
+        {
+          "id": "wi-1-case-2",
+          "expected": "When supplied, a private redirect, oversized patch or path escape is refused without execution. A missing license blocks reuse.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When supplied, a private redirect, oversized patch or path escape is refused without execution. A missing license blocks reuse."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac2"
+          }
+        },
+        {
+          "id": "wi-2-case-1",
+          "expected": "The sample Loop import opens the native controls with differences listed and installs no duplicate provider logic.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The sample Loop import opens the native controls with differences listed and installs no duplicate provider logic."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac1"
+          }
+        },
+        {
+          "id": "wi-2-case-2",
+          "expected": "The comparison shows a declarative layout diff and lists unsupported portions of unknown or mixed patches without promising direct installation.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A layout-only sample proposes a declarative diff. Unknown or mixed patches show unsupported portions and never claim a direct installation."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac2"
+          }
+        },
+        {
+          "id": "wi-3-case-1",
+          "expected": "reference/settings.mdx contains a worked example covering which URLs are accepted, what each compatibility result means and why some features need a port.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "reference/settings.mdx contains a worked example covering which URLs are accepted, what each compatibility result means and why some features need a port."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac1"
+          }
+        },
+        {
+          "id": "wi-3-case-2",
+          "expected": "docs/OVERDECK-MODS.md records the failure behavior and npm run lint:docs exits successfully.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "docs/OVERDECK-MODS.md records the failure behavior and npm run lint:docs exits successfully."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac2"
+          }
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "wi-1",
+        "title": "Resolve source metadata without executing it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8463",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-2"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/settings.ts",
+            "src/lib/mcp/tools-browser-extensions.ts",
+            "src/lib/overdeck/mod-import.ts",
+            "src/lib/overdeck/mod-import.test.ts",
+            "src/lib/overdeck/mod-install.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/mod-import.test.ts"
+          ],
+          "expected_outputs": [
+            "src/lib/overdeck/mod-import.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Accept canonical Agent-Native T3 mod links and supported BuilderIO source URLs. Resolve an immutable revision and manifest through allowlisted HTTPS endpoints. Bound fetch size, time, redirects and file count. Reject private destinations, traversal, symlinks, binary changes and missing provenance. Parse target, base, license evidence, touched paths and checks as untrusted data. Do not call npx or run hooks. Cache by digest. Add src/lib/overdeck/mod-import.ts and cover the scenarios in src/lib/overdeck/mod-import.test.ts. Follow item 1 of .pan/drafts/pan-8463.md."
+        },
+        "items": [
+          {
+            "id": "wi-1.ac1",
+            "title": "The pinned Thread Compaction fixture returns source version 6, the T3 base, 46 changed files and 35 existing targets.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1.ac2",
+            "title": "When supplied, a private redirect, oversized patch or path escape is refused without execution. A missing license blocks reuse.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-2",
+        "title": "Show a capability-by-capability comparison",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8463",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/SettingsPage.tsx",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeader.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ModCompatibility.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ModCompatibility.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/sections/ModCompatibility.test.tsx"
+          ],
+          "expected_outputs": [
+            "src/dashboard/frontend/src/components/Settings/sections/ModCompatibility.test.tsx passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Classify each behavior as built in, declarative adaptation, source port required or unsupported. Compare actual thresholds, note limits, history and tool permissions. Map Thread Compaction to native modes and Simple Sidebar to available slots. Explain differences for Foyer Fleet, Live Activity, Workspace Panel, Captains and Inbox using pinned metadata where available. Unknown versions stay unverified. Give users a link to native controls or a reviewable port proposal. Add src/dashboard/frontend/src/components/Settings/sections/ModCompatibility.tsx and cover the scenarios in src/dashboard/frontend/src/components/Settings/sections/ModCompatibility.test.tsx. Follow item 2 of .pan/drafts/pan-8463.md."
+        },
+        "items": [
+          {
+            "id": "wi-2.ac1",
+            "title": "The sample Loop import opens the native controls with differences listed and installs no duplicate provider logic.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2.ac2",
+            "title": "The comparison shows a declarative layout diff and lists unsupported portions of unknown or mixed patches without promising direct installation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-3",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8463",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "reference/settings.mdx",
+            "docs/OVERDECK-MODS.md",
+            "changelog.d/pan-8463.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Update `reference/settings.mdx` and the dedicated guide `docs/OVERDECK-MODS.md`. Explain which URLs are accepted, what each compatibility result means and why some features need a port. Update the affected module headers and add a user-facing changelog entry. Follow item 3 of .pan/drafts/pan-8463.md."
+        },
+        "items": [
+          {
+            "id": "wi-3.ac1",
+            "title": "reference/settings.mdx contains a worked example covering which URLs are accepted, what each compatibility result means and why some features need a port.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3.ac2",
+            "title": "docs/OVERDECK-MODS.md records the failure behavior and npm run lint:docs exits successfully.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi-1",
+        "to": "wi-2",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2",
+        "to": "wi-3",
+        "type": "blocks"
+      }
+    ],
+    "uid": "47958917-8282-4ff4-a559-cd119dcbb80b"
+  }
+}
