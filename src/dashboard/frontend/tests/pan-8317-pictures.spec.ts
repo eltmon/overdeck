@@ -24,9 +24,12 @@ const VIEWPORTS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }] as
 const WISH = 'A small game with a spaceship';
 const TERMINALS: Record<StartAccount, string> = { claude: 'claude', chatgpt: 'codex', google: 'agy' };
 
-const at = (state: SignInRun['state'], more: Partial<SignInRun> = {}, way: SignInState['way'] = 'browser'): SignInState => ({ way, run: { state, offline: false, page: null, ...more } });
+const at = (state: SignInRun['state'], more: Partial<SignInRun> = {}, way: SignInState['way'] = 'browser'): SignInState => ({ way, run: { state, offline: false, page: null, codeSent: false, ...more } });
 const BEFORE: SignInState = { way: 'browser', run: null };
 const CODE = at('open', { page: CODE_PAGE }, 'code');
+/** PAN-8447: the person brings a code from the page. */
+const PASTE = at('open', { page: { address: 'https://claude.ai/oauth/authorize?code=true', code: null } }, 'paste');
+const PASTE_FAILED = at('failed', { codeSent: true }, 'paste');
 
 test.setTimeout(240_000);
 
@@ -112,6 +115,10 @@ for (const viewport of VIEWPORTS) {
     await shootHome('08-nothing-came-back');
     await wait('One moment.', at('ended'));
     await shootHome('09-one-moment');
+    await wait('Type in the code from the page', PASTE);
+    await shootHome('20-link-and-field');
+    await wait('This code did not work', PASTE_FAILED);
+    await shootHome('21-code-did-not-work');
 
     // Help, for somebody who has said nothing yet. The server keeps the chosen account.
     waiting = null;
@@ -150,6 +157,8 @@ for (const viewport of VIEWPORTS) {
       [at('failed'), '17-conversation-did-not-work', 'The sign-in did not work.'],
       [at('timed-out'), '18-conversation-nothing-came-back', 'Nothing came back from your browser.'],
       [at('ended'), '19-conversation-one-moment', 'One moment.'],
+      [PASTE, '22-conversation-link-and-field', 'Type in the code from the page'],
+      [PASTE_FAILED, '23-conversation-code-did-not-work', 'This code did not work.'],
     ] as const) {
       signIn = state;
       await page.reload({ waitUntil: 'domcontentloaded' });

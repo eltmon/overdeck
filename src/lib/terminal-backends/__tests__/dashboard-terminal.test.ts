@@ -4,12 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const tmux = vi.hoisted(() => ({
   createSession: vi.fn(), killSession: vi.fn(), sessionExists: vi.fn(), listSessionNames: vi.fn(), tmuxExecAsync: vi.fn(),
+  pasteSecretAsync: vi.fn(),
 }));
 vi.mock('../../tmux.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../tmux.js')>()), ...tmux }));
 
 import {
   closeDashboardTerminal, dashboardTerminalExists, findDashboardTerminalId, interruptDashboardTerminal, listDashboardTerminals, openDashboardTerminal,
-  readDashboardTerminal, typeIntoDashboardTerminal, type DashboardTerminalDeps,
+  readDashboardTerminal, typeIntoDashboardTerminal, typeSecretIntoDashboardTerminal, type DashboardTerminalDeps,
 } from '../dashboard-terminal.js';
 import type { HerdrApiClient } from '../herdr-api.js';
 
@@ -70,6 +71,18 @@ describe('on Windows', () => {
     await typeIntoDashboardTerminal('term-2', 'git status', herdr.deps);
     expect(herdr.sent('pane.send_input')).toEqual([expect.objectContaining({ text: 'git status', keys: ['enter'] })]);
     await expect(typeIntoDashboardTerminal('term-3', 'git status', herdr.deps)).rejects.toThrow('Terminal term-3 is not open');
+  });
+
+  it('types a secret over the socket of Herdr, and an error does not repeat it', async () => {
+    const herdr = fakeHerdr();
+    await openDashboardTerminal({ name: 'term-2', cwd: 'C:\\work' }, herdr.deps);
+    await typeSecretIntoDashboardTerminal('term-2', 'made-up-code', herdr.deps);
+    expect(herdr.sent('pane.send_input')).toEqual([expect.objectContaining({ text: 'made-up-code', keys: ['enter'] })]);
+    await expect(typeSecretIntoDashboardTerminal('term-3', 'made-up-code', herdr.deps)).rejects.toThrow('Terminal term-3 is not open');
+
+    const broken = fakeHerdr({ 'pane.send_input': () => { throw new Error('bad text made-up-code'); } });
+    await openDashboardTerminal({ name: 'term-2', cwd: 'C:\\work' }, broken.deps);
+    await expect(typeSecretIntoDashboardTerminal('term-2', 'made-up-code', broken.deps)).rejects.toThrow(/^The secret could not be typed into term-2$/);
   });
 
   it('lists only its own panes, by the start of the name', async () => {

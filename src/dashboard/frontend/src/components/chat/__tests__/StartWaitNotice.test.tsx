@@ -23,16 +23,22 @@ let posts: string[];
 let offered: string[];
 let signIn: SignInState;
 let does: string[];
+let codes: string[];
+let answerToCode: () => Response;
 const SIGN_IN = '/api/conversations/fresh/sign-in';
 const LINE = 'Your message goes out as soon as you are signed in';
 const wait = (terminal = 'claude', label = 'Sign in to Claude'): ConversationStartWait => ({ state: 'needs-you', line: LINE, action: { kind: 'sign-in', terminal, label } });
-const runIn = (way: SignInState['way'], run: Partial<SignInRun> = {}): SignInState => ({ way, run: { state: 'open', offline: false, page: null, ...run } });
+const runIn = (way: SignInState['way'], run: Partial<SignInRun> = {}): SignInState => ({ way, run: { state: 'open', offline: false, page: null, codeSent: false, ...run } });
 const PAGE = { address: 'https://auth.openai.com/codex/device', code: 'ABCD-12345' };
+const PASTE_PAGE = { address: `https://claude.ai/oauth/authorize?state=${'a'.repeat(300)}`, code: null };
+const ASKS_FOR_CODE = 'Open this page, sign in, and copy the code:claude.aiType in the code from the pageGo onGet a new code';
 
 beforeEach(() => {
   native.on = false;
   posts = [];
   does = [];
+  codes = [];
+  answerToCode = () => Response.json(signIn = runIn('paste', { codeSent: true }));
   signIn = { way: 'browser', run: null };
   noteAccountChoice(null);
   offered = ['claude', 'chatgpt', 'google'];
@@ -42,8 +48,12 @@ beforeEach(() => {
     if (init?.method === 'POST') {
       posts.push(url);
       if (url === SIGN_IN) {
-        const action = (JSON.parse(String(init.body)) as { do: string }).do;
+        const { do: action, code } = JSON.parse(String(init.body)) as { do: string; code?: string };
         does.push(action);
+        if (code !== undefined) {
+          codes.push(code);
+          return answerToCode();
+        }
         if (action === 'window') return Response.json({ ...signIn, sessionName: 'reauth-1' });
         signIn = runIn(signIn.way);
         return Response.json(signIn);
@@ -66,8 +76,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+let client: QueryClient;
+
 function show(wait: ConversationStartWait, conversation: Partial<Conversation> = {}) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <StartWaitNotice conversation={{ name: 'fresh', ...conversation } as Conversation} wait={wait} />
@@ -97,6 +109,8 @@ describe('StartWaitNotice', () => {
   it.each<[string, SignInState, string, string | null]>([
     ['a code', runIn('code', { page: PAGE }), `Open this page and type in this code:${PAGE.address}${PAGE.code}Get a new code`, 'again'],
     ['a code that is not there yet', runIn('code'), 'One moment.Get a new code', 'again'],
+    ['a code from the page that is not wanted yet', runIn('paste'), 'One moment.Get a new code', 'again'],
+    ['a code that did not work', runIn('paste', { state: 'failed', codeSent: true }), 'This code did not work.Get a new code', 'again'],
     ['a question', runIn('browser', { state: 'asks' }), 'It needs an answer from you.Open the window', 'window'],
     ['a refusal', runIn('browser', { state: 'failed' }), 'The sign-in did not work.Open the page again', 'again'],
     ['ten minutes', runIn('browser', { state: 'timed-out' }), 'Nothing came back from your browser.Open the page again', 'again'],
@@ -110,6 +124,69 @@ describe('StartWaitNotice', () => {
     fireEvent.click(screen.getByRole('button'));
     await waitFor(() => expect(does).toEqual([action]));
     await waitFor(() => expect(popoutTerminal.mock.calls).toEqual(action === 'window' ? [['reauth-1', 'Sign in to ChatGPT']] : []));
+  });
+
+  describe('with a code from the page', () => {
+    const notice = () => screen.getByRole('status').textContent;
+    const typeIn = async (code: string) => {
+      fireEvent.change(await screen.findByRole('textbox', { name: 'Type in the code from the page' }), { target: { value: code } });
+      fireEvent.click(screen.getByRole('button', { name: 'Go on' }));
+    };
+    beforeEach(() => { signIn = runIn('paste', { page: PASTE_PAGE }); });
+
+    it('shows the link and the field, hands the code over and keeps nothing of it', async () => {
+      const { container } = show(wait());
+      await waitFor(() => expect(notice()).toBe(ASKS_FOR_CODE));
+      expect(screen.getByRole('link')).toHaveAttribute('href', PASTE_PAGE.address);
+      expect(screen.getByRole('link')).toHaveAttribute('target', '_blank');
+      await typeIn(' made-up#code ');
+      await waitFor(() => expect(notice()).toBe('One moment.Get a new code'));
+      expect([does, codes]).toEqual([['code'], ['made-up#code']]);
+      const kept = JSON.stringify([
+        client.getQueryCache().getAll().map(({ queryKey, state }) => [queryKey, state]),
+        client.getMutationCache().getAll().map(({ options, state }) => [options, state]),
+      ]);
+      expect(kept).toContain('paste');
+      expect(kept + container.innerHTML).not.toContain('made-up');
+      expect(popoutTerminal).not.toHaveBeenCalled();
+    });
+
+    it('says that a text is no code and keeps the field, until the next click', async () => {
+      answerToCode = () => Response.json({ error: 'This is not a code', code: 'not-a-code' }, { status: 400 });
+      show(wait());
+      await typeIn('two words');
+      expect(await screen.findByRole('alert')).toHaveTextContent(/^This code did not work\.$/);
+      expect(screen.getByRole('textbox')).toHaveValue('');
+      fireEvent.click(screen.getByRole('button', { name: 'Get a new code' }));
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+      expect(does).toEqual(['code', 'again']);
+    });
+
+    it('reads the state again when no program wants a code any more', async () => {
+      answerToCode = () => {
+        signIn = runIn('paste', { state: 'timed-out' });
+        return Response.json({ error: 'No sign-in waits for a code', code: 'no-code-wanted' }, { status: 409 });
+      };
+      show(wait());
+      await typeIn('made-up#code');
+      await waitFor(() => expect(notice()).toBe('Nothing came back from your browser.Get a new code'));
+    });
+
+    it.each([['a refusal', () => Response.json({ code: 'person-only' }, { status: 403 })], ['no answer', () => { throw new Error('offline'); }]])('says that the click did not work after %s', async (_case, answer) => {
+      answerToCode = answer;
+      show(wait());
+      await typeIn('made-up#code');
+      expect(await screen.findByText('That did not work. Try again.')).toBeVisible();
+      expect(screen.getByRole('textbox')).toBeVisible();
+    });
+
+    it.each([['before a run', null], ['with a run', { page: PASTE_PAGE }]])('keeps the line of a linked conversation, %s', async (_case, run) => {
+      signIn = run ? runIn('paste', run) : { way: 'paste', run: null };
+      show(wait(), { origin: 'linked' });
+      await waitFor(() => expect(client.getQueryCache().getAll().map(({ state }) => state.data)).toContainEqual(signIn));
+      expect(notice()).toBe(LINE);
+      expect([screen.queryByRole('link'), screen.queryByRole('textbox'), screen.queryByRole('button')]).toEqual([null, null, null]);
+    });
   });
 
   it('opens the page by itself after the account was chosen here', async () => {
