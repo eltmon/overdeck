@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8402",
   "created": "2027-01-01T16:50:54.675Z",
-  "updated": "2027-01-01T16:52:37.431Z",
+  "updated": "2027-01-01T16:52:41.107Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "change-table.ac3": {
       "status": "completed",
       "doneAt": "2027-01-01T16:52:37.430Z"
+    },
+    "operator-yes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8402",
+      "claimedAt": "2027-01-01T16:52:41.107Z"
     }
   }
 }
