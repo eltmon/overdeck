@@ -19,7 +19,7 @@ import type { TargetDirectory } from '../../../dashboard/server/services/agent-d
 import { fleetPolicyFile, fleetPolicyTableFile } from '../../context-layers/layers.js';
 import { renderManagedLaunchContext } from '../../context-layers/materialize.js';
 import type { PolicyTarget } from '../policy-compile.js';
-import { OPERATOR_SCOPE, scopeOfProject } from '../policy-load.js';
+import { scopeOfProject } from '../policy-load.js';
 import { writePolicyTables } from '../policy-table.js';
 
 const target = (id: string, name: string, tags: string[], kind: 'role' | 'a2a'): PolicyTarget => ({ id, kind, name, hostLabel: 'host', tags, takesWork: true });
@@ -117,7 +117,11 @@ describe('GET /api/agent-directory/policy', () => {
 
   it('gives another reader restricted entries, and how many errors there are', async () => {
     write(null, POLICY.replace('[code]', '[holograms]'));
-    const view = await policyView(directory, agent, OPERATOR_SCOPE);
+    write(shop, 'version: 1\nhouse_rules: { secret-plan: Say nothing about the merger. }');
+    // It asks for the project, and gets the policy of the operator.
+    const view = await policyView(directory, agent, scopeOfProject('shop'));
+    expect(view.projectKey).toBeNull();
+    expect(JSON.stringify(view)).not.toContain('merger');
     expect(view).toMatchObject({ projects: [], problems: null, files: null, errorCount: 1 });
     expect(view.rows.find(({ task }) => task === 'review')).toMatchObject({ specialist: { id: null, name: null, hostLabel: null }, fallback: [{ name: 'worker' }] });
     expect(JSON.stringify(view)).not.toMatch(/gw\.example|fleet\.yaml|holograms"\./);

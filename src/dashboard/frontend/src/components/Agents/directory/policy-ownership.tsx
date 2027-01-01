@@ -143,7 +143,7 @@ export function OwnershipPolicy() {
   return (
     <div data-component="fleet-policy" className="h-full overflow-y-auto text-[13px] text-foreground">
       <div className="mx-auto max-w-[1100px] p-4 @container">
-        {(project !== '' || (data?.projects.length ?? 0) > 0) && (
+        {(data ? data.projects.length > 0 : project !== '') && (
           <Choice label="Policy of" value={project} options={[['', 'The operator'], ...(data?.projects ?? []).map(({ key, name }) => [key, name] as const)]} onChange={setProject} />
         )}
         {data === undefined && (isFetched

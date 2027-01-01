@@ -20,8 +20,8 @@
  * replace those of the operator. A project that prefers a forbidden agent, or writes a house rule that is there already, is
  * refused, not ignored. `forbid` of `*` holds for every kind of work.
  *
- * What names a tag or an agent is checked against the directory. Without one (`null`) that part is left out: only
- * work that is matched by its route needs it. An error in a route concerns that kind of work; every other error, and one in
+ * What names a tag or an agent is checked against the directory. Without one (`null`) that part is left out. Only
+ * `loadPolicy` does that, for a job that nobody matches under a policy without the route `*`. An error in a route concerns that kind of work; every other error, and one in
  * `*`, concerns every delegation (`blockersOf`). No message repeats something that looks like a credential.
  */
 import type { DelegationTarget, FleetPolicyOrigin, FleetPolicyProblem, FleetPolicyProblemCode } from '@overdeck/contracts';
@@ -84,7 +84,10 @@ export const STANDARD_RULES: readonly HouseRule[] = ([
   ['escalate', 'Stop and ask before a step that reaches people or systems outside, or that cannot be undone. Whoever gave you the task takes the question to the operator.'],
 ] as const).map(([id, text]) => ({ id, text, origin: 'standard', external: true }));
 
-/** Whether two ids name one agent: `role:worker` is that role on this computer. */
+/**
+ * Whether two ids name one agent. `role:worker` is that role without a computer: the directory has only the one here, and a
+ * `forbid` with it also holds for work that goes to the worker of a linked computer.
+ */
 export function sameAgent(a: string, b: string): boolean {
   const short = (role: string, id: string): boolean => role.startsWith('role:') && !id.startsWith('a2a/') && id.endsWith(`/${role}`);
   return a === b || short(a, b) || short(b, a);

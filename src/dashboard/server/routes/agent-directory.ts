@@ -55,7 +55,7 @@ import { type DelegationFilter, LIST_MAX } from '../../../lib/fleet/log-ledger.j
 import { allowException, ExceptionError, exceptionOf, refusesAtWorkerDoor } from '../../../lib/fleet/match-guard.js';
 import { requiredTags } from '../../../lib/fleet/match-resolve.js';
 import { applyPolicy, policyRefusalResponse } from '../../../lib/fleet/policy-apply.js';
-import { type PolicyScope, scopeOfIssue, scopeOfProject } from '../../../lib/fleet/policy-load.js';
+import { OPERATOR_SCOPE, type PolicyScope, scopeOfIssue, scopeOfProject } from '../../../lib/fleet/policy-load.js';
 import { readPolicyTable, writePolicyTables } from '../../../lib/fleet/policy-table.js';
 import { catalogTags, normalizeTag, requireEditor, type TagEditor, TagError } from '../../../lib/fleet/tags-catalog.js';
 import { type ImportDeps, importTags, RegistryError, startRegistryRefresh } from '../../../lib/fleet/tags-import.js';
@@ -270,9 +270,11 @@ function curate(directory: TargetDirectory, method: 'GET' | 'POST' | 'DELETE', p
   })));
 }
 
-/** One look at the files and the directory, for one reader. */
-export async function policyView(directory: TargetDirectory, credential: DashboardCredential | null, scope: PolicyScope): Promise<FleetPolicyView> {
+/** One look at the files and the directory, for one reader. Only the operator can choose a project (`asked`); an agent has that of its issue. */
+export async function policyView(directory: TargetDirectory, credential: DashboardCredential | null, asked: PolicyScope): Promise<FleetPolicyView> {
   const [seen, editor] = await Promise.all([directory.list(credential), directory.editor(credential)]);
+  const self = selfCallerFromCredential(credential);
+  const scope = editor || (self.ok && self.caller.issueId !== null) ? asked : OPERATOR_SCOPE;
   const visible = new Set(seen.map(({ id }) => id));
   const { loaded, table } = await readPolicyTable(scope, directory.policyTargets, ({ id }) => visible.has(id));
   return {
@@ -392,7 +394,7 @@ const targetDirectory = buildTargetDirectory();
 let stopRefresh = (): void => {};
 /** `main.ts` starts it on the one server that may write for this home. */
 export const capabilityRegistryRefresh = {
-  start: (): void => { stopRefresh = startRegistryRefresh({ candidates: targetDirectory.candidates }); },
+  start: (): void => { stopRefresh = startRegistryRefresh({ candidates: targetDirectory.candidates }, () => refreshPolicyText(targetDirectory)); },
   stop: (): void => stopRefresh(),
 };
 

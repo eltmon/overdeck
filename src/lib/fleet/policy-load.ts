@@ -18,7 +18,7 @@ import { fleetPolicyFile } from '../context-layers/layers.js';
 import type { SqliteDatabase } from '../database/driver.js';
 import { getOverdeckDatabase } from '../overdeck/infra.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
-import { blockersOf, type CompiledPolicy, compilePolicy, type PolicyFile, type PolicyTarget } from './policy-compile.js';
+import { blockersOf, type CompiledPolicy, compilePolicy, EVERY_TASK, type PolicyFile, type PolicyTarget } from './policy-compile.js';
 
 export interface PolicyScope {
   /** Null for work without a project: only the operator's file counts. */
@@ -95,12 +95,17 @@ async function read(file: string): Promise<PolicyFile | null> {
   }
 }
 
-/** `directory` is read only when there is a file to compare with it. Null leaves the tags and agents unchecked. */
-export async function loadPolicy(scope: PolicyScope, directory: (() => Promise<readonly PolicyTarget[]>) | null): Promise<LoadedPolicy> {
+/**
+ * `directory` is read only when there is a file to compare with it. A job that nobody matches (`matched` false) uses no route but
+ * `*`, so its tags and agents are compared only when there is that route. Then they must be: a name that fits nobody would
+ * otherwise forbid nothing, and nobody would notice.
+ */
+export async function loadPolicy(scope: PolicyScope, directory: () => Promise<readonly PolicyTarget[]>, matched = true): Promise<LoadedPolicy> {
   const [operator, project] = await Promise.all([read(fleetPolicyFile(null)), scope.projectPath === null ? null : read(fleetPolicyFile(scope.projectPath))]);
   if (operator === null && project === null) return { ...compilePolicy({ operator, project }, null), scope, revision: 0, checked: true };
-  const compiled = compilePolicy({ operator, project }, directory && await directory());
-  const checked = directory !== null;
+  const unchecked = matched ? null : compilePolicy({ operator, project }, null);
+  const checked = unchecked === null || unchecked.routes.some(({ task }) => task === EVERY_TASK);
+  const compiled = checked ? compilePolicy({ operator, project }, await directory()) : unchecked;
   const valid = checked && !compiled.problems.some(({ severity }) => severity === 'error');
   const whole = blockersOf(compiled.problems, undefined).length === 0;
   return { ...compiled, scope, revision: whole ? publish(keyOf(project ? scope.projectKey : null), compiled, valid) : null, checked };

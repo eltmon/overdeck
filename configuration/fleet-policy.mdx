@@ -78,7 +78,7 @@ Change `code-review` in the file to `code-reveiw` and check again:
 The message has the file, the line and the column. The second error in this case says that the preferred agent lacks the tag.
 
 **What happens until you correct it:** a request with `--task-type review` is refused, and nothing is started or sent. Work of another kind goes on. An error outside the routes,
-such as a wrong `version` or a house rule without a text, stops every delegation. Overdeck never goes on with half of a policy or with an older one.
+such as a wrong `version` or a house rule without a text, stops every delegation. So does an error under `*`, for example an agent that does not exist. Overdeck never goes on with half of a policy or with an older one.
 
 **To recover:** correct the line and send the request again. The Agents page shows the last valid version, so you can compare. To have no policy at all, delete the file.
 
@@ -103,6 +103,8 @@ A route has the name of a kind of work, in one or two words. `*` is the route fo
 | `prefer` | Ids of agents, best first. If the first cannot take the work, the next one gets it. |
 | `tie_break` | Tags. Of the agents that are not in `prefer`, one with an earlier tag comes first. After that, the first id in the alphabet. |
 | `forbid` | Agents that never get this work, also when a request names one. Under `*` it holds for all work. |
+
+`role:worker` under `forbid` holds for the worker on this computer and for those on [linked machines](/configuration/linked-machines). You cannot name the worker of one linked machine: write a policy on that machine.
 
 **Two files.** `requires`, `forbid` and the house rules of both files add up. `prefer` and `tie_break` of the project replace yours. A project cannot allow an agent that you forbid,
 and it cannot replace a house rule that you wrote.

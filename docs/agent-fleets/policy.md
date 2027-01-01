@@ -14,20 +14,21 @@ The operator says once who gets which work and which rules go along. Each delega
 | The snapshot of a job: tags on top, who is forbidden, the rules, the preferences | `src/lib/fleet/policy-apply.ts`, `applyPolicy` | nobody; it lives as long as the request |
 | `selection.policy` of a row: version, route, names of the rules | the delegation log ([log](./log.md)) | `ledgerLog.governed`, with `receiptOf` |
 | The ownership table | `src/lib/fleet/policy-table.ts`, `policyTable` | nobody; a pure function |
-| `~/.overdeck/context/fleet-policy/*.md`: the table as text for the harnesses | the same module, `writePolicyTables` | `pan sync`, and the routes that change tags |
+| `~/.overdeck/context/fleet-policy/*.md`: the table as text for the harnesses | the same module, `writePolicyTables` | `pan sync`, the routes that change tags, and the timed look at the registry |
 
 The shapes are in `packages/contracts/src/fleet-policy.ts`.
 
 ## From the files to a job
 
-1. `loadPolicy` reads the operator's file, the project's file and, for matched work, the directory. Nothing is cached, so an edit counts for the next job. The project's file is the one in the registered checkout; a copy in a
+1. `loadPolicy` reads the operator's file and the project's file, and compares each tag and agent with the directory. It leaves that out only for a job that nobody matches under a policy without the route `*`, because no
+   route concerns such a job. If the directory cannot be read, the job is refused (`policy-unchecked`). Nothing is cached, so an edit counts for the next job. The project's file is the one in the registered checkout; a copy in a
    workspace decides nothing.
 2. `compilePolicy` returns routes, rules and problems. An unknown field is an error, so a typing mistake never drops a rule. A project can only add limits: what goes against the operator's file is refused, not ignored.
 3. `applyPolicy` throws `FleetPolicyError` (`policy-invalid`) while an error concerns the job. `blockersOf` says which do: one in a route concerns that kind of work, every other one concerns all. The last valid version is only
    shown. No job starts with it.
 4. `resolveMatch` ([match](./match.md)) gets the preferences. Rank, then `tie_break`, then the id.
 5. `requireAllowed` runs again just before the start, with the target that was chosen in any way.
-6. `briefFor` takes every block of house rules out of the task and adds the one that counts. A linked computer replaces the block with its own, so the operator's rules of the sender stand before it. An external agent gets the
+6. `briefFor` takes every block of house rules and every single marker out of the task and adds the one that counts. A linked computer replaces the block with its own, so the operator's rules of the sender stand before it. An external agent gets the
    standard rules and those with `external: true`.
 
 `startWorker` and `sendClient` take a snapshot when their caller brought none. So a council, a plan critic and a worker of a worker get the rules too, and `forbid` of `*` holds for them. A caller brings a snapshot only
@@ -40,7 +41,7 @@ in code; no field of a body becomes one.
 `policyTable` gives the page and the text the same rows. It uses the policy and the tags alone. Who can be reached changes from minute to minute, so the match at the start is the authority, and both say so.
 
 The reader matters. `GET /api/agent-directory/policy` shows an agent only when `directory.list` shows it to the same credential; otherwise the entry has no id, name or computer. Problems and paths go to the operator only
-(`directory.editor`). The text can reach any session, so it names roles of this computer and no external agent.
+(`directory.editor`), and only the operator can choose a project: an agent gets the policy of its issue, everybody else the operator's. The text can reach any session, so it names roles of this computer and no external agent.
 
 The text has no time in it and is written only when it differs, so a second `pan sync` changes nothing. Without a `fleet.yaml` there is no text. `renderManagedLaunchContext` adds the project's text, or the operator's when the
 project has no file of its own. `collectSyncInputs` has a digest of each `fleet.yaml`, so an edit makes the startup sync run.

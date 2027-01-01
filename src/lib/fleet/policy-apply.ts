@@ -18,7 +18,7 @@ import type { DelegationPolicyReceipt, FleetPolicyProblem } from '@overdeck/cont
 import { fleetPolicyFile } from '../context-layers/layers.js';
 import type { MatchPolicy, MatchPreference } from './match-resolve.js';
 import { blockersOf, EVERY_TASK, type HouseRule, type PolicyRoute, type PolicyTarget, sameAgent } from './policy-compile.js';
-import { type LoadedPolicy, loadPolicy, type PolicyScope, scopeOfIssue } from './policy-load.js';
+import { loadPolicy, type PolicyScope, scopeOfIssue } from './policy-load.js';
 
 export interface PolicyJob {
   readonly issueId: string | null;
@@ -43,7 +43,7 @@ export interface PolicySnapshot {
 /** Where a brief goes: to a worker here, to a linked computer that adds its own rules, or to somebody else's agent. */
 export type BriefRecipient = 'local' | 'machine' | 'external';
 
-export type PolicyRefusalCode = 'policy-invalid' | 'policy-forbids';
+export type PolicyRefusalCode = 'policy-invalid' | 'policy-unchecked' | 'policy-forbids';
 
 /** The text is safe for everybody who asks for work: it has no name of an agent and no path. */
 export class FleetPolicyError extends Error {
@@ -59,9 +59,14 @@ export function policyRefusalResponse(error: unknown): { status: 409; body: { co
 }
 
 export interface PolicyDeps {
-  load?: (scope: PolicyScope, directory: (() => Promise<readonly PolicyTarget[]>) | null) => Promise<LoadedPolicy>;
-  /** Only a matched job needs it. */
+  load?: typeof loadPolicy;
+  /** Every agent that there is. Left out, it is the directory of this Overdeck, so no caller can forget the check. */
   directory?: () => Promise<readonly PolicyTarget[]>;
+}
+
+async function readDirectory(): Promise<readonly PolicyTarget[]> {
+  const { buildTargetDirectory } = await import('../../dashboard/server/services/agent-directory-targets.js');
+  return buildTargetDirectory().policyTargets();
 }
 
 const PLACES_MAX = 3;
@@ -88,10 +93,17 @@ export function matchPolicyOf(routes: readonly PolicyRoute[], revision: number, 
 }
 
 /** The policy for one job, as it is now. Throws `FleetPolicyError` while an error in it concerns the job. */
-export async function applyPolicy({ issueId, scope = scopeOfIssue(issueId), task }: PolicyJob, { load = loadPolicy, directory }: PolicyDeps = {}): Promise<PolicySnapshot> {
+export async function applyPolicy({ issueId, scope = scopeOfIssue(issueId), task }: PolicyJob, { load = loadPolicy, directory = readDirectory }: PolicyDeps = {}): Promise<PolicySnapshot> {
   const matched = task !== undefined;
   let targets: readonly PolicyTarget[] = [];
-  const { routes, rules, problems, revision } = await load(scope, matched && directory ? async () => (targets = await directory()) : null);
+  const { routes, rules, problems, revision } = await load(scope, async () => {
+    try {
+      return targets = await directory();
+    } catch (error) {
+      console.warn(`[fleet-policy] the agents could not be read: ${error instanceof Error ? error.message : String(error)}`);
+      throw new FleetPolicyError('policy-unchecked', 'The agents in the fleet policy could not be checked, so nothing was started or sent. Try again. If it stays, the operator sees why with pan context validate.');
+    }
+  }, matched);
   const blockers = blockersOf(problems, task);
   if (blockers.length > 0 || revision === null) throw invalid(blockers);
   const every = routes.find((route) => route.task === EVERY_TASK);
@@ -113,6 +125,8 @@ export function requireAllowed({ forbid }: PolicySnapshot, targetId: string): vo
 
 const OPEN = '<!-- overdeck:house-rules -->';
 const CLOSE = '<!-- /overdeck:house-rules -->';
+/** Any marker that is left without its pair. With one in the task, a linked computer would cut out the rules between it and its pair. */
+const MARKER = /<!-- \/?overdeck:house-rules -->/g;
 const BLOCK = /\s*<!-- overdeck:house-rules -->[\s\S]*?<!-- \/overdeck:house-rules -->\s*/g;
 
 /** An external agent gets the standard rules and those that are marked for it. */
@@ -122,7 +136,7 @@ const listed = (rules: readonly HouseRule[]): string => rules.map(({ text }) => 
 
 /** The task with the house rules, once. */
 export function briefFor(policy: PolicySnapshot, task: string, recipient: BriefRecipient): string {
-  const own = task.replace(BLOCK, '\n\n').trim();
+  const own = task.replace(BLOCK, '\n\n').replace(MARKER, ' ').trim();
   const rules = rulesFor(policy, recipient);
   // A linked computer replaces the block with its own. The rules of the operator here are not in it, so they stand before it.
   const ours = recipient === 'machine' ? rules.filter(({ origin }) => origin === 'operator') : [];
