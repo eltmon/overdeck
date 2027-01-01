@@ -118,8 +118,8 @@ export function managedBotCallerOf(credential: DashboardCredential | null, deps:
   return job === null ? null : caller;
 }
 
-/** Its own job, the broker, its skills and tools, a suggestion for its notes (PAN-8189), its items (PAN-8190), the work of its chat (PAN-8191), and what its harness reports about its own turns. */
-const MANAGED_BOT_CALLS = /^(?:GET \/api\/managed-bots\/(?:jobs\/[^/]+|abilities|abilities\/skill|items|items\/[^/]+|work)|POST \/api\/managed-bots\/(?:effects|suggestions|jobs\/[^/]+\/stop|items\/[^/]+\/(?:change|state)|[^/]+\/(?:requests|items))|POST \/api\/hooks\/(?:turn-complete|user-prompt-submit|permission-event))$/;
+/** Its own job, the broker, its skills and tools, a suggestion for its notes (PAN-8189), its items (PAN-8190), the work of its chat (PAN-8191), its rules (PAN-8192), and what its harness reports about its own turns. */
+const MANAGED_BOT_CALLS = /^(?:GET \/api\/managed-bots\/(?:jobs\/[^/]+|abilities|abilities\/skill|items|items\/[^/]+|work|rules|rules\/[^/]+)|POST \/api\/managed-bots\/(?:effects|suggestions|jobs\/[^/]+\/stop|items\/[^/]+\/(?:change|state)|rules\/[^/]+\/change|[^/]+\/(?:requests|items|rules|rules\/preview))|POST \/api\/hooks\/(?:turn-complete|user-prompt-submit|permission-event))$/;
 
 function managedBotMayCall(caller: IsolatedCaller, method: string, lower: string): boolean {
   if (MANAGED_BOT_CALLS.test(`${method} ${lower}`)) return true;

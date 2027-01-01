@@ -67,6 +67,9 @@ There is no second path to any operation.
 | `list_scheduled` | Lists a conversation's pending one-shot messages (`once`) and its schedules (`recurring`). | `read:conversations` |
 | `update_scheduled` | `kind: once` replaces a pending message's text; `kind: recurring` changes `prompt`, `cron`, `timeZone` or `enabled` (pause or resume). | `tell` |
 | `delete_scheduled` | `kind: once` cancels an unsent message; `kind: recurring` deletes a schedule. | `tell` |
+| `list_bot_rules` | Lists the rules that give a [managed bot](/configuration/bots#managed-bots) work at a time, optionally for one `bot`. With `rule`: that one, with its next times, limits, cost and last runs. | `read:state` |
+| `save_bot_rule` | Saves a rule for a `bot` as a draft, or edits one (`rule` and `version`). `preview: true` shows what it would do and saves nothing. Only the operator can confirm a rule, on the Bots page. | `tell` |
+| `change_bot_rule` | Pauses a rule, runs a confirmed one once now, or removes it. `enable` is refused. | `tell` |
 | `link_pull_request` | Links a pull or merge request (`ref`: a URL, `#42`, or `owner/repo#42`) to a conversation (`conversation`, `@<machine>/<name>` for one on a linked machine). An Overdeck agent may omit `conversation` to link to its own conversation. | `tell` |
 | `list_pending_input` | Lists what waits on input on this machine and every online linked machine, conversations and agents, grouped by machine. A running Claude Code conversation's question stays listed after Overdeck's AskUserQuestion hook declines the tool call, until the operator replies. For this machine, `items` is the whole **Needs you** list as the dashboard shows it, as far as the token may read it. An open question that an agent asked with `ask_operator` or `pan ask --title` stays in `items` after that agent has ended. The tool shows its title, who asked (`askedBy`) and whether the asker has ended (`askerEnded`); the dashboard has the background and the choices. | `read:conversations` |
 | `answer_question` | Answers a pending question of a Claude Code conversation (`conversation`) or of an agent on this machine (`agentId`, optional `toolUseId`). | `tell` and `approve` |
@@ -78,10 +81,10 @@ There is no second path to any operation.
 | `answer_agent_plan` | Approves or rejects a plan an agent on this machine is waiting on: `agentId`, `action`, optional `feedback`. | `approve` |
 | `answer_agent_permission` | Allows or denies a tool-permission request from an agent on this machine: `agentId`, `requestId`, `behavior` (`allow`/`deny`). | `approve` |
 
-The session of a [managed bot](/configuration/bots#managed-bots) sees ten other tools and none of these:
+The session of a [managed bot](/configuration/bots#managed-bots) sees 13 other tools and none of these:
 `list_bot_abilities`, `read_bot_skill`, `use_connected_tool`, `suggest_bot_note`,
 `list_bot_items`, `add_bot_item`, `update_bot_item`, `start_bot_issue`,
-`start_bot_workers` and `read_bot_work`
+`start_bot_workers`, `read_bot_work`, `list_my_rules`, `propose_rule` and `pause_my_rule`
 ([What a bot knows and can use](/features/conversations#what-a-bot-knows-and-can-use)).
 
 No tool pairs devices, creates or revokes tokens, reads or writes settings, or

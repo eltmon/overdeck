@@ -1,5 +1,6 @@
-/** The schedule tools of the Overdeck MCP server (PAN-4927 W-SCHED1, FR-5): one-shot scheduled messages (PAN-4641) and recurring schedules (PAN-4640). Each proxies the conversation's existing routes; the route-scope table judges each call. A one-shot message has no time: the server sends it after the conversation's usage limit resets, or at once when it is not limited. */
+/** The schedule tools of the Overdeck MCP server (PAN-4927 W-SCHED1, FR-5): one-shot scheduled messages (PAN-4641) and recurring schedules (PAN-4640). Each proxies the conversation's existing routes; the route-scope table judges each call. A one-shot message has no time: the server sends it after the conversation's usage limit resets, or at once when it is not limited. The rules of managed bots (PAN-8192) are in `tools-bot-rules.ts`. */
 import { errorResult, isOk, jsonResult, optionalString, requiredString, routeErrorResult, routeResult, type ArgResult, type OverdeckTool } from './tool.js';
+import { BOT_RULE_TOOLS } from './tools-bot-rules.js';
 
 function conversationPath(name: string): string {
   return `/api/conversations/${encodeURIComponent(name)}`;
@@ -200,4 +201,4 @@ const deleteScheduled: OverdeckTool = {
   },
 };
 
-export const SCHEDULE_TOOLS: readonly OverdeckTool[] = [scheduleMessage, scheduleRecurring, listScheduled, updateScheduled, deleteScheduled];
+export const SCHEDULE_TOOLS: readonly OverdeckTool[] = [scheduleMessage, scheduleRecurring, listScheduled, updateScheduled, deleteScheduled, ...BOT_RULE_TOOLS];

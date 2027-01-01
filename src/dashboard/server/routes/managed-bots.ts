@@ -66,6 +66,15 @@
  * - `GET /api/managed-bots/work[?bot=][&issue=][&chat=]` and `GET /api/managed-bots/work/:id` (`read:state`): the issue, pull requests, workers, reports.
  * - `POST /api/managed-bots/work/:id/stop` (`operate`): start no more workers for it and stop those that run. The agent of the issue goes on.
  *
+ * Rules that give a bot work at a time (PAN-8192, `services/managed-bots/automation-rules.ts`), also for a teammate and for the
+ * session of a bot, which can propose rules and pause them:
+ *
+ * - `GET /api/managed-bots/rules[?bot=<id>]` and `GET /api/managed-bots/rules/:id` (`read:state`): the rules the caller may see; one with its preview and runs.
+ * - `POST /api/managed-bots/:id/rules/preview` (`tell`) `ManagedBotRuleInput`: what saving it would make. Writes nothing.
+ * - `POST /api/managed-bots/:id/rules` (`tell`) `ManagedBotRuleInput` and `operationId`: save a draft.
+ * - `POST /api/managed-bots/rules/:id/change` (`tell`) `ManagedBotRuleChange`: edit, enable, pause, run or remove. Only the operator in
+ *   person enables one, and repeats the digest of what they read.
+ *
  * The three doors for a linked computer whose bot works here are in `services/managed-bots/chats-host.ts`.
  *
  * Adopting, the four writes and the grant have no row in `route-scopes.ts`: an `admin` credential only, and the services
@@ -90,6 +99,8 @@ import { jsonResponse } from '../http-helpers.js';
 import { admissionManagedBotAuthority, type ManagedBotAdmission } from '../services/managed-bots/authority-admission.js';
 import { defaultManagedBotEffectsDeps, effectsManagedBotAuthority, type ManagedBotEffects } from '../services/managed-bots/authority-effects.js';
 import { abilitiesManagedBotMemory, type ManagedBotAbilitiesService, managedBotToolExecutor } from '../services/managed-bots/memory-abilities.js';
+import { defaultManagedBotRulesDeps, type ManagedBotRules, rulesManagedBotAutomation } from '../services/managed-bots/automation-rules.js';
+import { defaultManagedBotRunsDeps, runManagedBotAutomation } from '../services/managed-bots/automation-runs.js';
 import { bindingManagedBotChats, defaultManagedBotChatsDeps, type ManagedBotChats } from '../services/managed-bots/chats-binding.js';
 import { hostManagedBotChats, type ManagedBotChatHost } from '../services/managed-bots/chats-host.js';
 import { type ManagedBotChatResume, resumeManagedBotChats } from '../services/managed-bots/chats-resume.js';
@@ -232,6 +243,16 @@ export function makeManagedBotWorkRouteLayer(work: ManagedBotWorkDispatch, super
   );
 }
 
+export function makeManagedBotRulesRouteLayer(rules: ManagedBotRules) {
+  return Layer.mergeAll(
+    HttpRouter.add('GET', '/api/managed-bots/rules', read((credential, query) => rules.list(credential, query))),
+    HttpRouter.add('GET', '/api/managed-bots/rules/:id', read((credential, _query, id) => rules.read(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/rules/preview', write((credential, id, body) => rules.preview(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/rules', write((credential, id, body) => rules.save(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/rules/:id/change', write((credential, id, body) => rules.change(credential, id, body))),
+  );
+}
+
 export function makeManagedBotHostRouteLayer(host: ManagedBotChatHost) {
   return Layer.mergeAll(
     HttpRouter.add('POST', '/api/machines/work/bot-turns', write((credential, _id, body) => host.turn(credential, body))),
@@ -258,6 +279,9 @@ const items = commitmentsManagedBotItems(admission);
 /** Started in the same place. */
 export const managedBotItemResume = resumeManagedBotItems(admission, items, defaultManagedBotItemResumeDeps(managedBotChatResume.wake));
 
+/** Started in the same place. */
+export const managedBotRuns = runManagedBotAutomation(defaultManagedBotRunsDeps(managedBotChatResume.wake));
+
 export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotsRouteLayer(directoryManagedBotIdentity()),
   makeManagedBotAuthorityRouteLayer(admission, effects),
@@ -266,5 +290,6 @@ export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotAbilitiesRouteLayer(abilitiesManagedBotMemory(admission)),
   makeManagedBotItemsRouteLayer(items, managedBotItemResume),
   makeManagedBotWorkRouteLayer(dispatchManagedBotWork(admission, chats), managedBotWorkSupervision),
+  makeManagedBotRulesRouteLayer(rulesManagedBotAutomation(admission, defaultManagedBotRulesDeps(managedBotRuns.wake))),
   makeManagedBotHostRouteLayer(hostManagedBotChats(managedBotChatResume)),
 );

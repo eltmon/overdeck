@@ -422,6 +422,12 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/managed-bots/work', scope: 'read:state' },
   { method: 'GET', path: '/api/managed-bots/work/:id', scope: 'read:state' },
   { method: 'POST', path: '/api/managed-bots/work/:id/stop', scope: 'operate' },
+  // PAN-8192: `services/managed-bots/automation-rules.ts` decides who reads and changes a rule. Only the operator in person confirms one.
+  { method: 'GET', path: '/api/managed-bots/rules', scope: 'read:state' },
+  { method: 'GET', path: '/api/managed-bots/rules/:id', scope: 'read:state' },
+  { method: 'POST', path: '/api/managed-bots/:id/rules/preview', scope: 'tell' },
+  { method: 'POST', path: '/api/managed-bots/:id/rules', scope: 'tell' },
+  { method: 'POST', path: '/api/managed-bots/rules/:id/change', scope: 'tell' },
   // POST /api/agent-requests/:id/secret, /decline and /linked have no row: root credentials only (D-4).
   // PAN-7797: Done or Decline for a sign-in; the handler takes only a person's session. Phones: PHONE_BROWSER_ROUTES.
   { method: 'POST', path: '/api/agent-requests/:id/sign-in', scope: 'admin' },

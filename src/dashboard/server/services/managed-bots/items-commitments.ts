@@ -48,6 +48,7 @@ import { isAlive, isConfirmedDead } from '../../../../lib/agents/liveness.js';
 import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.js';
 import { gitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { resolveConversationPullRequestRepos } from '../../../../lib/overdeck/conversation-pull-request-commands.js';
+import { managedBotAutomationLimit } from '../../../../lib/overdeck/managed-bot-automation-records.js';
 import { getManagedBotJob, liveManagedBotGrant, managedBotJobAccess, managedBotJobChain } from '../../../../lib/overdeck/managed-bot-authority-records.js';
 import { getAgentQuestion } from '../../../../lib/overdeck/agent-question-records.js';
 import { getManagedBotChat, listManagedBotChatMembers, managedBotChatMembership, managedBotChatOfJob, type ManagedBotChatRecord } from '../../../../lib/overdeck/managed-bot-chat-records.js';
@@ -149,6 +150,7 @@ const NOT_IN_PROJECT = answer(409, 'link-not-in-project', 'This is not in the pr
 const TOO_MANY = answer(409, 'too-many-links', `An item can have ${MANAGED_BOT_ITEM_MAX_LINKS} of these.`);
 const TOO_MANY_ITEMS = answer(409, 'too-many-items', `This bot has ${MANAGED_BOT_ITEM_MAX_OPEN} open items for you already. Finish or cancel some first.`);
 const ITEMS_OFF = answer(409, 'items-off', 'The operator switched off new items for this bot. Say in the chat what you will do instead.');
+const NOT_IN_RULE = answer(403, 'not-in-rule', 'You work on a rule now, and its person did not let it write items. Say in your answer what should be written down.');
 const LINK_STAYS = answer(403, 'link-stays', 'Only the operator can take away the issue or the pull request of an item, because it is done only when that is.');
 const LOOKS_LIKE_A_CREDENTIAL = answer(400, 'looks-like-a-credential', 'This looks like it holds a password, a token or a key, so it was not saved.');
 
@@ -184,6 +186,10 @@ export function commitmentsManagedBotItems(
     const access = managedBotJobAccess(caller.parentJobId, deps.now());
     return access.ok && access.job.mode === 'brokered' && access.job.principal.kind !== 'a2a' ? caller : null;
   }
+
+  /** Whether the session of a bot works on a rule that does not let it write items (PAN-8192). */
+  const isKeptFromItems = (caller: ManagedBotCaller): boolean =>
+    caller.parentJobId !== null && managedBotAutomationLimit(caller.parentJobId)?.includes('items') === false;
 
   /** The chat of the job, when nobody but its owner is in it. */
   function privateChatOf(jobId: string): ManagedBotChatRecord | null {
@@ -309,6 +315,7 @@ export function commitmentsManagedBotItems(
     const caller = await identify(credential);
     const access = caller && accessOf(caller, getManagedBotItem(itemId));
     if (!access) return UNKNOWN_ITEM;
+    if (isKeptFromItems(access.caller)) return NOT_IN_RULE;
     return access.reach.detail === 'full' && admission.rightsAt(access.caller, access.item.botId).includes('request') ? access : refusals.notAllowed;
   }
 
@@ -446,6 +453,7 @@ export function commitmentsManagedBotItems(
       if (!input) return refusals.badRequest('an item has only these fields: title, project, urgent, dueAt, chat, thread, event, issue, pullRequest, operationId');
       if (bot.status !== 'active') return refusals.blocked('bot-unavailable');
       if (bot.itemsOff) return ITEMS_OFF;
+      if (isKeptFromItems(caller)) return NOT_IN_RULE;
       const operation = managedBotItemOperation(input['operationId'], caller, ['create', body]);
       if (!operation) return BAD_ITEM_OPERATION;
       const { event = null } = input;
