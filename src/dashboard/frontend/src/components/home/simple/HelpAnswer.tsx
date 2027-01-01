@@ -1,22 +1,25 @@
 /**
  * HelpAnswer (PAN-8315): what Overdeck itself answers to a call for help. No AI takes part, because
- * nobody may be signed in yet. The steps come from `helpSteps.ts`. The reasons that a job or a sign-in
+ * nobody may be signed in yet. "Choose your account" opens the same question as a message that waits
+ * (PAN-8316). The steps come from `helpSteps.ts`. The reasons that a job or a sign-in
  * window gives can hold commands, so none of them shows here.
  */
+import { useState } from 'react';
 import { useGetSetUpReport } from '../GetSetUpCard';
 import type { CodingAgentStatus } from '../setUpReport';
 import { useSetupInstalls, type SetupInstallTarget } from '../useSetupInstalls';
 import { useSetupTerminals, type SetupTerminal } from '../useSetupTerminals';
 import { HOME_VIEW_FAILED, useSetHomeView } from '../../../lib/homeView';
+import { AccountQuestion } from './AccountQuestion';
 import { helpSteps, JOB_WAITS, partsToGet } from './helpSteps';
-import { firstProgram, signInLabel } from './simpleAccount';
+import { accountState, signInLabel } from './simpleAccount';
 import { SIMPLE_BUTTON, SIMPLE_PRIMARY_BUTTON } from './simpleButtons';
 import { SimpleHeading } from './SimpleHeading';
 import { SimpleTrouble } from './SimpleTrouble';
 
 /** The programs that Overdeck has a sign-in window for, and those that it can get by itself, by `prerequisiteId`. */
 const WINDOWS: readonly string[] = ['claude', 'codex', 'grok', 'agy', 'pi'] satisfies SetupTerminal[];
-const INSTALLS: readonly string[] = ['claude', 'codex', 'pi', 'opencode'] satisfies SetupInstallTarget[];
+const INSTALLS: readonly string[] = ['claude', 'codex', 'pi', 'opencode', 'agy'] satisfies SetupInstallTarget[];
 
 const GETS_IT = 'Overdeck gets what your account needs. This takes a minute.';
 
@@ -33,6 +36,8 @@ export function HelpAnswer({ asked, onBack }: { asked: string; onBack: () => voi
   const terminals = useSetupTerminals();
   const setHomeView = useSetHomeView();
   const { steps, next } = helpSteps({ report, targets, starting });
+  const { program: first, asks } = accountState(report);
+  const [choosing, setChoosing] = useState(false);
 
   const showEverything = () => setHomeView.mutate('everything');
   const everything: AccountButton = { label: 'Show everything', busy: setHomeView.isPending, onClick: showEverything };
@@ -59,8 +64,20 @@ export function HelpAnswer({ asked, onBack }: { asked: string; onBack: () => voi
     if (job?.state === 'waiting') return { label, message: `${JOB_WAITS[job.reason]}.`, onClick: get };
     return { label, message: job?.state === 'failed' || requestErrors[target] ? HOME_VIEW_FAILED : undefined, onClick: get };
   };
-  const button: AccountButton = next === 'make' ? { label: 'Say what you want to make', onClick: onBack } : accountButton(firstProgram(report));
+  const button: AccountButton = next === 'make'
+    ? { label: 'Say what you want to make', onClick: onBack }
+    : asks ? { label: 'Choose your account', onClick: () => setChoosing(true) } : accountButton(first);
   const message = setHomeView.isError ? HOME_VIEW_FAILED : button.message;
+
+  if (choosing) {
+    const close = () => setChoosing(false);
+    return (
+      <>
+        <AccountQuestion onChosen={close} onBack={close} />
+        <SimpleTrouble />
+      </>
+    );
+  }
 
   return (
     <>
@@ -92,6 +109,7 @@ export function HelpAnswer({ asked, onBack }: { asked: string; onBack: () => voi
       <SimpleTrouble stepsShown />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <button type="button" className={SIMPLE_PRIMARY_BUTTON} disabled={button.busy} onClick={button.onClick}>{button.label}</button>
+        {next === 'account' && report?.startAccount?.account && <button type="button" className={SIMPLE_BUTTON} onClick={() => setChoosing(true)}>Use another account</button>}
         {next === 'account' && <button type="button" className={SIMPLE_BUTTON} onClick={onBack}>Go back</button>}
         {message && <p role="status">{message}</p>}
       </div>

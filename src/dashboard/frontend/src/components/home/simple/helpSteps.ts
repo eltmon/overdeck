@@ -4,7 +4,7 @@
  */
 import type { GetSetUpReport } from '../setUpReport';
 import { isAtWork, type SetupInstallTargets } from '../useSetupInstalls';
-import { firstProgram } from './simpleAccount';
+import { accountState } from './simpleAccount';
 import { PARTS } from './troubleLine';
 
 export const JOB_WAITS = { offline: 'Waits for the network', 'low-data': 'Waits, because this connection may cost money' } as const;
@@ -45,10 +45,9 @@ function partsStep({ report, targets, starting }: HelpFacts): Omit<HelpStep, 'la
 
 export function helpSteps(facts: HelpFacts): HelpSteps {
   const parts = partsStep(facts);
-  const program = firstProgram(facts.report);
+  const { program, signedIn, asks } = accountState(facts.report);
   // A failed check of the programs says nothing about the account.
-  const unknown = facts.report !== undefined && (program === undefined || (program.signIn === 'unchecked' && program.installed));
-  const signedIn = program?.signIn === 'ok';
+  const unknown = facts.report !== undefined && !signedIn && !asks && (program === undefined || (program.signIn === 'unchecked' && program.installed));
   const account = signedIn ? 'Done' : unknown ? 'Could not be checked' : parts.state === 'Done' ? 'Next' : 'After that';
   return {
     steps: [

@@ -59,8 +59,10 @@ export function useChooseAccount() {
       forgetSettingsRead();
       if (choice.model) applyDefaultConversationModel(choice.model);
       void queryClient.invalidateQueries({ queryKey: ['settings'] });
+      // Who waits for the choice then finds a report that knows it.
+      await queryClient.invalidateQueries({ queryKey: ['prerequisites'] });
     },
-    // Also after a refusal: another account can be on offer by now.
-    onSettled: () => { void queryClient.invalidateQueries({ queryKey: ['prerequisites'] }); },
+    // Another account can be on offer by now.
+    onError: () => { void queryClient.invalidateQueries({ queryKey: ['prerequisites'] }); },
   });
 }
