@@ -11,6 +11,98 @@ This page starts at v0.60.0, the release that removed Overdeck's state layer. Ol
 
 {/* RELEASE STEP: do not edit this page for an unreleased change. Each PR adds its bullets to changelog.d/<issue>.md (format: changelog.d/README.md), and pan release stable folds them into a dated <Update> block here. See docs/RELEASING.md "Update the public changelog". If a new model needs a newer Claude Code, say so in its entry and confirm its minClaudeCodeVersion is set. */}
 
+<Update label="v0.104.1" description="2027-01-01">
+  #### New
+
+  - **Memory and tools for your managed bots:** on the Bots page, **Memory and tools** shows what a bot knows and can use. Write its instructions, keep private notes that count only in your own chats with it, and share facts about a project. Every change has a history with the difference, and you can bring an old version back. The bot can suggest a note, and it counts only after you accept it. The bot can now read the skills of its profile. You can let it use single tools of an MCP server of its project: it never gets the key, you are asked before each call that can change something, and a tool you take away is gone at the next call. ([#8189](https://github.com/eltmon/overdeck/issues/8189))
+  - **See what your managed bots promised to do:** a bot now writes down what it promised and has not done yet, with a link to the chat, the issue, the pull request and the evidence. **Show items** on the Bots page lists these items by state, and says what each one waits for and until when. Overdeck wakes the bot when that happens, or at the time the bot named, which is after three days when it named none. That also works after a restart. You can write to the bot, add a comment, hand an item to another bot, or cancel it. A question about an item stays open when the agent that asked has ended, and one answer takes it away on the desktop and the phone. ([#8190](https://github.com/eltmon/overdeck/issues/8190))
+  - **Send an issue or a pull request to your managed bot:** choose **Send to bot** in the menu of an issue, or paste an address of GitHub, GitLab, Jira or Linear, or the ID of an issue, on the Bots page. You see which bots can take it and why the others cannot. A new chat shows the issue, its pull requests with their checks, and every worker with its branch and report. The bot changes no code itself: it asks you to start the agent of the issue, or up to six workers with their briefs, and nothing starts before your yes. A task can name the capabilities its worker must have. When an agent works on the issue already, that agent gets your note. A bot that signed in as an app still gets a task with your text and files. ([#8191](https://github.com/eltmon/overdeck/issues/8191))
+  - **Workers in one repository of several:** `pan worker run --repo <key>` starts a worker in the repository you name, and `pan worker list --work <id>` lists the workers for one piece of a bot's work. ([#8191](https://github.com/eltmon/overdeck/issues/8191))
+  - **Let an outside agent ask one of your bots:** publish a managed bot over Agent2Agent (A2A) on the Agents page, under Capabilities, and give each caller a credential of its own. A caller gets answers of that bot and nothing else: no computer is linked, the bot changes nothing for it, and you can revoke each caller at any time. Nothing is published until you do it. ([#8206](https://github.com/eltmon/overdeck/issues/8206))
+  - **Find the right agent for a task:** the Agents page has a **Capabilities** view, with `pan agents list --capability mobile-qa` and the tool `list_agents` beside it. It shows your roles, bots and external agents with their tags, their computer, and why one cannot take work now. You give the tags yourself or import them from a registry that you approve. A tag grants nothing. ([#8207](https://github.com/eltmon/overdeck/issues/8207))
+  - **Give work to whoever can do it:** `pan worker run --capability mobile-qa,screenshots`, and `capabilities` on the tool `delegate_task`, give a task to one agent that has all the capabilities, a worker here or an external agent. When nobody has them, nothing starts, and the message says what is missing. The conversation shows who got the work, and **Why** opens the decision. In your own sign-in you can allow one refused job. ([#8208](https://github.com/eltmon/overdeck/issues/8208))
+  - **An answer in Slack or Google Chat can bring files:** a conversation that is connected to a channel or space can send files with its answer, for example a finished patch. You see each file in To approve first, and send the answer with the files or without them. If Overdeck was installed in Slack before, press **Install Slack** again in Settings → Anywhere → Integrations, because Slack asks for one more right. In Google Chat, text files such as patches and source code go out as text: one message for each, with the whole content in a code block. For any other file there, the conversation says where you find it. ([#8250](https://github.com/eltmon/overdeck/issues/8250))
+  - **A conversation can prepare a message for its Slack channel or Google Chat space:** when something comes later than the answer, for example a file that the conversation promised, it prepares a message by itself, and nobody has to ask again. The message waits in To approve with its text and files. The card says whether it starts a new message or goes into an earlier thread. Only you can send it: no countdown applies, no agent can approve it, and the channel or space reads nothing before you press **Send**. ([#8348](https://github.com/eltmon/overdeck/issues/8348))
+
+  #### Improved
+
+  - **Faster repeated type checks:** `npm run typecheck` and the type-check gate now check only what changed since the last run in the same worktree. CI still checks everything. ([#6116](https://github.com/eltmon/overdeck/issues/6116))
+  - **Approvals show in the chat:** when a step of a managed bot waits for your approval, its chat says so and leads you to it. ([#8190](https://github.com/eltmon/overdeck/issues/8190))
+  - **Faster install on Windows:** a fresh install of the desktop app took a median of 336 seconds on our test computer with Microsoft Defender on, and now takes 45 seconds. Updates use the same faster installer and took about 75 seconds. The installed app also needs about a third less disk space. ([#8227](https://github.com/eltmon/overdeck/issues/8227))
+  - **Privacy policy:** it now says that you can choose a person whose requests in To approve go on by themselves after a countdown, and what your computer keeps about that person until you take the choice back. ([#8254](https://github.com/eltmon/overdeck/issues/8254))
+  - **The next issue starts sooner in the backlog, and on a green main in an order book:** an issue that waits for another
+    one may start when that one is closed, or merged with a green main. The backlog used to wait until the issue before it
+    was closed. An order book used to start the next issue right after the merge, and now also waits for the checks of
+    main. An issue that lands in several pull requests releases the next one only when all of it has landed. The Backlog
+    page, the order book and `pan orders show` say what is missing, for example "PAN-A is merged and main is being
+    checked". [When a dependency is met](/features/backlog-sequencing#when-a-dependency-is-met)
+    ([#8314](https://github.com/eltmon/overdeck/issues/8314))
+  - **One header for a conversation on the phone:** the two headers at the top of a chat are now one bar with Back, the state, the title and **⋯**, so the conversation has almost the whole screen. **⋯** opens a sheet with everything the headers had: My questions, Skills, the view, Rename, the chat's tools, **About this conversation** with the full folder path, and all other actions. A blue dot on **⋯** says that **My questions** has a new answer, and an amber sign beside it says that a question there waits for you. The browser phone view shows this after a dashboard update; the Overdeck app shows it only after a new build of the app. ([#8340](https://github.com/eltmon/overdeck/issues/8340))
+
+  #### Fixed
+
+  - **The dashboard opens on Windows:** after `npx @overdeck/core` on native Windows, every page answered 404. The pages now load, also on every system when the install folder has a space in its name. ([#4420](https://github.com/eltmon/overdeck/issues/4420))
+  - **The browser opens when the dashboard is ready:** `npx @overdeck/core` opened the browser after 1.5 seconds, which on a slow start showed a connection error. It now opens as soon as the dashboard answers. ([#4420](https://github.com/eltmon/overdeck/issues/4420))
+  - **The dashboard no longer stops for seconds while the Pipeline page is open:** the live cost stream reads the cost database instead of the whole cost log. ([#4544](https://github.com/eltmon/overdeck/issues/4544))
+  - **An issue's total no longer counts replies twice:** the Command Deck and the workspace panel read it from the cost database, so the total of an older issue can be lower than before. ([#4544](https://github.com/eltmon/overdeck/issues/4544))
+  - **A long conversation opens quickly, also when it has many subagents:** Overdeck reads the subagent files in parallel while it reads the transcript, so hundreds of subagents no longer add seconds. A history read that is only slow is tried once more instead of showing an error at once. ([#6128](https://github.com/eltmon/overdeck/issues/6128))
+  - **Folder opens and takes a message in every state:** a press on Folder, or "Run workspace command", now ends on the issue's Folder tab also while Overdeck has not read the issue's project yet. When the list of folders cannot be read, Folder has a message box for the running session. ([#8079](https://github.com/eltmon/overdeck/issues/8079))
+  - **Timelapse opens from a pane window:** Timelapse in an issue's own window, or on a detached Home, now opens a timelapse that you see. ([#8079](https://github.com/eltmon/overdeck/issues/8079))
+  - **Refresh updates both commit counts:** the count against the target branch now updates also in a checkout that fetches only some branches, and a branch that is gone from the remote no longer keeps the other count old. ([#8079](https://github.com/eltmon/overdeck/issues/8079))
+  - **Recover agent is there at once:** an issue whose agent has stopped no longer shows **Start work** or **Open pull request** first. ([#8092](https://github.com/eltmon/overdeck/issues/8092))
+  - **Managed bots start with their own limits and text:** the session of a managed bot now always starts behind the boundary of the bot, also when it starts without your own context. ([#8189](https://github.com/eltmon/overdeck/issues/8189))
+  - **New gateway models show at once:** after you save a custom gateway, the model pickers that are already open show its models without a reload. ([#8267](https://github.com/eltmon/overdeck/issues/8267))
+  - **A gateway save closes only its own form:** if you open another gateway while a save is still running, that form stays open and keeps what you typed. ([#8267](https://github.com/eltmon/overdeck/issues/8267))
+  - **"Check again" keeps a newer save:** a slow check that ends after a save no longer brings the old list of gateways back. ([#8267](https://github.com/eltmon/overdeck/issues/8267))
+  - **Usage of gateway conversations:** the tokens and cost of a conversation on your own gateway now appear within about 5 minutes, also when no other agent runs. ([#8267](https://github.com/eltmon/overdeck/issues/8267))
+  - **Harness rules for long model lists:** with a gateway and many OpenRouter favorites, the pickers now know which harness can run each model. ([#8267](https://github.com/eltmon/overdeck/issues/8267))
+  - **No waiting for a slow gateway:** the pickers show all other models at once, and those of the gateway when it answers. ([#8267](https://github.com/eltmon/overdeck/issues/8267))
+  - **The Needs you row of a waiting start names the current cause:** when another container fault refuses the next try, the row changes. When something else refuses it, such as the agent limit, the row goes away. ([#8269](https://github.com/eltmon/overdeck/issues/8269))
+  - **A newer start request is no longer lost:** a retry or a stand-down of an older hand-off no longer ends a start that was requested in the meantime. ([#8269](https://github.com/eltmon/overdeck/issues/8269))
+  - **No retry time for a held start:** while the Deacon is frozen, the Flywheel board says that the start is held instead of announcing a retry time. ([#8269](https://github.com/eltmon/overdeck/issues/8269))
+  - **Freeing a Docker network leaves other stacks connected:** a stack whose network a running container of another stack uses keeps its containers and its network. ([#8269](https://github.com/eltmon/overdeck/issues/8269))
+  - **A database that was only created is started:** a stack with such a container is created again, and the restore does not count as done before that. ([#8269](https://github.com/eltmon/overdeck/issues/8269))
+  - **The version shows in the top bar from 900 px:** it was missing below 1360 px, and below 1760 px while the bar said something about the network, so for example a 1920 px display at 150 % never showed it. Now it shows in every window of 900 px or more, and "Update" does too. In a full bar the search box shrinks to its icon to make room. Below 900 px, **Help** has the version. ([#8327](https://github.com/eltmon/overdeck/issues/8327))
+  - **Memory protection on Windows:** Overdeck reads the free memory of a Windows
+    computer. It warns you when memory runs out, and work that stopped after a
+    crash, a usage limit or a restart goes on by itself.
+    ([#8335](https://github.com/eltmon/overdeck/issues/8335))
+  - **Nothing is cut off at the right edge of a chat on the phone:** a wide table now scrolls in its own box and no longer moves the whole conversation, and the "Agents" strip no longer takes space from the messages; **⋯ → Subagents** opens the list. Text fields use 16 px text, so that iOS does not zoom into them. The Overdeck app gets this with a new build of the app too. ([#8340](https://github.com/eltmon/overdeck/issues/8340))
+  - **Stop, plan answers and Pi questions reach an agent in Herdr:** in a conversation that runs in Herdr, **Stop** now ends the turn of a Pi or Oh My Pi agent, the answer to a plan arrives, and the answer to a question of Oh My Pi arrives. When nobody got an answer or the key, you read one plain sentence that says so. ([#8345](https://github.com/eltmon/overdeck/issues/8345))
+  - **New Overdeck tools reach running conversations:** after an update, a running
+    conversation gets new and changed Overdeck tools within about a minute, without
+    a restart. Codex and Grok Build cannot load them while they run. There, one line
+    above the message box says so, with a **Restart** button that works while the
+    conversation is idle and keeps its history. Overdeck never restarts one by
+    itself. Conversations that already run when you install this version must be
+    restarted once. A Codex conversation that is stopped and started again quickly
+    now also keeps its history.
+    ([#8349](https://github.com/eltmon/overdeck/issues/8349))
+  - **Issue rows after a late font:** a row of two lines in the Issues list no longer
+    stays a fraction of a pixel too high when its font loads after the row is drawn.
+    ([#8355](https://github.com/eltmon/overdeck/issues/8355))
+  - **Old, large Claude sessions resume again:** Claude Code changed the words of its question how to resume such a session and shows it later, so an agent could not be resumed. Overdeck now knows the question with the old and the new words, waits for it, and answers it with **Resume from summary**. A resume that still fails says what stopped it. ([#8357](https://github.com/eltmon/overdeck/issues/8357))
+  - **A running conversation in tmux keeps its session:** when tmux failed to answer one check, Overdeck
+    could take the conversation for ended and start it again, and a running answer was lost. It now
+    restarts a conversation only when it is certain that it ended. ([#8358](https://github.com/eltmon/overdeck/issues/8358))
+  - **Questions from Codex:** when Codex asks something with its own question tool,
+    the question now shows as a card with its choices in the conversation, in Needs
+    you and on the phone, and your phone gets one notification. The card stays when
+    the conversation stops; your answer starts it again.
+    ([#8359](https://github.com/eltmon/overdeck/issues/8359))
+  - **Questions of agents that have ended:** An open question stays in Needs you when the agent that asked it has ended, and the list that agents and connected apps read names it too. You can still answer it: the answer wakes the agent, or it becomes a comment on the issue, and the card says which before you answer. `pan done` tells an agent which of its questions are still open. ([#8361](https://github.com/eltmon/overdeck/issues/8361))
+  - **Messages for a stopped agent arrive:** a message that you send to a stopped or paused agent now
+    goes in with its first turn when the agent is resumed, with the time it was written. Before, it
+    stayed in a folder that nothing read. `pan tell` says that the message is saved and when the agent
+    gets it, and `pan inbox <agent> --unsent` prints what has not arrived yet.
+    ([#8371](https://github.com/eltmon/overdeck/issues/8371))
+  - **Two answers to a stopped conversation:** when you answer two of its questions right after each
+    other, it starts once and gets both answers in your order.
+    ([#8376](https://github.com/eltmon/overdeck/issues/8376))
+
+  [Compare v0.104.0...v0.104.1](https://github.com/eltmon/overdeck/compare/v0.104.0...v0.104.1)
+</Update>
+
 <Update label="v0.104.0" description="2026-12-31">
   #### New
 
