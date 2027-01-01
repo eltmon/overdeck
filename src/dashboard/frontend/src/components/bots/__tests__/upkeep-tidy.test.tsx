@@ -85,8 +85,10 @@ describe('tidy.ac1', () => {
 
     fireEvent.click(within(first!).getByRole('button', { name: 'Accept: Remove, Fact a' }));
     await screen.findByText('Saved. You can undo it below.');
+    screen.getByRole('button', { name: 'Reject: Other text, Key [secret hidden]' }).focus();
     fireEvent.click(screen.getByRole('button', { name: 'Reject: Other text, Key [secret hidden]' }));
     await screen.findByText('Nothing to decide.');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Tidy the memory' })));
     fireEvent.click(within(screen.getByRole('list', { name: 'Done' })).getByRole('button', { name: 'Undo: Remove, Fact a' }));
     await screen.findByText('The change is undone.');
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull());

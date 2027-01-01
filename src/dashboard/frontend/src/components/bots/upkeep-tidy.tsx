@@ -122,7 +122,7 @@ export function TidyManagedBotUpkeep({ botId, tidy, onRun }: { botId: string; ti
   const isRunning = runs[0]?.state === 'running';
   return (
     <section aria-labelledby="bot-tidy-heading" className="mt-8">
-      <h2 id="bot-tidy-heading" className="text-base font-medium text-foreground">Tidy the memory</h2>
+      <h2 id="bot-tidy-heading" tabIndex={-1} className="text-base font-medium text-foreground">Tidy the memory</h2>
       <p className="mt-1 text-sm text-muted-foreground">The bot looks for facts that stand there twice, are old or are missing. You decide on each change. It never touches its instructions or the private notes of somebody else.</p>
       {blocked && !isRunning && <p data-testid="bot-tidy-blocked" className="mt-2 break-words rounded-lg border border-border px-4 py-3 text-sm text-foreground"><span className="font-medium">It cannot tidy now.</span> {blocked.reason}</p>}
       <dl className="mt-2 grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">

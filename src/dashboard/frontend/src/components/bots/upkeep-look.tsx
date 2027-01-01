@@ -206,7 +206,7 @@ export function UpkeepLook({ botId, look, onRun }: { botId: string; look: Manage
   const isRunning = runs[0]?.state === 'running';
   return (
     <section aria-labelledby="bot-look-heading" className="mt-8">
-      <h2 id="bot-look-heading" className="text-base font-medium text-foreground">Look around</h2>
+      <h2 id="bot-look-heading" tabIndex={-1} className="text-base font-medium text-foreground">Look around</h2>
       <p className="mt-1 text-sm text-muted-foreground">The bot reads what is open and suggests what to do next. It changes nothing and writes to nobody.</p>
       {blocked && <p data-testid="bot-look-blocked" className="mt-2 break-words rounded-lg border border-border px-4 py-3 text-sm text-foreground"><span className="font-medium">It would be skipped now.</span> {blocked.reason}</p>}
       <dl className="mt-2 grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">

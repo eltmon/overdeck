@@ -106,7 +106,7 @@ export function UpkeepBudget({ botId, limits, onRun }: { botId: string; limits: 
   const { budget, day, month, running, pause, usualUsd, recent, mayChange } = limits;
   return (
     <section aria-labelledby="bot-budget-heading" className="mt-6">
-      <h2 id="bot-budget-heading" className="text-base font-medium text-foreground">Budget</h2>
+      <h2 id="bot-budget-heading" tabIndex={-1} className="text-base font-medium text-foreground">Budget</h2>
       {pause && (
         <p role="status" data-testid="bot-budget-pause" className="mt-2 break-words rounded-lg border border-border px-4 py-3 text-sm text-foreground">
           <span className="font-medium">{pause.code === 'budget-not-enforceable' ? 'Starts nothing by itself.' : pause.until === null ? 'New work waits.' : `New work waits until ${budget === null ? when(pause.until) : resetAt(pause.until, budget.timeZone)}.`}</span> {plain(pause.reason)}

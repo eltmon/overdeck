@@ -33,7 +33,19 @@ export function ManagedBotUpkeepPage({ botId }: { botId: string }) {
   // Whoever comes from another page has lost the button they used.
   useEffect(() => { headingRef.current?.focus(); }, []);
 
+  // The button or the form that held the keyboard is often gone after a change. Its section gets it then, and the page stays where it is.
+  const heldRef = useRef<{ element: Element; section: Element | null } | null>(null);
+  const keepFocus = () => {
+    if (heldRef.current === null || heldRef.current.element.isConnected) return;
+    const { section } = heldRef.current;
+    heldRef.current = null;
+    if (document.activeElement === null || document.activeElement === document.body) (section?.querySelector('h2') ?? headingRef.current)?.focus({ preventScroll: true });
+  };
+  useEffect(keepFocus);
+
   const onRun: UpkeepRun = async (change, done, { isForm = false } = {}) => {
+    const element = document.activeElement;
+    heldRef.current = element && { element, section: element.closest('section') };
     setNotice('');
     setError(null);
     const answer = await change();
@@ -41,10 +53,7 @@ export function ManagedBotUpkeepPage({ botId }: { botId: string }) {
     await queryClient.invalidateQueries({ queryKey: upkeepKey(botId) });
     if (answer.ok) setNotice(done);
     else if (!isForm) setError(answer.failure.error);
-    // The button or the form that held the keyboard is often gone now.
-    requestAnimationFrame(() => {
-      if (document.activeElement === null || document.activeElement === document.body) headingRef.current?.focus();
-    });
+    requestAnimationFrame(keepFocus);
     return answer;
   };
 
