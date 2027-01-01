@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8413",
   "created": "2027-01-01T15:12:33.394Z",
-  "updated": "2027-01-01T15:18:32.020Z",
+  "updated": "2027-01-01T15:18:32.786Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -86,6 +86,11 @@
     "machine-commands.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T15:18:32.019Z"
+    },
+    "cloud-refusal": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8413",
+      "claimedAt": "2027-01-01T15:18:32.785Z"
     }
   }
 }
