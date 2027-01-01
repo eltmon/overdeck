@@ -27,6 +27,8 @@ import {
   type ManagedBotPrincipal,
   type ManagedBotProfile,
   type ManagedBotRouteConnection,
+  type ManagedBotRouteDeliveries,
+  type ManagedBotRouteDeliveryView,
   type ManagedBotRouteFields,
   type ManagedBotRoutePlace,
   type ManagedBotRoutePreview,
@@ -42,6 +44,8 @@ import { getManagedBot, managedBotMirrorOf } from '../../../../lib/overdeck/mana
 import {
   endManagedBotRoute,
   getManagedBotRoute,
+  getManagedBotRouteThread,
+  getManagedBotRouteTurn,
   insertManagedBotRoute,
   listAskedManagedBotRouteMessages,
   listManagedBotRoutes,
@@ -50,6 +54,7 @@ import {
   type NewManagedBotRoute,
   updateManagedBotRoute,
 } from '../../../../lib/overdeck/managed-bot-route-records.js';
+import { listManagedBotRouteDeliveries, type ManagedBotRouteDeliveryRecord } from '../../../../lib/overdeck/managed-bot-route-deliveries.js';
 import { isPersonCredential } from '../../person-credential.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { type ManagedBotAdmission, managedBotRefusals as refusals, managedBotRoutePersonId, objectWith } from './authority-admission.js';
@@ -73,6 +78,8 @@ export interface ManagedBotRouteSetupDeps {
 export interface ManagedBotRouteSetup {
   /** `ManagedBotRoutesOverview` */
   list(credential: DashboardCredential | null): Promise<ManagedBotAnswer>;
+  /** `ManagedBotRouteDeliveries`: what went to the threads of a route lately, or could not go. */
+  deliveries(credential: DashboardCredential | null, routeId: string): Promise<ManagedBotAnswer>;
   /** `ManagedBotRoutePreview`, of a `ManagedBotRouteInput` without its operation id. */
   preview(credential: DashboardCredential | null, botId: string, body: unknown): Promise<ManagedBotAnswer>;
   /** `ManagedBotRouteInput` */
@@ -102,6 +109,36 @@ const UNKNOWN_ROUTE = chatAnswer(404, 'unknown-route', 'This bot is not connecte
 const NOT_CONNECTED = chatAnswer(409, 'not-connected', 'This account is not connected to Overdeck now. Connect it in Settings first.');
 const UNREAD = chatAnswer(503, 'connections-unread', 'Overdeck could not read which accounts are connected. Try again.');
 const BAD_IDENTITY = chatAnswer(400, 'unknown-identity', 'This is not the user id of an app in this Slack workspace.');
+
+const DELIVERIES_SHOWN = 20;
+const WHAT = { answer: 'answer', file: 'file', notes: 'notes', text: 'line' } as const;
+const STATE = { later: 'waiting', pending: 'waiting', sending: 'waiting', unknown: 'unknown', delivered: 'delivered', failed: 'failed', blocked: 'blocked', held: 'held' } as const;
+/** The fixed words of `routes-reply.ts`, for the operator. */
+const REASONS: Readonly<Record<string, string>> = {
+  'not-connected': 'This account is not connected now.',
+  'not-reached': 'The service was not reached.',
+  'cannot-tell': 'The service did not say whether it arrived. It is not sent again without looking.',
+  'gave-up': 'It could not be sent in time. The answer is in the chat.',
+  expired: 'The checks did not end within a day.',
+  refused: 'The service refused it. The answer is in the chat.',
+  'route-off': 'The thread was ended before it was sent.',
+  'bot-gone': 'The bot is archived.',
+  'bot-unavailable': 'The bot is paused.',
+  'no-access': 'This person may not ask the bot any more.',
+  'older-head': 'The pull request had a newer commit by then.',
+  'place-gone': 'The thread is not there any more, or Overdeck cannot see it.',
+  'place-off': 'Work from this account is switched off in the settings.',
+};
+
+function deliveryOf({ id, turnId, kind, state, code, nextAtMs, createdAtMs }: ManagedBotRouteDeliveryRecord, { places }: ManagedBotRouteRecord): ManagedBotRouteDeliveryView {
+  const turn = getManagedBotRouteTurn(turnId);
+  const thread = turn && getManagedBotRouteThread(turn.threadId);
+  return {
+    id, what: WHAT[kind], state: STATE[state], reason: code === null ? null : REASONS[code] ?? null, asker: thread?.person.label ?? '', chat: thread?.chatId ?? null,
+    place: turn?.subject ?? places.find((place) => place.id === thread?.place)?.label ?? (thread?.audience === 'direct' ? 'Direct message' : thread?.place ?? ''),
+    at: new Date(createdAtMs).toISOString(), nextAt: nextAtMs === null || STATE[state] === 'delivered' ? null : new Date(nextAtMs).toISOString(),
+  };
+}
 
 const sha256 = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const isAnswer = (value: object): value is ManagedBotAnswer => 'status' in value && 'body' in value;
@@ -267,6 +304,13 @@ export function setupManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
       const connections = await deps.connections().catch(() => null);
       const routes = listManagedBotRoutes().flatMap((route) => viewOf(route, connections ?? []));
       return { status: 200, body: { routes, connections: connections ?? [], connectionsUnread: connections === null } satisfies ManagedBotRoutesOverview };
+    },
+
+    async deliveries(credential, routeId) {
+      if (!await inPerson(credential)) return refusals.operatorInPerson;
+      const route = getManagedBotRoute(routeId);
+      if (!route) return UNKNOWN_ROUTE;
+      return { status: 200, body: { deliveries: listManagedBotRouteDeliveries(routeId, DELIVERIES_SHOWN).map((row) => deliveryOf(row, route)) } satisfies ManagedBotRouteDeliveries };
     },
 
     async preview(credential, botId, body) {

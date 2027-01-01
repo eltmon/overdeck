@@ -91,6 +91,30 @@ export interface ManagedBotRoutesOverview {
   readonly connectionsUnread: boolean
 }
 
+/** Something that Overdeck took, or takes, to the thread that a bot was asked in. The words themselves are in the chat. */
+export interface ManagedBotRouteDeliveryView {
+  readonly id: string
+  readonly what: "answer" | "file" | "notes" | "line"
+  /** `held`: the answer waits in To approve. `unknown`: nobody can tell whether it arrived. `blocked`: it may not go there any more. */
+  readonly state: "waiting" | "delivered" | "unknown" | "failed" | "blocked" | "held"
+  /** Why it is not there, in a sentence. */
+  readonly reason: string | null
+  /** The person who asked. */
+  readonly asker: string
+  /** The place, as the route names it. */
+  readonly place: string
+  readonly at: string
+  /** When it is tried again. */
+  readonly nextAt: string | null
+  /** The chat it comes from. */
+  readonly chat: string | null
+}
+
+/** `GET /api/managed-bots/routes/:id/deliveries`, newest first. */
+export interface ManagedBotRouteDeliveries {
+  readonly deliveries: readonly ManagedBotRouteDeliveryView[]
+}
+
 /** `POST /api/managed-bots/:id/routes`, and `/preview` without `operationId`. */
 export interface ManagedBotRouteInput extends ManagedBotRouteFields {
   readonly provider: ManagedBotRouteProvider

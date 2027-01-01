@@ -5,6 +5,7 @@
  * PAN-8187: and who may ask them, with the steps that wait for the operator (`authority-review.tsx`).
  * PAN-8190: and what the bots promised to do (`items-board.tsx`), at `/bots?view=items`.
  * PAN-8192: and the rules that give them work by themselves (`automation-history.tsx`), at `/bots?view=rules`.
+ * PAN-8194: and the accounts people can ask them from (`routes-connections.tsx`), at `/bots?view=accounts`.
  * PAN-8191: and the way to send them an issue or a pull request (`work-send.tsx`), at `/bots?send=<address>`.
  *
  * Every query uses the same key and query function Settings → Anywhere and Needs you use
@@ -64,6 +65,7 @@ import { CreateManagedBotIdentity } from './identity-create';
 import { BoardManagedBotItems, ManagedBotItemsEntry } from './items-board';
 import { useBotsAddress } from './managedBotChatsApi';
 import { EditorManagedBotMemory } from './memory-editor';
+import { ConnectionsManagedBotRoutes, ManagedBotRoutesEntry } from './routes-connections';
 import { ManagedBotUpkeepPage } from './upkeep-page';
 import { SendManagedBotWork, SendManagedBotWorkEntry } from './work-send';
 
@@ -109,6 +111,7 @@ export function BotsPage() {
   if (send !== null) return <SendManagedBotWork key={send} target={send} />;
   if (view === 'items') return <BoardManagedBotItems />;
   if (view === 'rules') return <HistoryManagedBotAutomation />;
+  if (view === 'accounts') return <ConnectionsManagedBotRoutes />;
   if (bot !== null && view === 'memory') return <EditorManagedBotMemory key={bot} botId={bot} />;
   if (bot !== null && view === 'upkeep') return <ManagedBotUpkeepPage key={bot} botId={bot} />;
   return bot === null ? <ManageBots isAtApprovals={view === 'approvals'} /> : <InboxManagedBotChats />;
@@ -224,6 +227,7 @@ function ManageBots({ isAtApprovals }: { isAtApprovals: boolean }) {
       <SendManagedBotWorkEntry />
       <ManagedBotItemsEntry />
       <ManagedBotRulesEntry />
+      <ManagedBotRoutesEntry />
       <ReviewManagedBotAuthority takeFocus={isAtApprovals} />
 
       <h2 ref={connectHeadingRef} tabIndex={-1} className="mt-8 text-base font-medium text-foreground">Connect a bot to this machine</h2>

@@ -50,6 +50,7 @@ const { defaultManagedBotEffectsDeps, effectsManagedBotAuthority } = await impor
 const { defaultManagedBotChatsDeps } = await import('../chats-binding.js');
 const { MANAGED_BOT_REPLY_GIVE_UP_MS, MANAGED_BOT_REPLY_LATE_MS, MANAGED_BOT_REPLY_TRIES, replyManagedBotRoutes, reviewNotesIn } = await import('../routes-reply.js');
 const { routeRoomOf } = await import('../routes-rooms.js');
+const { setupManagedBotRoutes } = await import('../routes-setup.js');
 const { threadManagedBotRoutes } = await import('../routes-thread.js');
 
 const HERE = '11111111-1111-4111-8111-111111111111';
@@ -381,6 +382,55 @@ describe('reply.ac2', () => {
     await server().pass();
     expect(ledger(second)).toEqual([['answer', 'blocked', 'route-off']]);
     expect(posted).toEqual([]);
+  });
+});
+
+describe('a connection that ends', () => {
+  const stopped: string[] = [];
+  const setup = setupManagedBotRoutes(admission, {
+    now: () => now, connections: async () => [{ provider: 'slack', installationId: 'T1', label: 'Slack: Acme', postsAs: '@Overdeck', people: [{ id: 'U0ADA', label: 'Ada' }] }],
+    personOf: async (_provider, requester) => requester, identityKind: async () => 'other', isTied: async () => false, stopMessage: async (id) => { stopped.push(id); },
+  });
+  const shown = async (routeId: string, who = OWNER) => setup.deliveries(who, routeId);
+
+  it('shows the operator what arrived and why something did not, without the words', async () => {
+    const asked = await ask();
+    await answer(asked, 'A private number: 42.');
+    await server().pass();
+    const second = await ask();
+    await answer(second, 'Another one.');
+    meets = [() => { throw new SlackApiError('rate_limited', 'slow down'); }];
+    await server().pass();
+    const { status, body } = await shown(asked.routeId);
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ deliveries: [
+      { what: 'answer', state: 'waiting', reason: 'The service was not reached.', asker: 'Ada', place: '#C0DEV', chat: asked.chatId, nextAt: '2027-03-11T15:00:30.000Z' },
+      { what: 'answer', state: 'delivered', reason: null, nextAt: null },
+    ] });
+    expect(JSON.stringify(body)).not.toMatch(/42|Another one/);
+    expect((await shown(asked.routeId, MEMBER)).status).toBe(403);
+  });
+
+  it('sends nothing that was waiting, also after the same bot is connected again', async () => {
+    const asked = await ask();
+    await answer(asked, 'Done.');
+    rooms = () => null;
+    await server().pass();
+    const open = await ask();
+    expect((await setup.change(OWNER, asked.routeId, { action: 'disconnect', version: 1, operationId: op() })).status).toBe(200);
+    expect(stopped).toEqual([open.messageId]);
+    const again = await setup.connect(OWNER, OPS, { provider: 'slack', installationId: 'T1', places: [], anywhere: true, projectKey: 'overdeck', identity: null, requesters: [{ id: 'U0ADA', label: 'Ada' }], operationId: op() });
+    expect(again.status).toBe(201);
+    rooms = routeRoomOf;
+    now += 3_600_000;
+    await server().pass();
+    await server().pass();
+    expect(posted).toEqual([]);
+    expect(ledger(asked)).toEqual([['answer', 'blocked', 'route-off']]);
+    // A new message goes to a new chat of the new connection.
+    const fresh = await ask();
+    expect(fresh.routeId).not.toBe(asked.routeId);
+    expect(fresh.chatId).not.toBe(asked.chatId);
   });
 });
 

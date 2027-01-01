@@ -24,6 +24,7 @@ import { Modal } from '../shared/Modal';
 import formStyles from '../shared/ModalForm.module.css';
 import { appName, BOT_ROW_KIND, type MachineFacts } from './botModel';
 import { useBotsFlowStore } from './botsFlowStore';
+import { goToBots } from './managedBotChatsApi';
 
 function labelOf(platform: BotPlatform): string {
   return BOT_PLATFORMS.find((entry) => entry.id === platform)?.label ?? platform;
@@ -98,6 +99,9 @@ export function BotConnectDialog({ facts, account, ready = true }: BotConnectDia
           <p className={`${formStyles.hint} mt-3`}>You can turn both off at any time, on the Bots page or in <SettingsPath to="anywhere" onNavigate={closeDialog} />.</p>
           <p className={`${formStyles.hint} mt-3`}>
             This lets {label} work with this machine. To let another agent only ask one of your bots, <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => { closeDialog(); openInApp(SERVED_HREF); }}>publish that bot</button> instead.
+          </p>
+          <p className={`${formStyles.hint} mt-3`}>
+            To let people ask one of your bots from Slack, Google Chat, GitHub or Linear, <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => { closeDialog(); goToBots({ view: 'accounts' }); }}>connect it to that account</button>. That needs no public address.
           </p>
         </div>
       </Modal>
