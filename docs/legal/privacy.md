@@ -100,7 +100,7 @@ The ids of requests that were already handled, so that none runs twice. <!-- P39
 
 The service reads a request once while it receives it. After that only your machine can open the stored copy. <!-- P42 -->
 
-**How long.** The record stays until the connection is removed. A waiting request is deleted after 24 hours at the latest. <!-- P43 -->
+**How long.** The record stays until the connection is removed. When Linear refuses our access, the connection needs a new sign-in. If nobody signs in again, we delete the record after 30 days. A waiting request is deleted after 24 hours at the latest. <!-- P43 -->
 
 The ids of handled requests are deleted after 24 hours. An installation that you started and did not finish is valid for 15 minutes and is then deleted. Until then it can hold your Linear name. <!-- P44 -->
 
@@ -108,7 +108,7 @@ The ids of handled requests are deleted after 24 hours. An installation that you
 
 **How to delete it.** In Overdeck, open Settings → Anywhere → Integrations and press Uninstall. We ask Linear to end both tokens and delete the record, also when Linear does not answer. <!-- P46 -->
 
-If you remove Overdeck only inside Linear, the names can stay with us. Uninstall it in Overdeck too. <!-- P47 -->
+If you remove Overdeck only inside Linear, Linear tells us. We check that our access has ended and then delete the record. If Linear had already refused our access, the record goes after the 30 days above. If Linear does not answer our check, the record can stay. To be sure, press Uninstall in Overdeck too. <!-- P47 -->
 
 ## Slack
 
@@ -128,7 +128,7 @@ Which threads Overdeck works in, as ids of the channel and the thread (at most 5
 
 The service reads a message once while it receives it. After that only your machine can open the stored copy. <!-- P55 -->
 
-**How long.** The record stays until the connection is removed. A waiting message is deleted after 24 hours at the latest. <!-- P56 -->
+**How long.** The record stays until the connection is removed. When Slack refuses our access, the connection needs a new sign-in. If nobody signs in again, we delete the record after 30 days. A waiting message is deleted after 24 hours at the latest. <!-- P56 -->
 
 A thread counts for 30 days after its last message to Overdeck. Then its ids are deleted. The ids of handled messages are deleted after 24 hours. <!-- P57 -->
 
@@ -200,7 +200,7 @@ In rare cases our note of which connection a space or a person belongs to stays 
 
 **How it is protected.** Both tokens are stored encrypted with AES-256-GCM. The service holds the key, because it has to renew the tokens. So the people who run overdeck.ai could decrypt them. Only the machine you signed in on receives an access token. <!-- P64 -->
 
-**How long.** Until you disconnect the site, remove that machine, or delete your account. <!-- P65 -->
+**How long.** Until you disconnect the site, remove that machine, or delete your account. When Atlassian refuses to renew the sign-in and nobody signs in again, we delete the record after 30 days. <!-- P65 -->
 
 **Who sees it.** The machine you signed in on, the people who run overdeck.ai, and Cloudflare, which hosts the service. When your machine works on an issue from Jira, it writes to the issue itself: Atlassian receives status changes, comments with the state of the work and the questions of the agents and your answers to them, and the link of the pull request. <!-- P66 -->
 
