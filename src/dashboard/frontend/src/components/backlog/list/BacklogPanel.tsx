@@ -111,7 +111,7 @@ export function BacklogPanel({
   return (
     <section aria-label="Backlog" data-testid="backlog-panel">
       <div className={styles.bar}>
-        <h3>Backlog <span>{passing.length}</span></h3>
+        <h2>Backlog <span>{passing.length}</span></h2>
         {chipButton('all', 'All', passing.length)}
         {BACKLOG_GROUPS.map((group) => chipButton(group.key, group.label, counts[group.key]))}
         {!onPage && <span className={styles.barLinks}>

@@ -556,7 +556,7 @@ export function KanbanBoard({ groups, filters = NO_WORK_FILTERS, selectedIssue: 
                           className="w-4 h-4 rounded border-border text-primary focus:ring-primary cursor-pointer shrink-0"
                           aria-label={`Select all ${column.title}`}
                         />
-                        <h3 className="font-semibold text-foreground">{column.title}</h3>
+                        <h2 className="font-semibold text-foreground">{column.title}</h2>
                       </div>
                       <span className="text-sm text-muted-foreground">{column.issues.length + column.more}</span>
                     </div>

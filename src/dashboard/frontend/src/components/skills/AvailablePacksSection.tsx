@@ -69,7 +69,7 @@ export function AvailablePacksSection({ search = '', onAdd }: AvailablePacksSect
   return (
     <section aria-label="Available packs" data-testid="available-packs" className="space-y-2 pt-2">
       <div>
-        <h3 className="text-[13px] font-medium text-foreground">Available packs</h3>
+        <h2 className="text-[13px] font-medium text-foreground">Available packs</h2>
         <p className="max-w-[72ch] text-xs leading-5 text-muted-foreground">
           Known packs you have not added. Adding trusts a pinned commit and turns nothing on.
         </p>

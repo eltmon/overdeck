@@ -97,7 +97,7 @@ export function BacklogForecast({ project = null, agents = 5, onSelectIssue, sta
   const planned = (node: ForecastNode): RowStatus => ({ tone: 'wait', headline: forecastReason(node.waitReason) ?? 'Nothing holds it back', rest: '' });
   const section = (key: string, title: string, note: string, boxes: React.ReactNode) => (
     <section key={key} className={styles.wave} aria-label={title}>
-      <h3>{title} <span>{note}</span></h3>
+      <h2>{title} <span>{note}</span></h2>
       <div className={styles.waveGrid}>{boxes}</div>
     </section>
   );

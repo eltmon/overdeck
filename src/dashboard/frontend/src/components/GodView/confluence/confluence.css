@@ -88,14 +88,14 @@
   padding: 10px 10px 8px;
 }
 
-.confluence-hookbus h3 {
+.confluence-hookbus h2 {
   color: var(--gv-text-secondary);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: .2em;
 }
 
-.confluence-hookbus h3 em {
+.confluence-hookbus h2 em {
   color: var(--gv-blue);
   font-style: normal;
 }
