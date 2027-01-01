@@ -1,0 +1,605 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:32:02Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8445: Managed bots: try them live with a real Claude Code and record the results",
+    "updated": "2027-01-01T21:36:06.277Z"
+  },
+  "plan": {
+    "id": "pan-8445",
+    "title": "Managed bots: try them live with a real Claude Code and record the results",
+    "status": "proposed",
+    "uid": "d5b5cef2-afc8-4aee-9f85-a34453e9ed09",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-01T21:32:02Z",
+    "updated": "2027-01-01T21:36:06.277Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8445",
+        "label": "PAN-8445",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "managed-bots",
+      "live-check",
+      "evidence"
+    ],
+    "narratives": {
+      "Problem": "No capability of the managed bots was tried with a real Claude Code, and a first try showed that no bot can reach its Overdeck tools.",
+      "Proposal": "Repair the tool connection, let live evidence name its capabilities and failures, run the trial in a throwaway dashboard, and tell people what was tried.",
+      "NonGoals": "- No check that needs an account, a phone, a Mac or another person; those checks stay open\n- No trial in ~/.overdeck, and no change to ~/.claude, ~/.claude.json or the service on port 8317\n- No trial in a repository that people use; only eltmon/overdeck-github-check\n- No trial of `channel.github`; it needs the GitHub App of the operator\n- No repair of a failure that needs more than about ten lines or a new decision; it gets a ticket\n- No change to the fence of a bot, to what a bot may do, or to who may approve\n- No 403 that lets another forwarded verb run locally\n- No new setting, flag or product page, and no automatic live test in CI\n- No new run of the recorded tests with stand-ins"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The broken tool connection of the bots is repaired in this ticket",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Live evidence names its capabilities, and a failure is a standing of its own",
+        "rationale": "PRD D-2, D-3"
+      },
+      {
+        "summary": "11 starter jobs also wait for the check of their account",
+        "rationale": "PRD D-4, D-5"
+      },
+      {
+        "summary": "The trial repository is eltmon/overdeck-github-check, with one small workflow added",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "`channel.github` stays open",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The evidence is text under .pan/uat/pan-8445",
+        "rationale": "PRD D-9"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "own-home",
+          "expected": "The trial runs in a dashboard with a home of its own, with the real Claude Code and the sign-in of this computer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Start a dashboard with its own home (never the operator's), create a bot and run it with the real Claude Code"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "try-claude-code",
+            "criterion": "try-claude-code.ac4"
+          }
+        },
+        {
+          "id": "results-recorded",
+          "expected": "Each capability that names `claude-code` has a recorded result",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Go through the capabilities whose \"Open live checks\" names `claude-code` and record each result"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "try-claude-code",
+            "criterion": "try-claude-code.ac2"
+          }
+        },
+        {
+          "id": "boundary-holds",
+          "expected": "A request that needs an approval waits, and still waits after a restart",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a request that needs an approval stops and waits; after a restart it still waits"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "try-claude-code",
+            "criterion": "try-claude-code.ac1"
+          }
+        },
+        {
+          "id": "forge-trial",
+          "expected": "The check `forge` ran with a trial repository",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "do the check `forge` with one of the existing trial repositories, never with a repository that people use"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "try-forge",
+            "criterion": "try-forge.ac4"
+          }
+        },
+        {
+          "id": "failure-has-ticket",
+          "expected": "A failed capability stands there as failed, with a ticket for its cause",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A capability that fails is written down as failed, with a ticket for each cause"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "live-evidence-shape",
+            "criterion": "live-evidence-shape.ac2"
+          }
+        },
+        {
+          "id": "matrix-shows-results",
+          "expected": "The matrix shows the recorded results and its tests pass",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the matrix shows the recorded results, the tests of the matrix pass"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "try-claude-code",
+            "criterion": "try-claude-code.ac2"
+          }
+        },
+        {
+          "id": "guide-names-tried",
+          "expected": "The guide for people names what was tried live",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the guide for people names what has been tried live"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "tell-what-was-tried",
+            "criterion": "tell-what-was-tried.ac1"
+          }
+        },
+        {
+          "id": "account-stays-open",
+          "expected": "A starter job that needs a mail or vendor account is not \"Verified live\" because its bot answered in a chat",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "every check that needs an account, a phone, a Mac or another person"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "live-evidence-shape",
+            "criterion": "live-evidence-shape.ac4",
+            "added": true
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "live evidence entry",
+          "owner": "try-claude-code",
+          "check": "The matrix test reads the recorded entries without `bad-live-evidence`, and parity.md shows each named capability with its result"
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-8445-managed-bots-try-them-live-with-a-real-claude-code-and-record-the-results.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "bot-tools-connect",
+        "title": "A managed bot reaches its Overdeck tools",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:32:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8445",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/isolated-forward.ts",
+            "src/cli/__tests__/isolated-forward.test.ts",
+            "changelog.d/pan-8445.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/__tests__/isolated-forward.test.ts"
+          ],
+          "expected_outputs": [
+            "isolated-forward.test.ts passes with the new case for mcp serve"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8445.md: let `pan mcp serve` start without the forward to the dashboard that the fence of a bot refuses."
+        },
+        "items": [
+          {
+            "id": "bot-tools-connect.ac1",
+            "title": "Given an agent token file in the environment, when `pan mcp serve` starts, then the forwarder returns null and sends no request to `/api/self/cli`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-tools-connect.ac2",
+            "title": "Given the dashboard answers 403 `isolated-fenced` to any other forwarded verb, then the CLI still prints the refusal and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-tools-connect.ac3",
+            "title": "`changelog.d/pan-8445.md` contains a Fixed entry that tells users that bots could not ask for approvals, keep items or start work before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-evidence-shape",
+        "title": "Live evidence counts for the capabilities it names and can be a failure",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:32:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8445",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/managed-bots/delivery-matrix.ts",
+            "tests/integration/managed-bots/delivery-matrix-rows.ts",
+            "tests/integration/managed-bots/__tests__/delivery-matrix.test.ts",
+            "docs/managed-bots/parity.md",
+            "docs/managed-bots/delivery.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/managed-bots/__tests__/delivery-matrix.test.ts"
+          ],
+          "expected_outputs": [
+            "delivery-matrix.test.ts passes, with the cases for named rows, failures and job accounts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ],
+          "foundationFor": [
+            "try-claude-code",
+            "try-forge"
+          ],
+          "owns": [
+            "decide what a live entry counts for"
+          ],
+          "interfaces": [
+            {
+              "name": "live evidence entry",
+              "expects": "an entry of `live` has check, host, at, operations, evidence, capabilities, result, and a ticket when the result is failed"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8445.md: add `capabilities`, `result` and `ticket` to `LiveEvidence`, the standing `live-failed`, and the account checks of 11 starter jobs."
+        },
+        "items": [
+          {
+            "id": "live-evidence-shape.ac1",
+            "title": "Given one passed `claude-code` entry that names `memory.shared`, then `memory.shared` shows \"Verified live\" and `rules.time` keeps `claude-code` in its open checks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-evidence-shape.ac2",
+            "title": "Given a failed entry with ticket `#8460`, then its row shows \"Failed live\", the page links the ticket, and the matrix reports no problem; a newer passed entry for the same row and check wins",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-evidence-shape.ac3",
+            "title": "The matrix rejects an entry as `bad-live-evidence` when it names no capability, an unknown one or one without this check, or when it failed without a ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-evidence-shape.ac4",
+            "title": "Given a passed `claude-code` entry for `job.email-digest`, then that row still shows `google` as open; a test fails when the accounts of the job rows differ from the required sources in `STARTER_JOBS`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-evidence-shape.ac5",
+            "title": "`parity.md` shows a section \"What was tried live\", and \"Record a live check\" in `delivery.md` shows a passed and a failed example in the new form",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "try-claude-code",
+        "title": "The capabilities with a running Claude Code are tried and recorded",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:32:02Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-8445",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/managed-bots/delivery-evidence.json",
+            "docs/managed-bots/parity.md",
+            ".pan/uat/pan-8445/claude-code.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/managed-bots/__tests__/delivery-matrix.test.ts"
+          ],
+          "expected_outputs": [
+            "delivery-matrix.test.ts passes with the recorded entries and the new parity.md"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ],
+          "excludes": [
+            "decide what a live entry counts for"
+          ],
+          "owns": [
+            "record the results of rows without a repository"
+          ],
+          "interfaces": [
+            {
+              "name": "live evidence entry",
+              "expects": "an entry of `live` has check, host, at, operations, evidence, capabilities, result, and a ticket when the result is failed"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8445.md: build the branch through the gate queue, run the throwaway dashboard, try each row of the table and record what was seen."
+        },
+        "items": [
+          {
+            "id": "try-claude-code.ac1",
+            "title": "Given a step of a bot that needs an approval, `.pan/uat/pan-8445/claude-code.md` shows that it waits, that it still waits with the same id and digest after a restart, and that the token of the bot gets 403 for a decision; the file also records what the decision of the operator and a second decision did",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "try-claude-code.ac2",
+            "title": "`delivery-evidence.json` contains a passed or failed `claude-code` entry for each of the 24 `job.*` rows and every row in the table of WI-3, or the evidence file shows under \"Not tried\" one of the reasons that WI-3 allows; each failed entry names an open GitHub issue with the cause",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "try-claude-code.ac3",
+            "title": "The evidence file records the denied read outside the project and the missing shell tool, and shows the build commit, the Claude Code version, the model and the number of turns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "try-claude-code.ac4",
+            "title": "The evidence file shows that after the run no process and no folder of `.overdeck-p8445` was left, and that the checksum of `~/.claude/settings.json` and the listener on port 8317 were the same as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "try-claude-code.ac5",
+            "title": "The evidence contains no mail address, token, account id or transcript",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "try-forge",
+        "title": "The capabilities with a real GitHub repository are tried and recorded",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:32:02Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-8445",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/managed-bots/delivery-evidence.json",
+            "docs/managed-bots/parity.md",
+            ".pan/uat/pan-8445/forge.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/managed-bots/__tests__/delivery-matrix.test.ts"
+          ],
+          "expected_outputs": [
+            "delivery-matrix.test.ts passes with the recorded entries and the new parity.md"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ],
+          "excludes": [
+            "decide what a live entry counts for",
+            "record the results of rows without a repository"
+          ],
+          "interfaces": [
+            {
+              "name": "live evidence entry",
+              "expects": "an entry of `live` has check, host, at, operations, evidence, capabilities, result, and a ticket when the result is failed"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8445.md: use the private repository eltmon/overdeck-github-check in the same throwaway dashboard and record each row."
+        },
+        "items": [
+          {
+            "id": "try-forge.ac1",
+            "title": "`delivery-evidence.json` contains a `forge` entry for each of the 10 rows that name it, or `forge.md` records under \"Not tried\" why there is none; the same holds for the `claude-code` results of these rows and of `fleet.playbook`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "try-forge.ac2",
+            "title": "For `work.isolated`, `forge.md` records the approved step, the two workers with their own worktrees and both reports in the chat of the bot, or a failed result with its ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "try-forge.ac3",
+            "title": "For `rules.event`, `forge.md` records a signed event that GitHub sent for a failed check and the one run it started, or the reason why no event could arrive",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "try-forge.ac4",
+            "title": "Every repository, issue and pull request named in `forge.md` is in `eltmon/overdeck-github-check`, and the file shows that the trial closes its pull requests and issues and leaves no webhook there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tell-what-was-tried",
+        "title": "The guide for people and the developer pages say what was tried live",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:32:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8445",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/bots.mdx",
+            "docs/managed-bots/delivery.md",
+            "docs/managed-bots/authority.md",
+            "docs/managed-bots/chats.md",
+            "docs/managed-bots/memory.md",
+            "docs/managed-bots/work.md",
+            "docs/managed-bots/items.md",
+            "docs/managed-bots/automation.md",
+            "docs/managed-bots/library.md",
+            "docs/managed-bots/rooms.md",
+            "docs/managed-bots/upkeep.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8445.md: tell from the recorded results what was tried, what failed and what nobody has tried."
+        },
+        "items": [
+          {
+            "id": "tell-what-was-tried.ac1",
+            "title": "\"Check that it works for you\" in `configuration/bots.mdx` shows what was tried with a real Claude Code and a real repository, with the day, the system and the model, each failure with its ticket, and what nobody has tried",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tell-what-was-tried.ac2",
+            "title": "`delivery.md` contains the steps to start, use and remove the throwaway dashboard, and its section \"What nobody has tried\" no longer says that `live` is empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tell-what-was-tried.ac3",
+            "title": "No page in `docs/managed-bots/` says that no live Claude Code took part where `delivery-evidence.json` contains a result for that capability, and each of them still shows what is untried",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "bot-tools-connect",
+        "to": "try-claude-code",
+        "type": "blocks"
+      },
+      {
+        "from": "live-evidence-shape",
+        "to": "try-claude-code",
+        "type": "blocks"
+      },
+      {
+        "from": "try-claude-code",
+        "to": "try-forge",
+        "type": "blocks"
+      },
+      {
+        "from": "try-forge",
+        "to": "tell-what-was-tried",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
