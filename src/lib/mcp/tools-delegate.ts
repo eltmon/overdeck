@@ -16,7 +16,7 @@ const delegateTask: OverdeckTool = {
   name: 'delegate_task',
   title: 'Delegate task to worker',
   description:
-    'Start a worker agent on your issue to do a task in the background, here, on another machine, or at a registered external agent (a2a); you are its parent. Then call task_wait with the workerId. For a quick same-harness subtask use your own subagent tool.',
+    'Start a worker agent on your issue to do a task in the background, here, on another machine, or at a registered external agent (a2a); you are its parent. Then call task_wait with the workerId. With queue in the answer the work waits for a free place and starts by itself, so do not ask again. For a quick same-harness subtask use your own subagent tool.',
   scope: 'operate',
   audience: 'agent',
   inputSchema: {
