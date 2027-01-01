@@ -59,7 +59,7 @@ export function SimpleHome() {
         </div>
       )}
       <div className="mx-auto flex min-h-full w-full max-w-[688px] flex-col justify-center gap-[22px] px-6 pb-12 pt-[72px] max-[820px]:justify-start max-[820px]:px-[18px] max-[820px]:pb-8 max-[820px]:pt-[76px]">
-        {asked !== null ? <HelpAnswer asked={asked} onBack={goBack} /> : waiting ? <WaitingMessage waiting={waiting} /> : waiting === undefined ? <SimpleTrouble /> : (
+        {asked !== null ? <HelpAnswer asked={asked} onBack={goBack} /> : waiting ? <WaitingMessage waiting={waiting} onShowEverything={showAll} /> : waiting === undefined ? <SimpleTrouble /> : (
           <>
             <OverdeckMark className="h-[30px] w-[30px] text-primary" />
             <h1 className="display-lg text-balance max-[820px]:!text-[32px]">{QUESTION}</h1>
