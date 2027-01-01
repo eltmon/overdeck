@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8413",
   "created": "2027-01-01T15:12:33.394Z",
-  "updated": "2027-01-01T15:15:51.351Z",
+  "updated": "2027-01-01T15:15:52.012Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "connect-text.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T15:15:51.351Z"
+    },
+    "machine-commands": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8413",
+      "claimedAt": "2027-01-01T15:15:52.012Z"
     }
   }
 }
