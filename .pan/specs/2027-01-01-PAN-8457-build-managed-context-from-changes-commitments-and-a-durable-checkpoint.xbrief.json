@@ -1,0 +1,312 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:54:00Z",
+    "author": "Overdeck",
+    "description": "Plan for PAN-8457 — Build Managed context from changes, commitments and a durable checkpoint"
+  },
+  "plan": {
+    "id": "pan-8457",
+    "title": "Build Managed context from changes, commitments and a durable checkpoint",
+    "status": "draft",
+    "author": "agent:codex",
+    "sequence": 1,
+    "created": "2027-01-01T21:54:00Z",
+    "updated": "2027-01-01T21:54:00Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8457",
+        "label": "PAN-8457",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "context"
+    ],
+    "narratives": {
+      "Problem": "An agent supervising multiple issues can spend its first turns reconstructing state Overdeck already holds. It should start with the facts that changed and fetch evidence on demand.",
+      "Proposal": "Read locally authorized issue, PR, review, verification, agent, workspace and operator events since the last successful cursor. Include open commitments even when unchanged. Deduplicate by source and version. Prioritize operator instructions and blockers within 8 KiB of dynamic data. Include source links, timestamps, omitted counts and a scoped continuation cursor. Keep required role and safety instructions outside the budget. Mark stale or missing sources explicitly. Add Managed to the mode contract, selector and preview. Start a fresh session with stable instructions, a bounded note and the snapshot. Persist per-source cursor and note with compare-and-swap only after acknowledged successful consumption. Keep omitted, failed and unacknowledged events pending. Expose read-only checkpoint evidence and on-demand history through existing scoped tools. Support recurring conversations, specialists and authorized managed bots.",
+      "NonGoals": "- No automatic elevation of bot access, model-generated summaries or broad tracker rescans."
+    },
+    "autoDecisions": [],
+    "metadata": {
+      "canonicalFilename": "2027-01-01-PAN-8457-build-managed-context-from-changes-commitments-and-a-durable-checkpoint.xbrief.json",
+      "expectedBehaviors": [
+        {
+          "id": "wi-1-case-1",
+          "expected": "Given 300 changes, the snapshot stays within 8 KiB, reports omissions and permits retrieval of every omitted authorized record.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given 300 changes, the snapshot stays within 8 KiB, reports omissions and permits retrieval of every omitted authorized record."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac1"
+          }
+        },
+        {
+          "id": "wi-1-case-2",
+          "expected": "When access is revoked, the snapshot excludes private bot notes and cross-project data and marks stale sources unknown.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An unrelated project, private bot note or revoked grant contributes no data. A stale source appears as unknown."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-1",
+            "criterion": "wi-1.ac2"
+          }
+        },
+        {
+          "id": "wi-2-case-1",
+          "expected": "When a crash precedes acknowledgement, pending changes return and a stale completion cannot overwrite a newer checkpoint.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A crash before acknowledgement reoffers the pending changes. A stale completion cannot overwrite a newer checkpoint."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac1"
+          }
+        },
+        {
+          "id": "wi-2-case-2",
+          "expected": "The preview shows the same scoped facts as the next launch, and changing worktrees starts an empty checkpoint.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The preview shows the same scoped facts as the next launch, and changing worktrees starts an empty checkpoint."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-2",
+            "criterion": "wi-2.ac2"
+          }
+        },
+        {
+          "id": "wi-3-case-1",
+          "expected": "configuration/context-layers.mdx contains a worked example covering Managed context boundaries, source freshness, truncation and replay after failure.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "configuration/context-layers.mdx contains a worked example covering Managed context boundaries, source freshness, truncation and replay after failure."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac1"
+          }
+        },
+        {
+          "id": "wi-3-case-2",
+          "expected": "docs/DASHBOARD-ARCHITECTURE.md records the failure behavior and npm run lint:docs exits successfully.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "docs/DASHBOARD-ARCHITECTURE.md records the failure behavior and npm run lint:docs exits successfully."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wi-3",
+            "criterion": "wi-3.ac2"
+          }
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "wi-1",
+        "title": "Build a bounded, permission-aware snapshot",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8457",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-2"
+          ],
+          "files_scope": [
+            "src/lib/flywheel/derive-status.ts",
+            "src/lib/flywheel/tick-marker.ts",
+            "src/lib/overdeck/managed-bot-context.ts",
+            "src/lib/agents/health.ts",
+            "src/lib/overdeck/managed-context.ts",
+            "src/lib/overdeck/managed-context.test.ts",
+            "packages/contracts/src/context-policy.ts",
+            "src/dashboard/frontend/src/components/chat/ContextModeMenu.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/managed-context.test.ts"
+          ],
+          "expected_outputs": [
+            "src/lib/overdeck/managed-context.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Read locally authorized issue, PR, review, verification, agent, workspace and operator events since the last successful cursor. Include open commitments even when unchanged. Deduplicate by source and version. Prioritize operator instructions and blockers within 8 KiB of dynamic data. Include source links, timestamps, omitted counts and a scoped continuation cursor. Keep required role and safety instructions outside the budget. Mark stale or missing sources explicitly. Add src/lib/overdeck/managed-context.ts and cover the scenarios in src/lib/overdeck/managed-context.test.ts. Follow item 1 of .pan/drafts/pan-8457.md."
+        },
+        "items": [
+          {
+            "id": "wi-1.ac1",
+            "title": "Given 300 changes, the snapshot stays within 8 KiB, reports omissions and permits retrieval of every omitted authorized record.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1.ac2",
+            "title": "When access is revoked, the snapshot excludes private bot notes and cross-project data and marks stale sources unknown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-2",
+        "title": "Commit progress only after confirmed work",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8457",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-3"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/conversation-schedule-service.ts",
+            "src/dashboard/server/services/managed-bots/chats-resume.ts",
+            "src/lib/mcp/tools-schedule.ts",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeader.tsx",
+            "src/lib/overdeck/managed-checkpoint.ts",
+            "src/lib/overdeck/managed-checkpoint.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/managed-checkpoint.test.ts"
+          ],
+          "expected_outputs": [
+            "src/lib/overdeck/managed-checkpoint.test.ts passes both named scenarios."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Add Managed to the mode contract, selector and preview. Start a fresh session with stable instructions, a bounded note and the snapshot. Persist per-source cursor and note with compare-and-swap only after acknowledged successful consumption. Keep omitted, failed and unacknowledged events pending. Expose read-only checkpoint evidence and on-demand history through existing scoped tools. Support recurring conversations, specialists and authorized managed bots. Add src/lib/overdeck/managed-checkpoint.ts and cover the scenarios in src/lib/overdeck/managed-checkpoint.test.ts. Follow item 2 of .pan/drafts/pan-8457.md."
+        },
+        "items": [
+          {
+            "id": "wi-2.ac1",
+            "title": "When a crash precedes acknowledgement, pending changes return and a stale completion cannot overwrite a newer checkpoint.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2.ac2",
+            "title": "The preview shows the same scoped facts as the next launch, and changing worktrees starts an empty checkpoint.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-3",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:54:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8457",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/context-layers.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-8457.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Update `configuration/context-layers.mdx` and the relevant section of `docs/DASHBOARD-ARCHITECTURE.md`. Explain Managed context boundaries, source freshness, truncation and replay after failure. Update the affected module headers and add a user-facing changelog entry. Follow item 3 of .pan/drafts/pan-8457.md."
+        },
+        "items": [
+          {
+            "id": "wi-3.ac1",
+            "title": "configuration/context-layers.mdx contains a worked example covering Managed context boundaries, source freshness, truncation and replay after failure.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md records the failure behavior and npm run lint:docs exits successfully.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi-1",
+        "to": "wi-2",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2",
+        "to": "wi-3",
+        "type": "blocks"
+      }
+    ],
+    "uid": "d628ef7c-16b0-4026-bdfb-6e377fcd0261"
+  }
+}
