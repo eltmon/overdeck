@@ -56,6 +56,16 @@ describe('writeDefaultConversationModel', () => {
     expect((await write('models: { providers: { anthropic: false } }\n', 'anthropic', 'claude-opus-5-5')).providers).toEqual({ anthropic: true });
   });
 
+  it('keeps a default model that is there when only an unset one may be written', async () => {
+    const config = 'models:\n  default_conversation_model: claude-sonnet-5-5\n';
+    writeFileSync(path, config);
+    expect(await writeDefaultConversationModel('gpt-6-luna', 'openai', { onlyIfUnset: true })).toBe(false);
+    expect(text()).toBe(config);
+    writeFileSync(path, 'models:\n  title_model: claude-haiku-5-5\n');
+    expect(await writeDefaultConversationModel('gpt-6-luna', 'openai', { onlyIfUnset: true })).toBe(true);
+    expect(parse(text())).toMatchObject({ models: { default_conversation_model: 'gpt-6-luna', title_model: 'claude-haiku-5-5' } });
+  });
+
   it('leaves a file that does not parse as it is', async () => {
     const broken = 'models:\n  providers: { google: [\n';
     await expect(write(broken)).rejects.toThrow();

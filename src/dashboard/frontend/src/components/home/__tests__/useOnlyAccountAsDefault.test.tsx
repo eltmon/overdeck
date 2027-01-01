@@ -31,7 +31,15 @@ it('chooses the account once, and the message box gets its model', async () => {
   show(report('chatgpt'));
   await waitFor(() => expect(getDefaultConversationModel()).toBe('gpt-6-luna'));
   show(report('chatgpt'));
-  expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.body])).toEqual([['/api/start-account', '{"account":"chatgpt"}']]);
+  expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.body])).toEqual([['/api/start-account', '{"account":"chatgpt","automatic":true}']]);
+});
+
+it('keeps a default model that somebody saved meanwhile, and reads the report again', async () => {
+  const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+  run(report('chatgpt'), () => Response.json({ code: 'default-set' }, { status: 409 }));
+  await waitFor(() => expect(invalidate.mock.calls).toEqual([[{ queryKey: ['prerequisites'] }]]));
+  expect(getDefaultConversationModel()).not.toBe('gpt-6-luna');
+  invalidate.mockRestore();
 });
 
 it('does not try again and again when the server cannot store it', async () => {

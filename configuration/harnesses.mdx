@@ -626,7 +626,8 @@ Stored conversations with `harness: pi` read as pi. They all predate the
   prompt; see [Codex permission modes](/configuration/permissions#codex-permission-modes).
 - Set `codex.transport: tui` as a temporary escape hatch to the legacy live,
   attachable TUI path (`codexMode: work-tui`) under the PTY supervisor.
-  Both transports are persistent sessions, never one-shot `codex exec`.
+  Both transports are persistent sessions, never one-shot `codex exec`. On Windows
+  this setting has no effect: Codex always runs on `app-server` there.
 - The app-server transport requires Codex CLI `0.144.0` or newer. Upgrade with
   your normal Codex CLI install method, then verify with `codex --version`.
 - Conversations (not work or review agents) run their app-server on a private

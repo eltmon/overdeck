@@ -575,7 +575,8 @@ The server decides it for all pages (`src/lib/overdeck/home-view.ts`, `GET` and 
   Only accounts whose program is here or can be installed here are offered.
 - **The only account becomes the default** (PAN-8322). When one account is signed in, no other one may be, and
   config.yaml names no default model, `startAccount` has `becomesDefault`. Home then sends that account once to
-  `POST /api/start-account` (`useOnlyAccountAsDefault.ts`), as if the person had chosen it. With a default model of their
+  `POST /api/start-account` with `automatic` (`useOnlyAccountAsDefault.ts`). Nobody clicked, so the server writes only
+  while the file still names no default model, and a sign-in to another account goes on. With a default model of their
   own, the row "Your default model needs …" of the Get set up card offers "Use ChatGPT" before "Install".
 - **Home stays after Send** (PAN-8316): `WaitingMessage.tsx` shows the message that waits until it has gone out, and then
   its conversation opens. The message is the one of the newest waiting conversation that began in the simple view

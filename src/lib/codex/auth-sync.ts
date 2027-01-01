@@ -10,7 +10,9 @@
  * On Windows `~/.codex/auth.json` is the **native file** and `auth.json` in a conversation's Codex
  * home is the **copy**. The Codex host repeats the step every second. That is soon enough, because
  * Codex reads its file again before a refresh and skips the refresh when the file has changed. Two
- * conversations that refresh within the same second can still revoke each other's token.
+ * conversations that refresh within the same second can still revoke each other's token. Codex takes
+ * no lock on its file, so a sign-in that it saves between our read and our rename can be lost too;
+ * signing in again repairs both.
  *
  * Nothing here logs or throws, so no token can reach a log line or an error message.
  */
