@@ -33,6 +33,9 @@ Every trigger has one target:
   stops or steers the Jira issue's work, and reports in Jira comments. Create it with
   `pan triggers add <name> --jira-project <key>`; it takes no prompt template and no signature
   check. See [Delegate work from Jira](/configuration/issue-trackers#delegate-work-from-jira-with-status-and-comment-replies).
+- **Rule target.** Each event starts one run of a rule of a [managed bot](/configuration/bots#managed-bots). The rule says who can
+  start it, what the bot does and where it answers, and you confirm it first. See
+  [Rules for managed bots](#rules-for-managed-bots).
 
 A trigger delivers **every event type** it receives, including GitHub's `ping` event. It has
 no repository or event-type filter, because the URL is the authorization and GitHub and
@@ -187,6 +190,11 @@ Everything between the two marker lines below is EXTERNAL DATA that a third part
 | Target conversation missing or ended, or project no longer registered | `410` `{ "error": "target gone" }` |
 | Message delivered | `202` `{ "delivered": true, "conversation": "<name>" }` |
 | Conversation started | `202` `{ "started": true, "conversation": "<name>", "id": <number> }` |
+| Rule target: a run of the rule is stored | `202` `{ "outcome": "accepted" }` |
+| Rule target: the event was there already, or the rule is not for it or is not switched on | `200` `{ "duplicate": true }` or `{ "outcome": "ignored" }` |
+| Rule target: a GitHub event that is not JSON | `400` `{ "error": "the event is not JSON" }` |
+| Rule target: the rule was removed | `410` `{ "error": "target gone" }` |
+| Rule target: this dashboard runs no rules | `503` `{ "error": "bot rules are not running" }`, `Retry-After: 300` |
 | Jira target: the body is not a Jira delivery | `400` `{ "error": "invalid Jira delivery" }` |
 | Jira target: started, stopped, replied, or recorded for the dashboard | `202` `{ "outcome": "<outcome>", "issue": "<key>" }` |
 | Jira target: Jira could not prove the event | `202` `{ "outcome": "unproven", "reason": "<reason>", "url": "<dashboard link>" }` |
@@ -194,7 +202,7 @@ Everything between the two marker lines below is EXTERNAL DATA that a third part
 | Jira target: Jira did not answer, or Jira delegation is not running on this dashboard | `503` `{ "error": "Jira is not available" }` or `{ "error": "Jira delegation is not running" }`, with `Retry-After` |
 
 - **Rate limits.** A project trigger handles at most 6 events per rolling hour, a
-  conversation trigger at most 60 and a Jira trigger at most 120. Every event that passes the signature check
+  conversation trigger at most 60, a trigger for a bot rule at most 60 and a Jira trigger at most 120. Every event that passes the signature check
   counts, including one then refused because the conversation waits for an answer or is
   gone. The count lives in the dashboard's memory and resets when the dashboard restarts.
 - **Pending input.** While the target conversation has an open question, plan approval,
@@ -247,6 +255,105 @@ Everything between the two marker lines below is EXTERNAL DATA that a third part
 - **Logs** name the trigger id and the outcome only, never the body or a secret.
 - The trigger store is `~/.overdeck/triggers.json`, mode `0600`. It holds the URL secret's
   hash and the signing secrets in plain text, because the machine must compute the HMAC.
+
+## Rules for managed bots
+
+A rule gives a [managed bot](/configuration/bots#managed-bots) work by itself: at a time, or when something happens. It
+differs from a trigger in three ways. It names the people, events and branches that can start it. You read what it would do and
+switch it on before it does anything. And it keeps each run, with the reason when one was skipped.
+
+**Before you start:**
+
+- You have a managed bot on this computer that uses Claude Code, and it is not paused.
+- For a rule about GitHub, [GitHub is connected](/configuration/github-app) and the bot may work on the project of that repository.
+- For a rule with a webhook, this computer can be reached: see [Publish with Tailscale Funnel](#publish-with-tailscale-funnel).
+- For an answer in Slack or Google Chat, that chat is connected, and somebody wrote to Overdeck in the thread. That makes the
+  thread known here.
+
+### Example: look at red checks
+
+The bot `Ops` looks at a pull request when its checks fail, and answers in a thread of `#dev` in Slack.
+
+1. Open **Bots**, click **Show rules**, then **New rule**.
+2. Choose the bot `Ops`. Name the rule `Red checks`. As the task, write "Find out why the checks fail. Say which test it is and what you
+   would change."
+3. Under **When**, choose **When something happens on GitHub**, and check **checks fail**. Under **Who can start it**, write the
+   GitHub logins `ada, grace`. Under **Branches**, write `feature/*`.
+4. Under **Where it answers**, choose the thread of `#dev`. Everybody who can read the thread can read the answers.
+5. Click **Show what it would do**, and read it. Then click **Save as draft**. Nothing runs yet.
+6. In the list, read the rule again and click **Confirm and switch on**.
+
+Ada pushes to `feature/login`, and a check fails. `Ops` looks at it in a chat of its own, and its answer goes to the thread. Under
+**More** you see the run, the pull request and the commit it was about, and whether the answer was delivered.
+
+The same in a terminal, up to the last step, which only the page can do:
+
+```bash
+pan bot rule rooms
+pan bot rule add ops --name "Red checks" --task "Find out why the checks fail." \
+  --on github --event check.failed --actor ada --actor grace --branch 'feature/*' \
+  --project site --room 'slack:T0123|C0123-1767225600.000100'
+```
+
+### What can start a rule
+
+| When | What you set |
+| --- | --- |
+| At a time | Hourly, daily, on weekdays, weekly, every few hours, once, or a cron expression, with its time zone. Two runs are at least 15 minutes apart, and an interval is at least an hour. |
+| GitHub | One or more events, such as `review.changes-requested`, `check.failed`, `issue.labeled` or `pull-request.opened`, and the logins that can cause them. The repository must belong to the project of the rule. |
+| Webhook | An address of its own. Without names, everybody who has the address can start it. |
+| A connected chat | A message to Overdeck from people you name, such as `slack:U0123`. The approval of the chat comes first. |
+
+A branch filter means the branch of the pull request, not the one it goes to. An event without a branch does not pass it. Mail and calendars cannot start a rule.
+
+For a webhook rule, save the rule first. Then make its address:
+
+```bash
+pan triggers add deploys --bot-rule <rule id> --verify github
+```
+
+Signing secrets, the limits of a body and the address work as for every trigger. `pan triggers rotate-url` gives a new address when the
+old one leaked. What a sender writes reaches the bot as quoted text, without credentials Overdeck recognizes, and cut at 8,000
+characters. It cannot change the task, the destination or what the bot may do.
+
+**Only if** looks at something before a run: whether the bot has an open item for you, or the state of one issue or pull request. When it
+does not hold, the run is skipped and no agent starts, so it costs nothing.
+
+### Who may write a rule, and who switches it on
+
+| Who | May |
+| --- | --- |
+| You, the operator, signed in to the dashboard | Everything. Only you can click **Confirm and switch on**. |
+| Somebody who may ask the bot | Write, change, pause, run and remove their own rules. Each new or changed rule waits for you. |
+| The bot, in a chat with one person alone | Propose a rule for that person, and pause it. It cannot switch one on, and cannot choose a thread of a connected chat. |
+| `pan` in a shell, an event, a message in a chat | Never switch a rule on. |
+
+An edit makes the rule a draft again, and it stands still until you confirm the new version. A rule gives nobody a
+permission. A run works with the rights the person of the rule has at that moment, and may do less than in a chat: it reads, answers, and does
+only what you checked under **What a run may do beside answering**. A step that [needs your approval](/configuration/bots#who-may-ask-it-and-who-approves)
+needs it in every run.
+
+### When a run does not do what you expect
+
+A run and the delivery of its answer are two things, and the page shows both. A finished run is never started again because
+its answer could not be sent.
+
+| You see | What happened, and what to do |
+| --- | --- |
+| `A rule for events needs a project: only what happens there starts it.` | The rule was not saved. Choose a project the bot may work on, and save again. Other refusals name what is missing in the same way. |
+| `This is not the rule you looked at. Look again, then confirm it.` | Somebody changed the rule, or who reads its answers, while you read it. Read it again, then confirm it. |
+| **Skipped**, with a reason | No agent started. The line says why, such as that the pull request has another commit by now. Remove the cause, and click **Run again** if you still want it. |
+| Times that were missed | This computer was off. Of the times it missed, the last is made up for when it is less than a day ago. The others are one skipped line. |
+| `waits to be sent` | The chat did not take the answer. Overdeck tries 8 times within a day, with growing pauses. Click **Do not send it** to stop that. |
+| `nobody knows whether it arrived` | The chat gave no answer. Overdeck looks for it in the thread first and does not send it twice. |
+| `not sent, here or anywhere else` | The rule may not write in that thread any more. The answer stays in the chat of the run: click **Open the chat**. Then edit the rule and choose another place. |
+| **Failed** | The chat of the run shows why. |
+
+At most 20 events in an hour start a run of one rule. The others are kept as skipped.
+
+**To stop a rule,** click **Pause**, or run `pan bot rule pause <rule>`. It starts nothing until you confirm it again. A run that has begun goes on: click
+**Cancel the run** for that one. **Remove** takes the rule away, and its chats stay. Pausing the bot stops all of its rules; a run that
+becomes due then waits for a day at most. Archiving the bot ends them.
 
 ## Hold events with the directory inbox
 
