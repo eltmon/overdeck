@@ -21,6 +21,7 @@
  * revision, and its result counts only while the refresh token and the revision it started from are
  * still the stored ones: a disconnect or a new sign-in always wins. A dead or incomplete pair clears
  * both tokens and marks the grant `reconnect`; an outage or a service fault changes nothing (D-4).
+ * Without a new sign-in the object's alarm deletes the grant 30 days later (PAN-7697).
  *
  * The shared row holds the site in `workspace_name`; `app_user_id` and `installer_name` hold no
  * Atlassian account id or name (PAN-6978) and `installer_id` holds the workspace key instead of a hash
@@ -36,6 +37,7 @@ import { json } from '../http.ts';
 import { logFrame } from '../log.ts';
 import type { InstallRow, TokenResult } from './install-base.ts';
 import { aad, ACCOUNT_DO_ID_RE, BadRequest, field, ID_RE, InstallHostBase, readBody } from './install-base.ts';
+import { expireRows } from './install-expiry.ts';
 import { REFRESH_MARGIN_MS } from './install.ts';
 import type { JiraApiContext } from './jira-api.ts';
 import { canonicalJiraOrigin, JIRA_CLOUD_ID_RE, JIRA_TOKEN_RE, refreshJiraTokens } from './jira-api.ts';
@@ -150,7 +152,11 @@ export class JiraInstallHost extends InstallHostBase {
       });
     } catch {
       if (previous === null) this.wipe();
-      else this.store(previous, previousCloudId);
+      else {
+        this.store(previous, previousCloudId);
+        // The alarm of a grant that waits for a new sign-in may have come while the new one was stored (PAN-7697).
+        void expireRows(this.ctx, this.deps.now());
+      }
       logFrame('jira-install', next.environment_id, previous === null ? 'publish_failed_wiped' : 'publish_failed_restored');
       return json({ error: 'publish_failed' }, 502);
     }
@@ -244,6 +250,7 @@ export class JiraInstallHost extends InstallHostBase {
     }
     if (answer.kind !== 'ok') {
       if (!this.commitRefresh(refreshCt, revision, 'reconnect', null, null, null)) return this.storedToken(jira);
+      void expireRows(this.ctx, this.deps.now());
       logFrame('jira-refresh', row.environment_id, `reconnect_${answer.kind}`);
       try {
         await this.callAccount(row.account_do_id, INTERNAL.integrationNotify, {});

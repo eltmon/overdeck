@@ -155,6 +155,12 @@ export async function loadIntegrations(): Promise<IntegrationsResponse> {
   return result.body;
 }
 
+/** PAN-7697: the day on which overdeck.ai deletes an install that needs a new sign-in; null while it works, and from an older directory. */
+export function deletionDay(install: Pick<IntegrationInstallRow, 'status' | 'deletesAt'>): string | null {
+  if (install.status === 'active' || install.deletesAt === undefined) return null;
+  return new Date(install.deletesAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
 /** Install or reconnect: a single-use URL that opens the provider's approval page. */
 export function startInstall(provider: 'linear' | 'slack' | 'jira' | 'google-chat'): Promise<ApiResult<IntegrationInstallUrlResponse>> {
   return send('POST', '/api/anywhere/integrations/install', { provider });
