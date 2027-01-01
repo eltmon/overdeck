@@ -8,7 +8,7 @@ import { access, constants, readdir, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
 
-import { harnessBinaryName, npmProgramPath, resolveHarnessBinary } from './harness-binary.js';
+import { harnessBinaryName, npmProgramPaths, resolveHarnessBinary } from './harness-binary.js';
 import { runNpm, type NpmRunDeps } from './managed-tools/npm.js';
 import { programStarts } from './program-starts.js';
 import type { RuntimeName } from './runtimes/types.js';
@@ -39,6 +39,7 @@ export async function installedHarnessProgram(harness: RuntimeName): Promise<str
 
 export interface CodingAgentInstallDeps extends NpmRunDeps {
   home?: string;
+  arch?: NodeJS.Architecture;
   /** Rejects when the file is not there or cannot run. */
   accessExecutable?: (path: string) => Promise<void>;
   starts?: (path: string) => Promise<boolean>;
@@ -61,16 +62,24 @@ async function removeLeftovers(modules: string, npmPackage: string, join: typeof
   }
 }
 
+/** The first of these programs that exists; the error names the usual place. */
+async function firstThere(paths: readonly string[], accessExecutable: (path: string) => Promise<void>): Promise<string> {
+  for (const path of paths) {
+    if (await accessExecutable(path).then(() => true, () => false)) return path;
+  }
+  throw new Error(`npm finished, but ${paths[0] ?? 'a program for this computer'} is not there.`);
+}
+
 async function install(agent: InstallableCodingAgent, onLine: (line: string) => void, deps: CodingAgentInstallDeps): Promise<void> {
   const windows = (deps.platform ?? process.platform) === 'win32';
   const { join } = windows ? win32 : posix;
   const prefix = join(deps.home ?? homedir(), '.local');
   await removeLeftovers(join(prefix, ...(windows ? [] : ['lib']), 'node_modules'), CODING_AGENT_PACKAGES[agent], join);
   await runNpm(['install', '-g', '--prefix', prefix, '--no-fund', '--no-audit', `${CODING_AGENT_PACKAGES[agent]}@latest`], onLine, deps);
-  const binary = (windows ? npmProgramPath(prefix, agent) : null) ?? join(prefix, 'bin', agent);
-  await (deps.accessExecutable ?? ((path) => access(path, constants.X_OK)))(binary).catch(() => {
-    throw new Error(`npm finished, but ${binary} is not there.`);
-  });
+  const binary = await firstThere(
+    windows ? npmProgramPaths(prefix, agent, deps.arch) : [join(prefix, 'bin', agent)],
+    deps.accessExecutable ?? ((path) => access(path, constants.X_OK)),
+  );
   if (!await (deps.starts ?? programStarts)(binary)) throw new Error(`npm finished, but ${binary} does not start. Try again.`);
 }
 

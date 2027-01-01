@@ -60,6 +60,7 @@ const transport = {
   dispose: () => undefined,
 };
 export function getTransport() { return transport; }
+export function rpcUrlWithPath(path) { return 'ws://stub.test' + path; }
 export function resetTransport() {}
 export function ensureDashboardSession() { return Promise.resolve(); }
 export async function dashboardMutationJsonHeaders() { return { 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'test-csrf' }; }

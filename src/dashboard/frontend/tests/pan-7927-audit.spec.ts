@@ -429,7 +429,7 @@ test.describe('desktop', () => {
       await check(p, 'agents menu', '[data-testid="agents-menu-trigger"]', () => p.keyboard.press('Enter'), '[role="menu"], [role="dialog"]');
       await check(p, 'Needs you', '[data-testid="flywheel-needs-you-indicator"]', () => p.keyboard.press('Enter'), '[role="dialog"]');
       await check(p, 'system health', '[data-testid="system-health-pill"]', () => p.keyboard.press('Enter'), '[role="dialog"]');
-      await check(p, 'issue drawer', `${'[data-testid="project-home"]'} a[href*="/issues/"]`, () => p.keyboard.press('Enter'), '[data-testid="drawer-tabs"]');
+      await check(p, 'issue drawer', `${'[data-testid="project-home"]'} a[href*="/issues/"]`, () => p.keyboard.press('Enter'), '[data-testid="issue-drawer"]');
     });
     await withLookPage(browser, dashboard.baseUrl, page('conversation'), 'light', async (p) => {
       await installTools(p);
@@ -464,7 +464,7 @@ test.describe('desktop', () => {
       const input = page.locator('.xterm-helper-textarea').first();
       await input.waitFor({ state: 'attached', timeout: 30_000 });
       const ways: object[] = [];
-      for (const keys of [['Tab'], ['Shift+Tab'], ['Escape'], ['Escape', 'Tab'], ['F6'], ['Control+Tab'], ['Control+Shift+Tab'], ['Control+m', 'Tab']]) {
+      for (const keys of [['Tab'], ['Shift+Tab'], ['Escape'], ['Escape', 'Tab'], ['F6'], ['Control+Tab'], ['Control+Shift+Tab'], ['Control+m', 'Tab'], ['Shift+Escape', 'Tab']]) {
         await input.focus();
         for (const key of keys) await page.keyboard.press(key);
         await page.waitForTimeout(150);

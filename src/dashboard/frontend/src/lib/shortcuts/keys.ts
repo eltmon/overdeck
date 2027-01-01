@@ -45,6 +45,14 @@ export function specSteps(spec: string): string[] {
   return spec.split(' ').filter(Boolean)
 }
 
+/** One letter, digit or sign without Meta, Ctrl or Alt; of a chord, its first step. Enter and the arrows are none. */
+export function isSingleKeySpec(spec: string): boolean {
+  const [first] = specSteps(spec)
+  if (!first) return false
+  const { modifiers, key } = parseStep(first)
+  return key.length === 1 && !modifiers.has('Meta') && !modifiers.has('Ctrl') && !modifiers.has('Alt')
+}
+
 function modifierPressed(event: KeyboardEvent, modifier: Modifier): boolean {
   switch (modifier) {
     case 'Meta':

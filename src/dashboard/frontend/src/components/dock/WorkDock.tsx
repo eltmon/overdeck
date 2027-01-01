@@ -17,6 +17,7 @@ import type { Conversation } from '../CommandDeck/ConversationList'
 import { useRootContext, useRootLabel } from '../explorer/rootForConversation'
 import { useExplorerShortcuts } from '../explorer/search/useExplorerShortcuts'
 import { useStageDeck } from '../Stage/StageDeckContext'
+import { RESIZE_HANDLE_FOCUS, resizeHandleProps } from '../shared/resizeHandle'
 import { PANE_MIN_WIDTH, fitSidePanel, useHostWidth } from '../frame/sidePanelFit'
 import { useOverlayPanel } from '../frame/useOverlayPanel'
 import { useActiveDock } from './activeDock'
@@ -326,8 +327,13 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
     >
       {!overlay && (
         <div
+          {...resizeHandleProps({
+            label: 'Resize work dock', orientation: 'vertical', grow: 'ArrowLeft', step: 16,
+            value: shownWidth, min: DOCK_MIN_WIDTH, max: DOCK_MAX_WIDTH,
+            onResize: (next) => store.setWidth(deckKey, next),
+          })}
           data-testid="work-dock-resize"
-          className="absolute inset-y-0 -left-[3px] z-10 w-1.5 cursor-col-resize hover:bg-primary"
+          className={`absolute inset-y-0 -left-[3px] z-10 w-1.5 cursor-col-resize hover:bg-primary ${RESIZE_HANDLE_FOCUS}`}
           onMouseDown={onResizeStart}
         />
       )}

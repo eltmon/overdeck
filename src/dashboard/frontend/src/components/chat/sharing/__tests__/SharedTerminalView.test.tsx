@@ -62,7 +62,6 @@ describe('SharedTerminalView', () => {
     expect(term.options.disableStdin).toBe(true);
     expect(term.onData).not.toHaveBeenCalled();
     expect(term.onKey).not.toHaveBeenCalled();
-    expect(term.attachCustomKeyEventHandler).not.toHaveBeenCalled();
     expect(watch).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('shared-terminal')).toBeTruthy();
     expect(screen.getByText("Read-only — you are watching the host's terminal.")).toBeTruthy();
@@ -73,6 +72,14 @@ describe('SharedTerminalView', () => {
     expect(term.options).not.toHaveProperty('screenReaderMode');
     expect(term.loadAddon.mock.calls.flat().filter((addon) => addon instanceof TerminalTextAddon)).toHaveLength(1);
     expect(term.open.mock.invocationCallOrder[0]).toBeLessThan(term.loadAddon.mock.invocationCallOrder[0]!);
+  });
+
+  it('takes no key, so Tab moves the focus to the next control (PAN-8431)', () => {
+    const { term } = setup();
+    const handler = term.attachCustomKeyEventHandler.mock.calls[0][0] as (event: KeyboardEvent) => boolean;
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true });
+    expect(handler(tab)).toBe(false);
+    expect(tab.defaultPrevented).toBe(false);
   });
 
   it('applies snapshot, output and size payloads to the terminal in order', () => {

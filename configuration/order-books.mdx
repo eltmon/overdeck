@@ -127,11 +127,11 @@ Order books are a part of **Backlog**. Open **Backlog** in the menu and choose *
 1. Click **+ New book**, enter a name, and click **Create book**.
 2. Add issues from the **Add issues** panel. It opens by itself for a new book; for any other book, click **+ Add issues**. While it is open and the page is not wide enough for a third column, the book list folds to one line such as `4 books, 2 drafts`. Click that line to see the list. With an empty search the panel lists the top of your backlog, numbered from 1: only open issues that nobody works on, that are not merged or parked, and that are in no other book. Type to search open issues by ID, title or label. **Add to** picks the lane. You can also drag a row from the panel onto a lane. Adding an issue only changes the list; work starts when the book is active. Adding always succeeds, even for an issue that no connected tracker knows, that is closed, or that belongs to another project — a warning names it instead.
 3. Put work that can overlap in the **Parallel lane**. Put work that would collide in the **One-at-a-time lane**.
-4. Drag rows to change their order, or use **Run one at a time** and **Run in parallel** on a row to move it between lanes.
+4. Drag rows to change their order, or use **Move up** and **Move down** on a row, which also work with the keyboard. Use **Run one at a time** and **Run in parallel** on a row to move it between lanes.
 5. Fix everything the problems box lists, then click **Queue book**. Issues that have already landed are never in that list, so a partly finished draft can be queued as it is. The book becomes queued, and active once the books ahead of it finish, are archived, or are moved back to draft.
 6. If the Flywheel is stopped when the book is active, click **Start Flywheel**.
 
-Where a finger can touch, as on a phone or a touch laptop, a row has one **⋯** button in place of the actions that show on hover, with the same **Run one at a time** or **Run in parallel**, **Options** and **Remove**, so a tap on a title opens the issue and removes nothing.
+Where a finger can touch, as on a phone or a touch laptop, a row has one **⋯** button in place of the actions that show on hover, with the same **Run one at a time** or **Run in parallel**, **Move up**, **Move down**, **Options** and **Remove**, so a tap on a title opens the issue and removes nothing.
 
 To rename a book, click its name. The **⋯** menu also offers **Rename**, **Copy book ID for the CLI** and **Archive**.
 
@@ -360,7 +360,7 @@ A book is files in `<planHome>/.pan/orders/`. The dashboard, the MCP tools and t
 | Queue, move back to draft, archive | header buttons | `pan orders queue`, `unqueue`, `archive`, `unarchive` | `update_order_book` (`status`) |
 | Add issues | Add issues | `pan orders add` | `add_order_book_issues` |
 | Add an epic's children in build order | Add to order book on an epic | `pan orders add-epic` | `add_order_book_epic` |
-| Move or reorder an issue | drag, Run one at a time | `pan orders move` | `update_order_book_issue` |
+| Move or reorder an issue | drag, Move up, Move down, Run one at a time | `pan orders move` | `update_order_book_issue` |
 | Issue options | Options | `pan orders item` | `update_order_book_issue` |
 | Choose the home projects of a shared prefix | Choose homes | `pan project home` | not a tool |
 | Remove an issue | Remove | `pan orders remove` | `remove_order_book_issue` |

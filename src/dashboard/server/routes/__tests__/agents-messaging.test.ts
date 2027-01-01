@@ -1,3 +1,5 @@
+import { Effect } from 'effect';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const agentMocks = vi.hoisted(() => ({
@@ -40,7 +42,15 @@ vi.mock('../../../../lib/cloister/operator-decision.js', () => ({
 const listConversationSkillStates = vi.hoisted(() => vi.fn());
 vi.mock('../../../../lib/skill-overrides/conversation-scope.js', () => ({ listConversationSkillStates }));
 
-import { handleAgentMessage } from '../agents/messaging.js';
+const noteNewMessage = vi.hoisted(() => vi.fn());
+vi.mock('../../../../lib/overdeck/long-absence.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/overdeck/long-absence.js')>()),
+  noteNewMessage,
+}));
+
+import { INTERNAL_TOKEN_HEADER } from '../../../../lib/internal-token.js';
+import { handleAgentMessage, postAgentMessageRoute, postAgentTellRoute } from '../agents/messaging.js';
+import { DASHBOARD_SESSION_COOKIE } from '../dashboard-auth.js';
 
 function decodeJsonResponse(response: { body: unknown }) {
   const payload = response.body as { body: Uint8Array } | null;
@@ -363,5 +373,30 @@ describe('handleAgentMessage closes an open operator decision (PAN-4383)', () =>
     expect(response.status).toBe(403);
     expect(decodeJsonResponse(response)).toEqual({ error: reason, code: 'sender-refused', deliveryUnknown: false, retryable: false });
     expect(decisionMocks.closeOpenDecisionOnOperatorMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('a message of a person ends the offer of the simple view (PAN-8326)', () => {
+  it.each([
+    ['/message', postAgentMessageRoute],
+    ['/tell', postAgentTellRoute],
+  ])('%s counts for a person, not for the internal token', async (door, route) => {
+    vi.stubEnv('OVERDECK_INTERNAL_TOKEN', 'agents-messaging-internal');
+    vi.stubEnv('OVERDECK_DASHBOARD_SESSION_TOKEN', 'agents-messaging-session');
+    const send = async (headers: Record<string, string>) => {
+      const request = HttpServerRequest.fromWeb(new Request(`http://localhost/api/agents/agent-pan-42${door}`, {
+        method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ message: 'Go on' }),
+      }));
+      const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
+        HttpRouter.toHttpEffect(route),
+        (app) => Effect.provideService(app, HttpServerRequest.HttpServerRequest, request),
+      )));
+      return HttpServerResponse.toWeb(response).status;
+    };
+    expect(await send({ [INTERNAL_TOKEN_HEADER]: 'agents-messaging-internal' })).toBe(200);
+    expect(noteNewMessage).not.toHaveBeenCalled();
+    expect(await send({ origin: 'http://localhost:3011', cookie: `${DASHBOARD_SESSION_COOKIE}=agents-messaging-session` })).toBe(200);
+    expect(noteNewMessage).toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
   });
 });

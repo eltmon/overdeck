@@ -34,7 +34,9 @@ vi.mock('@xterm/xterm', () => ({
     rows = 24;
     cols = 80;
     loadAddon = vi.fn();
-    open = vi.fn();
+    textarea = document.createElement('textarea');
+    open = vi.fn((host: HTMLElement) => { host.appendChild(this.textarea); });
+    blur = vi.fn(() => this.textarea.blur());
     writeln = vi.fn();
     write = vi.fn((data?: string, cb?: () => void) => cb?.());
     clear = vi.fn();
@@ -233,6 +235,29 @@ describe('XTerminal', () => {
     expect(term.open).toHaveBeenCalledWith(terminalHost);
     // FitAddon subtracts padding from the generated .xterm element, not this measured host.
     expect(terminalHost.style.padding).toBe('');
+  });
+
+  it('says how to leave the terminal, and Shift+Escape leaves it (PAN-8431)', async () => {
+    const { container } = render(<XTerminal sessionName="test-session" />);
+    const terminalMock = Terminal as unknown as {
+      instances: Array<{ textarea: HTMLTextAreaElement; keyEventHandler: ((event: KeyboardEvent) => boolean) | null }>;
+    };
+    await waitFor(() => expect(terminalMock.instances[0]?.keyEventHandler).toBeTruthy());
+    const term = terminalMock.instances[0];
+    const host = container.querySelector('.xterm-host') as HTMLDivElement;
+    const hint = screen.getByTestId('terminal-exit-hint');
+
+    expect(term.textarea).toHaveAttribute('aria-description', 'Press Shift+Escape to leave the terminal.');
+    expect(hint).toHaveTextContent('Shift+Esc leaves the terminal');
+    // CSS shows the words while the host has the focus: peer on the host, peer-focus-within on the words.
+    expect(host).toHaveClass('peer');
+    expect(hint).toHaveClass('hidden', 'peer-focus-within:block', 'pointer-events-none');
+    expect(host.tabIndex).toBe(-1);
+
+    term.textarea.focus();
+    expect(host).toContainElement(document.activeElement as HTMLElement);
+    expect(term.keyEventHandler!(new KeyboardEvent('keydown', { key: 'Escape', shiftKey: true }))).toBe(false);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('loads auto-copy setting from localStorage', async () => {

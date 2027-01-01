@@ -1,7 +1,7 @@
 /**
  * Async client for a Codex app-server host's authenticated control socket
  * (PAN-3835). The host listens on `~/.overdeck/sockets/appserver-<agentId>.sock`
- * and accepts only POSTs carrying the token it wrote to
+ * (on Windows on the named pipe called after it, `hostEndpoint`) and accepts only POSTs carrying the token it wrote to
  * `~/.overdeck/agents/<agentId>/appserver-token`.
  *
  * Unlike the older helpers in conversation-delivery.ts and runtime-command.ts,
@@ -14,6 +14,7 @@ import { readFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { join } from 'node:path';
 import { BRIDGE_TOKEN_HEADER } from '../bridge-token.js';
+import { hostEndpoint } from '../runtimes/host-transport.js';
 
 export interface HostOpResponse {
   readonly status: number;
@@ -61,7 +62,7 @@ export async function postCodexHostOp(
     };
     const req = httpRequest(
       {
-        socketPath,
+        socketPath: hostEndpoint(socketPath),
         path: '/',
         method: 'POST',
         agent: false,

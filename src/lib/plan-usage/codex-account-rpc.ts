@@ -26,7 +26,7 @@ import { parseCodexRateLimitSnapshot, type CodexUsageReading } from './codex.js'
 export const CODEX_ACCOUNT_RPC_TIMEOUT_MS = 20_000;
 
 export interface CodexAccountRpcDeps {
-  /** Test seam: build the manager; production: new CodexAppServerManager({ cwd: homedir(), requestTimeoutMs: CODEX_ACCOUNT_RPC_TIMEOUT_MS }). */
+  /** Test seam: build the manager; production: new CodexAppServerManager({ cwd: homedir(), requestTimeoutMs: CODEX_ACCOUNT_RPC_TIMEOUT_MS, hideWindow: true }). */
   createManager: () => Pick<CodexAppServerManager, 'start' | 'request' | 'stop'>;
 }
 
@@ -45,7 +45,7 @@ const DEFAULT_OPTION_LABEL = 'Rate-limit reset';
 
 function defaultCreateManager(): Pick<CodexAppServerManager, 'start' | 'request' | 'stop'> {
   if (process.env.VITEST) throw new Error('codex-account-rpc: inject createManager in tests');
-  return new CodexAppServerManager({ cwd: homedir(), requestTimeoutMs: CODEX_ACCOUNT_RPC_TIMEOUT_MS });
+  return new CodexAppServerManager({ cwd: homedir(), requestTimeoutMs: CODEX_ACCOUNT_RPC_TIMEOUT_MS, hideWindow: true });
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

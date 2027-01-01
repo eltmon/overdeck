@@ -28,6 +28,7 @@ import {
   checkCodingAgents,
   type CodingAgentsReport,
 } from '../../../../lib/coding-agent-readiness.js';
+import { loadGlobalConfig } from '../../../../lib/config-yaml.js';
 import { readChosenAccount, startAccountReport, type InstallTargets } from '../../../../lib/overdeck/start-account.js';
 import type { SystemHealthSnapshot } from '../../services/system-health-service.js';
 
@@ -63,6 +64,8 @@ export interface PrerequisitesReportDeps {
   /** What Overdeck can install on this machine. */
   readonly installTargets: () => InstallTargets;
   readonly readChosenAccount: () => StartAccount | null;
+  /** config.yaml names a default model. */
+  readonly defaultModelSet: () => boolean;
   /** The catalog cache's clock; `Date.now` by default. */
   readonly now?: () => number;
 }
@@ -81,6 +84,7 @@ const defaultDeps: Omit<PrerequisitesReportDeps, 'installTargets'> = {
   checkIsolation: () => checkIsolationPrerequisites(),
   checkCodingAgents,
   readChosenAccount: () => readChosenAccount(),
+  defaultModelSet: () => loadGlobalConfig()?.models?.default_conversation_model !== undefined,
 };
 
 /** The caller brings the installer's targets: the installer imports this module to clear its catalog cache. */
@@ -156,7 +160,7 @@ async function buildMemoryReport(deps: PrerequisitesReportDeps): Promise<MemoryR
 function buildStartAccount(codingAgents: CodingAgentsReport | null, deps: PrerequisitesReportDeps): StartAccountReport | null {
   if (!codingAgents) return null;
   try {
-    return startAccountReport({ codingAgents, targets: deps.installTargets(), chosen: deps.readChosenAccount() });
+    return startAccountReport({ codingAgents, targets: deps.installTargets(), chosen: deps.readChosenAccount(), defaultModelSet: deps.defaultModelSet() });
   } catch {
     return null;
   }

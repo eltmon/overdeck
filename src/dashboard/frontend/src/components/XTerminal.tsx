@@ -19,6 +19,7 @@ import { ensureDashboardSession } from '../lib/wsTransport';
 import { DashboardSessionUnauthorizedError } from '../lib/dashboardSessionError';
 import { parseTerminalControlFrame, TERMINAL_CONTROL_PREFIX, TERMINAL_PONG_MESSAGE } from './terminal/terminalControlFrames';
 import { TerminalTextAddon } from './terminal/TerminalTextAddon';
+import { handleTerminalKey, isMac, TERMINAL_EXIT_DESCRIPTION, TERMINAL_EXIT_HINT } from './terminal/terminalKeys';
 import { attachWebLinks } from '../lib/terminalWebLinks';
 import { XTerminalStatusBanner } from './XTerminalStatusBanner';
 import { decideTerminalClose, type TerminalConnectionStatus as ConnectionStatus } from '../lib/terminalCloseStatus';
@@ -98,9 +99,6 @@ interface ContextMenuState {
 // Storage key for auto-copy preference
 const AUTOCOPY_STORAGE_KEY = 'overdeck.terminal.autoCopyOnSelect';
 const CTRLV_PASTE_STORAGE_KEY = 'overdeck.terminal.ctrlVPaste';
-
-// Check if platform is Mac
-const isMac = navigator.platform.toLowerCase().includes('mac');
 
 export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: autoCopyProp, embedded, wsPath = '/ws/terminal', focusKey, wayOut }: XTerminalProps) {
   const focusKeyRef = useRef(focusKey);
@@ -315,35 +313,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
   // Handle keyboard shortcuts before xterm converts them into PTY input.
   const handleKeyEvent = useCallback((event: KeyboardEvent): boolean => {
     const term = terminalInstance.current;
-    if (!term) return true;
-
-    const isCmdOrCtrl = isMac ? event.metaKey : event.ctrlKey;
-
-    // Ctrl+C / Cmd+C: copy an active selection and tell xterm not to send ^C.
-    // Without a selection, return true so Ctrl+C keeps its terminal interrupt
-    // meaning.
-    if (event.type === 'keydown' && isCmdOrCtrl && event.key.toLowerCase() === 'c' && term.hasSelection()) {
-      event.preventDefault();
-      void copySelection();
-      return false;
-    }
-
-    // Ctrl+V / Cmd+V: do NOT intercept here. xterm.js handles paste natively
-    // via a `paste` listener on its helper textarea, which works cross-browser
-    // (including Firefox) and needs no clipboard-read permission because it
-    // rides the browser's trusted paste gesture. Calling preventDefault() +
-    // navigator.clipboard.readText() here suppressed that native path and broke
-    // paste wherever readText() is blocked or unfocused. (PAN-2529)
-    // Plain Ctrl+V on Linux/Windows reaches that native path only because the
-    // Returning false tells xterm to skip the keystroke instead of swallowing
-    // it as a literal ^V.
-    if (!isMac && ctrlVPasteRef.current
-      && event.type === 'keydown' && event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey
-      && event.key.toLowerCase() === 'v') {
-      return false;
-    }
-
-    return true;
+    return term ? handleTerminalKey(event, term, { copySelection: () => void copySelection(), ctrlVPaste: ctrlVPasteRef.current }) : true;
   }, [copySelection]);
 
   // Handle context menu (right-click)
@@ -482,6 +452,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
       attachWebLinks(term, sessionName);
       term.open(terminalRef.current);
       term.loadAddon(new TerminalTextAddon());
+      term.textarea?.setAttribute('aria-description', TERMINAL_EXIT_DESCRIPTION);
       // Fit terminal to container immediately so it uses the full width
       try { fit.fit(); } catch { /* element may not be sized yet */ }
 
@@ -1005,15 +976,23 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
       {/* Terminal container */}
       <div
         ref={terminalRef}
-        className="absolute inset-0 xterm-host"
+        className="peer absolute inset-0 xterm-host"
         onClick={handleClick}
-        tabIndex={0}
+        tabIndex={-1} // xterm's own text field is the Tab stop
         style={{
           backgroundColor: palette.background,
           overflow: 'hidden',
           outline: 'none',
         }}
       />
+      {/* At the top, left of the buttons here and of the terminal drawer: the agent's prompt is at the bottom. */}
+      <div
+        aria-hidden
+        data-testid="terminal-exit-hint"
+        className="pointer-events-none absolute top-2 right-24 z-10 hidden rounded border border-border bg-card px-2 py-1 text-xs text-muted-foreground peer-focus-within:block"
+      >
+        {TERMINAL_EXIT_HINT}
+      </div>
 
       <XTerminalStatusBanner status={connectionStatus} onReconnect={handleReconnect} wayOut={wayOut} />
 

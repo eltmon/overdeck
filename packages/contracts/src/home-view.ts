@@ -11,6 +11,8 @@ export interface HomeViewState {
   readonly choice: { readonly view: HomeView; readonly at: string } | null
   /** An AI has answered in a conversation. */
   readonly answered: boolean
+  /** It has been a while: Home asks whether to start simple (PAN-8326). An older server leaves it out. */
+  readonly offerSimple: boolean
 }
 
 export function isHomeView(value: unknown): value is HomeView {

@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ home: '', project: '' }));
 
@@ -67,22 +67,26 @@ describe('parseConversationLaunchContext skillOverrides (PAN-4486)', () => {
 });
 
 describe('resolveConversationCreateTarget (PAN-4486)', () => {
+  const defaultCwd = vi.fn(() => '/default');
+  beforeEach(() => { defaultCwd.mockClear(); });
+
   it('accepts a cwd inside the project and returns its realpath', async () => {
-    await expect(resolveConversationCreateTarget({ projectKey: 'myapp', cwd: join(state.project, 'packages', 'web') }, '/default'))
+    await expect(resolveConversationCreateTarget({ projectKey: 'myapp', cwd: join(state.project, 'packages', 'web') }, defaultCwd))
       .resolves.toEqual({ cwd: join(state.project, 'packages', 'web'), projectKey: 'myapp' });
-    await expect(resolveConversationCreateTarget({ projectKey: 'myapp', cwd: join(state.home, 'link-to-packages') }, '/default'))
+    await expect(resolveConversationCreateTarget({ projectKey: 'myapp', cwd: join(state.home, 'link-to-packages') }, defaultCwd))
       .resolves.toEqual({ cwd: join(state.project, 'packages'), projectKey: 'myapp' });
   });
 
   it('accepts the project root itself', async () => {
-    await expect(resolveConversationCreateTarget({ projectKey: 'MyApp', cwd: state.project }, '/default'))
+    await expect(resolveConversationCreateTarget({ projectKey: 'MyApp', cwd: state.project }, defaultCwd))
       .resolves.toEqual({ cwd: state.project, projectKey: 'myapp' });
   });
 
   it('defaults to the project path, or the default cwd with no project', async () => {
-    await expect(resolveConversationCreateTarget({ projectKey: 'myapp' }, '/default'))
+    await expect(resolveConversationCreateTarget({ projectKey: 'myapp' }, defaultCwd))
       .resolves.toEqual({ cwd: state.project, projectKey: 'myapp' });
-    await expect(resolveConversationCreateTarget({}, '/default')).resolves.toEqual({ cwd: '/default' });
+    expect(defaultCwd).not.toHaveBeenCalled();
+    await expect(resolveConversationCreateTarget({}, defaultCwd)).resolves.toEqual({ cwd: '/default' });
   });
 
   it.each([
@@ -91,7 +95,7 @@ describe('resolveConversationCreateTarget (PAN-4486)', () => {
     ['a missing directory', () => join(state.project, 'missing')],
     ['a relative path', () => 'packages/web'],
   ])('rejects %s', async (_label, cwd) => {
-    await expect(resolveConversationCreateTarget({ projectKey: 'myapp', cwd: cwd() }, '/default'))
+    await expect(resolveConversationCreateTarget({ projectKey: 'myapp', cwd: cwd() }, defaultCwd))
       .rejects.toThrow('Invalid cwd: must be inside project myapp');
   });
 
@@ -99,7 +103,7 @@ describe('resolveConversationCreateTarget (PAN-4486)', () => {
     const home = state.home;
     state.home = realpathSync(mkdtempSync(join(tmpdir(), 'create-input-other-home-')));
     try {
-      await expect(resolveConversationCreateTarget({ projectKey: 'myapp', cwd: join(state.project, 'packages', 'web') }, '/default'))
+      await expect(resolveConversationCreateTarget({ projectKey: 'myapp', cwd: join(state.project, 'packages', 'web') }, defaultCwd))
         .resolves.toEqual({ cwd: join(state.project, 'packages', 'web'), projectKey: 'myapp' });
     } finally {
       rmSync(state.home, { recursive: true, force: true });
@@ -109,16 +113,17 @@ describe('resolveConversationCreateTarget (PAN-4486)', () => {
 
   it('rejects a file inside the project', async () => {
     writeFileSync(join(state.project, 'README.md'), 'x');
-    await expect(resolveConversationCreateTarget({ projectKey: 'myapp', cwd: join(state.project, 'README.md') }, '/default'))
+    await expect(resolveConversationCreateTarget({ projectKey: 'myapp', cwd: join(state.project, 'README.md') }, defaultCwd))
       .rejects.toThrow('Invalid cwd: must be inside project myapp');
   });
 
   it('rejects a cwd without a project', async () => {
-    await expect(resolveConversationCreateTarget({ cwd: state.project }, '/default')).rejects.toThrow('cwd requires projectKey');
+    await expect(resolveConversationCreateTarget({ cwd: state.project }, defaultCwd)).rejects.toThrow('cwd requires projectKey');
+    expect(defaultCwd).not.toHaveBeenCalled();
   });
 
   it('rejects an unknown project', async () => {
-    await expect(resolveConversationCreateTarget({ projectKey: 'nope' }, '/default'))
+    await expect(resolveConversationCreateTarget({ projectKey: 'nope' }, defaultCwd))
       .rejects.toBeInstanceOf(ConversationCreateInputError);
   });
 });

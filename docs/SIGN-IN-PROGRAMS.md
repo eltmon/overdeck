@@ -50,8 +50,8 @@ The same versions and the same date, arm64. All cells are from the probe.
 
 ### Windows
 
-The same versions and the same date, x64. All cells are from the probe. Overdeck does not install Codex on Windows
-(#8322). There is no stand-in for the browser, so the probe sees that a browser started, but not at which address.
+The same versions and the same date, x64. All cells are from the probe. The trial of the app runs
+the sign-ins of Claude Code and Codex too ([WINDOWS.md](./WINDOWS.md)). There is no stand-in for the browser, so the probe sees that a browser started, but not at which address.
 
 | | Claude Code | Codex | agy |
 | --- | --- | --- | --- |

@@ -76,6 +76,15 @@ describe('CiteSelectionToolbar', () => {
     expect(screen.getByLabelText('Citation comment')).toBeInTheDocument();
   });
 
+  it('pressing "c" does nothing while single keys are off', () => {
+    localStorage.setItem('overdeck.ui.preferences', JSON.stringify({ singleKeyShortcuts: false }));
+    render(<Harness initialSnapshot={snapshot()} />);
+    expect(fireEvent.keyDown(document.body, { key: 'c' })).toBe(true);
+    expect(screen.queryByLabelText('Citation comment')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cite' }));
+    expect(screen.getByLabelText('Citation comment')).toBeInTheDocument();
+  });
+
   it('pressing "c" while an outside textarea is focused does not open the box', () => {
     render(
       <div>

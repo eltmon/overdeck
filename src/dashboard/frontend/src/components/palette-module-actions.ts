@@ -5,6 +5,7 @@
  */
 import { appearancePaletteActions } from './palette-appearance-actions';
 import { computerUsePaletteActions } from './palette-computer-use-actions';
+import { useHomePaletteActions } from './palette-home-actions';
 import { issuePaletteActions } from './palette-issue-actions';
 import { useNotificationPausePaletteActions } from './palette-notification-actions';
 import { restartRecoveryPaletteActions } from './palette-restart-recovery-actions';
@@ -12,6 +13,7 @@ import { usagePaletteActions } from './palette-usage-actions';
 
 export function useModulePaletteActions(onNavigate: (tab: string) => void) {
   const notificationRows = useNotificationPausePaletteActions();
+  const homeRows = useHomePaletteActions(onNavigate);
   return [
     ...issuePaletteActions(),
     ...appearancePaletteActions(onNavigate),
@@ -19,5 +21,6 @@ export function useModulePaletteActions(onNavigate: (tab: string) => void) {
     ...computerUsePaletteActions(onNavigate),
     ...restartRecoveryPaletteActions(),
     ...notificationRows,
+    ...homeRows,
   ];
 }
