@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { parse } from 'yaml';
+import { contrast } from './fixtures/contrast.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { endConversations, makeStandInAccounts, prepareHomeForCodex, STAND_INS, type StandIn, type StandInAccounts } from './fixtures/stand-in-accounts.js';
 
@@ -214,6 +215,14 @@ test('"Show everything" opens the conversation, where the same question waits', 
   await expect(page.getByTestId('topbar')).toBeVisible();
   const panel = page.locator('[data-conversation-panel]').first();
   await expect(panel.getByText(QUESTION)).toBeVisible({ timeout: 30_000 });
+  const kept = panel.getByTitle('Kept on the server');
+  await expect(kept).toHaveCSS('opacity', '1'); // `contrast` does not count it.
+  for (const dark of [true, false]) {
+    await page.evaluate((on) => document.documentElement.classList.toggle('dark', on), dark);
+    for (const text of [kept.getByText(WISH), kept.getByText('Waiting to be sent'), kept.getByRole('button', { name: 'Edit' })]) {
+      await expect.poll(() => contrast(text), { message: `dark: ${dark}` }).toBeGreaterThanOrEqual(4.5);
+    }
+  }
   accounts.signIn('codex');
   await panel.getByRole('button', { name: 'ChatGPT' }).click();
   await expectOnlyIn(page, 'codex');
