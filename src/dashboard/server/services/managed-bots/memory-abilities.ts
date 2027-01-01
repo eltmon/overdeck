@@ -4,7 +4,8 @@
  * Nothing is handed to a session at its start. Each question of a session is answered for the job it works on now
  * (`managedBotJobAccess`), so what the operator takes away is gone at the next call, also in a chat that is running.
  *
- * - Skills: the names in the profile, as text. The session reads them; it cannot install or run one.
+ * - Skills: the names in the profile, as text. The session reads them; it cannot install or run one. One that was imported for this bot
+ *   (`imported/<name>`, PAN-8199) has its text in `overdeck.db`, and the bot reads only the text that the operator accepted.
  * - Connected tools: operations of the MCP servers of the job's project (`mcp_servers` in projects.yaml, and the skill packs
  *   that are on for it), and of the accounts that the operator connected for this one bot (`apps-grants.ts`, PAN-8197). Both
  *   are a `ManagedBotToolSource` here, so an account of Google or Composio has no other way to a write. The operator in person
@@ -25,6 +26,7 @@
 import { createHash } from 'node:crypto';
 
 import {
+  MANAGED_BOT_IMPORTED_SKILL,
   MANAGED_BOT_MAX_SUGGESTIONS,
   MANAGED_BOT_NOTE_KINDS,
   type ManagedBotAbilities,
@@ -61,6 +63,7 @@ import { getManagedBotJob, managedBotJobAccess, type ManagedBotJobRecord } from 
 import { quoteForManagedBot } from '../../../../lib/overdeck/managed-bot-context.js';
 import { endWaitingManagedBotEffects, getManagedBotEffect, managedBotEffectApprover, managedBotEffectsLeft } from '../../../../lib/overdeck/managed-bot-effect-records.js';
 import { managedBotChatOfJob } from '../../../../lib/overdeck/managed-bot-chat-records.js';
+import { managedBotImportedSkill } from '../../../../lib/overdeck/managed-bot-import-records.js';
 import { managedBotSkillsInChat } from '../../../../lib/overdeck/managed-bot-handoff-records.js';
 import { getManagedBot, managedBotMirrorOf } from '../../../../lib/overdeck/managed-bot-records.js';
 import { findSkills, readSkillFile } from '../../../../lib/skill-overrides/skill-text.js';
@@ -101,6 +104,8 @@ export interface ManagedBotAbilitiesService {
   revoke(credential: DashboardCredential | null, grantId: string): Promise<ManagedBotAnswer>;
 }
 
+const NO_IMPORTED_SKILL = 'The operator has not accepted the text of this skill. It waits on the Bots page.';
+const importedSkill = (bot: Pick<ManagedBotProfile, 'id'>, name: string) => managedBotImportedSkill(bot.id, name.slice(MANAGED_BOT_IMPORTED_SKILL.length));
 const OPERATION_ID = /^[A-Za-z0-9_-]{8,100}$/;
 /** Steps a job keeps, so that the answer of the turn still arrives. */
 const STEPS_KEPT = 2;
@@ -312,6 +317,10 @@ export function abilitiesManagedBotMemory(
     });
     const found = (await Promise.all([null, ...projects].map((project) => findSkills(bot.skills, project)))).flat();
     return bot.skills.map((name) => {
+      if (name.startsWith(MANAGED_BOT_IMPORTED_SKILL)) {
+        const own = importedSkill(bot, name);
+        return { name, description: own?.description ?? '', blocked: own ? null : NO_IMPORTED_SKILL };
+      }
       const skill = found.find((entry) => entry.name === name);
       return {
         name, description: skill?.description ?? '',
@@ -390,6 +399,11 @@ export function abilitiesManagedBotMemory(
       const { bot, job } = session;
       const name = query.get('name') ?? '';
       if (!bot.skills.includes(name)) return answer(403, 'skill-not-allowed', 'This is not one of your skills. The person who runs you can add it on the Bots page.');
+      if (name.startsWith(MANAGED_BOT_IMPORTED_SKILL)) {
+        const own = importedSkill(bot, name);
+        if (!own) return answer(404, 'skill-missing', NO_IMPORTED_SKILL);
+        return (query.get('file') ?? 'SKILL.md') === 'SKILL.md' ? { status: 200, body: { name, file: 'SKILL.md', text: own.text } } : answer(404, 'unknown-file', 'The skill has no such text file.');
+      }
       const root = job.projectKey === null ? null : deps.projectRoot(job.projectKey);
       const [skill] = await findSkills([name], root === null ? null : { key: job.projectKey!, root });
       if (!skill) return answer(404, 'skill-missing', 'This computer does not have this skill any more. The person who runs you can install it.');

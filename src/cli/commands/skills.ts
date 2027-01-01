@@ -99,6 +99,12 @@ export async function skillsListCommand(options: ListOptions): Promise<void> {
       console.log(`${skill.name.padEnd(nameWidth)}  ${state}    ${skill.source.padEnd(7)}  ${chalk.dim(skill.description)}`);
     }
   }
+  const { starterJobsWithSkill } = await import('../../lib/managed-bots/starter-jobs.js');
+  const forBots = result.skills.map(({ name }) => ({ name, jobs: starterJobsWithSkill(name) })).filter(({ jobs }) => jobs.length > 0);
+  if (forBots.length > 0) {
+    console.log(chalk.bold('\nFor the starter jobs of managed bots\n'));
+    for (const { name, jobs } of forBots) console.log(`${name}  ${chalk.dim(jobs.join(', '))}`);
+  }
   const packs = result.packs ?? [];
   if (packs.length > 0) {
     console.log(chalk.bold(`\nSkill packs (${packs.length})\n`));
