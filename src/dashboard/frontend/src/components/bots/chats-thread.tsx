@@ -273,7 +273,9 @@ export interface ManagedBotChatThreadProps {
 export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draft, sending, error, onDraft, onSend, onBack }: ManagedBotChatThreadProps) {
   const queryClient = useQueryClient();
   const scroller = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLOListElement>(null);
   const atEnd = useRef(true);
+  const lastTop = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const [title, setTitle] = useState<string | null>(null);
@@ -319,12 +321,13 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
   useEffect(() => {
     if (atEnd.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
   }, [lastSeq]);
-  // The card of the work and a longer draft take room from the messages. The newest one stays in sight.
+  // The card of the work and a longer draft take room from the messages, and a text gets its height when it is rendered. The newest one stays in sight.
   useEffect(() => {
     const box = scroller.current;
     if (!box) return;
     const observer = new ResizeObserver(() => { if (atEnd.current) box.scrollTop = box.scrollHeight; });
     observer.observe(box);
+    if (list.current) observer.observe(list.current);
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
@@ -416,16 +419,20 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
         tabIndex={0}
         className={`flex-1 overflow-y-auto px-4 ${isPhone ? 'min-h-32 py-2' : 'min-h-0 py-4'}`}
         onScroll={({ currentTarget: box }) => {
+          const isUp = box.scrollTop < lastTop.current;
+          lastTop.current = box.scrollTop;
           if (isRestoring.current) return;
-          atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+          // The messages can grow before the browser tells of a scroll to the end. Only somebody who goes up leaves it.
+          if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) atEnd.current = true;
+          else if (isUp) atEnd.current = false;
           keep(place, atEnd.current ? null : box.scrollTop);
         }}
       >
         {isGone && <p className="text-center text-sm text-muted-foreground">This chat is not here, or you are not in it any more.</p>}
         {chatId !== null && query.isPending && <p className="text-center text-sm text-muted-foreground">Loading the chat…</p>}
         {(chatId === null || (page && messages.length === 0)) && <p className="text-center text-sm text-muted-foreground">Nothing here yet. The bot starts when you send the first message.</p>}
-        {query.hasNextPage && <p className="mb-4 text-center"><button type="button" className={BUTTON} disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>Show earlier messages</button></p>}
-        <ol className="m-0 list-none p-0">
+        {query.hasNextPage && <p className="mb-4 text-center"><button type="button" className={BUTTON} disabled={query.isFetchingNextPage} onClick={() => { atEnd.current = false; void query.fetchNextPage(); }}>Show earlier messages</button></p>}
+        <ol ref={list} className="m-0 list-none p-0">
           {messages.map((message) => <Message key={message.id} message={message} open={open} bot={bot} canSend={!closed && blocked === null} onAct={(action) => void actOnMessage(action)} />)}
         </ol>
       </div>

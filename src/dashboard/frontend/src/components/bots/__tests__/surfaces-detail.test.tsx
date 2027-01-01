@@ -269,6 +269,7 @@ describe('Back', () => {
     const log = () => screen.getByRole('log', { name: 'Messages' });
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Half a thought' } });
     Object.defineProperty(log(), 'scrollHeight', { value: 900, configurable: true });
+    scrollTo(log(), 900);
     scrollTo(log(), 130);
     const at = here();
     fireEvent.click(tab('Home'));
@@ -280,6 +281,32 @@ describe('Back', () => {
     fireEvent.click(tab('Chats'));
     await screen.findByText('Line 3');
     expect(log().scrollTop).not.toBe(130);
+  });
+
+  it('stays at the newest message when a text grows before the browser tells of the scroll, until somebody goes up', async () => {
+    const observers: { told: () => void; seen: Element[] }[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      private readonly entry: (typeof observers)[number];
+      constructor(told: () => void) { observers.push(this.entry = { told, seen: [] }); }
+      observe(element: Element) { this.entry.seen.push(element); }
+      disconnect() {}
+      unobserve() {}
+    });
+    messages = [{ id: 'm1', seq: 1, from: 'bot', author: null, mine: false, text: 'A long answer', files: [], status: null, code: null, attempt: 0, at: AT }];
+    show('/bots?bot=mb_ops&chat=mbc_fix');
+    await screen.findByText('A long answer');
+    const log = screen.getByRole('log', { name: 'Messages' });
+    const grow = (height: number) => Object.defineProperty(log, 'scrollHeight', { value: height, configurable: true });
+    const tell = () => act(() => { for (const { told, seen } of observers) if (seen.includes(log.querySelector('ol')!)) told(); });
+    grow(900);
+    fireEvent.scroll(log);
+    tell();
+    expect(log.scrollTop).toBe(900);
+    fireEvent.scroll(log);
+    scrollTo(log, 300);
+    grow(1_200);
+    tell();
+    expect(log.scrollTop).toBe(300);
   });
 });
 
