@@ -6003,13 +6003,33 @@ When the workspace's containers refuse the second retry too (`skipReason:
 free network for this workspace, so the work has not started. Overdeck keeps
 trying.", or "Its containers did not come up, …" for another container fault
 (PAN-8174). The raw error is in the row's details. The `handoff.retried` entry
-carries `announced: true`, and later entries of the hand-off keep it, so there is
-one row and one notice. The retries go on. A started work agent or a stand-down
-takes the row out; a stand-down is journaled only once the row is out, so a failed
-delivery is tried again. Guardrail refusals (agent limit, memory) write no such row,
-because they clear by themselves. From the first refusal on, the ticket, the
-epic page and the Flywheel board say "Waits for room in Docker" when the error
-is a full pool (`waitsFor: 'docker-network'` on the derived `workStart`).
+carries `announced: true` and `announcedReason` (`docker-network` or
+`containers`), and later entries of the hand-off keep them.
+
+What a later refused retry does to a row that is shown (PAN-8269):
+
+| `skipReason` of the retry | Row |
+|---|---|
+| `stack-unhealthy`, the announced reason | stays, nothing is sent |
+| `stack-unhealthy`, the other reason, or an entry without `announcedReason` | replaced under the same id |
+| `start-in-flight`, `unreachable` | stays: they say nothing about the cause |
+| `guardrails`, `provider-down`, `spawn-failed` | taken out |
+
+The spawn route checks the guardrails before the containers, so a guardrail
+refusal does not prove that Docker has room. The row goes anyway: it names a cause
+that is not the current one. The next container refusal writes it again. A
+replacement or a removal that was not delivered changes nothing in the journal, so
+the next retry sends it again.
+
+The retries go on. A started work agent or a stand-down takes the row out; a
+stand-down is journaled only once the row is out, so a failed delivery is tried
+again. A newer hand-off entry that arrives while a stand-down or a refused retry is
+under way stays the last one: nothing is appended after it. A guardrail refusal
+writes no row of its own, because it clears by itself. From the first refusal on,
+the ticket, the epic page and the Flywheel board say "Waits for room in Docker"
+when the error is a full pool (`waitsFor: 'docker-network'` on the derived
+`workStart`). While the Deacon is frozen, the board adds "held while the Deacon is
+frozen" and names no retry time.
 
 The retried spawn runs on the operator's `pan start --model` from planning
 time (PAN-3022) — the retry carries no model of its own, so it reads the

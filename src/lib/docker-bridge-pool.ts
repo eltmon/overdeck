@@ -100,6 +100,8 @@ export interface BridgeNetwork {
   composeNetwork: string;
   /** IPv4 subnets in CIDR form. */
   subnets: string[];
+  /** Names of the running containers on the network. */
+  inUseBy: string[];
 }
 
 /** PAN-8174: a network uses a place in Docker's pool exactly when its subnet overlaps a pool range. */
@@ -112,6 +114,8 @@ interface InspectedNetwork {
   Name: string;
   Labels?: Record<string, string> | null;
   IPAM?: { Config?: Array<{ Subnet?: string }> | null } | null;
+  /** By container id; only running containers are listed. */
+  Containers?: Record<string, { Name?: string }> | null;
 }
 
 /** Parses `docker network inspect --format '{{json .}}'`: one JSON object per line. */
@@ -129,6 +133,7 @@ export function parseBridgeNetworks(stdout: string): BridgeNetwork[] {
         subnets: (network.IPAM?.Config ?? [])
           .map((config) => config.Subnet ?? '')
           .filter((subnet) => parseIpv4Cidr(subnet) !== null),
+        inUseBy: Object.values(network.Containers ?? {}).flatMap((container) => (container.Name ? [container.Name] : [])),
       };
     });
 }

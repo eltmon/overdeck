@@ -79,6 +79,15 @@ describe('selectEvictionCandidates (PAN-6752)', () => {
     expect(projectsOf(selectEvictionCandidates(input))).toEqual([OVERDECK]);
   });
 
+  it('skips a stack whose network another stack uses and takes the next one (PAN-8269)', () => {
+    const input = baseSelectInput();
+    input.networkRows = [
+      { ...network(OVERDECK), inUseBy: ['overdeck-traefik'] },
+      { ...network(MYN), inUseBy: ['overdeck-traefik', 'open-design-api-1'] },
+    ];
+    expect(projectsOf(selectEvictionCandidates(input))).toEqual([OVERDECK]);
+  });
+
   it('excludes a pinned workspace', () => {
     const input = { ...baseSelectInput(), isPinned: (path: string) => path === workspaceOf('MIN-1209') };
     expect(projectsOf(selectEvictionCandidates(input))).toEqual([OVERDECK]);
