@@ -1,17 +1,21 @@
 /**
  * What a conversation that has not started yet waits for (PAN-8169): the server's line and at most
- * one button. It stands above the composer, under the kept messages. The start itself needs no
+ * one button, or one for each account (PAN-8316). It stands above the composer, under the kept messages. The start itself needs no
  * click: the server goes on as soon as nothing is missing.
  */
 import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { ConversationStartWait, StartWaitAction } from '@overdeck/contracts';
+import { START_ACCOUNTS, type ConversationStartWait, type StartAccount, type StartWaitAction } from '@overdeck/contracts';
 
+import { HOME_VIEW_FAILED } from '../../lib/homeView';
 import { isNativeShell } from '../../lib/nativeShell';
+import { useChooseAccount } from '../../lib/waitingStart';
 import type { Conversation } from '../CommandDeck/ConversationList';
+import { ACCOUNT_NAMES } from '../home/simple/simpleAccount';
 import { toolAction } from '../home/setUpActions';
+import { usePrerequisitesReport } from '../home/usePrerequisitesReport';
 import { useSetupInstalls, type SetupInstallTarget } from '../home/useSetupInstalls';
 import { useSetupTerminals, type SetupTerminal } from '../home/useSetupTerminals';
 import { SettingsPathText } from '../settings-path/SettingsPathText';
@@ -50,11 +54,29 @@ function RetryButton({ conversation }: { conversation: Conversation }) {
   return <ActionButton label="Try again" disabled={retry.isPending} onClick={() => retry.mutate()} />;
 }
 
+/** PAN-8316: the accounts that work on this computer. Without an answer about them the server decides. */
+function AccountButtons({ conversation }: { conversation: Conversation }) {
+  const queryClient = useQueryClient();
+  const report = usePrerequisitesReport();
+  const choose = useChooseAccount();
+  if (report.isPending) return null;
+  const pick = (account: StartAccount) =>
+    choose.mutate({ account, conversation: conversation.name }, { onSuccess: () => queryClient.invalidateQueries({ queryKey: ['conversations'] }) });
+  return (
+    <>
+      {(report.data?.startAccount?.offered ?? START_ACCOUNTS).map((account) => (
+        <ActionButton key={account} label={`Continue with ${ACCOUNT_NAMES[account]}`} disabled={choose.isPending} onClick={() => pick(account)} />
+      ))}
+      {choose.isError && <span className="basis-full break-words text-foreground">{HOME_VIEW_FAILED}</span>}
+    </>
+  );
+}
+
 function WaitAction({ conversation, action }: { conversation: Conversation; action: StartWaitAction }): ReactNode {
   if (action.kind === 'retry') return <RetryButton conversation={conversation} />;
   // The rest happens on the machine that runs the conversation, and in its desktop dashboard.
   if (conversation.origin === 'linked' || isNativeShell()) return null;
-  if (action.kind === 'account') return null;
+  if (action.kind === 'account') return <AccountButtons conversation={conversation} />;
   if (action.kind === 'settings') return <SettingsPathText text={action.path} />;
   if (action.kind === 'sign-in') return <SignInButton terminal={action.terminal as SetupTerminal} label={action.label} />;
   const step = toolAction(action.id);

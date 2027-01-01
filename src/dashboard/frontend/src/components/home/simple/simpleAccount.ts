@@ -1,5 +1,9 @@
 /** The account that the first screens speak of (PAN-8315). */
+import type { StartAccount } from '@overdeck/contracts';
 import type { CodingAgentStatus, GetSetUpReport } from '../setUpReport';
+
+/** What people call them. */
+export const ACCOUNT_NAMES: Record<StartAccount, string> = { claude: 'Claude', chatgpt: 'ChatGPT', google: 'Google' };
 
 /** The account behind each program, by `prerequisiteId`. */
 const ACCOUNTS: Partial<Record<string, string>> = { claude: 'Claude', codex: 'ChatGPT', agy: 'Google' };

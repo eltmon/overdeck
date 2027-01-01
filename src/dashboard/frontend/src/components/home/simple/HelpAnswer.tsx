@@ -11,6 +11,7 @@ import { HOME_VIEW_FAILED, useSetHomeView } from '../../../lib/homeView';
 import { helpSteps, JOB_WAITS, partsToGet } from './helpSteps';
 import { firstProgram, signInLabel } from './simpleAccount';
 import { SIMPLE_BUTTON, SIMPLE_PRIMARY_BUTTON } from './simpleButtons';
+import { SimpleHeading } from './SimpleHeading';
 import { SimpleTrouble } from './SimpleTrouble';
 
 /** The programs that Overdeck has a sign-in window for, and those that it can get by itself, by `prerequisiteId`. */
@@ -64,8 +65,7 @@ export function HelpAnswer({ asked, onBack }: { asked: string; onBack: () => voi
   return (
     <>
       <p className="max-w-full self-start rounded-[10px] border border-border bg-card px-3.5 py-2.5 [overflow-wrap:anywhere]">{asked}</p>
-      {/* The box that had the focus is gone. */}
-      <h1 ref={focusOnce} tabIndex={-1} className="display-lg text-balance outline-none max-[820px]:!text-[32px]">Yes. I am already doing it.</h1>
+      <SimpleHeading>Yes. I am already doing it.</SimpleHeading>
       <p>You don&apos;t have to install anything. This is where we are:</p>
       <ul className="rounded-md border border-border bg-card">
         {steps.map(({ label, state, button: action }) => (
@@ -98,5 +98,3 @@ export function HelpAnswer({ asked, onBack }: { asked: string; onBack: () => voi
     </>
   );
 }
-
-const focusOnce = (heading: HTMLHeadingElement | null) => heading?.focus();
