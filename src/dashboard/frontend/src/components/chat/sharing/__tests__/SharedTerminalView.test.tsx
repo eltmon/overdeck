@@ -3,6 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import type { TerminalPayload } from '@overdeck/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
+import { TerminalTextAddon } from '../../../terminal/TerminalTextAddon';
 import { SharedTerminalView } from '../SharedTerminalView';
 
 const xterm = vi.hoisted(() => ({ instances: [] as Array<Record<string, unknown> & { options: Record<string, unknown> }> }));
@@ -12,6 +13,7 @@ vi.mock('@xterm/xterm', () => ({
   Terminal: class {
     options: Record<string, unknown>;
     open = vi.fn();
+    loadAddon = vi.fn();
     write = vi.fn();
     reset = vi.fn();
     resize = vi.fn();
@@ -47,6 +49,8 @@ function setup() {
     onKey: ReturnType<typeof vi.fn>;
     attachCustomKeyEventHandler: ReturnType<typeof vi.fn>;
     dispose: ReturnType<typeof vi.fn>;
+    open: ReturnType<typeof vi.fn>;
+    loadAddon: ReturnType<typeof vi.fn>;
   };
   const send = (payload: TerminalPayload) => act(() => listener?.(payload));
   return { view, watch, stop, term, send };
@@ -62,6 +66,13 @@ describe('SharedTerminalView', () => {
     expect(watch).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('shared-terminal')).toBeTruthy();
     expect(screen.getByText("Read-only — you are watching the host's terminal.")).toBeTruthy();
+  });
+
+  it('offers its text to a screen reader without the screen reader mode of xterm (PAN-8432)', () => {
+    const { term } = setup();
+    expect(term.options).not.toHaveProperty('screenReaderMode');
+    expect(term.loadAddon.mock.calls.flat().filter((addon) => addon instanceof TerminalTextAddon)).toHaveLength(1);
+    expect(term.open.mock.invocationCallOrder[0]).toBeLessThan(term.loadAddon.mock.invocationCallOrder[0]!);
   });
 
   it('applies snapshot, output and size payloads to the terminal in order', () => {

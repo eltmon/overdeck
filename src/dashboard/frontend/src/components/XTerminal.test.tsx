@@ -10,6 +10,7 @@ import { BUILTIN_COLOR_THEMES, type ColorTheme } from '@overdeck/contracts';
 import { useTheme } from '../hooks/useTheme';
 import { useColorTheme } from '../hooks/useColorTheme';
 import { useDesignLanguage } from '../hooks/useDesignLanguage';
+import { TerminalTextAddon } from './terminal/TerminalTextAddon';
 import { XTerminal } from './XTerminal';
 import { useKeptTerminal } from '../lib/useKeptTerminal';
 
@@ -199,6 +200,19 @@ describe('XTerminal', () => {
     await waitFor(() => {
       expect(screen.getByTitle('Terminal settings')).toBeInTheDocument();
     });
+  });
+
+  it('offers its text to a screen reader without the screen reader mode of xterm (PAN-8432)', async () => {
+    render(<XTerminal sessionName="test-session" />);
+    const { instances } = Terminal as unknown as {
+      instances: Array<{ options: Record<string, unknown>; open: ReturnType<typeof vi.fn>; loadAddon: ReturnType<typeof vi.fn> }>;
+    };
+    await waitFor(() => expect(instances).toHaveLength(1));
+    const { options, open, loadAddon } = instances[0]!;
+    expect(options).not.toHaveProperty('screenReaderMode');
+    const loaded = loadAddon.mock.calls.findIndex(([addon]) => addon instanceof TerminalTextAddon);
+    expect(loadAddon.mock.calls.filter(([addon]) => addon instanceof TerminalTextAddon)).toHaveLength(1);
+    expect(open.mock.invocationCallOrder[0]).toBeLessThan(loadAddon.mock.invocationCallOrder[loaded]!);
   });
 
   it('keeps padding off the measured terminal host (PAN-2619)', async () => {

@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useTerminalPalette } from '../../../hooks/useTerminalPalette';
 import { useTheme } from '../../../hooks/useTheme';
+import { TerminalTextAddon } from '../../terminal/TerminalTextAddon';
 
 export type TerminalWatch = (listener: (payload: TerminalPayload) => void) => () => void;
 
@@ -51,6 +52,7 @@ export function SharedTerminalView({ watch }: { watch: TerminalWatch }) {
       theme: { ...paletteRef.current },
     });
     term.open(host);
+    term.loadAddon(new TerminalTextAddon());
     termRef.current = term;
     const stop = watch((payload) => {
       switch (payload.kind) {
