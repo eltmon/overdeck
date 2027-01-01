@@ -36,6 +36,7 @@ const { managedBotContext } = await import('../../../../../lib/overdeck/managed-
 const { managedBotJobOfSession } = await import('../../../../../lib/overdeck/managed-bot-runner.js');
 const { makeManagedBotLibraryRouteLayer } = await import('../../../routes/managed-bots.js');
 const { admissionManagedBotAuthority } = await import('../authority-admission.js');
+const { getManagedBotLibraryRecord } = await import('../../../../../lib/overdeck/managed-bot-library-records.js');
 const { defaultManagedBotRulesDeps, rulesManagedBotAutomation } = await import('../automation-rules.js');
 const { defaultManagedBotDirectoryDeps, directoryManagedBotIdentity } = await import('../identity-directory.js');
 const { defaultManagedBotIdentityDeps, profilesManagedBotIdentity } = await import('../identity-profiles.js');
@@ -81,7 +82,8 @@ const rules = rulesManagedBotAutomation(admission, {
   ...defaultManagedBotRulesDeps(() => undefined, async () => 'stopped'), now: () => T0, selfId, timeZone: () => 'Europe/Berlin', rooms: () => undefined as never,
   sources: { projectOfIssue: () => 'site', repositoriesOf: async () => [] },
 });
-const library = () => catalogManagedBotLibrary(admission, { directory, memory, rules }, {
+let broken: Partial<typeof rules> = {};
+const library = () => catalogManagedBotLibrary(admission, { directory, memory, rules: { ...rules, ...broken } }, {
   now: () => T0, selfId, timeZone: () => 'Europe/Berlin', jobs, projects: async () => ['shop', 'site'],
   servers: async (projectKey) => ({ servers: servers[projectKey] ? [{ vendor: servers[projectKey], server: { url: `https://mcp.${servers[projectKey]}.com/mcp`, headers: {} } }] : [] }),
   installed: async (skills) => skills.filter((skill) => installed.includes(skill)),
@@ -115,7 +117,7 @@ const ruleOf = async (ruleId: string) => ((await rules.read(OWNER, ruleId)).body
 const look = (botId: string) => call<ManagedBotJobUpdate>(OWNER, 'POST', `${botId}/library`);
 
 beforeEach(() => {
-  [jobs, servers, pullRequests, installed] = [STARTER_JOBS, {}, [], []];
+  [jobs, servers, pullRequests, installed, broken] = [STARTER_JOBS, {}, [], [], {}];
   closeOverdeckDatabase();
   for (const file of ['overdeck.db', 'overdeck.db-wal', 'overdeck.db-shm']) rmSync(join(TEST_HOME, file), { force: true });
 });
@@ -229,7 +231,7 @@ describe('catalog.ac2', () => {
   it('makes one bot of one request, also after a crash in the middle, and a second bot of another one', async () => {
     const body = { projects: ['site'], operationId: op() };
     const first = await call<ManagedBotJobCreated>(OWNER, 'POST', 'library/docs-upkeep/create', body);
-    // The row is the last thing that is written.
+    // The row is written right after the bot, and says that this is not all until the end.
     getOverdeckDatabase().exec('DELETE FROM managed_bot_library');
     const second = await call<ManagedBotJobCreated>(OWNER, 'POST', 'library/docs-upkeep/create', body);
     expect([second.json.bot.id, second.json.ruleId]).toEqual([first.json.bot.id, first.json.ruleId]);
@@ -237,6 +239,18 @@ describe('catalog.ac2', () => {
     expect(await call(OWNER, 'POST', 'library/docs-upkeep/create', { ...body, name: 'Other' })).toMatchObject({ status: 409, json: { code: 'operation-reused' } });
     expect((await make('docs-upkeep')).bot.handle).toBe('docs-upkeep-2');
     expect(listManagedBots()).toHaveLength(2);
+  });
+
+  it('knows the job of a bot from the start, also when Overdeck stops before its rule is saved', async () => {
+    const body = { projects: ['site'], operationId: op() };
+    broken = { save: async () => { throw new Error('stopped'); } };
+    await expect(library().create(OWNER, 'docs-upkeep', body)).rejects.toThrow('stopped');
+    const [bot] = listManagedBots();
+    expect(getManagedBotLibraryRecord(bot!.id)).toMatchObject({ job: 'docs-upkeep', ruleId: null, problems: [expect.stringContaining('stopped before')] });
+    broken = {};
+    const again = await call<ManagedBotJobCreated>(OWNER, 'POST', 'library/docs-upkeep/create', body);
+    expect([again.json.bot.id, again.json.problems, listManagedBots().length]).toEqual([bot!.id, [], 1]);
+    expect(again.json.ruleId).not.toBeNull();
   });
 
   it('keeps what a person changed when the job has a new version, and gives the bot nothing more', async () => {

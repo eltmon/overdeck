@@ -52,11 +52,12 @@ import { canonicalVendor, vendorLabel, vendorOfToolkit, vendorsOfServer } from '
 import { SPECIALIST_JOBS } from '../../../../lib/managed-bots/specialist-jobs.js';
 import { STARTER_JOBS } from '../../../../lib/managed-bots/starter-jobs.js';
 import { type ConnectedServer, connectedServers, projectRoot } from '../../../../lib/mcp/connected-servers.js';
-import { defaultScheduleTimeZone, nextRunsAfter } from '../../../../lib/overdeck/conversation-schedule-recurrence.js';
+import { defaultScheduleTimeZone, runsBetween } from '../../../../lib/overdeck/conversation-schedule-recurrence.js';
 import { listManagedBotToolGrants } from '../../../../lib/overdeck/managed-bot-ability-records.js';
 import { listManagedBotApps } from '../../../../lib/overdeck/managed-bot-app-records.js';
 import { managedBotUsdPerAnswer } from '../../../../lib/overdeck/managed-bot-automation-records.js';
 import {
+  finishManagedBotLibraryRecord,
   getManagedBotLibraryRecord,
   insertManagedBotLibraryRecord,
   listManagedBotLibraryRecords,
@@ -119,8 +120,8 @@ const CHOICES = ['name', 'handle', 'projects', 'answers', 'harness', 'model', 'e
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\[bot\])?$/;
 const MONTH_MS = 30 * 86_400_000;
 const EVIDENCE_SHOWN = 5;
-/** More runs than a cron can have in 30 days. */
-const RUNS_MAX = 3_000;
+/** Stands in the row until all of a bot was tried. Only a request that was not sent again leaves it there. */
+const UNFINISHED = 'Overdeck stopped before all of it was saved.';
 
 const UNKNOWN_JOB = answer(404, 'unknown-job', 'There is no such job in this version of Overdeck.');
 const NOT_FROM_JOB = answer(404, 'not-from-a-job', 'This bot was not made from a job.');
@@ -228,7 +229,7 @@ export function catalogManagedBotLibrary(admission: Pick<ManagedBotAdmission, 'i
     const trigger = triggerOf(job, [], deps.timeZone());
     const nowMs = deps.now();
     const runsPerMonth = trigger.kind === 'interval' ? Math.round(MONTH_MS / (trigger.minutes * 60_000))
-      : trigger.kind === 'cron' ? nextRunsAfter(trigger.cron, trigger.timeZone, new Date(nowMs), RUNS_MAX).filter((at) => at.getTime() <= nowMs + MONTH_MS).length : null;
+      : trigger.kind === 'cron' ? runsBetween(trigger.cron, trigger.timeZone, new Date(nowMs), new Date(nowMs + MONTH_MS)) : null;
     const known = bots.filter((bot) => bot.runtime.model === model).map(({ id }) => deps.usdPerAnswer(id)).filter((usd) => usd !== null);
     const price = pricingOfModel(model);
     return {
@@ -378,7 +379,7 @@ export function catalogManagedBotLibrary(admission: Pick<ManagedBotAdmission, 'i
       const operation = { id: operationId, fingerprint: sha256Of([jobId, body]) };
       const earlier = managedBotLibraryReplay(hostId, operation);
       if (earlier === 'reused') return refusals.operationReused;
-      if (earlier) {
+      if (earlier && !earlier.problems.includes(UNFINISHED)) {
         const found = await doors.directory.find(credential, earlier.botId, true);
         return found.status === 200 ? createdAnswer(earlier, (found.body as { bot: ManagedBotEntry }).bot, true) : found;
       }
@@ -397,15 +398,19 @@ export function catalogManagedBotLibrary(admission: Pick<ManagedBotAdmission, 'i
       const made = await createProfile(credential, job, profile, (body as ManagedBotJobChoices).handle !== undefined, operationId);
       if (made.status >= 300) return made;
       const { bot } = made.body as { bot: ManagedBotEntry };
+      const begun: ManagedBotLibraryRecord = {
+        botId: bot.id, hostId, job: job.id, version: job.version, answers, purposeHash: managedBotTextHash(bot.purpose), instructionsHash: managedBotTextHash(checked.text),
+        ruleId: null, ruleHash: managedBotTextHash(job.rule.name, job.rule.task), problems: [UNFINISHED],
+      };
+      // Before anything else of the bot, because the limits of a specialist hold for a bot with this row.
+      insertManagedBotLibraryRecord(begun, operation, deps.now());
       const note = await doors.memory.add(credential, bot.id, { kind: 'instructions', text: checked.text, operationId: partOf(operationId, 'instructions') });
       const rule = await doors.rules.save(credential, bot.id, { ...ruleInput(job, people, projects), operationId: partOf(operationId, 'rule') });
       const record: ManagedBotLibraryRecord = {
-        botId: bot.id, hostId, job: job.id, version: job.version, answers,
-        purposeHash: managedBotTextHash(bot.purpose), instructionsHash: managedBotTextHash(checked.text),
-        ruleId: rule.status < 300 ? (rule.body as ManagedBotRuleDetail).rule.id : null, ruleHash: managedBotTextHash(job.rule.name, job.rule.task),
+        ...begun, ruleId: rule.status < 300 ? (rule.body as ManagedBotRuleDetail).rule.id : null,
         problems: [...(note.status < 300 ? [] : [`The instructions were not saved. ${errorOf(note)}`]), ...(rule.status < 300 ? [] : [`The draft of the rule was not saved. ${errorOf(rule)}`])],
       };
-      insertManagedBotLibraryRecord(record, operation, deps.now());
+      finishManagedBotLibraryRecord(record, deps.now());
       return createdAnswer(record, bot, false);
     },
 

@@ -59,12 +59,17 @@ export function managedBotLibraryReplay(hostId: string, operation: ManagedBotOpe
   return !row ? null : row.fingerprint === operation.fingerprint ? fromRow(row) : 'reused';
 }
 
-/** Keeps the first of two tries that end at the same time. */
+/** Keeps the first of two tries of the same request. */
 export function insertManagedBotLibraryRecord(record: ManagedBotLibraryRecord, operation: ManagedBotOperation, nowMs: number): void {
   database().prepare(`
     INSERT INTO managed_bot_library (bot_id, host_id, job, version, answers, purpose_hash, instructions_hash, rule_id, rule_hash, problems, operation_id, fingerprint, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
   `).run(record.botId, record.hostId, record.job, record.version, JSON.stringify(record.answers), record.purposeHash, record.instructionsHash, record.ruleId, record.ruleHash, JSON.stringify(record.problems), operation.id, operation.fingerprint, nowMs, nowMs);
+}
+
+/** What came of a request, once all of it was tried. */
+export function finishManagedBotLibraryRecord({ botId, ruleId, problems }: Pick<ManagedBotLibraryRecord, 'botId' | 'ruleId' | 'problems'>, nowMs: number): void {
+  database().prepare('UPDATE managed_bot_library SET rule_id = ?, problems = ?, updated_at = ? WHERE bot_id = ?').run(ruleId, JSON.stringify(problems), nowMs, botId);
 }
 
 export type ManagedBotLibraryPatch = Pick<ManagedBotLibraryRecord, 'version' | 'purposeHash' | 'instructionsHash' | 'ruleHash'>;
