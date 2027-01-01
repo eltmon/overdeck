@@ -3,6 +3,7 @@
  * opener and a fake heartbeat stream.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ETARGET_LINE } from '@overdeck/contracts';
 
 import { ChannelOpenError } from '../../../../lib/anywhere/channel/open.js';
 import type { ChannelSocket } from '../../../../lib/anywhere/channel/channel-socket.js';
@@ -17,7 +18,9 @@ import {
   LinkSupervisor,
   type LinkSupervisorDeps,
   PROBE_TIMEOUT_MS,
+  unsupportedDetail,
 } from '../link-supervisor.js';
+import { forgetNpmAnswers, knowNpmAnswer } from '../../../../lib/__tests__/npm-answer-fixture.js';
 
 const PEER_KEY = 'b2'.repeat(32);
 const ROUTE = 'tcp://100.101.1.2:3011';
@@ -233,7 +236,7 @@ describe('link supervisor (PAN-4645 WI-18)', () => {
     const status = h.supervisor.status('link-1');
     expect(status.state).toBe('unsupported');
     expect(status.stateDetail).toContain('Install Overdeck 0.73.0 on peer');
-    expect(status.stateDetail?.endsWith(': npm install -g @overdeck/core@0.73.0')).toBe(true);
+    expect(status.stateDetail?.endsWith(`: npm install -g @overdeck/core@0.73.0. ${ETARGET_LINE}`)).toBe(true);
     const probes = h.opens.length;
     await settle(10 * 60_000);
     expect(h.opens.length).toBe(probes);
@@ -252,7 +255,7 @@ describe('link supervisor (PAN-4645 WI-18)', () => {
     await settle(50);
     const status = h.supervisor.status('link-1');
     expect(status.state).toBe('unsupported');
-    expect(status.stateDetail).toBe('Install Overdeck 0.73.0 on peer: npm install -g @overdeck/core@0.73.0');
+    expect(status.stateDetail).toBe(`Install Overdeck 0.73.0 on peer: npm install -g @overdeck/core@0.73.0. ${ETARGET_LINE}`);
     expect(status.unsupported).toEqual({ version: '0.73.0', on: 'peer' });
     const opens = h.opens.length;
     await settle(10 * 60_000);
@@ -264,7 +267,7 @@ describe('link supervisor (PAN-4645 WI-18)', () => {
     h.supervisor.start();
     await settle(50);
     const status = h.supervisor.status('link-1');
-    expect(status.stateDetail).toBe('Install Overdeck 0.80.0 on this machine: npm install -g @overdeck/core@0.80.0');
+    expect(status.stateDetail).toBe(`Install Overdeck 0.80.0 on this machine: npm install -g @overdeck/core@0.80.0. ${ETARGET_LINE}`);
     expect(status.unsupported).toEqual({ version: '0.80.0', on: 'this-machine' });
   });
 
@@ -341,5 +344,23 @@ describe('link supervisor (PAN-4645 WI-18)', () => {
     expect(diagnoseGap(20_000, { durationMs: 5000, endedAgoMs: 30_000 }, at)).toMatchObject({ kind: 'network', durationMs: 5000 });
     expect(diagnoseGap(20_000, { durationMs: 1500, endedAgoMs: 0 }, at)).toMatchObject({ kind: 'network' });
     expect(diagnoseGap(25_000, null, at)).toMatchObject({ kind: 'network', durationMs: 10_000, at: '2026-11-01T12:00:20.000Z' });
+  });
+});
+
+describe('unsupportedDetail and what npm has (PAN-8413)', () => {
+  afterEach(forgetNpmAnswers);
+
+  const install = { version: '0.73.0', on: 'peer' as const };
+
+  it.each([
+    { name: 'npm has the version', listed: ['0.73.0'], named: '0.73.0' },
+    { name: 'npm has only an older one', listed: ['0.72.0'], named: '0.72.0' },
+  ])('names the version to install when $name, without the ETARGET line', async ({ listed, named }) => {
+    await knowNpmAnswer('0.73.0', listed);
+    expect(unsupportedDetail(install, 'lab')).toBe(`Install Overdeck ${named} on lab: npm install -g @overdeck/core@${named}`);
+  });
+
+  it('keeps the version and adds the ETARGET line when npm has not answered', () => {
+    expect(unsupportedDetail(install, 'lab')).toBe(`Install Overdeck 0.73.0 on lab: npm install -g @overdeck/core@0.73.0. ${ETARGET_LINE}`);
   });
 });

@@ -27,6 +27,7 @@ import {
   MachineVersionsReportSchema,
   type MachineVersionsReport,
   overdeckInstallCommand,
+  ETARGET_LINE,
 } from '@overdeck/contracts';
 
 import { linkFetch } from '../../../lib/anywhere/link-client.js';
@@ -40,6 +41,7 @@ import { type FleetUpdateService, fleetUpdateService } from '../services/fleet-u
 import { connectingStatusSource, type LinkStatusSource } from '../services/machine-link-service.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { getOverdeckVersion } from './misc/shared.js';
+import { namedVersion } from '../../../lib/npm-versions.js';
 import { buildVersionsReport } from './versions-self.js';
 
 /** A linked machine gets this long to answer for the fleet table (NFR-2). */
@@ -89,6 +91,12 @@ function linkState(link: MachineLink, status: ReturnType<LinkStatusSource['statu
   return link.revokedAt ? 'revoked' : status.state;
 }
 
+/** PAN-8413: a linked machine works with an older version, so the row names one that npm has. */
+function installOn(on: 'this-machine' | 'peer', wanted: string): NonNullable<FleetVersionRow['install']> {
+  const { version, mayBeMissing } = namedVersion(wanted);
+  return { version, on, command: overdeckInstallCommand(version), ...(mayBeMissing ? { mayBeMissing } : {}) };
+}
+
 async function linkRow(link: MachineLink, deps: FleetDeps, localVersion: string): Promise<FleetVersionRow> {
   const live = deps.status(link.id);
   const state = linkState(link, live);
@@ -105,7 +113,7 @@ async function linkRow(link: MachineLink, deps: FleetDeps, localVersion: string)
     error: null,
   };
   if (state === 'unsupported' && live.unsupported) {
-    row.install = { ...live.unsupported, command: overdeckInstallCommand(live.unsupported.version) };
+    row.install = installOn(live.unsupported.on, live.unsupported.version);
     return row;
   }
   if (state !== 'online') return row;
@@ -118,11 +126,9 @@ async function linkRow(link: MachineLink, deps: FleetDeps, localVersion: string)
     }
     if (predatesFleetUpdates(status, json)) {
       // D-11: no capability flag; the peer predates fleet updates.
-      return {
-        ...row,
-        install: { version: localVersion, on: 'peer', command: overdeckInstallCommand(localVersion) },
-        error: `Overdeck ${live.peerVersion ?? '(unknown version)'} on ${link.label} predates fleet updates. Install ${localVersion}: ${overdeckInstallCommand(localVersion)}`,
-      };
+      const install = installOn('peer', localVersion);
+      const error = `Overdeck ${live.peerVersion ?? '(unknown version)'} on ${link.label} predates fleet updates. Install ${install.version}: ${install.command}`;
+      return { ...row, install, error: install.mayBeMissing ? `${error}. ${ETARGET_LINE}` : error };
     }
     return { ...row, error: `${link.label} answered ${status}${errorCode(json) ? `: ${errorCode(json)}` : ''}` };
   } catch (error) {

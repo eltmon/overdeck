@@ -2,11 +2,13 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { registrationFor, registrationLines } from '../../../src/lib/mcp/connector/connect-output.js';
+import { type FakeNpmRegistry, startFakeNpmRegistry } from './fake-npm-registry.js';
 
-// PAN-5486 W-1 (FR-1, NFR-2): one script writes every @overdeck/core pin under integrations/
-// from the root package.json version, and --check reports drift.
+// PAN-5486 W-1 (FR-1, NFR-2): one script writes every @overdeck/core pin under integrations/,
+// and --check reports drift. PAN-8413: the version is the newest one npm lists that is not newer
+// than the root package.json version.
 const SCRIPT = new URL('../../../integrations/shared/sync-core-pins.mjs', import.meta.url).pathname;
 
 const RUN_MCP = 'integrations/grok-build/scripts/run-mcp.sh';
@@ -14,8 +16,24 @@ const MCP_JSON = 'integrations/grok-bot/mcp.json';
 const HERMES_README = 'integrations/hermes/README.md';
 const NODE_MODULES_README = 'integrations/openclaw/node_modules/x/README.md';
 
-function run(args: string[]) {
-  const result = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf-8' });
+/** Everything the fixtures pin, and the versions around them. */
+const PUBLISHED = ['0.1.0', '0.74.0', '0.77.0', '1.2.3', '1.3.0-canary.2'];
+
+let registry: FakeNpmRegistry;
+
+beforeAll(async () => {
+  registry = await startFakeNpmRegistry(PUBLISHED);
+});
+
+afterAll(async () => {
+  await registry.close();
+});
+
+function run(args: string[], registryUrl = registry.url) {
+  const result = spawnSync(process.execPath, [SCRIPT, ...args], {
+    encoding: 'utf-8',
+    env: { ...process.env, npm_config_registry: registryUrl },
+  });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
@@ -86,7 +104,7 @@ describe('sync-core-pins.mjs (fixture root)', () => {
     const result = run(['--check', '--root', root]);
 
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain(`✗ ${MCP_JSON}:3 pins 0.77.0, expected 1.2.3`);
+    expect(result.stderr).toContain(`✗ ${MCP_JSON}:3 pins 0.77.0, but the other pins name 1.2.3`);
     expect(result.stderr).toContain('run: node integrations/shared/sync-core-pins.mjs');
     expect(result.stderr).not.toContain('run-mcp.sh');
     expect(read(root, MCP_JSON)).toBe(edited);
@@ -189,7 +207,7 @@ describe('sync-core-pins.mjs (fixture root)', () => {
     const result = run(['--check', '--root', root]);
 
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain(`✗ ${CODEX_MANIFEST}:3 pins 0.1.0, expected 1.2.3`);
+    expect(result.stderr).toContain(`✗ ${CODEX_MANIFEST}:3 pins 0.1.0, but the other pins name 1.2.3`);
     expect(result.stderr).not.toContain(CLAUDE_MANIFEST);
     expect(result.stderr).not.toContain(OPENCLAW_PACKAGE);
   });
@@ -202,7 +220,7 @@ describe('sync-core-pins.mjs (fixture root)', () => {
     const result = run(['--check', '--root', root]);
 
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain(`✗ ${ANTIGRAVITY_MANIFEST}:3 pins 0.1.0, expected 1.2.3`);
+    expect(result.stderr).toContain(`✗ ${ANTIGRAVITY_MANIFEST}:3 pins 0.1.0, but the other pins name 1.2.3`);
     expect(result.stderr).not.toContain(CODEX_MANIFEST);
   });
 
@@ -214,15 +232,81 @@ describe('sync-core-pins.mjs (fixture root)', () => {
   });
 });
 
-// PAN-5486 W-2 (FR-2, FR-6): CI and the release workflow's full-suite gate fail on a stale pin.
+describe('a root version that npm does not have yet (PAN-8413)', () => {
+  const CLAUDE_MANIFEST = 'integrations/claude-code/.claude-plugin/plugin.json';
+  const manifest = (version: string) => `{\n  "name": "overdeck",\n  "version": "${version}"\n}\n`;
+  const files = { ...FIXTURE_FILES, [CLAUDE_MANIFEST]: manifest('0.1.0') };
+
+  it('writes the newest published version that is not newer, without canaries for a stable root', async () => {
+    const listed = await startFakeNpmRegistry(['2.0.0', '1.2.2', '1.1.0', '1.2.3-canary.1']);
+    const root = makeRoot('1.2.3', files);
+    try {
+      const result = run(['--root', root], listed.url);
+
+      expect(result.status).toBe(0);
+      expect(read(root, MCP_JSON)).toContain('"@overdeck/core@1.2.2",');
+      expect(read(root, RUN_MCP)).toContain('OVERDECK_CORE_VERSION:-1.2.2}');
+      expect(read(root, CLAUDE_MANIFEST)).toBe(manifest('1.2.2'));
+      expect(result.stdout).toContain('core pins: 3 at 1.2.2, 3 file(s) updated (npm does not list 1.2.3 yet)');
+      expect(run(['--check', '--root', root], listed.url).stdout).toContain('✓ 3 core pins match 1.2.2');
+    } finally {
+      await listed.close();
+    }
+  });
+
+  it('writes nothing and exits 1 without an answer, and --check fails too', async () => {
+    const down = await startFakeNpmRegistry([], 503);
+    const root = makeRoot('1.2.3', files);
+    try {
+      const write = run(['--root', root], down.url);
+      const check = run(['--check', '--root', root], down.url);
+
+      expect(write.status).toBe(1);
+      expect(write.stderr).toContain('✗ npm did not answer');
+      expect(write.stderr).toContain('HTTP 503');
+      expect(check.status).toBe(1);
+      expect(read(root, MCP_JSON)).toBe(FIXTURE_FILES[MCP_JSON]);
+      expect(read(root, CLAUDE_MANIFEST)).toBe(manifest('0.1.0'));
+    } finally {
+      await down.close();
+    }
+  }, 20_000);
+
+  it('--check refuses a pin that npm does not list, and --offline leaves npm out', () => {
+    const root = makeRoot('1.2.3', { [MCP_JSON]: grokBotMcpJson('1.2.1') });
+
+    const checked = run(['--check', '--root', root]);
+    const offline = run(['--check', '--offline', '--root', root], 'http://127.0.0.1:1/');
+
+    expect(checked.status).toBe(1);
+    expect(checked.stderr).toMatch(new RegExp(`✗ ${MCP_JSON}:\\d+ pins 1\\.2\\.1, which npm does not list`));
+    expect(offline.status).toBe(0);
+    expect(offline.stdout).toContain('✓ 1 core pins match 1.2.1 (npm not asked)');
+  });
+
+  it('--check refuses a pin newer than the root version', () => {
+    const root = makeRoot('0.77.0', { [MCP_JSON]: grokBotMcpJson('1.2.3') });
+
+    const result = run(['--check', '--root', root]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('pins 1.2.3, newer than package.json 0.77.0');
+  });
+
+  it('refuses --offline without --check', () => {
+    expect(run(['--offline']).status).toBe(2);
+  });
+});
+
+// PAN-5486 W-2 (FR-2, FR-6): the test shards fail on pins that differ. The release tag runs them before
+// anything is published, so they compare no pin with the root version and do not ask npm (PAN-8413);
+// the `integrations` CI job does.
 describe('integrations/ in this repository', () => {
-  it('every committed core pin matches the root package.json version', () => {
-    const rootVersion = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf-8'))
-      .version as string;
+  it('every committed core pin names one version that is not newer than the root', () => {
+    const result = run(['--check', '--offline']);
 
-    const result = run(['--check']);
-
+    expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
-    expect(result.stdout).toMatch(new RegExp(`^✓ \\d+ core pins match ${rootVersion.replace(/\./g, '\\.')}\\n`));
+    expect(result.stdout).toMatch(/^✓ \d+ core pins match \d+\.\d+\.\d+\S* \(npm not asked\)\n/);
   });
 });

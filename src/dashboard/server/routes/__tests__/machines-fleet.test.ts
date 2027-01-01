@@ -3,12 +3,15 @@
  * status, peers and this machine's job service are injected; no channels.
  */
 import { HttpServerResponse } from 'effect/http';
-import { describe, expect, it, vi } from 'vitest';
-import type { FleetUpdateJob, LinkState, MachineVersionsReport } from '@overdeck/contracts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ETARGET_LINE, type FleetUpdateJob, LinkState, MachineVersionsReport } from '@overdeck/contracts';
 
 import type { MachineLink } from '../../../../lib/anywhere/link-store.js';
 import type { LinkStatusSource, UnsupportedInstall } from '../../services/machine-link-service.js';
 import { buildFleetVersions, type FleetDeps, parseFleetUpdateBody, refuseFleetRequest, runFleetUpdate } from '../machines-fleet.js';
+import { forgetNpmAnswers, knowNpmAnswer } from '../../../../lib/__tests__/npm-answer-fixture.js';
+
+afterEach(forgetNpmAnswers);
 
 function link(id: string, label: string): MachineLink {
   return {
@@ -95,8 +98,8 @@ describe('GET /api/machines/versions (PAN-4654 WI-7)', () => {
     const { rows } = await buildFleetVersions(d);
     expect(rows[1]).toMatchObject({
       updateSupported: false,
-      install: { version: '0.73.0', on: 'peer', command: 'npm install -g @overdeck/core@0.73.0' },
-      error: 'Overdeck 0.71.0 on lab predates fleet updates. Install 0.73.0: npm install -g @overdeck/core@0.73.0',
+      install: { version: '0.73.0', on: 'peer', command: 'npm install -g @overdeck/core@0.73.0', mayBeMissing: true },
+      error: `Overdeck 0.71.0 on lab predates fleet updates. Install 0.73.0: npm install -g @overdeck/core@0.73.0. ${ETARGET_LINE}`,
     });
   });
 
@@ -105,6 +108,22 @@ describe('GET /api/machines/versions (PAN-4654 WI-7)', () => {
     const { rows } = await buildFleetVersions(d);
     expect(rows[1]).toMatchObject({ updateSupported: false, install: { version: '0.73.0', on: 'peer' } });
     expect(rows[1]!.error).toContain('predates fleet updates');
+  });
+
+  it.each([
+    { name: 'npm has the version', listed: ['0.73.0'], named: '0.73.0' },
+    { name: 'npm has only an older one', listed: ['0.72.0'], named: '0.72.0' },
+  ])('names the version to install when $name, without the ETARGET line (PAN-8413)', async ({ listed, named }) => {
+    await knowNpmAnswer('0.73.0', listed);
+    const command = `npm install -g @overdeck/core@${named}`;
+    const { deps: d } = deps({
+      lab: { state: 'unsupported', unsupported: { version: '0.73.0', on: 'peer' } },
+      shed: { state: 'online', peerVersion: '0.71.0', answer: () => ({ status: 404, json: {} }) },
+    });
+    const { rows } = await buildFleetVersions(d);
+    expect(rows[1]!.install).toEqual({ version: named, on: 'peer', command });
+    expect(rows[2]!.install).toEqual({ version: named, on: 'peer', command });
+    expect(rows[2]!.error).toBe(`Overdeck 0.71.0 on shed predates fleet updates. Install ${named}: ${command}`);
   });
 
   it('a peer that cannot answer gets its error and no report', async () => {

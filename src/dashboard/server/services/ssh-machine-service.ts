@@ -25,7 +25,7 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import { type LinkAccess, type MachineLinkView, overdeckInstallCommand, type SshLinkInfo, type SshMachineErrorCode, type SshTestResult } from '@overdeck/contracts';
+import { type LinkAccess, type MachineLinkView, type SshLinkInfo, type SshMachineErrorCode, type SshTestResult } from '@overdeck/contracts';
 
 import type { MachineLink } from '../../../lib/anywhere/link-store.js';
 import {
@@ -54,6 +54,7 @@ import {
 } from '../../../lib/anywhere/ssh/target.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { getOverdeckVersion } from '../routes/misc/shared.js';
+import { installSentence } from '../../../lib/npm-versions.js';
 import { createMachineLink } from './machine-link-service.js';
 import type { SshForwardSupervisor } from './ssh-forward-supervisor.js';
 
@@ -156,7 +157,7 @@ function requireSupervisor(deps: SshMachineServiceDeps): SshForwards {
 function versionMismatch(dest: string, remote: string, local: string): SshMachineError {
   return new SshMachineError(
     'version-mismatch',
-    `${dest} has pan ${remote} and this machine has ${local}. Install the same version there with: ${overdeckInstallCommand(local)}`,
+    `${dest} has pan ${remote} and this machine has ${local}. ${installSentence(local)}`,
     { destination: dest, remoteVersion: remote, localVersion: local },
   );
 }

@@ -51,7 +51,8 @@ export function resolveReleaseManifestPaths(repoRoot: string) {
   };
 }
 
-// PAN-5486: the plugins under integrations/ pin @overdeck/core; stamp them from the bumped root version.
+// PAN-5486: the plugins under integrations/ pin @overdeck/core. PAN-8413: the pins follow npm, which does
+// not have the bumped version yet, so this writes the newest published one; the releaser moves them later.
 export function stampCorePins(repoRoot: string): void {
   const script = join(repoRoot, 'integrations', 'shared', 'sync-core-pins.mjs');
   const output = execFileSync(process.execPath, [script, '--root', repoRoot], {

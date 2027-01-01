@@ -19,6 +19,10 @@ export function overdeckInstallCommand(version: string): string {
   return `npm install -g @overdeck/core@${version}`
 }
 
+/** What to do when a command names a version that npm may not have (PAN-8413): bots and linked machines work with an older one. */
+export const ETARGET_LINE =
+  "If npm stops with ETARGET, npm does not have this version yet: run it again with @overdeck/core@latest."
+
 /** Route kinds, ranked best to worst (D-10 of the Anywhere PRD). */
 export const ROUTE_KINDS = ["lan", "tailnet", "ssh", "public", "direct", "relay"] as const
 export const RouteKind = Schema.Literals(ROUTE_KINDS)
