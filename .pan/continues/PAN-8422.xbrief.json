@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8422",
   "created": "2027-01-01T20:25:08.332Z",
-  "updated": "2027-01-01T20:44:49.359Z",
+  "updated": "2027-01-01T20:44:50.042Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "linked-copies.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T20:44:49.359Z"
+    },
+    "delete-room": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8422",
+      "claimedAt": "2027-01-01T20:44:50.042Z"
     }
   }
 }
