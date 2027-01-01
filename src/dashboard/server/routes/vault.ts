@@ -318,7 +318,7 @@ const postVaultHandOffRoute = HttpRouter.add(
     }
     // Continued on another computer, it would be a conversation without the limits of its bot (PAN-8189).
     if (isManagedBotSession(name)) {
-      return jsonResponse({ result: 'managed-bot', error: 'This conversation belongs to a managed bot, and another computer would go on with it without the limits of the bot. To move the bot, make one on the other computer.' }, { status: 409 });
+      return jsonResponse({ result: 'managed-bot', error: 'This conversation belongs to a managed bot, and another computer would go on with it without the limits of the bot. To move the bot, export it on the Bots page here and import it there.' }, { status: 409 });
     }
     const outcome = await handOffConversation(name);
     return jsonResponse(outcome.body, { status: outcome.status });

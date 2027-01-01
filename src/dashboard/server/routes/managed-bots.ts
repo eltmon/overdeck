@@ -160,6 +160,14 @@
  * - `POST /api/managed-bots/library/:id/create` `ManagedBotJobChoices` and `operationId`: a bot, its instructions and a draft of its rule.
  * - `POST /api/managed-bots/:id/library` `{}` or `{ digest, operationId }`: how the bot stands to its job, and the update that was shown; 409 `stale-version`.
  *
+ * Taking over a bot from another tool, and its export (PAN-8199, `services/managed-bots/library-import.ts`). Only the operator in person:
+ *
+ * - `POST /api/managed-bots/imports/preview` `ManagedBotImportFrom`: everything that would be saved, and what is left out. Writes nothing.
+ * - `POST /api/managed-bots/imports` `ManagedBotImportAccept`: saves the parts that were taken; 409 `stale-version` when it is not what was shown.
+ * - `POST /api/managed-bots/imports/:id/undo`: takes an import back. What somebody changed since then stays.
+ * - `GET /api/managed-bots/:id/imports` `ManagedBotImports`, and `POST /api/managed-bots/:id/imported-skills` `ManagedBotSkillDecision`.
+ * - `GET /api/managed-bots/:id/export` `ManagedBotExport`: without credentials, rights, people or chats.
+ *
  * The report of a specialist (PAN-8199, `services/managed-bots/library-specialists.ts`), also for a teammate, with the projects that the caller may use:
  *
  * - `GET /api/managed-bots/:id/specialist` (`read:state`) `ManagedBotSpecialistReport`, and `GET /api/managed-bots/specialist` for the session of such a bot.
@@ -203,6 +211,7 @@ import { directoryManagedBotIdentity, type ManagedBotAnswer, type ManagedBotDire
 import { commitmentsManagedBotItems, type ManagedBotCommitments } from '../services/managed-bots/items-commitments.js';
 import { defaultManagedBotItemResumeDeps, type ManagedBotItemResume, resumeManagedBotItems } from '../services/managed-bots/items-resume.js';
 import { catalogManagedBotLibrary, type ManagedBotLibraryService } from '../services/managed-bots/library-catalog.js';
+import { importManagedBotLibrary, type ManagedBotImportService } from '../services/managed-bots/library-import.js';
 import { type ManagedBotSpecialists, releasedWorkOnly, specialistsManagedBotLibrary } from '../services/managed-bots/library-specialists.js';
 import { type ManagedBotMemoryStorage, storageManagedBotMemory } from '../services/managed-bots/memory-storage.js';
 import { dispatchManagedBotWork, type ManagedBotWorkDispatch } from '../services/managed-bots/work-dispatch.js';
@@ -504,6 +513,17 @@ export function makeManagedBotLibraryRouteLayer(library: ManagedBotLibraryServic
   );
 }
 
+export function makeManagedBotImportRouteLayer(imports: ManagedBotImportService) {
+  return Layer.mergeAll(
+    HttpRouter.add('POST', '/api/managed-bots/imports/preview', write((credential, _id, body) => imports.preview(credential, body))),
+    HttpRouter.add('POST', '/api/managed-bots/imports', write((credential, _id, body) => imports.accept(credential, body))),
+    HttpRouter.add('POST', '/api/managed-bots/imports/:id/undo', write((credential, id) => imports.undo(credential, id))),
+    HttpRouter.add('GET', '/api/managed-bots/:id/imports', read((credential, _query, id) => imports.list(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/imported-skills', write((credential, id, body) => imports.decideSkill(credential, id, body))),
+    HttpRouter.add('GET', '/api/managed-bots/:id/export', read((credential, _query, id) => imports.exportBot(credential, id))),
+  );
+}
+
 export function makeManagedBotSpecialistsRouteLayer(specialists: ManagedBotSpecialists) {
   return Layer.mergeAll(
     HttpRouter.add('GET', '/api/managed-bots/specialist', read((credential) => specialists.own(credential))),
@@ -589,6 +609,7 @@ export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotWorkRouteLayer(work, managedBotWorkSupervision),
   makeManagedBotRulesRouteLayer(rules),
   makeManagedBotLibraryRouteLayer(catalogManagedBotLibrary(admission, { directory, memory, rules })),
+  makeManagedBotImportRouteLayer(importManagedBotLibrary(admission, { directory, memory, rules })),
   makeManagedBotSpecialistsRouteLayer(specialistsManagedBotLibrary(admission, work)),
   makeManagedBotLimitsRouteLayer(limitsManagedBotUpkeep(admission)),
   makeManagedBotLookRouteLayer(managedBotSuggestions),
