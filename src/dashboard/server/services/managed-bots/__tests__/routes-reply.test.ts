@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../../../tests/helpers/eventually.js';
 import type { IntegrationInstallView, ManagedBotRouteProvider } from '@overdeck/contracts';
 import type { DashboardCredential } from '../../../routes/dashboard-auth.js';
 import type { ManagedBotRouteRevision } from '../routes-port.js';
@@ -207,7 +208,7 @@ describe('reply.ac1', () => {
     // The file stands in the thread, and this server never hears of it.
     meets = [(arrive) => { arrive(); return new Promise<void>(() => undefined); }];
     void server().pass();
-    await vi.waitFor(() => expect(posted).toHaveLength(1));
+    await eventually(() => expect(posted).toHaveLength(1));
     expect(ledger(asked)[0]).toEqual(['file:step', 'sending', null]);
 
     await server().pass();
@@ -327,7 +328,7 @@ describe('reply.ac2', () => {
     writeFileSync(join(FOLDER, 'report.md'), 'something else');
     await decide('approve');
     // The dashboard that took the decision is not the one that posts.
-    await vi.waitFor(() => expect(ledger(asked)).toEqual([['file:step', 'pending', null]]));
+    await eventually(() => expect(ledger(asked)).toEqual([['file:step', 'pending', null]]));
     expect(posted).toEqual([]);
     await server().pass();
     expect(posted.flatMap(({ file }) => file ?? [])).toEqual(['report.md: # All good\n']);
