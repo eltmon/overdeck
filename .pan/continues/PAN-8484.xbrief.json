@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8484",
+  "created": "2027-01-01T23:57:31.115Z",
+  "updated": "2027-01-01T23:57:31.115Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "silent-course": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8484",
+      "claimedAt": "2027-01-01T23:57:31.115Z"
+    }
+  }
+}
