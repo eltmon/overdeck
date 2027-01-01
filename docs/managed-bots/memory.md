@@ -78,7 +78,7 @@ The history of a note is read by whoever may change it. A note that the caller m
 2. The executor in `memory-abilities.ts` refuses it when there is no grant for this bot and the project of this job (`tool-not-allowed`), when the server is gone or has
    another credential (`account-missing`), or when the job has no steps left (`job-full`). Each refusal says what a person can do.
 3. An operation that can change something waits for the operator each time. The operator may let the bot call by itself only what the server marks as
-   read-only. That mark is the word of the vendor.
+   read-only, and `gmail_draft`, whose result nobody else gets (`staysPrivate`, [apps.md](apps.md)). At a vendor with an owner that draft asks as well. That mark is the word of the vendor.
 4. Right before the call the grant and the account are read again, and the server is asked for its tools. A description that has changed since
    the operator read it ends the step.
 5. Overdeck makes the call (`src/lib/mcp/remote-tools.ts`). It follows no redirect. The credential is taken out of the answer, and the answer is quoted.

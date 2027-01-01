@@ -307,7 +307,8 @@ pan bot rule add ops --name "Red checks" --task "Find out why the checks fail." 
 | A meeting | Nothing. It starts some minutes before each meeting in the calendars you chose at the account with **Read calendars**. |
 | A connected app | An event of an app that is connected through Composio. You name the events at the account. |
 
-Overdeck looks for mail and meetings every two minutes, and only while a rule that is switched on waits for them. Mail that came before is not taken up. A named sender
+Overdeck looks for mail and meetings every two minutes, and only while a rule that is switched on waits for them. Mail that came before the first look
+is not taken up, so a test mail should come at least two minutes after you switch the rule on. A mail to which you give a chosen label later does start the rule, also an older one. A named sender
 counts only when Gmail has proved the address.
 
 A branch filter means the branch of the pull request, not the one it goes to. An event without a branch does not pass it.

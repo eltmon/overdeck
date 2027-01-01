@@ -40,6 +40,7 @@ another case, so look at them first with a real account:
 | Google | The class of the two `calendar.events.owned` scopes. Google shows it beside the scope on the page of the consent screen. |
 | Composio | The names of the marks on tools (`readOnlyHint`, `destructiveHint`). Without them every tool asks each time. |
 | Google | How Gmail writes an unusual envelope address into `Authentication-Results`. A sender counts as proved only with one DMARC entry of `mx.google.com` that passed for the domain in `From`; a result that can be read in two ways proves nothing. |
+| Composio | The types in the settings of an event, and what it answers when one is missing. Overdeck reads `config` of `GET /triggers_types/{slug}` as a JSON schema and refuses first. |
 | Composio | Whether a 403 at the call of a tool is about that tool. Overdeck takes it so, and the connection goes on. |
 | Composio | The list and the deletion of webhook subscriptions, and the form of `GET /webhook_subscriptions`. |
 
@@ -50,7 +51,7 @@ All calls go from the computer of the bot straight to the service.
 | Receiver | What it gets |
 | --- | --- |
 | Google (`gmail`, `www`, `docs` and `sheets.googleapis.com`, `oauth2.googleapis.com`, `accounts.google.com`) | The client of the operator and the sign-in of the connection; searches; drafts with their files; events and guests; texts and cells to write |
-| Composio (`backend.composio.dev`) | The API key of the operator; a random user id for each connection, which names no person, bot or project; the arguments of each call; the address of the webhook, when events are on |
+| Composio (`backend.composio.dev`) | The API key of the operator; a random user id for each connection, which names no person, bot or project; the arguments of each call; the events the operator names, with their settings; the address of the webhook, when events are on |
 | The app behind Composio | What Composio passes on |
 | The vendor of an attached MCP server | The arguments of each call, with the key from `~/.claude.json` |
 | The model provider of the bot | What a tool answered, and the text of a mail or meeting that started a rule, like everything else the bot reads |
@@ -89,9 +90,10 @@ A call of a tool passes these checks, each at the time of the call:
 1. The grant is for this bot, the project of this job and this account, and the account is connected. The id of an account holds its `epoch`, so a grant made before it reached more is no
    grant for it now.
 2. The vendor has no other owner ([One writer for a vendor](../agent-fleets/owner.md)). Google counts as `google`. A toolkit of Composio counts as the vendor behind it
-   (`vendorOfToolkit`) and as Composio. For a program of this computer, its name, command, arguments and the names of its variables count. The two Google accesses that only read need no owner.
+   (`vendorOfToolkit`) and as Composio. For a program of this computer, its name, command, arguments, the names of its variables and the addresses in them count. That is a
+   guess, so a program that names a gateway such as Composio counts for every vendor with an owner. Only the sources that Overdeck itself keeps to one vendor say `isKeptToVendors`. The two Google accesses that only read need no owner.
 3. `prepare` looks the target up and refuses what is outside the limits. It gives the step its real arguments: the mail as Gmail has it, the event before and after, the text around a change, who can
-   open the file. The operator reads those. The description of an event is shown with its markup, and a mail with the addresses behind its links, because the words of a link can name another address.
+   open the file. The operator reads those. The description of an event is shown with its markup, and a mail with the addresses behind its links, because the words of a link can name another address. A draft with a part that cannot be shown, and a file whose readers Google does not name completely (at most 1,000), are refused.
 4. `revision` names that state, with the recipients or readers in it. It is computed again before the call, and another one ends the step.
 5. The call does what was shown. A mail goes out as the bytes that were read. A document is written with `requiredRevisionId`, an event with its etag.
 6. A time-out after a write is `unknown`, and Overdeck does not repeat it.

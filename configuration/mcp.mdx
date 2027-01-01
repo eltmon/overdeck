@@ -1140,7 +1140,9 @@ Google checks apps that read mail or calendars before they are offered to everyb
 
 - **Composio:** under **App**, give the short name of one app, such as `notion`. Composio keeps the sign-in to the app and sees what passes through. To let
   events of the app start rules, this computer needs a [public address](/configuration/triggers#publish-with-tailscale-funnel). Then click
-  **Turn events on** under **Services**, and name the events at the app. A Composio project has one webhook, so use a project of its own for Overdeck.
+  **Turn events on** under **Services**, and name the events at the app, one on each line. Many events need settings, and you write them behind the name:
+  `GITHUB_COMMIT_EVENT owner=acme repo=site`. A value with a space goes in quotes. When a setting is missing, Overdeck names it. An event that needs a list or a
+  structure as a setting cannot be used. A Composio project has one webhook, so use a project of its own for Overdeck.
 - **MCP servers:** Overdeck reads the server from `~/.claude.json` at each use. When you change its key there, the next call
   uses the new one, and you allow its tools again, because it can be another account. A server that Claude Code signs in to in the
   browser, one that uses SSE and one that takes a variable of the terminal cannot be used. The page says which ones, and why.
@@ -1149,7 +1151,8 @@ A tool that runs whatever it is given, such as a shell, a piece of code or anoth
 key. A tool that is not marked as read-only asks you each time. The mark comes from the service, so allow only tools of services you trust.
 
 When you have named [one writer for a vendor](/configuration/vendor-ownership), the same holds here: another bot cannot change
-anything there, also not through Composio or an MCP server with another name.
+anything there, also not through Composio or an MCP server with another name. Overdeck recognizes an MCP server by its name, its address, and the command,
+arguments and variables of a program. It cannot recognize one that says nothing of the vendor in any of them, so look what a server does before you connect it.
 
 ### When something does not work
 
@@ -1162,6 +1165,8 @@ anything there, also not through Composio or an MCP server with another name.
 | `The access was not given.` | A box on the page of Google was not checked. Start again and leave each one checked. |
 | `This API is not turned on in your Google Cloud project.` | Turn it on there, wait a few minutes, and click **Test**. |
 | `It reaches more than before, so allow its tools again.` | You added a label, a calendar or a file. What you allowed was for less. Allow each tool again. |
+| The bot says that Google does not say who can open a file | Overdeck changes a file only when you can read who can open it. Let the owner of the file connect it, or share it with fewer than 1,000 people. |
+| `… needs the settings …` at the events of an app | Write them behind the name of the event, such as `owner=acme repo=site`. |
 | The bot says a mail or file is outside what you chose | Click **Change what it reaches** or **Choose files**. |
 | `Overdeck was away for too long` at a mail account | Google could not say any more which mail came meanwhile. No rule ran for it. Look at that time in Gmail. The note goes after a week. |
 | The service does not say whether a step was done | Look there first. Overdeck does not do it a second time. |

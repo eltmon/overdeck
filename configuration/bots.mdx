@@ -177,7 +177,8 @@ each tool of it.
 3. Sign in on the page of the service. This gives the bot nothing yet.
 4. Click **Allow a tool**, and choose what the bot may use.
 
-For example, allow `Release Echo` to search mail with the label `For Echo` and to write drafts. It writes an answer to each such mail as a draft. Sending it
+For example, allow `Release Echo` to search mail with the label `For Echo` and to write drafts. Ask it in its chat to answer such a mail, and it writes a draft.
+To get a draft for each new mail, also [make a rule](/configuration/triggers) for **New mail** with the same bot and project. Sending a draft
 waits for you: you read the recipients and the whole text, then click **Approve once** or **Deny**. Somebody who may ask the bot cannot approve it.
 
 The bot can also ask for an account in a chat. Only the card with **Set it up** is such a request. Text that looks like one has no buttons.
