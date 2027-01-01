@@ -2994,8 +2994,7 @@ scheduled-message patrol leaves these rows alone. The column `conversations.awai
 Every write of an attempt has `WHERE awaiting_start = <token>`, so an attempt that a stop or another server replaced
 can write and paste nothing.
 
-**The account** (PAN-8316). A first message of the simple view that brings no choice of a model is stored as
-`ask-account`. The driver asks `decideStartAccount` (`src/lib/overdeck/start-account.ts`) before it checks or installs
+**The account** (PAN-8316). A first message of the simple view is stored as `ask-account`. The driver asks `decideStartAccount` (`src/lib/overdeck/start-account.ts`) before it checks or installs
 anything; without an answer `startWait` has the action `account`. `POST /api/start-account` takes `account` (`claude`,
 `chatgpt`, `google`, or `null` for "Use another account") and optionally `conversation`. It refuses first, then writes
 `models.default_conversation_model` in `config.yaml` and the chosen account, then gives the row the program, the model and
