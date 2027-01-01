@@ -27,6 +27,7 @@ let blocked: string[];
 let posts: { url: string; body: unknown }[];
 let failing: string | null;
 let choice: () => Response;
+let resumed: () => Response | Promise<Response>;
 const everything = vi.fn();
 
 beforeEach(() => {
@@ -35,6 +36,7 @@ beforeEach(() => {
   posts = [];
   failing = null;
   choice = () => Response.json({ model: 'claude-opus-5-5', waiting: null });
+  resumed = () => Response.json({ name: 'conv-1' });
   everything.mockClear();
   popoutTerminal.mockClear();
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -45,7 +47,7 @@ beforeEach(() => {
       if (url === '/api/start-account') return choice();
       if (url.startsWith('/api/prereqs/terminals/')) return Response.json({ sessionName: 'setup' });
       if (url.startsWith('/api/prereqs/installs/')) return Response.json({ block: null, job: { state: 'idle' } });
-      return Response.json({ name: 'conv-1' });
+      return resumed();
     }
     if (url === '/api/prereqs/installs') {
       return Response.json({ targets: Object.fromEntries(NAMES.map((name) => [name, { block: blocked.includes(name) ? 'unsupported-platform' : null, job: jobs[name] ?? { state: 'idle' } }])) });
@@ -144,10 +146,13 @@ describe('WaitingMessage', () => {
   });
 
   it('resumes the conversation once with "Try again"', async () => {
+    let reply = (_response: Response) => {};
+    resumed = () => new Promise<Response>((resolve) => { reply = resolve; });
     show({ state: 'failed', action: { kind: 'retry' } });
     press('Try again');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled());
     press('Try again');
+    reply(Response.json({ name: 'conv-1' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled());
     expect(posts.map(({ url }) => url)).toEqual(['/api/conversations/conv-1/resume']);
   });
