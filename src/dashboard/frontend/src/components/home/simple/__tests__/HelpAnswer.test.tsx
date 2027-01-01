@@ -25,7 +25,7 @@ let targets: Record<string, unknown>;
 let answers: Record<string, () => Response>;
 let defaultHarness: string | null;
 let signIn: SignInState;
-const OPEN_RUN = { state: 'open', offline: false, page: null } as const;
+const OPEN_RUN = { state: 'open', offline: false, page: null, codeSent: false } as const;
 let startAccount: Partial<StartAccountReport> | undefined;
 const onBack = vi.fn();
 

@@ -200,21 +200,27 @@ function screenEnv(): Record<string, string> {
 }
 
 /**
+ * No page opens on the screen of the server: nobody sits there (PAN-8447). The tmux server has variables of its own, so
+ * leaving them out is not enough.
+ */
+const NO_SCREEN_ENV = { DISPLAY: '', WAYLAND_DISPLAY: '', BROWSER: 'true' };
+
+/**
  * PAN-6058: open a dashboard terminal running a fixed sign-in command (the
  * CLI's own login writes its credentials; Overdeck never does). The session
  * keeps the `reauth-` prefix, so `/ws/terminal` admits it only with the
  * one-time cookie this returns. `command` must be built on the server from a
  * fixed table; no request text may reach it. `hidden`: nobody looks at it, and the
- * command opens the page in the browser itself (PAN-8317).
+ * command opens the page in the browser itself (PAN-8317), or with `screen: false` opens none.
  */
 export async function startAuthTerminal(
   command: string,
-  { hidden = false }: { hidden?: boolean } = {},
+  { hidden = false, screen = true }: { hidden?: boolean; screen?: boolean } = {},
 ): Promise<{ sessionName: string; cookie: string }> {
   cleanupExpiredReauthSessions();
   const { sessionName, terminalToken } = generateReauthSession('plan-usage-sign-in', hidden ? HIDDEN_AUTH_TERMINAL_PREFIX : undefined);
   try {
-    const env = { PATH: await signInPath(), ...(await claudeProgramEnv()), ...(hidden ? screenEnv() : {}) };
+    const env = { PATH: await signInPath(), ...(await claudeProgramEnv()), ...(!screen ? NO_SCREEN_ENV : hidden ? screenEnv() : {}) };
     await openDashboardTerminal({ name: sessionName, cwd: homedir(), command, env });
   } catch (err) {
     reauthSessions.delete(sessionName);

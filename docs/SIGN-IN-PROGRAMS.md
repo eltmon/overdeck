@@ -1,7 +1,8 @@
 # What the sign-in programs print and ask
 
 Overdeck signs in with the provider's own program: Claude Code, Codex or Antigravity (`agy`). It runs the program
-without a window where the program needs no answer in its terminal (PAN-8317). This page says what each program does on
+without a window where the program needs no answer in its terminal (PAN-8317), or only the code from the page, which
+Overdeck hands to it (PAN-8447). This page says what each program does on
 each system, and what proved it. `src/dashboard/server/services/setup-sign-in.ts` rests on it.
 
 A cell names its proof:
@@ -67,7 +68,8 @@ the sign-ins of Claude Code and Codex too ([WINDOWS.md](./WINDOWS.md)). There is
 ## Without a screen
 
 The commands are `claude auth login --claudeai`, `codex login --device-auth` and `agy login --no-browser`. Linux, with
-the versions and the date from above; macOS and Windows always have a screen for Overdeck.
+the versions and the date from above. Overdeck also takes this way on macOS, on Windows and on a computer with a screen
+when the person sits at another computer, because a page that opens at the server does not reach them.
 
 | | Claude Code | Codex | agy |
 | --- | --- | --- | --- |
@@ -77,6 +79,27 @@ the versions and the date from above; macOS and Windows always have a screen for
 | Ctrl+C | exit 130 | ends by the signal | exit 1 |
 | No network | not proved | exit 1 (by hand) | not proved |
 | Good end | not proved | not proved | not proved |
+
+## With a code
+
+What Claude Code and agy do with the code that a person copies from the page, without a screen. The probe types two
+made-up codes: a wrong one, and one without the part after its `#`. Codex wants no code.
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Claude Code: a wrong code | exit 1, [run][codes] | exit 1, [run][codes] | exit 1, [run][codes] |
+| Claude Code: a code without its `#` part | says so and asks again, [run][codes] | says so and asks again, [run][codes] | says so and asks again, [run][codes] |
+| Claude Code: a page opens, with a screen and `BROWSER=true` | no, [run][codes] | no, [run][codes] | no, [run][codes] |
+| agy: a wrong code | exit 1, [run][codes] | exit 1, [run][codes] | exit 1, [run][codes] |
+| agy: a code without `#` | exit 1, as for any wrong code, [run][codes] | exit 1, as for any wrong code, [run][codes] | exit 1, as for any wrong code, [run][codes] |
+| Good end, for both | not proved | not proved | not proved |
+
+[codes]: https://github.com/eltmon/overdeck/actions/runs/53204407718
+
+The run is of 2027-01-01, with Claude Code 2.1.358 and agy 1.6.7. On macOS and Windows Claude Code opens its page also
+without a screen, unless `BROWSER=true` is set. Overdeck sets it, so no page opens at the server.
+
+On Linux both programs also took the same codes from a real tmux, pasted as Overdeck pastes them (by hand).
 
 ## The lines
 
@@ -90,6 +113,9 @@ claude auth login --claudeai
   https://claude.ai/oauth/authorize?…
   Paste code here if prompted >
   Couldn't log in: No authorization code received                  (refused)
+  Finishing sign-in…                                               (after a code)
+  Couldn't log in: That code wasn't accepted. It may be …          (a wrong code)
+  That doesn't look like the full code. Copy all of it, …          (a code without its # part; it asks again)
 
 codex login
   Starting local login server on http://localhost:1455.
@@ -121,15 +147,23 @@ agy login --no-browser
   Open this URL in a browser to sign in with Google:
   https://accounts.google.com/o/oauth2/auth?…
   Paste the authorization code (or full callback URL) and press enter:
+  <the typed code, on a line of its own>
+  E0101 … unified_oauth.go:278] unifiedOAuth: token exchange failed (a wrong code)
+  Error: token exchange failed: oauth2: "invalid_grant" …          (a wrong code)
 ```
 
 ## What follows from it
 
-- The address that Claude Code prints is for a code, so Overdeck never shows it. "Open the page again" starts the
-  program again.
+- The address that Claude Code prints is for a code, so Overdeck shows it only together with the field for the code.
+  With a screen, "Open the page again" starts the program again.
 - No program asks a question of its own on any system before the browser answers, so none keeps its window there
   (`WINDOW_ONLY` in `setup-sign-in.ts` is empty).
 - agy lives on without its terminal on Linux and macOS, so Overdeck ends a sign-in with Ctrl+C first and
   closes the terminal after that.
 - Codex uses port 1455 for every sign-in: a second `codex login` ends the first one (by hand).
-- Claude Code and agy have no way without a screen that needs no answer, so there the window stays.
+- Claude Code and agy have no way without a screen that needs no answer. There Overdeck shows the address and a field,
+  and hands the code to the program. The window stays only for a question that Overdeck does not know.
+- Claude Code asks for a code a second time, where agy ends. Overdeck treats both as a code that did not work, and the
+  next try starts the program again, with a new address.
+- A system on which a typed code does not reach a program goes into `WINDOW_WITHOUT_SCREEN` in `setup-sign-in.ts`. It
+  keeps its window there.
