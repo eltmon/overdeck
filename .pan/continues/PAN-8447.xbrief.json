@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8447",
   "created": "2027-01-01T21:16:37.652Z",
-  "updated": "2027-01-01T21:26:32.413Z",
+  "updated": "2027-01-01T21:26:40.584Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "code-hand-over.ac5": {
       "status": "completed",
       "doneAt": "2027-01-01T21:26:32.412Z"
+    },
+    "link-and-field": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8447",
+      "claimedAt": "2027-01-01T21:26:40.584Z"
     }
   }
 }
