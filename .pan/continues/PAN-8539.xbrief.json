@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8539",
+  "created": "2027-01-02T10:01:25.724Z",
+  "updated": "2027-01-02T10:01:25.724Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "guard-late-requests": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8539",
+      "claimedAt": "2027-01-02T10:01:25.724Z"
+    }
+  }
+}
