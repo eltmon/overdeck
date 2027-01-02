@@ -440,7 +440,7 @@ The operator can tie a Slack channel or a Google Chat space (a **place**) to one
 | `chat-tie-resend.ts` | The last 20 answers of a tied conversation, to send one again (PAN-7990) |
 | `chat-tie-turn.ts` | Whether anything else spoke to the model in that turn, read from the transcript itself |
 | `chat-status-line.ts` | The one status line of a question: post it, delete it, and what is kept of it (PAN-8249, PAN-8484). The approval gate and the runner share it |
-| `chat-tie-text.ts` | Every line a place can get, the line that names a question, and the message that the conversation gets, with what its writer may ask for (PAN-8477) |
+| `chat-tie-text.ts` | Every line a place can get, the line that names a question, and the message that the conversation gets, with what its writer may ask for (PAN-8477). `workOffer` is the paragraph that tells the conversation to take a general yes of the operator and to name the switch once; it stands only while the switch is off |
 
 [`chat-ties.ts`](../src/dashboard/server/routes/chat-ties.ts) in `routes/` serves `GET` and `POST /api/anywhere/chat-ties`, `DELETE …/:id`, and `GET` and `POST …/:id/answers`. All are admin-only without a `route-scopes.ts` row, so no agent token can tie a conversation. Each row has `queue`: the waiting messages, oldest first, with writer, first words and time (PAN-8249). The line above the message box and `pan integrations connections` show them, because the place hears nothing of the waiting. A second tie on a place answers `409 place_tied` unless the body has `replace: true`.
 

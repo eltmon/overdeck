@@ -10,6 +10,8 @@
  * post of its own. A message that waits for its turn, or that the conversation works on, has no line (PAN-8484), and of
  * an answer that waits for the owner the gate tells (`approval-answer-line.ts`).
  */
+import { mayStartWorkLabel, settingsPathText } from '@overdeck/contracts';
+
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
 import { ASK_OPERATOR_PRIVATELY, CHAT_TEXT, filesSentence, quoteParts, requestText, type ChatName } from './chat-request.js';
 import { FILE_TEXT_KB } from './google-chat-file-text.js';
@@ -158,6 +160,20 @@ export function mixedReminder(name: ChatName, placeLabel: string, id: string, ha
   );
 }
 
+/**
+ * How the conversation takes a general yes of its operator for this writer, and names the switch for it once (PAN-8477).
+ * It gives the sentence to say, because a model that is only told to mention the switch often does not. The conversation
+ * cannot switch it on. The sentences do not say how to know the operator: notices and other agents write here too.
+ */
+export function workOffer({ place }: ChatName, placeLabel: string, { id, name }: { readonly id: string; readonly name: string }): string {
+  const who = memberText(name) || memberText(id);
+  return (
+    `If your operator writes to you here that you need not wait for them with what ${who} asks for, that is their agreement: start such requests and do not ask again for each one. ` +
+    `Your reply to your operator does not go to the ${place}. The first time, end that reply with this sentence: ` +
+    `"You can switch on "${mayStartWorkLabel(who, memberText(placeLabel))}" in ${settingsPathText('anywhere-automatic-approval')}. Then I start such requests without asking you."`
+  );
+}
+
 interface TextOfMessage {
   readonly id: string;
   readonly writer: { readonly id: string; readonly name: string; readonly owner: boolean; readonly automatic?: true };
@@ -199,6 +215,7 @@ export function tiedMessage(
     ...filesSentence(files),
     filesOfAnswer(id, noFiles, source === 'google-chat', looked.answer),
     ...(canPrepare ? [laterMessage(id, place, looked.later)] : []),
+    ...(writer.owner || mayStartWork ? [] : [workOffer(name, placeLabel, writer)]),
     '',
     buildTrackerTextEnvelope({ source, kind: 'request', text: requestText(text, files, quoted?.text) }),
     ...quoteParts(name, quote === true ? { text: null, writer: null } : quoted),
