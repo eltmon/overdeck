@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8472",
   "created": "2027-01-02T07:33:07.976Z",
-  "updated": "2027-01-02T07:47:37.569Z",
+  "updated": "2027-01-02T07:47:38.160Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,6 +104,11 @@
     "parked-by.ac4": {
       "status": "completed",
       "doneAt": "2027-01-02T07:47:37.569Z"
+    },
+    "closing-check": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8472",
+      "claimedAt": "2027-01-02T07:47:38.160Z"
     }
   }
 }
