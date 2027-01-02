@@ -40,6 +40,7 @@ import { BrowserRenderError, type ServerBrowserError, toServerBrowserError } fro
 import type { BrowserHostInternals, ServerTab } from '../host-types.js';
 import type { ServerBrowserDeps } from '../server-browser-deps.js';
 import type { LinkedPolicyClass } from '../network/linked-socks.js';
+import { defaultNavigationPolicyInput, partitionBlockPatterns, type NavigationPolicyInput } from '../navigation-policy.js';
 import { connectDesktopPage, INCOGNITO_BROWSER_PROFILE_ID } from '../server-browser-contexts.js';
 import { getOverdeckHome } from '../../paths.js';
 import { createCookieMirror, setActiveCookieMirror, type MirrorContext } from './cookie-mirror.js';
@@ -118,6 +119,8 @@ export interface DesktopTabsDeps {
     readonly portFor: (environmentId: string, policyClass: LinkedPolicyClass) => Promise<number>;
     readonly release: (environmentId: string, policyClass: LinkedPolicyClass) => void;
   };
+  /** The address rules each native partition gets (PAN-8474); absent in hand-built test deps: the live policy. */
+  readonly navigationPolicy?: () => Promise<NavigationPolicyInput>;
   /** P1's crash replacement (recovery.ts `onCrash`), which reopens a native tab natively. */
   readonly onCrash: (tab: ServerTab) => void;
   /** D-8: the engine's scratch page (starting an installed engine), for a native tab's helper pages. */
@@ -212,6 +215,7 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
     const { tabId, profileId, executionHost } = snapshot;
     const config = deps.readConfig();
     const environmentId = executionHost.kind === 'linked' ? executionHost.environmentId : null;
+    const blockedUrls = partitionBlockPatterns(await (deps.navigationPolicy ?? defaultNavigationPolicyInput)(), profileId);
     const policyClass: LinkedPolicyClass = openers.get(tabId) === 'agent' ? 'agents' : 'default';
     const socksPort = environmentId !== null && deps.linkedProxy ? await deps.linkedProxy.portFor(environmentId, policyClass) : null;
     let released = false;
@@ -233,6 +237,7 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
               environmentId,
               incognito: profileId === INCOGNITO_BROWSER_PROFILE_ID,
               proxy: socksPort === null ? null : { socksPort },
+              blockedUrls,
             },
             zoomFactor: (snapshot.zoomPercent ?? config.defaultZoom) / 100,
             colorScheme: snapshot.appearance ?? config.defaultAppearance,
@@ -467,6 +472,7 @@ export function desktopTabsOf(
     readConfig: deps.readConfig,
     connect: deps.connectDesktopPage ?? connectDesktopPage,
     ...(deps.linkedProxy ? { linkedProxy: deps.linkedProxy } : {}),
+    ...(deps.navigationPolicy ? { navigationPolicy: deps.navigationPolicy } : {}),
     ...hooks,
     ...(deps.agentTabsNative === undefined ? {} : { agentTabsNative: deps.agentTabsNative }),
     cookieMirrorDir: deps.cookieMirrorDir ?? (() => joinPath(getOverdeckHome(), 'browser', 'cookie-mirror')),

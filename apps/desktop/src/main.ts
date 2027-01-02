@@ -560,7 +560,7 @@ export function setNativePermissionAsker(asker: typeof askServerPermission): voi
 /** D-3: the desktop end of the browser channel; server.ts connects it to each server child. */
 export const desktopBrowserHost = createDesktopBrowserHost({
   renderer: nativeRendererPort(() => mainWindow),
-  preparePartition: (partition, proxy) => browserSessions.prepare(partition, { proxy }),
+  preparePartition: (partition, options) => browserSessions.prepare(partition, options),
   touchIdPasskeys: () => touchIdPasskeys,
   permissions: (name, action, params) => browserSessions.permissions(name, action, params),
   cookies: createGuestCookies({
