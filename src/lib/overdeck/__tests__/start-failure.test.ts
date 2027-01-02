@@ -32,6 +32,8 @@ describe('explainStartFailure', () => {
   it.each([
     [`${exited}\n\nError: Cannot find module 'C:\\x\\dist\\codex-app-server-host.js'`, 'a part of Overdeck is missing', true],
     [`${exited}\n\nError [ERR_MODULE_NOT_FOUND]: Cannot find package 'ws' imported from /app/node_modules/@overdeck/core/dist/acp-host.js`, 'a part of Overdeck is missing', true],
+    [`${exited}\n\nError: Cannot find module 'C:\\Users\\O'Brien\\Overdeck\\resources\\dist\\codex-app-server-host.js'`, 'a part of Overdeck is missing', true],
+    [`${exited}\n\nError [ERR_MODULE_NOT_FOUND]: Cannot find module '/Applications/Overdeck.app/Contents/Resources/dist/a-1.js' imported from /Applications/Overdeck.app/Contents/Resources/dist/acp-host.js`, 'a part of Overdeck is missing', true],
     ["Timed out waiting for Codex.\n\nError: Cannot find module '/home/j/hooks/dist/notify.js'\n  code: 'ERR_MODULE_NOT_FOUND'", 'did not answer in time', false],
     ['Timed out waiting for Codex.\n\nmy-plugin requires Node.js 24 or newer', 'did not answer in time', false],
     [`${exited}\n\nError loading config.toml: too few unicode value digits`, 'cannot read its settings file', false],
@@ -98,6 +100,34 @@ describe('startFailureText', () => {
     expect(text).toMatch(/^It exited before readiness\.\n\n/);
     expect(text).not.toContain(secret);
     expect(text).toContain('~/x');
+  });
+
+  // No known shape, as a gateway or an MCP server hands them out.
+  const OPAQUE = 'f3A9kQ7zLm2XvB8nR4tY';
+  it.each([
+    `request failed: Authorization: Bearer ${OPAQUE}`,
+    `headers: {"authorization":"Bearer ${OPAQUE}","accept":"*/*"}`,
+    `body: "{\\"Authorization\\":\\"Bearer ${OPAQUE}\\"}"`,
+    `Authorization: Basic ${OPAQUE}==`,
+    `authorization: ${OPAQUE}`,
+    `the server refused bearer ${OPAQUE}.`,
+    `{"api_key":"${OPAQUE}","model":"m"}`,
+    `{ 'x-api-key': '${OPAQUE}' }`,
+    `{"accessToken": "${OPAQUE}\\"${OPAQUE}"}`,
+    `{"client_secret":"${OPAQUE}`,
+  ])('hides the secret in %s', async (line) => {
+    writeStderr(`first\n${line}\nlast`);
+    const output = await readLaunchOutput(SESSION, STARTED, noPane);
+    for (const text of [output, startFailureText(line, ''), startFailureText('It exited.', output)]) {
+      expect(text).not.toContain(OPAQUE);
+      expect(text).toContain('[REDACTED]');
+    }
+    expect(output).toMatch(/^first\n[^]*\nlast$/);
+  });
+
+  it('leaves text without a secret as it is', () => {
+    const text = 'HTTP 401: bearer auth is off\n{"error":"no such model","tokens":12}\nauthorization failed';
+    expect(startFailureText(text, '')).toBe(text);
   });
 
   it('does not repeat output that the cause already holds', () => {

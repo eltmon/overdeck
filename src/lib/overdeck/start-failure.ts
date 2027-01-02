@@ -52,7 +52,23 @@ async function readHostErrors(session: string, since: number): Promise<string> {
   return (await stat(file)).mtimeMs >= since - 1_000 ? await readFile(file, 'utf8') : '';
 }
 
-const redact = (text: string): string => redactBundleText(text, { kind: 'text', home: homedir() });
+/** `Authorization: <scheme> <value>` and `Bearer <value>`, also inside JSON, where the quotes can have a backslash. */
+const AUTH_HEADER = /(\bauthorization[\\"']*\s*[:=]\s*[\\"']*)(?:(bearer|basic|token)\s+)?[^\s"',;\\]+/gi;
+const BEARER = /\b(bearer\s+)[^\s"',;\\]{8,}/gi;
+/** `"api_key": "<value>"`. The value ends at a quote that closes it, or at the next space when the line was cut. */
+const QUOTED_SECRET = /((?:api[_-]?key|private[_-]?key|token|secret|passw(?:or)?d|credential|cookie)[\w-]{0,40}[\\"']+\s*[:=]\s*[\\"']+)(?:[^\n]{0,4096}?(?=\\*["'](?:[\s,;:}\])]|$))|\S+)/gim;
+
+/**
+ * A failed start is stored, logged and shown, so a secret without a known shape must go too. These rules are not in
+ * `redactSensitiveText`: others use that one on prose, where "bearer authentication" is no secret.
+ */
+export function withoutSecrets(text: string): string {
+  const withoutNamed = text
+    .replace(AUTH_HEADER, (_all, before: string, scheme?: string) => `${before}${scheme ? `${scheme} ` : ''}[REDACTED]`)
+    .replace(BEARER, '$1[REDACTED]')
+    .replace(QUOTED_SECRET, '$1[REDACTED]');
+  return redactBundleText(withoutNamed, { kind: 'text', home: homedir() });
+}
 
 /** What the tool wrote last in the launch that began at `since`, without secrets; '' when it left nothing. Never throws. */
 export async function readLaunchOutput(
@@ -64,14 +80,14 @@ export async function readLaunchOutput(
   const errors = await Promise.all([readHostErrors(session, since).catch(none), readCodexErrors(session, since).catch(none)]);
   const text = errors.filter((part) => part.trim()).join('\n') || await readPane(session, MAX_LINES).catch(none);
   // Redacted before it is cut: half a token no longer looks like one.
-  const lines = redact(stripVTControlCharacters(text)).split('\n').map((line) => line.trimEnd()).filter(Boolean);
+  const lines = withoutSecrets(stripVTControlCharacters(text)).split('\n').map((line) => line.trimEnd()).filter(Boolean);
   return lines.slice(-MAX_LINES).join('\n').slice(-MAX_CHARS);
 }
 
 /** The text for `spawn_error`, without secrets and without the name of the user's folder. */
 export function startFailureText(cause: string, output: string): string {
   const text = output && !cause.includes('Last output:') ? `${cause}\n\n${output}` : cause;
-  return redact(text);
+  return withoutSecrets(text);
 }
 
 export interface StartFailure {
@@ -89,8 +105,8 @@ interface Cause {
 
 /** A module of Overdeck itself: one of its host programs, or one that its own code imports. Not one of the person's hooks. */
 const MISSING_PART = new RegExp([
-  String.raw`Cannot find module '[^'\n]*[\\/]dist[\\/](?:codex-app-server|acp|prime-agent)-host\.js'`,
-  String.raw`Cannot find (?:module|package) '[^'\n]*' imported from [^\n]*(?:@overdeck[\\/]core|Overdeck[\\/]resources)[\\/]dist[\\/]`,
+  String.raw`Cannot find module '[^\n]*[\\/]dist[\\/](?:codex-app-server|acp|prime-agent)-host\.js'`,
+  String.raw`Cannot find (?:module|package) '[^\n]*' imported from [^\n]*(?:@overdeck[\\/]core|Overdeck(?:\.app[\\/]Contents)?[\\/]resources)[\\/]dist[\\/]`,
 ].join('|'), 'i');
 
 /** The first match wins. */

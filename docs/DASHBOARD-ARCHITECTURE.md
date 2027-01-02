@@ -3135,6 +3135,7 @@ resumed a stopped start. A message that is left resumes the session by its own d
 
 **Why a start failed (PAN-8476).** `spawn_error` has what Overdeck saw and, after an empty line, what the tool wrote last
 in this launch: the last 20 lines, at most 2,000 characters, without secrets and without the path of the home folder.
+For Claude Code the first part already has its last five lines, so nothing follows.
 `explainStartFailure` (`src/lib/overdeck/start-failure.ts`) makes the line of `startWait` of it: one sentence that says why
 and what to do. It is computed from the row, so a restart of Overdeck changes nothing. **Show details** on the card shows
 the whole text. To add a known cause, add a row to `CAUSES` there.
