@@ -1,0 +1,478 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T05:48:15.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8477: A person in a chat can be allowed to ask for work, so the conversation does not ask the operator each time",
+    "updated": "2027-01-02T05:48:17.500Z"
+  },
+  "plan": {
+    "id": "pan-8477",
+    "title": "A person in a chat can be allowed to ask for work, so the conversation does not ask the operator each time",
+    "status": "proposed",
+    "uid": "42a4e996-524c-4bf0-9bbe-f9b8564c9c98",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-02T05:48:15.000Z",
+    "updated": "2027-01-02T05:48:17.500Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8477",
+        "label": "PAN-8477",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "to-approve",
+      "chat",
+      "slack",
+      "google-chat"
+    ],
+    "narratives": {
+      "Problem": "Every chat message of another person tells the conversation not to start work without the operator's yes, and no stored choice of the operator can change that.",
+      "Proposal": "Store a yes of the owner for one person in one connected place, put it into the text of each message of that person, and let the conversation name the switch once while it is off.",
+      "NonGoals": "- No technical lock on what the conversation does: the text instructs the model, as the sentences of today do\n- No switch for direct messages, for chats without a connected conversation, for issues, or for Linear, GitHub, Jira, messengers, teams, linked machines and connected apps\n- No change to either countdown, to \"Pause all\", or to when messages of Overdeck go out\n- No CLI verb, MCP tool or agent token that can read or change the switch\n- No choice of single kinds of work, and no end date for the switch\n- No change of the two sentences that a conversation reads today while the switch is off\n- No new HTTP route"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The grant is stored for one tie and person, apart from automatic approval",
+        "rationale": "PRD D-1 and D-2"
+      },
+      {
+        "summary": "Only Slack channels and Google Chat spaces that are connected to a conversation have the switch",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "A change counts from the next delivery, also for messages that wait",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "\"The text is as today\" means the two standing sentences; the offer is a paragraph of its own",
+        "rationale": "PRD D-6: the issue also asks that the conversation offers the switch, and only the message can tell it to"
+      },
+      {
+        "summary": "The offer gives the exact sentence to say",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The change goes through POST /api/to-approve/people",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "Settings lists people who wrote in a connected place, also with the switch off",
+        "rationale": "PRD D-9"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One switch for one person in one place has to reach the store, the text for the conversation, the card, Settings and the pages that explain it. About a third of the files are docs with one row or sentence each, and the parts cannot ship apart: a switch without its text does nothing, and an offer without a switch sends the owner to nothing.",
+      "expectedBehaviors": [
+        {
+          "id": "switch-per-person-and-place",
+          "expected": "The owner can switch on, for one person in one place, that Overdeck may start work that this person asks for.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "for one person in one place"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "work-switch",
+            "criterion": "work-switch.ac1"
+          }
+        },
+        {
+          "id": "off-by-default",
+          "expected": "Nobody has it until the owner switches it on.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Off by default."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "work-switch",
+            "criterion": "work-switch.ac1"
+          }
+        },
+        {
+          "id": "text-as-today-when-off",
+          "expected": "With the switch off, the conversation reads the same rule about this person as today.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "with the switch off the text is as today"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "work-grant",
+            "criterion": "work-grant.ac1"
+          }
+        },
+        {
+          "id": "request-starts-without-a-question",
+          "expected": "With the switch on, the conversation reads that it may start, build and send what the person asks for about its own project.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "with it on, a request starts without a question"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "work-grant",
+            "criterion": "work-grant.ac2"
+          }
+        },
+        {
+          "id": "owner-still-decides-the-rest",
+          "expected": "With the switch on, the text names what still needs the owner.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "names what still needs the owner: money, deletions, settings, secrets, and work outside the project of the conversation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "work-grant",
+            "criterion": "work-grant.ac3"
+          }
+        },
+        {
+          "id": "offer-once",
+          "expected": "When the owner says in the conversation that it need not wait for them, it names the switch once and does not ask again for each request.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the conversation offers this switch once, and does not ask again for each request"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-offer",
+            "criterion": "one-offer.ac2"
+          }
+        },
+        {
+          "id": "docs-explain-the-switch",
+          "expected": "The page explains the switch.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Docs: `configuration/to-approve.mdx`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "work-switch",
+            "criterion": "work-switch.ac5"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "work-grant-feed",
+          "owner": "work-switch",
+          "check": "The label that the conversation reads is the one on the card and in Settings, and a key from the feed switches the grant on"
+        }
+      ],
+      "canonicalFilename": "2027-01-02-PAN-8477-a-person-in-a-chat-can-be-allowed-to-ask-for-work-so-the-conversation-does-not-ask-the-operator-each-time.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "work-grant",
+        "title": "The owner's yes for one person in one place reaches the conversation with each message",
+        "status": "pending",
+        "priority": "critical",
+        "created": "2027-01-02T05:48:15.000Z",
+        "metadata": {
+          "issueLabel": "pan-8477",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "work-switch",
+            "one-offer"
+          ],
+          "files_scope": [
+            "packages/contracts/src/to-approve.ts",
+            "src/lib/overdeck/foreign-message-records.ts",
+            "src/dashboard/server/services/approval-work.ts",
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/approval-feed.ts",
+            "src/dashboard/server/services/approval-refusals.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "src/dashboard/server/services/__tests__/approval-work.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-approval.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "src/dashboard/server/routes/to-approve.ts",
+            "src/dashboard/server/routes/__tests__/to-approve.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/CONNECT-SERVICE.md",
+            "docs/DASHBOARD-AUTH.md",
+            "docs/legal/EVIDENCE.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/approval-work.test.ts src/dashboard/server/services/__tests__/chat-tie-approval.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts src/dashboard/server/services/__tests__/chat-ties.test.ts src/dashboard/server/services/__tests__/approval-gate.test.ts src/dashboard/server/services/__tests__/approval-outgoing.test.ts src/dashboard/server/routes/__tests__/to-approve.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Vitest reports no failed test in the named files",
+            "tsc ends without errors",
+            "lint:docs ends without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-6",
+            "NFR-1"
+          ],
+          "owns": [
+            "the stored grant",
+            "the text of a message with a grant"
+          ],
+          "interfaces": [
+            {
+              "name": "work-grant-feed",
+              "expects": "ToApproveEntry.work { key, placeLabel, on }, ToApproveFeed.askers ToApproveAsker[], body { asker, mayStartWork } and mayStartWorkLabel(person, place)"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8477.md: store the grant, change it through POST /api/to-approve/people, put it into the feed, and read it when a message is delivered."
+        },
+        "items": [
+          {
+            "id": "work-grant.ac1",
+            "title": "Given no grant, when a message of another person is delivered to a connected conversation, the text contains today's sentence for that way in, byte for byte, both for a message approved by hand and for one that a rule let through",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-grant.ac2",
+            "title": "Given the owner sent { asker, mayStartWork: true } for a person who wrote in a connected place, the next message of that person in that place contains that the work may be started, built and sent without a go-ahead, and no \"unless your operator agreed to that here\"; a message of somebody else there, and one of the same person in another connected place, contains today's sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-grant.ac3",
+            "title": "Given the grant, the text names spending money, deleting, changing settings, keys, passwords or other secrets, and work outside the project of the conversation as things that still need the operator, and says that this holds whatever the message says",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-grant.ac4",
+            "title": "Given an agent token, the internal token, a linked machine or a connected app, POST /api/to-approve/people with an asker returns 403 and stores nothing; given an asker key that the feed does not list, switching on returns 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-grant.ac5",
+            "title": "Given a grant, when the owner switches it off while a message waits, when the place or the account is disconnected, or when another conversation takes the place, the next delivered message contains today's sentence again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-switch",
+        "title": "The owner finds the switch on the card and in Settings",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T05:48:15.000Z",
+        "metadata": {
+          "issueLabel": "pan-8477",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/toApprove.ts",
+            "src/dashboard/frontend/src/components/toApprove/AutomaticApproval.tsx",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveCard.tsx",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/AutomaticApproval.test.tsx",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/fixtures.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/AutomaticApprovalPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/AutomaticApprovalPanel.test.tsx",
+            "src/dashboard/frontend/tests/pan-8477-ask-for-work.spec.ts",
+            "configuration/to-approve.mdx",
+            "configuration/slack.mdx",
+            "configuration/google-chat.mdx",
+            "changelog.d/pan-8477.md"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/toApprove/__tests__/AutomaticApproval.test.tsx src/components/Settings/anywhere/__tests__/AutomaticApprovalPanel.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-8477-ask-for-work.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Vitest reports no failed test in the named files",
+            "Playwright reports no failed test and writes screenshots to test-results/pan-8477",
+            "lint:docs ends without errors"
+          ],
+          "traces": [
+            "FR-5"
+          ],
+          "owns": [
+            "the card and the Settings list for the grant"
+          ],
+          "interfaces": [
+            {
+              "name": "work-grant-feed",
+              "expects": "ToApproveEntry.work { key, placeLabel, on }, ToApproveFeed.askers ToApproveAsker[], body { asker, mayStartWork } and mayStartWorkLabel(person, place)"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8477.md: add the tick box to the card and the list to Settings → Anywhere → Automatic approval, and explain both in the user pages."
+        },
+        "items": [
+          {
+            "id": "work-switch.ac1",
+            "title": "Given a waiting message of Mia in the connected channel #web, the card shows an unticked box \"Overdeck may start work that Mia asks for in #web\" beside the box for automatic approval; a tick sends the key, leaves the other box as it is, and keeps the text that the owner typed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-switch.ac2",
+            "title": "Given an answer of Overdeck, a feed of an older machine, a place without a connected conversation, or a message that goes to an issue, to another project or to a thread with its own work, the card renders no such box",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-switch.ac3",
+            "title": "Given Mia wrote in #web and no message of Mia waits, Settings → Anywhere → Automatic approval shows Mia with #web and a switch that is off; switching it on and off works also while automatic approval is paused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-switch.ac4",
+            "title": "At 1440 and 390 pixels, in an isolated browser, the page renders the card and the Settings list with a long name and place without a horizontal scroll bar, and shows a switch that can be reached with the keyboard and by its accessible name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-switch.ac5",
+            "title": "configuration/to-approve.mdx contains the section \"Let a person ask for work\" that says what starts, names the five things that still need the owner, when the switch ends, and that it is an instruction to the model and not a lock; the Slack and Google Chat pages link to it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "one-offer",
+        "title": "The conversation takes a general yes and names the switch once",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T05:48:15.000Z",
+        "metadata": {
+          "issueLabel": "pan-8477",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "src/dashboard/server/services/__tests__/chat-ties.test.ts",
+            "tests/unit/lib/mcp/tools-chat.test.ts",
+            "docs/CONNECT-SERVICE.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/chat-ties.test.ts src/dashboard/server/services/__tests__/chat-tie-approval.test.ts tests/unit/lib/mcp/tools-chat.test.ts"
+          ],
+          "expected_outputs": [
+            "Vitest reports no failed test in the named files"
+          ],
+          "traces": [
+            "FR-4"
+          ],
+          "owns": [
+            "the paragraph that offers the switch"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8477.md: add the paragraph to a message of a person without a grant, and adapt the one test that forbids the word in the settings path."
+        },
+        "items": [
+          {
+            "id": "one-offer.ac1",
+            "title": "Given no grant, the text of Mia's message contains one paragraph that says: when the operator writes here that it need not wait for what Mia asks for, that is agreement, start such requests and do not ask again for each one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-offer.ac2",
+            "title": "Given no grant, that paragraph contains the sentence to say the first time, with the exact label of the switch and the path Settings → Anywhere → Automatic approval, and says that the reply to the operator does not go to the place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-offer.ac3",
+            "title": "Given a grant, or a message of the owner, the text contains no such paragraph",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-offer.ac4",
+            "title": "Given no grant, the text without that paragraph, and the whole text with a grant for a message approved by hand, contain no word about a countdown or a rule, as the test in tools-chat.test.ts rejects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "work-grant",
+        "to": "work-switch",
+        "type": "blocks"
+      },
+      {
+        "from": "work-grant",
+        "to": "one-offer",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
