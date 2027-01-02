@@ -839,27 +839,6 @@ describe('ConversationList sections (PAN-4639 WI-5)', () => {
     expect(rowByName('snoozed-1')).toBeInTheDocument();
   });
 
-  it('PAN-8429: every child of the tree that has a role is a tree item, with Settled open', () => {
-    renderRows([
-      triageConv(1, 'settled-1', { settledAt: '2026-09-01T00:00:00.000Z' }),
-      triageConv(2, 'snoozed-1', { snoozedUntil: '2099-01-01T00:00:00.000Z' }),
-      triageConv(3, 'inbox-1'),
-    ]);
-    const header = screen.getByRole('button', { name: /Settled · 1/ });
-    fireEvent.click(header);
-    expect(header.parentElement).toHaveAttribute('role', 'treeitem');
-    expect(header.parentElement).not.toHaveAttribute('tabindex');
-
-    const tree = screen.getByRole('tree', { name: 'Conversations' });
-    /** The first element with a role in each branch, as a screen reader finds the children. */
-    const owned = (element: Element): (string | null)[] => [...element.children].flatMap((child) => {
-      const role = child.getAttribute('role') ?? (child.tagName === 'BUTTON' ? 'button' : null);
-      return role && role !== 'presentation' ? [role] : owned(child);
-    });
-    expect(owned(tree).length).toBeGreaterThan(3);
-    expect(new Set(owned(tree))).toEqual(new Set(['treeitem']));
-  });
-
   it('list-sections.ac3: a snoozed row moves to inbox once its wake time passes, driven only by the 30s tick', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-05T10:00:00.000Z'));
@@ -1240,9 +1219,11 @@ describe('ConversationList grouped by project (PAN-5343 H-D3)', () => {
   function renderGrouped(opts?: {
     onOpenProject?: (projectKey: string) => void;
     onSelectConversation?: (name: string | null) => void;
+    extra?: unknown[];
   }) {
     const client = makeClient();
     client.setQueryData(['conversations'], [
+      ...(opts?.extra ?? []),
       projectConv(1, 'beta-1', '/p/beta'),
       projectConv(2, 'none-1', '/tmp/x'),
       projectConv(3, 'alpha-1', '/p/alpha', { isWorking: true }),
@@ -1272,6 +1253,28 @@ describe('ConversationList grouped by project (PAN-5343 H-D3)', () => {
     expect(headers[0]).toHaveTextContent('1 working');
     expect(headers[1]).toHaveTextContent('idle');
     expect(headers[2]).toHaveTextContent('No project');
+  });
+
+  it('PAN-8429: with Needs you, project headers and Settled open, every child of the tree with a role is a tree item', () => {
+    renderGrouped({
+      onOpenProject: vi.fn(),
+      extra: [projectConv(7, 'settled-1', '/p/alpha', { settledAt: '2026-09-01T00:00:00.000Z' })],
+    });
+    const settled = screen.getByRole('button', { name: /Settled · 1/ });
+    fireEvent.click(settled);
+    expect(rowByName('settled-1')).toBeInTheDocument();
+    expect(settled.parentElement).toHaveAttribute('role', 'treeitem');
+    expect(settled.parentElement).not.toHaveAttribute('tabindex');
+
+    const tree = screen.getByRole('tree', { name: 'Conversations' });
+    expect(tree.querySelector('[data-section="needsYou"]')).toHaveAttribute('role', 'treeitem');
+    /** The first element with a role in each branch, as a screen reader finds the children. */
+    const owned = (element: Element): string[] => [...element.children].flatMap((child) => {
+      const role = child.getAttribute('role') ?? (child.tagName === 'BUTTON' ? 'button' : null);
+      return role && role !== 'presentation' ? [role] : owned(child);
+    });
+    expect(owned(tree).length).toBeGreaterThan(8);
+    expect(new Set(owned(tree))).toEqual(new Set(['treeitem']));
   });
 
   it('renders a needs-you row once, above the first project header, with its project mark', () => {

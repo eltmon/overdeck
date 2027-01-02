@@ -580,6 +580,21 @@ describe('Smart workspace field (PAN-4281 FR-12)', () => {
     expect(currentIntent.setParentBranch).not.toHaveBeenCalled();
   });
 
+  it('names the suggestion that the arrow keys chose, and none while the list is closed (PAN-8429)', () => {
+    withResolved({ branchCandidates: ['fix-login', 'fix-logout'] });
+    typeInto('fix');
+    const field = screen.getByRole('combobox', { name: 'Workspace name' });
+    expect(field).not.toHaveAttribute('aria-activedescendant');
+
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    expect(field.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'Start from branch fix-logout' }).id);
+
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(field).not.toHaveAttribute('aria-activedescendant');
+  });
+
   it('shows the branch the isolated worktree will get', () => {
     currentIntent = {
       ...makeIntent('project'),
