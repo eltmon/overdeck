@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8320",
   "created": "2027-01-02T07:02:35.311Z",
-  "updated": "2027-01-02T07:12:40.447Z",
+  "updated": "2027-01-02T07:30:52.827Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -91,6 +91,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-8320",
       "claimedAt": "2027-01-02T07:12:40.447Z"
+    },
+    "windows-trial": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8320",
+      "claimedAt": "2027-01-02T07:30:52.827Z"
     }
   }
 }
