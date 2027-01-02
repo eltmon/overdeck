@@ -13,7 +13,6 @@
 import { useSyncExternalStore } from 'react';
 
 import type { Tab } from '../../components/Header';
-import { isExperimentalTab } from '../experimentalFeatures';
 import { NO_WORK_FILTERS, WORK_FILTER_PARAMS, readWorkFilters, writeWorkFilters, type WorkFilters, type WorkShow } from './workFilters';
 
 export type WorkView = 'board' | 'list' | 'merge' | 'analytics' | 'feedback';
@@ -123,11 +122,6 @@ export function lastWorkUrl(): string | null {
   } catch {
     return null;
   }
-}
-
-/** Experimental tabs bounce to Home when the setting is off, except work tabs (D-7). */
-export function bouncesWhenExperimentalOff(tab: Tab): boolean {
-  return isExperimentalTab(tab) && !isWorkTab(tab);
 }
 
 /** Build a link into Work, e.g. from ProjectHome or a conversation (D-11); `tab` opens the issue drawer on that tab (PAN-6515), `show` chooses what Work shows (PAN-8035). */

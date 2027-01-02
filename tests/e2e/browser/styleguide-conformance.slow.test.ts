@@ -248,10 +248,7 @@ async function newContext(options: RouteOptions = {}): Promise<BrowserContext> {
         summary: { active: 1, stale: 0, warning: 0, stuck: 0, total: 1 },
         agentsNeedingAttention: [],
       });
-      // The /agents route is a gated experimental nav surface — enable the
-      // flag so the route renders its FleetAgentsView instead of redirecting
-      // to /home. See src/lib/experimentalFeatures.ts (EXPERIMENTAL_TAB_IDS).
-      if (path === '/api/settings') return json({ tts: { enabled: false }, experimental: { experimentalFeatures: true } });
+      if (path === '/api/settings') return json({ tts: { enabled: false } });
       // PAN-4197: /agents opens the Live view (?scope=live); History is the
       // PAN-3920 Agents Directory. Both read this fixture.
       if (path === '/api/agent-directory') return json({

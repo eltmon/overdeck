@@ -16,7 +16,7 @@ Overdeck consists of three main components:
 
 Agents run in panes of the terminal backend: Herdr by default, or tmux when `terminal.backend: tmux` is set. Each issue gets its own workspace, a git worktree under `workspaces/feature-<issue>/`.
 
-Because the `projects.yaml` registry (see [Directory Structure](#directory-structure)) lets one Overdeck instance manage many repositories at once, the dashboard's **God View** (experimental: turn on Settings → Experimental → **Experimental features** to show it) gathers every project's issues, agents and conversations on one cross-project canvas, so you can see what every agent is doing whichever repo it belongs to. See [God View](/reference/god-view).
+Because the `projects.yaml` registry (see [Directory Structure](#directory-structure)) lets one Overdeck instance manage many repositories at once, the dashboard's **God View** gathers every project's issues, agents and conversations on one cross-project canvas, so you can see what every agent is doing whichever repo it belongs to. See [God View](/reference/god-view).
 
 ### Conversation subagents
 
@@ -150,7 +150,7 @@ The Deacon is Cloister's background patrol. It also runs every 60 seconds, and e
 
 Each Deacon action is logged to `~/.overdeck/logs/deacon.log`.
 
-Work → **Analytics** (experimental: turn on Settings → Experimental → **Experimental features** to show it) shows today's cost, the live and stuck agents, and the top agents, conversations and issues by cost. `/api/metrics/costs` serves the costs from the usage ledger, the same source as the Usage page; the agents come from the live agent directory.
+Work → **Analytics** shows today's cost, the live and stuck agents, and the top agents, conversations and issues by cost. `/api/metrics/costs` serves the costs from the usage ledger, the same source as the Usage page; the agents come from the live agent directory.
 
 ## FPP (Fixed Point Principle)
 

@@ -1,6 +1,6 @@
 /**
  * PAN-6510 (WI-5) — the Work destination: one header with Board, List, Merge and Analytics tabs,
- * a shared project and search filter held in the URL, and the experimental Analytics switch.
+ * a shared project and search filter held in the URL.
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -15,7 +15,6 @@ import { fetchRegisteredProjects } from '../../lib/registeredProjects';
 import { WorkView } from '../factory-work';
 import { getTabFromPath, normalizeCurrentRoute } from '../routes';
 
-let experimental = true;
 let needsItems: NeedsYouItem[] = [];
 let feedbackEnabled: { projects: Array<{ projectKey: string; name: string }>; loaded: boolean } = { projects: [], loaded: true };
 
@@ -51,10 +50,6 @@ vi.mock('../../lib/registeredProjects', () => ({
     { key: 'myn', name: 'Mind Your Now', path: '/p/myn' },
   ]),
 }));
-vi.mock('../../lib/experimentalFeatures', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../lib/experimentalFeatures')>()),
-  fetchExperimentalFeaturesEnabled: vi.fn(async () => experimental),
-}));
 vi.mock('../../components/feedback/FeedbackView', () => ({
   FeedbackView: ({ project, query }: { project: string | null; query: string }) => (
     <div data-testid="feedback-stub" data-project={project ?? ''} data-query={query} />
@@ -70,8 +65,8 @@ vi.mock('../../lib/selectors/needsYou', async (importOriginal) => ({
 }));
 
 /** Mirrors App: a tab change pushes the work tab's URL; Back re-reads the tab from the path. */
-interface HostProps { onOpenSettings?: () => void; onOpenProject?: (key: string) => void }
-function Host({ onOpenSettings = () => {}, onOpenProject = () => {} }: HostProps) {
+interface HostProps { onOpenProject?: (key: string) => void }
+function Host({ onOpenProject = () => {} }: HostProps) {
   const [tab, setTab] = useState<WorkTab>(() => getTabFromPath() as WorkTab);
   useEffect(() => {
     const onPopState = () => {
@@ -93,7 +88,6 @@ function Host({ onOpenSettings = () => {}, onOpenProject = () => {} }: HostProps
       onSearchOpen={() => {}}
       onOpenIssue={() => {}}
       onOpenProject={onOpenProject}
-      onOpenSettings={onOpenSettings}
     />
   );
 }
@@ -123,7 +117,6 @@ async function projectsLoaded() {
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json([])));
-  experimental = true;
   needsItems = [];
   feedbackEnabled = { projects: [], loaded: true };
   sessionStorage.clear();
@@ -230,22 +223,6 @@ describe('WorkView (PAN-6510)', () => {
   });
 
   it('work preserves state on refusal or retry', async () => {
-    experimental = false;
-    const onOpenSettings = vi.fn();
-    const { unmount } = renderHost('/work/analytics?project=overdeck&q=x', { onOpenSettings });
-
-    expect(await screen.findByTestId('work-analytics-unavailable')).toHaveTextContent(
-      'Analytics is an experimental view. Turn on Experimental features in Settings to use it.',
-    );
-    expect(screen.queryByTestId('work-tab-analytics')).toBeNull();
-    expect(currentUrl()).toBe('/work/analytics?project=overdeck&q=x');
-    // With no Analytics tab, Board is the tab list's keyboard stop.
-    expect(screen.getByTestId('work-tab-board')).toHaveAttribute('tabindex', '0');
-    fireEvent.click(screen.getByRole('button', { name: 'Open Settings' }));
-    expect(onOpenSettings).toHaveBeenCalledTimes(1);
-    unmount();
-
-    // Board, List and Merge need no opt-in.
     renderHost('/work/board');
     expect(await screen.findByTestId('board-stub')).toBeInTheDocument();
     const push = vi.spyOn(window.history, 'pushState');
@@ -265,9 +242,13 @@ describe('WorkView (PAN-6510)', () => {
     expect(await screen.findByTestId('merge-stub')).toHaveAttribute('data-query', 'abc');
   });
 
-  it('shows a loading line for Analytics while the setting loads', () => {
-    renderHost('/work/analytics');
-    expect(screen.getByTestId('work-analytics-loading')).toHaveTextContent('Loading…');
+  it('Analytics opens when settings cannot be read', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => (
+      String(input) === '/api/settings' ? Response.json({ error: 'down' }, { status: 500 }) : Response.json([]))));
+    renderHost('/work/analytics?project=overdeck&q=x');
+    expect(screen.getByTestId('work-tab-analytics')).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByTestId('metrics-stub')).toBeInTheDocument();
+    expect(currentUrl()).toBe('/work/analytics?project=overdeck&q=x');
   });
 
   it('names an unregistered project instead of hiding work silently', async () => {

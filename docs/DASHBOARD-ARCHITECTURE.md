@@ -3539,8 +3539,7 @@ clickable to scroll to the section), the preview toggle, and one **History** lin
 described below as History; any other `view` opens Live. `?show=live` lists only the Live section
 and `?show=stuck` only the stuck agents (`stuckRows()` in `live-model.ts`), each with a sentence and a **Show all** link; Work →
 Analytics counts the same rows through `useLiveAgentSections()`, so its cards equal the lists they open (PAN-7871). The Grid, Table and Timeline views are
-gone: the Grid showed every non-dead strike as running. The page is still behind the
-experimental-features gate.
+gone: the Grid showed every non-dead strike as running.
 
 **Live scope.** The Live view reads `GET /api/agent-directory?scope=live`
 (`buildLiveAgentDirectory`), which has no time window. It answers
@@ -6042,8 +6041,8 @@ the other at the same size. `display: none` would measure its virtual rows as
    parts, Order books among them; PAN-8038), **Usage**
    (the headline of the tightest provider; an orange dot from 90 %) and **More**,
    which holds the groups in `navGroups.ts` (`MORE_GROUPS`): a popup from the icon,
-   unfolded in place when the names show. Experimental views appear there only when
-   the setting is on (`isExperimentalTab`). Home (`/`) is the top-bar brand.
+   unfolded in place when the names show. No setting hides an entry (PAN-8474).
+   Home (`/`) is the top-bar brand.
 4. **Menu, bottom.** Plan usage (`PlanUsageWidget`: one ring per provider when narrow,
    chips when open), then `LeftColumnFooter.tsx`: **Machines** with the online count
    (`MachinesNavItem.tsx`), **Bots**, **Settings** and **Help** (`HelpMenu.tsx`:
@@ -7322,8 +7321,6 @@ Board, List, Merge and Analytics are the tabs of one **Work** page. They keep th
 
 **Carry rule.** `App.tsx` `setActiveTab()` pushes `workUrlForTab(tab)` when the tab is a work tab and its path differs from the current one. On a Work URL that carries the current shared parameters; from elsewhere it restores only `project` and `q` of the last Work URL, kept in `sessionStorage` under `overdeck:last-work-url` (written by `WorkView` and `setWorkFilter`), never `issue`, `tab` or `agent`. The left nav's Work entry and `G W` open `lastWorkTab()`; `G B` and `G P` open their view with the same carry. `G L` opens Home (PAN-8037).
 
-**Analytics unavailable panel.** Analytics stays experimental, but `bouncesWhenExperimentalOff()` exempts work tabs from App's bounce to Home. With Experimental features off, or when the setting cannot be read, the Analytics tab is hidden and `/work/analytics` renders `work-analytics-unavailable` with **Open Settings**; while the setting loads it renders `work-analytics-loading`.
-
 **Keys and focus.** The tab list uses a roving tab index; its `onKeyDown` handles `←`, `→`, `Home`, `End`, `Enter` and Space and calls `preventDefault()`, which the shortcut registry and the Board and List handlers skip. The header stops `keydown` propagation from the project `<select>`, because Board and List read `j`, `k` and `Enter` on any non-input target. When the issue drawer closes, `WorkView` focuses `[data-issue-id]` or `[data-issue]` for the closed issue inside `#work-panel`.
 
 Tests: `lib/work/workRoute.test.ts`, `App/__tests__/factory-work.test.tsx` (both run in CI) and the browser check `src/dashboard/frontend/tests/pan-6510-work.spec.ts`.
@@ -7705,7 +7702,7 @@ in both `PREFIX-123` and the Rally form `PREFIX123`.
 **Frontend.** `components/factory-metrics.tsx` holds `deriveDeliveryMetrics` (the pure fold: dedupe
 by project and issue, failed = cancelled + abandoned, nearest-rank median and p90, null rates on a
 zero denominator, groups by project, workflow, environment and cohort) and `ReviewActivityTracker`,
-mounted by `IssueChangesBody`: with Experimental features on, it posts one minute per 60 s tick while
+mounted by `IssueChangesBody`: it posts one minute per 60 s tick while
 the page is visible and focused and had input in the last minute; a 401/403 stops it for the mount.
 `components/DeliveryMetricsPanel.tsx` reads one query per project (`['delivery-metrics', key, days]`),
 filters by the Work search and renders the totals, the cost block, the coverage line, the groups with
