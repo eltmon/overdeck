@@ -10,10 +10,10 @@ import { Effect } from 'effect';
 
 import { documentUrlForAddress } from '../../../lib/browser/documents/document-address.js';
 import { documentAddressOf } from '../../../lib/browser/documents/document-grants.js';
-import { automaticInstallAllowed } from '../../../lib/browser/engine-installer.js';
 import { BrowserTabLimitError, BrowserTabNotFoundError, type ServerBrowser } from '../../../lib/browser/server-browser.js';
 import { snapshotUrl } from '../../../lib/browser/stored-tabs.js';
 import type { ThingPage } from '../../../lib/overdeck/thing-result.js';
+import { viewerDownloadComes } from './viewer-download.js';
 
 type Browser = Pick<ServerBrowser['Service'], 'openTab' | 'getTab' | 'reload' | 'navigate'>;
 type PageFile = Pick<ThingPage, 'path' | 'version'>;
@@ -89,6 +89,6 @@ export const sharedThingResultTabs = (): ThingResultTabs => (shared ??= createTh
 export function viewerOf(status: BrowserHostStatus, options: { readonly hitLimit: boolean; readonly automatic?: boolean }): ThingResult['viewer'] {
   if (status.engine.ok) return options.hitLimit && status.tabs.total >= status.tabs.maxTabs ? 'cannot' : 'ready';
   if (status.engine.reason === 'engine_installing') return 'getting';
-  const automatic = options.automatic ?? automaticInstallAllowed();
+  const automatic = options.automatic ?? viewerDownloadComes();
   return status.engine.reason === 'engine_not_installed' && automatic && status.install?._tag !== 'Failed' ? 'getting' : 'cannot';
 }

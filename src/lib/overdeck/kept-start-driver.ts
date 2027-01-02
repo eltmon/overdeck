@@ -83,6 +83,8 @@ export interface KeptStartDriverDeps {
   readonly isDraining: () => boolean;
   /** What a page shows for this conversation changed. */
   readonly notify: (name: string) => void;
+  /** The conversation has started, and its message went out (PAN-8319). */
+  readonly started: (name: string) => void;
   readonly now: () => number;
 }
 
@@ -310,6 +312,7 @@ export function createKeptStartDriver(deps: KeptStartDriverDeps): KeptStartDrive
   const finish = async (name: string, token: string): Promise<null> => {
     const rest = finishStart(name, token);
     publish(name, null);
+    deps.started(name);
     if (rest > 0) await deps.deliverNext(name).catch((error: unknown) => console.warn(`[kept-start] ${name}: next message: ${messageOf(error)}`));
     return null;
   };

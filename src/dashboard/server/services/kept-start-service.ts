@@ -41,6 +41,7 @@ import { getEventStore } from '../event-store.js';
 import { extractConversationAttachmentPaths, hasConversationAttachment } from './conversation-attachments.js';
 import { wakePageStatus } from './page-status-wake.js';
 import { sharedSetupInstaller } from './setup-installs.js';
+import { downloadViewerAfterStart } from './viewer-download.js';
 
 /**
  * What the message door does to a text before it pastes it: files and pictures, then a leading
@@ -95,6 +96,7 @@ function hostDriver(): KeptStartDriver {
       getEventStore().emitOnly({ type: 'conversation.created', timestamp: new Date().toISOString(), payload: { conversationName: name } });
       wakePageStatus('waitingStart');
     },
+    started: downloadViewerAfterStart,
     now: Date.now,
   });
 }
