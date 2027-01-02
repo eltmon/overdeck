@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8471",
   "created": "2027-01-02T03:48:58.763Z",
-  "updated": "2027-01-02T03:52:07.392Z",
+  "updated": "2027-01-02T03:56:01.707Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2027-01-02T03:52:06.872Z"
     },
     "ollama-settings": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8471",
-      "claimedAt": "2027-01-02T03:52:07.392Z"
+      "claimedAt": "2027-01-02T03:52:07.392Z",
+      "doneAt": "2027-01-02T03:56:01.707Z"
+    },
+    "ollama-settings.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:56:01.707Z"
+    },
+    "ollama-settings.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:56:01.707Z"
+    },
+    "ollama-settings.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:56:01.707Z"
+    },
+    "ollama-settings.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:56:01.707Z"
+    },
+    "ollama-settings.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:56:01.707Z"
     }
   }
 }
