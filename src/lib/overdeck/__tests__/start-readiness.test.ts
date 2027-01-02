@@ -390,7 +390,7 @@ describe('the sign-in of Claude Code', () => {
 });
 
 it('never shows a command or the name of a tool the user did not choose', async () => {
-  const lines = [startingWait('claude-code').line, startFailedWait(null).line];
+  const lines = [startingWait('claude-code').line, startFailedWait(null, null).line];
   const collect = async (overrides: Partial<StartReadinessDeps>, harness: RuntimeName = 'claude-code') => {
     const wait = waitOf(await checkStartReadiness({ harness, model: 'm' }, makeDeps(overrides)));
     expect(wait).not.toBeNull();
@@ -409,7 +409,7 @@ it('never shows a command or the name of a tool the user did not choose', async 
   for (const harness of ['kimi-code', 'acp'] as const) await collect({ ...missingAgent, configuredPath: () => '/opt/kimi' }, harness);
   await collect({ signInGap: async () => ({ kind: 'unavailable-sign-in' }) }, 'ohmypi');
   expect(startingWait('claude-code')).toEqual({ state: 'starting', line: 'Starting Claude Code', action: null });
-  expect(startFailedWait('codex')).toEqual({ state: 'failed', line: 'Codex did not start', action: { kind: 'retry' } });
+  expect(startFailedWait('codex', null)).toEqual({ state: 'failed', line: 'Codex did not start', action: { kind: 'retry' } });
   for (const line of lines) {
     expect(line).not.toMatch(/herdr|tmux|\bjq\b|node\.?js|hook|npm|curl|sudo|`|\bpan \w/i);
     expect(line).not.toContain('raw npm text');

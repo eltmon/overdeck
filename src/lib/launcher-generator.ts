@@ -229,6 +229,8 @@ export interface LauncherConfig extends CodexNativeEndpointOption, MemberLaunchO
   // Shell hygiene
   setPipefail?: boolean;
   trapHup?: boolean;
+  /** Takes the errors of a tool behind an Overdeck host, whose pane can close with it (PAN-8476). */
+  stderrFile?: string;
   changeDir?: boolean; // default true; set false for work/resume agents that rely on tmux -c
 
   // Post-claude behavior
@@ -510,6 +512,8 @@ export function generateLauncherScript(config: LauncherConfig): string {
   if (config.debugLog) {
     lines.push(`echo "[launcher] Claude starting at $(date)" >> ${shellQuote(config.debugLog)}`);
   }
+
+  if (config.stderrFile) lines.push(`exec 2>${shellQuote(config.stderrFile)}`);
 
   // Build the main command
   lines.push(...harnessLaunchLines(config, buildCommand(config)));

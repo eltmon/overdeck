@@ -2241,6 +2241,15 @@ describe('generateLauncherScript', () => {
     expect(script).toContain("set -m\nclaude --print --dangerously-skip-permissions --permission-mode bypassPermissions --model claude-sonnet-4-6 --no-chrome ${PAN_SKILL_SETTINGS:+--settings \"$PAN_SKILL_SETTINGS\"} ${PAN_SKILL_PLUGIN_DIR:+--plugin-dir \"$PAN_SKILL_PLUGIN_DIR\"} --session-id 'sess-abc' < '/tmp/prompt.md'");
   });
 
+  it('sends only the errors of the harness to the file of a host (PAN-8476)', () => {
+    const config = { ...DEFAULT_CONFIG, spawnMode: 'conversation' as const, harness: 'codex' as const, codexMode: 'app-server' as const, codexEffort: 'high' };
+    const lines = generateLauncherScript({ ...config, stderrFile: '/home/it\'s me/launch-stderr.log' }).split('\n');
+    const at = lines.indexOf("exec 2>'/home/it'\\''s me/launch-stderr.log'");
+    expect(at).toBeGreaterThan(-1);
+    expect(lines.findIndex((line) => line.includes('codex-app-server-host.js'))).toBeGreaterThan(at);
+    expect(generateLauncherScript(config)).not.toContain('exec 2>');
+  });
+
   it('review sub-role launcher owns the synthesis signal (PAN-977)', () => {
     const script = generateLauncherScript({
       ...DEFAULT_CONFIG,

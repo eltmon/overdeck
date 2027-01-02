@@ -31,8 +31,8 @@ import {
   type LegacyConversation as Conversation,
 } from './conversations.js';
 import { capturePane } from '../tmux.js';
-import { findManagedServerPidAsync } from '../tmux-server-pid.js';
-import { execFileRead } from '../spawn-helper/client.js';
+import { killConversationRuntimeProcesses } from './conversation-processes.js';
+export { conversationRuntimeRootPids, readProcessTable, type ProcessTableRow } from './conversation-processes.js';
 import { deliverAgentMessage, writeChannelsBridgeMcpConfig, dismissDevChannelsDialog, waitForReadySignal, clearReadySignal } from '../agents.js';
 import { detectionPolicyFor, keepTmuxSessionOpen, launchAgentPane, resolveLaunchBackend } from '../terminal-backends/launch.js';
 import { cpuClassForConversation } from '../terminal-backends/cpu-class.js';
@@ -50,7 +50,7 @@ import { readHomeViewState } from './home-view.js';
 import { createKeptConversation, retryStart, wakeKeptStart } from './kept-start.js';
 import { copyFirstFiles, leaveStartFolder, startFolder } from './start-folder.js';
 import { readStartWait } from './start-wait-registry.js';
-import { shutdownDrainingRefusal } from '../shutdown/refusal.js'; import { startFailureMessage } from '../deploy/deployment-coherence.js';
+import { shutdownDrainingRefusal } from '../shutdown/refusal.js'; import { startFailureMessage } from '../deploy/deployment-coherence.js'; import { launchStderrFile, readLaunchOutput, startFailureText } from './start-failure.js';
 import { closeConversationPane, conversationHarnessAlive, conversationSessionAlive, waitForConversationSession } from './conversation-liveness.js';
 import { isSupersededConversation, resolveClearChainHead } from './conversation-clear-chain.js';
 import {
@@ -96,7 +96,7 @@ import { cleanupConversationAttachments, cleanupUnreferencedConversationAttachme
 import { prepareFirstMessage } from './conversation-first-message.js';
 import { noteFirstMessageDelivery, type recordFirstMessageDelivery } from './conversation-first-message-delivery.js';
 import { setupRefusal } from './conversation-resume-setup.js';
-import { readLauncherPinnedSessionId, resolveCodexRolloutPath } from '../agents/transcript-resolver.js';
+import { resolveCodexRolloutPath } from '../agents/transcript-resolver.js';
 import { closeCompanionTerminalForOwner } from './companion-terminal/index.js';
 import { sendConversationControlCommand, isPiControlChannelHarness, resolveConversationDeliveryMethod } from './conversation-delivery.js';
 import { assertKimiResumeContractResult, deliverMandatoryKimiResumeContext } from './resume-contract-delivery.js';
@@ -111,96 +111,7 @@ import { FLYWHEEL_CONVERSATION_SESSION } from '../flywheel/constants.js';
 import { clearConversationStop, recordConversationStop } from './conversation-stop-marks.js';
 import { RALLY_ID } from '../issue-id-pattern.js';
 const execAsync = promisify(exec);
-const PROCESS_CLEANUP_GRACE_MS = 750;
 const PTY_SUPERVISOR_SOCKET_WAIT_MS = 30_000;
-export type ProcessTableRow = {
-  pid: number;
-  ppid: number;
-  args: string;
-};
-function parseProcessTable(output: string): ProcessTableRow[] {
-  return output
-    .split('\n')
-    .map((line) => {
-      const match = line.match(/^\s*(\d+)\s+(\d+)\s+(.*)$/);
-      if (!match) return null;
-      return {
-        pid: Number(match[1]),
-        ppid: Number(match[2]),
-        args: match[3] ?? '',
-      };
-    })
-    .filter((row): row is ProcessTableRow => row !== null && Number.isFinite(row.pid) && Number.isFinite(row.ppid));
-}
-export async function readProcessTable(): Promise<ProcessTableRow[]> {
-  const { stdout } = await execFileRead('ps', ['-eo', 'pid=,ppid=,args='], {
-    encoding: 'utf-8',
-    maxBuffer: 10 * 1024 * 1024,
-  });
-  return parseProcessTable(stdout);
-}
-function collectProcessTree(rootPids: number[], rows: ProcessTableRow[]): number[] {
-  const childrenByParent = new Map<number, number[]>();
-  for (const row of rows) {
-    const children = childrenByParent.get(row.ppid) ?? [];
-    children.push(row.pid);
-    childrenByParent.set(row.ppid, children);
-  }
-  const seen = new Set<number>();
-  const ordered: number[] = [];
-  const visit = (pid: number) => {
-    if (seen.has(pid) || pid === process.pid) return;
-    seen.add(pid);
-    for (const child of childrenByParent.get(pid) ?? []) visit(child);
-    ordered.push(pid);
-  };
-  for (const pid of rootPids) visit(pid);
-  return ordered;
-}
-function isProcessAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-async function terminatePids(pids: number[]): Promise<void> {
-  if (pids.length === 0) return;
-  for (const pid of pids) {
-    try {
-      process.kill(pid, 'SIGTERM');
-    } catch {
-    }
-  }
-  await new Promise((resolve) => setTimeout(resolve, PROCESS_CLEANUP_GRACE_MS));
-  for (const pid of pids) {
-    if (!isProcessAlive(pid)) continue;
-    try {
-      process.kill(pid, 'SIGKILL');
-    } catch {
-    }
-  }
-}
-export function conversationRuntimeRootPids(conv: Conversation, rows: ProcessTableRow[], extraSessionIds: readonly string[] = [], serverPid?: number): number[] {
-  const launcherScript = join(getOverdeckHome(), 'conversations', conv.tmuxSession, 'launcher.sh');
-  const sessionIds = new Set([conv.claudeSessionId, ...extraSessionIds].map((id) => id?.trim()).filter((id): id is string => !!id));
-  const sessionNeedles = [...sessionIds].flatMap((id) => [`--resume ${id}`, `--session-id ${id}`]);
-  return rows
-    .filter((row) => {
-      if (row.pid === process.pid) return false;
-      if (serverPid !== undefined && row.pid === serverPid) return false;
-      if (row.args.includes(launcherScript)) return true;
-      return sessionNeedles.some((needle) => row.args.includes(needle));
-    })
-    .map((row) => row.pid);
-}
-async function killConversationRuntimeProcesses(conv: Conversation): Promise<void> {
-  const rows = await readProcessTable();
-  const [pinned, serverPid] = await Promise.all([readLauncherPinnedSessionId(conv.tmuxSession), findManagedServerPidAsync(rows)]); // PAN-2652: the cmdline keeps the launched id after fork adoption
-  const pids = collectProcessTree(conversationRuntimeRootPids(conv, rows, pinned ? [pinned] : [], serverPid), rows);
-  await terminatePids(pids);
-}
 export async function stopConversationRuntime(conv: Conversation, name: string): Promise<void> {
   if (hasOtherActiveConversationOnTmuxSession(conv.tmuxSession, name)) return;
   await closeCompanionTerminalForOwner(conv.tmuxSession); // PAN-3974: the companion goes with its runtime
@@ -815,6 +726,7 @@ export async function spawnConversationSession(
         ],
         providerExports: providerExportsStr || undefined,
         trapHup: true,
+        stderrFile: acpFields || primeLaunch || codexTransport === 'app-server' ? launchStderrFile(tmuxSession) : undefined, // PAN-8476
         baseCommand: runtimeCommand,
         // PAN-4185: bare = no launch bundle, so no compose or receipt step either.
         appendSystemPromptFiles: bareContext
@@ -963,6 +875,8 @@ export interface StartConversationRuntimeDeps {
   recordFirstMessage?: typeof recordFirstMessageDelivery;
   /** Goes to the spawn as it is; the start driver checks under its lock that the start is still its own. */
   placePane?: PlacePane;
+  /** PAN-8476: what the tool wrote last. */
+  readOutput?: typeof readLaunchOutput;
   /** PAN-8169: what a failed start leaves behind; default is `spawn_error` and an event for open pages. */
   recordFailure?: (name: string, reason: string) => void;
 }
@@ -993,6 +907,7 @@ export async function startConversationRuntime(
   const contextInFirstMessage = caps.contextChannel === 'initial-message-envelope' && !launchContext.bareContext;
   // PAN-6891: a launch can wait minutes for a CLI update; the lifecycle poller must not end the row meanwhile.
   const respawn = markRespawnPending(tmuxSession);
+  const startedAt = Date.now();
   try {
     await spawn(tmuxSession, cwd, claudeSessionId, model, effort, issueId, false, harness, false, deps.placePane ? { ...launchContext, placePane: deps.placePane } : launchContext);
     console.log(`[conversations] tmux session ${tmuxSession} spawned, sessionId: ${claudeSessionId}`);
@@ -1017,7 +932,8 @@ export async function startConversationRuntime(
     }
     return { ok: true };
   } catch (spawnErr: unknown) {
-    const msg = startFailureMessage(spawnErr); // PAN-7119 FR-8: a missing own chunk stores the cause and the fix.
+    // PAN-7119 FR-8: a missing own chunk stores the cause and the fix. PAN-8476: read before the stop below closes the pane.
+    const msg = startFailureText(startFailureMessage(spawnErr), await (deps.readOutput ?? readLaunchOutput)(tmuxSession, startedAt));
     console.error(`[conversations] background spawn failed for ${tmuxSession}: ${msg}`);
     // PAN-1837: a failed capture must not leave a running session with no owned native identity.
     if (caps.stopRuntimeOnStartFailure) await stop(conv, name);
