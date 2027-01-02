@@ -69,6 +69,13 @@ export async function changeTrial(client: QueryClient, change: 'start' | 'end' |
   return answer;
 }
 
+/** The address of the trial. Outside the hook, because the React Compiler compiles no `throw` inside a `try`. */
+async function startTrial(client: QueryClient): Promise<string> {
+  const state = await changeTrial(client, 'start');
+  if (state.kind !== 'running') throw new Error(TRIAL_FAILED);
+  return state.url;
+}
+
 export interface TrialEntry {
   id: 'trial-start' | 'trial-delete';
   label: string;
@@ -113,11 +120,10 @@ export function useTrialActions(words: TrialStartWords): (entry: TrialEntry['id'
     }
     useTrialView.setState({ follows: true });
     try {
-      const state = await changeTrial(client, 'start');
-      if (state.kind !== 'running') throw new Error(TRIAL_FAILED);
-      if (openWindow) openWindow(state.url);
-      else if (tab && !tab.closed) tab.location.replace(state.url);
-      else words.blocked(state.url);
+      const url = await startTrial(client);
+      if (openWindow) openWindow(url);
+      else if (tab && !tab.closed) tab.location.replace(url);
+      else words.blocked(url);
     } catch (error) {
       tab?.close();
       words.failed(error instanceof Error && error.message ? error.message : TRIAL_FAILED);
