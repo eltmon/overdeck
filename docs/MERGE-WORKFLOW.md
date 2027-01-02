@@ -193,6 +193,14 @@ it on GitHub. Three pieces let it merge without a hand-written approval:
    server rebases it; if that fails, the row fails and the operator updates
    the branch (`pan sync-main <id>`) or merges it by hand.
 
+**The closing check wants that review (PAN-8472).** Row 1 of the Definition of
+Done misses a strike without an approval, also when the ticket is closed
+already, because the strike's own pull request closes it. Row 2 judges the
+checks of a strike's pull request like those of any other. A strike that landed
+without a pull request misses row 1 and skips row 2, which has no checks to
+read; row 6 reads the checks of main. The operator can still close it with
+`pan close <id> --accept-review`.
+
 A strike held for UAT (its label, the project default, or global Require UAT)
 is never scheduled: it waits for the operator's strike Merge button,
 `POST /api/merge-train/strikes/:issueId/merge` (PAN-4750). That
@@ -449,7 +457,10 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
      commit, and push with a plain `git push`; it is never asked to rebase or
      force-push, which the agent git guard refuses (PAN-6383,
      `syncBranchSteps` in
-     [`merge-agent-sync-steps.ts`](../src/dashboard/server/routes/workspaces/merge-agent-sync-steps.ts)). Because the merge lands the agent's push,
+     [`merge-agent-sync-steps.ts`](../src/dashboard/server/routes/workspaces/merge-agent-sync-steps.ts)).
+     A merge that `POST /api/specialists/done` reports as failed on a conflict
+     sends the work agent a conflict repair, and resumes a stopped one
+     ([Conflict repair](PIPELINE-GATES.md#conflict-repair-pan-4384), PAN-8472). Because the merge lands the agent's push,
      a manual merge hands it over only while the workspace is still at
      the reviewed PR head; a workspace that moved off it during the merge
      refuses with the remedy below and engages no agent. The agent's push
@@ -1766,9 +1777,11 @@ the merge door accepts, so a PR the merge gate merged on a comment verdict close
 `--accept-review`. A verdict comment for another commit does not pass, a forge
 `CHANGES_REQUESTED` is never overridden by a comment, and the pipeline journal is not read. When
 the newest trusted verdict comment requests changes, row 1 treats it like a forge
-`CHANGES_REQUESTED`: neither the strike path nor tracker-closed settlement skips it, and the row
+`CHANGES_REQUESTED`: tracker-closed settlement does not skip it, and the row
 misses with `Overdeck verdict comment requested changes`. A failed verdict read is appended to the
-observed text and the row falls back to its strike and settlement rules (PAN-5401).
+observed text and the row falls back to its strike and settlement rules (PAN-5401). A strike
+without an approval misses row 1 with `strike/<id> was merged without an approving review`, and
+one that landed without a pull request with `so nobody reviewed it` (PAN-8472).
 
 For an issue that is not tracked on GitHub (`ctx.github` unset) whose GitHub PR read answers "no PR",
 rows 1 and 2 fall back to repo landing evidence from `src/lib/lifecycle/dod-forge-merge.ts`: the forge is
@@ -1874,6 +1887,12 @@ for example while `deacon.globally_paused` is set (PAN-4210) or during a
 GitHub quota pause, either of which lets closed workspaces accumulate.
 
 #### An issue that a merge closed (PAN-7611)
+
+The pull request that finishes an issue says `Closes #n` where GitHub Issues
+tracks the repository of the code (`src/lib/closing-reference.ts`, PAN-8472).
+Overdeck used to write no closing word, because GitHub closed the ticket before
+the step after the merge ran. That step now reopens it, so the word is safe, and
+a pull request merged by hand still leaves a trace on its ticket.
 
 GitHub closes an issue when a pull request with a closing word merges, also when
 that is the pull request of another issue: the sentence "GitHub closed #7428 two
