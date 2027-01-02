@@ -286,6 +286,10 @@ const FENCED_ROUTES: ReadonlySet<string> = new Set([
   'POST /api/start-account', // PAN-8316: where new messages go is the operator's choice
   'POST /api/machines/dev-servers/stop', // PAN-6047: a linked machine's operator stops a dev server here
   'POST /api/bot-tasks', // PAN-6363 D-4: a bot task is an outbound data channel
+  'POST /api/trial/start', // PAN-8467: a trial starts and ends programs and deletes a folder
+  'POST /api/trial/end',
+  'POST /api/trial/keep',
+  'POST /api/trial/delete',
   'POST /api/issue-homes', // PAN-7807: the home of a ticket decides where its work runs
 ]);
 
@@ -336,6 +340,7 @@ const FENCED_READ_FEEDS: ReadonlySet<string> = new Set([
   '/api/push/history',
   '/api/agent-requests',
   '/api/to-approve', // PAN-7881: texts of other people that no agent may read before the owner approved them
+  '/api/trial', // PAN-8467: names the conversations and files of the trial
   '/api/waiting-start', // PAN-8316: the text of a message that another conversation holds
   // PAN-6231: the domain-event SSE stream. It needs only read:events (every agent token has it) and
   // its catalog includes agent.output_received, so opening it would capture and stream every agent's

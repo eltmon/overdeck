@@ -4,6 +4,7 @@ import { dirname, join } from 'path';
 import { OVERDECK_HOME, SYNC_SOURCES, isDevMode } from './paths.js';
 import { listProjectsSync } from './projects.js';
 import { fleetPlaybooksDir, fleetPolicyFile, resolveProjectContextFile } from './context-layers/layers.js';
+import { isTrialProcess } from './trial/identity.js';
 import { summarizeSyncInputChanges } from './sync-change-summary.js';
 
 /**
@@ -85,7 +86,7 @@ function collectSyncInputs(): Record<string, string> {
 
   // mirrorProjectSkillsSync depends on the cwd and its top-level skills/ tree.
   inputs['cwd'] = digestString(process.cwd());
-  const cwdSkillsRoot = resolveTopLevelSkillsRoot(process.cwd());
+  const cwdSkillsRoot = isTrialProcess() ? null : resolveTopLevelSkillsRoot(process.cwd());
   if (cwdSkillsRoot) {
     addDirectoryDigests(inputs, 'cwd-skills', join(cwdSkillsRoot, 'skills'));
   }

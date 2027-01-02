@@ -57,7 +57,7 @@ export function HelpAnswer({ asked, onBack }: { asked: string; onBack: () => voi
   const accountButton = (agent: CodingAgentStatus | undefined): AccountButton => {
     const id = agent?.prerequisiteId ?? '';
     const label = signInLabel(agent);
-    if (program) return { label, busy: signIn.busy, message: signIn.failed ? HOME_VIEW_FAILED : undefined, onClick: () => signIn.act('start') };
+    if (program) return { label, busy: signIn.busy, message: signIn.failure ?? undefined, onClick: () => signIn.act('start') };
     if (!agent || !WINDOWS.includes(id)) return everything;
     if (agent.installed) {
       const terminal = id as SetupTerminal;

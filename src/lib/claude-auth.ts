@@ -25,6 +25,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { ChildProcess } from 'effect/process';
 import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
 import { ClaudeCredentialParseError } from './errors.js';
+import { isSignInHiddenFromTrial } from './trial/shared-things.js';
 
 export interface ClaudeAuthStatus {
   /** True if the ~/.claude directory exists (i.e. Claude Code has been installed). */
@@ -83,8 +84,12 @@ export function parseOAuthPayload(raw: string): Effect.Effect<
 /**
  * Read credentials JSON from macOS Keychain.
  * Claude Code ≥2.x stores credentials under service "Claude Code-credentials".
+ * A trial of the first day shares the keychain with the person, so there it reads as signed out (PAN-8467).
  */
 const readKeychainCredentials: Effect.Effect<string | null, never, ChildProcessSpawner> =
+  Effect.suspend(() => isSignInHiddenFromTrial('claude') ? Effect.succeed(null) : readKeychain);
+
+const readKeychain: Effect.Effect<string | null, never, ChildProcessSpawner> =
   Effect.gen(function* () {
     if (platform !== 'darwin') return null;
     const spawner = yield* ChildProcessSpawner;
@@ -150,6 +155,11 @@ const getClaudeAuthStatusImpl: Effect.Effect<
 
   return { installed, loggedIn, expired, subscriptionType, rateLimitTier, expiresAt, hasAnthropicApiKey };
 });
+
+/** Whether the keychain of this Mac holds a sign-in, also in a trial, which only says so. Always false elsewhere. */
+export async function hasClaudeKeychainSignIn(): Promise<boolean> {
+  return await Effect.runPromise(readKeychain.pipe(Effect.scoped, Effect.provide(NodeServicesLayer))) !== null;
+}
 
 export function getClaudeAuthStatus(): Effect.Effect<ClaudeAuthStatus, never> {
   return getClaudeAuthStatusImpl.pipe(

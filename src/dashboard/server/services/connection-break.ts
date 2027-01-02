@@ -41,7 +41,7 @@ import {
   type ConnectionReading,
 } from '../../../lib/agents/connection-break.js';
 import { isAlive } from '../../../lib/agents/liveness.js';
-import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
+import { servesOwnHome } from '../../../lib/boot-gates.js';
 import { hasDefaultRoute } from '../../../lib/network/data-mode.js';
 import { isHostResting, networkFetch } from '../../../lib/network/outbound.js';
 import { isStartHeld } from '../../../lib/network/start-hold.js';
@@ -397,7 +397,7 @@ export function getConnectionBreakSnapshot(): ConnectionBreakSnapshot {
 }
 
 export function startConnectionBreaks(): boolean {
-  if (isPeerDashboardProcess() || timer) return false;
+  if (!servesOwnHome() || timer) return false;
   void runConnectionBreakPass();
   timer = setInterval(() => void runConnectionBreakPass(), CONNECTION_BREAK_TICK_MS);
   timer.unref?.();

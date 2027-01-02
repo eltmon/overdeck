@@ -35,7 +35,7 @@ import {
 
 import { getIssuePause } from '../../../lib/agents/agent-state.js';
 import { messageAgent } from '../../../lib/agents/messaging.js';
-import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
+import { servesOwnHome } from '../../../lib/boot-gates.js';
 import { assessMemoryPressure, automaticResumeBand, type MemoryPressureBand } from '../../../lib/cloister/memory-governor.js';
 import { withConcurrencyLimit } from '../../../lib/concurrency.js';
 import { handleConversationMessage } from '../../../lib/overdeck/conversation-message.js';
@@ -809,7 +809,7 @@ async function tick(): Promise<void> {
 
 /** Start the scan in the primary dashboard. False in a peer dashboard or when already started. */
 export function startUsageLimitHold(overrides: Partial<UsageLimitHoldDeps> = {}): boolean {
-  if (isPeerDashboardProcess() || started) return false;
+  if (!servesOwnHome() || started) return false;
   started = true;
   deps = { ...defaultDeps, ...overrides };
   void tick();
