@@ -272,6 +272,8 @@ __pycache__/
 .overdeck/review/
 .overdeck/test/
 .overdeck/kickoff.md
+.overdeck/next-part.md
+.overdeck/part-*-notes.md
 .overdeck/setup-incomplete
 .overdeck/written-files.json
 .overdeck/agent-mcp.json

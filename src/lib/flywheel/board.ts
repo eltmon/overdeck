@@ -104,6 +104,7 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'close-out.deploy-observed': 'merge is live, automatic close-out timer started',
   'close-out.completed': 'closed out in overdeck; the ticket stays open until the tracker closes it',
   'reopen.reset': 'reopened; an earlier close-out no longer counts',
+  'part.next-requested': 'part merged, planning the next part',
   'release.accepted': 'release tag accepted',
 };
 
