@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8484",
   "created": "2027-01-01T23:57:31.115Z",
-  "updated": "2027-01-02T00:11:05.227Z",
+  "updated": "2027-01-02T00:11:05.848Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "messengers.ac4": {
       "status": "completed",
       "doneAt": "2027-01-02T00:11:05.227Z"
+    },
+    "trackers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8484",
+      "claimedAt": "2027-01-02T00:11:05.848Z"
     }
   }
 }
