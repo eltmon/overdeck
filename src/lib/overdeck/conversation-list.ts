@@ -1,11 +1,10 @@
 import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 
-import { resolveEffectivePullRequest, type HarnessTranscriptKind } from '@overdeck/contracts';
+import { resolveEffectivePullRequest } from '@overdeck/contracts';
 
 import { scanPendingInputs, type PendingAskUserQuestionSnapshot, type PendingInputKind, type PendingInputsScan } from '../agent-enrichment.js';
 import { getReadySignalPath } from '../agents/identity.js';
-import { getNativeCodexAuthPath } from '../codex-auth.js';
 import { withConcurrencyLimit } from '../concurrency.js';
 import { laneFieldsByRun } from '../lanes/lane-list-fields.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
@@ -23,9 +22,8 @@ import { threadFieldsByRoot } from './conversation-thread-fields.js';
 import { withApprovalWaits } from './conversation-approval-waits.js';
 import { codexConversationPendingInput } from './conversation-delivery.js';
 import { readConversationInputTarget } from './conversation-input-target.js';
-import { readCodexConversationProviderError } from './codex-provider-error.js';
-import { readAcpConversationProviderError } from './acp-usage-limit.js';
-import { readConversationProviderError, type ConversationProviderError } from './conversation-provider-error.js';
+import type { ConversationProviderError } from './conversation-provider-error.js';
+import { createProviderErrorReader } from './provider-error-readers.js';
 import { listPullRequestLinksForConversations } from './conversation-pull-requests.js';
 import { readOutdatedTools } from './mcp-tool-reports.js';
 import { canBeUnread, listReadMarks, newestAfter, READ_FIELDS, transcriptNewsAt, unreadFields } from './conversation-read-state.js';
@@ -296,15 +294,7 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
     // PAN-7562: one read for the whole page. The list never fails for it.
     readWorkedIssues(conversations, pullRequestLinks).catch((): WorkedIssuesByConversation => new Map()),
   ]);
-  // PAN-5633: one stat of ~/.codex/auth.json per page, only when a Codex row needs it.
-  let nativeAuthMtimeP: Promise<number | null> | undefined;
-  const nativeAuthMtime = () => (nativeAuthMtimeP ??= stat(getNativeCodexAuthPath()).then((s) => s.mtimeMs, () => null));
-  // The transcript kinds whose last turn can carry a provider error, and how to read it.
-  const providerErrorReaders: Partial<Record<HarnessTranscriptKind, (path: string) => Promise<ConversationProviderError | null>>> = {
-    'claude-jsonl': readConversationProviderError,
-    'codex-rollout-jsonl': async (path) => readCodexConversationProviderError(path, await nativeAuthMtime()),
-    'acp-jsonl': readAcpConversationProviderError, // PAN-6057
-  };
+  const readProviderError = createProviderErrorReader();
   return withConcurrencyLimit(
     conversations.map((conv) => async () => {
       let row = conv;
@@ -383,8 +373,7 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
       }
       let providerError: ConversationProviderError | null = null;
       if (sessionAlive && !isWorking && pendingInputCount === 0 && convSf) {
-        const readProviderError = providerErrorReaders[getHarnessBehavior(row.harness).transcriptKind];
-        if (readProviderError) providerError = await readProviderError(convSf);
+        providerError = await readProviderError(row.harness, convSf);
       }
       // PAN-7135: also for a row that is not live, because a session can end right after its last turn.
       const readMark = canBeUnread(row) ? readMarks.get(row.name) : undefined;

@@ -75,6 +75,7 @@ import {
   resolvePiSessionPath,
 } from '../agents/transcript-resolver.js';
 import { parseKimiConversationMessages } from '../../dashboard/server/services/kimi-conversation-parser.js';
+import { createProviderErrorReader } from './provider-error-readers.js';
 import { resolveEffectivePullRequest, type ChatMessage, type HarnessTranscriptKind } from '@overdeck/contracts';
 import { listConversationPullRequests } from './conversation-pull-requests.js';
 import { conversationFirstMessageUnsent } from './conversation-first-message-delivery.js';
@@ -509,6 +510,8 @@ export async function getConversationRead(
         pendingInputCount = pendingInputKinds.length;
       }
     }
+    // PAN-8319: also for a session that has ended, because its page shows what the last turn came to.
+    const providerError = transcript && pendingInputCount === 0 ? await createProviderErrorReader()(conv.harness, transcript) : null;
     const pullRequests = listConversationPullRequests(conv.name); // PAN-3822
     return result({
       ...conv,
@@ -527,6 +530,7 @@ export async function getConversationRead(
       transcriptMissing: conversationTranscriptMissing(conv, sessionAlive, convSf),
       needsTerminal,
       firstMessageUnsent,
+      providerError,
       ...unreadFields(conv, readMark, newsAtMs),
     });
   } catch (error: unknown) {

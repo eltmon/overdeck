@@ -35,7 +35,7 @@ on:
       - scripts/windows/stand-in-api.mjs
       - scripts/windows/stand-in-openai.mjs
       - scripts/windows/log-check.mjs
-      # The installer; 1 (the app starts) and 8 (the app ends).
+      # The installer; 1 (the app starts) and 9 (the app ends).
       - apps/desktop/**
       # 2: Node.js, Git and Herdr come by themselves.
       - src/lib/managed-tools/**
@@ -45,7 +45,7 @@ on:
       - src/lib/coding-agent-install.ts
       - src/lib/program-starts.ts
       - src/lib/executable-search.ts
-      # 2 (Herdr runs) and 8 (it lives on).
+      # 2 (Herdr runs) and 9 (it lives on).
       - src/lib/herdr-setup/**
       # 2 (the folder of a thing and its files) and "Show the files" (PAN-8318).
       - src/lib/overdeck/thing-folder.ts
@@ -74,15 +74,22 @@ on:
       - src/lib/terminal-backends/dashboard-terminal.ts
       # 4 and 6: start, stop, resume.
       - src/lib/overdeck/conversation-runtime.ts
+      # 7: the result beside the conversation, its viewer and its download (PAN-8319).
+      - src/lib/overdeck/thing-result.ts
+      - src/dashboard/server/routes/conversation-result.ts
+      - src/dashboard/server/services/thing-result-tab.ts
+      - src/dashboard/server/services/viewer-download.ts
+      - src/lib/browser/documents/**
+      - src/lib/browser/engine-installer.ts
       # Codex: its host, its home with the sign-in, and no CLIProxy for it.
       - src/lib/codex/**
       - src/lib/runtimes/codex.ts
       - src/lib/runtimes/host-transport.ts
       - src/lib/agents/provider-env.ts
-      # 7: CLIProxy is not on the disk.
+      # 8: CLIProxy is not on the disk.
       - src/lib/cliproxy.ts
       - src/dashboard/server/services/cliproxy-need.ts
-      # 7: the memory of Windows is read, and no log names `/proc`.
+      # 8: the memory of Windows is read, and no log names `/proc`.
       - src/dashboard/server/services/proc-memory.ts
   pull_request:
     paths: *covers
@@ -156,7 +163,7 @@ jobs:
     needs: installer
     name: packed-app (${{ matrix.user }}, ${{ matrix.agent }})
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -236,9 +243,9 @@ jobs:
             -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\probe\subject\installed-app.ps1', 'C:\probe\subject', 'C:\probe\out', $env:TRIAL `
             -RedirectStandardOutput $log -RedirectStandardError 'C:\probe\out\run-errors.log'
           $null = $run.Handle
-          $ended = $run.WaitForExit(25 * 60 * 1000)
+          $ended = $run.WaitForExit(35 * 60 * 1000)
           Get-Content $log, 'C:\probe\out\run-errors.log' -Encoding utf8
-          if (-not $ended) { throw 'it did not end within 25 minutes' }
+          if (-not $ended) { throw 'it did not end within 35 minutes' }
           exit $run.ExitCode
 
       - name: Bring Git and Node.js back

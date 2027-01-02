@@ -8,7 +8,6 @@
  * repository, project, Git, terminal, API key or a command.
  * Mockup: `docs/design/pan-8158/index.html`.
  */
-import { HOME_VIEW_FAILED, useSetHomeView } from '../../../lib/homeView';
 import { OverdeckMark } from '../../OverdeckMark';
 import { HomeComposer } from '../HomeComposer';
 import { useHomeComposerSeed } from '../homeComposerSeed';
@@ -16,7 +15,8 @@ import { usePrerequisitesReport } from '../usePrerequisitesReport';
 import { isCallForHelp } from './callForHelp';
 import { HelpAnswer } from './HelpAnswer';
 import { accountLine } from './simpleAccount';
-import { SIMPLE_BUTTON, SIMPLE_LINK } from './simpleButtons';
+import { ShowEverything, useShowEverything } from './ShowEverything';
+import { SIMPLE_BUTTON } from './simpleButtons';
 import { SimpleTrouble } from './SimpleTrouble';
 import { useHelpAnswer } from './useHelpAnswer';
 import { useSavedMessage } from './useSavedMessage';
@@ -35,14 +35,11 @@ const EXAMPLES = [
 
 export function SimpleHome() {
   const { asked, ask, goBack } = useHelpAnswer();
-  const showEverything = useSetHomeView();
   const seedBox = useHomeComposerSeed((state) => state.request);
   const report = usePrerequisitesReport();
   const { waiting, sent, open } = useSavedMessage();
 
-  const showAll = () => {
-    showEverything.mutateAsync('everything').then(open, () => { /* The line under the button says it. */ });
-  };
+  const everything = useShowEverything(open);
 
   const answerHelp = (text: string): boolean => {
     if (!isCallForHelp(text)) return false;
@@ -52,16 +49,9 @@ export function SimpleHome() {
 
   return (
     <div data-component="simple-home" className="relative h-full w-full overflow-y-auto text-[15px] leading-[1.6] text-foreground">
-      {asked === null && (
-        <div className="absolute right-5 top-[18px] z-[2] flex flex-col items-end max-[820px]:right-3.5 max-[820px]:top-3">
-          <button type="button" className={SIMPLE_LINK} disabled={showEverything.isPending} onClick={showAll}>
-            Show everything
-          </button>
-          {showEverything.isError && <p role="alert" className="text-sm text-destructive">{HOME_VIEW_FAILED}</p>}
-        </div>
-      )}
+      {asked === null && <ShowEverything {...everything} />}
       <div className="mx-auto flex min-h-full w-full max-w-[688px] flex-col justify-center gap-[22px] px-6 pb-12 pt-[72px] max-[820px]:justify-start max-[820px]:px-[18px] max-[820px]:pb-8 max-[820px]:pt-[76px]">
-        {asked !== null ? <HelpAnswer asked={asked} onBack={goBack} /> : waiting ? <WaitingMessage waiting={waiting} onShowEverything={showAll} /> : waiting === undefined ? <SimpleTrouble /> : (
+        {asked !== null ? <HelpAnswer asked={asked} onBack={goBack} /> : waiting ? <WaitingMessage waiting={waiting} onShowEverything={everything.show} /> : waiting === undefined ? <SimpleTrouble /> : (
           <>
             <OverdeckMark className="h-[30px] w-[30px] text-primary" />
             <h1 className="display-lg text-balance max-[820px]:!text-[32px]">{QUESTION}</h1>

@@ -508,6 +508,7 @@ export async function parseConversationMessages(
             : undefined,
           streaming: !msg.stop_reason,
           sequence: lineSequence,
+          ...((entry as Record<string, unknown>).isApiErrorMessage === true ? { apiError: true } : {}),
         };
       }
     } else if (entry.type === 'system' && (entry as Record<string, unknown>).subtype === 'compact_boundary') {

@@ -138,6 +138,8 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await page.getByRole('textbox', { name: 'Name of the folder' }).press('Enter');
     await expect(row(folder)).toBeFocused();
     await menu(name, `Move to ${folder}`);
+    // The focus comes back one frame later. A key that is pressed before that lands on the row and opens the bot.
+    await expect(row(name)).toBeFocused();
     await menu(name, 'Pin');
     await expect(row(name)).toBeFocused();
     await row(folder).press('Enter');

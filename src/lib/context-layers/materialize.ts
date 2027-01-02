@@ -14,6 +14,7 @@ import { workspaceContextWithoutProjectLayer } from './assemble.js';
 import { renderForHarness } from './harness.js';
 import { fleetPlaybooksTableFile, fleetPolicyTableFile, resolveWorkspaceContextFile } from './layers.js';
 import { renderGlobalLayer, renderProjectLayer } from './render.js';
+import { renderSimpleThingSection } from './simple-thing.js';
 
 const SECTION_SEPARATOR = '\n\n---\n\n';
 
@@ -55,6 +56,7 @@ export function renderManagedLaunchContext(workspace: string, harness: Harness, 
     if (body) sections.push(`## Workspace context\n\nSource: ${workspaceFile}\n\n${body}`);
   }
 
+  sections.push(renderSimpleThingSection(workspace)); // PAN-8319
   // PAN-4935: the tools block is always the last section.
   sections.push(overdeckInstructionsBlock(opts.overdeckMcp === true));
 

@@ -22,7 +22,12 @@ Chromium when it is missing, and opening the first browser tab downloads it on a
 still lacks it: the pane shows "Installing the browser engine…" with the download percentage and
 opens the tab when it finishes. If a download fails, the pane and **Settings → Browser** show the
 error and an **Install browser engine** button. The desktop app's server also starts the download
-when it boots without the engine. Every dashboard installs its own engine, including one on a
+when it boots without the engine, with one exception. In the
+[simple view](/features/dashboard-views#home) of a new Overdeck it waits until your first message has
+gone out, so that the parts for the answer come first. The sync that the dashboard runs by itself
+leaves the engine out for as long. That first message starts the download on every
+system, not only in the desktop app. It never starts by itself when Overdeck runs as root, with
+`OVERDECK_PUBLIC_LINK_ONLY=1`, or on a connection that costs money. Every dashboard installs its own engine, including one on a
 linked machine or under another `HOME`. `pan doctor` reports the engine and the last failed install
 attempt, which Overdeck records in `~/.overdeck/browser/engine-install.json`.
 

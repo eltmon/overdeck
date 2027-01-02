@@ -7,13 +7,14 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { TrialState } from '@overdeck/contracts';
 import { pickPort, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { STAND_INS, type StandInAccounts } from './fixtures/stand-in-accounts.js';
+import { GAME_ANSWER } from './fixtures/stand-in-things.js';
 import { bringPartsIntoTrial, openTrial, startOwnOverdeck, trialFolderOf, WISH } from './fixtures/trial-journey.js';
 
 test.setTimeout(360_000);
@@ -154,7 +155,7 @@ test('the whole first day, and nothing of the person changes', async ({ browser 
   await expect.poll(() => parts.signIns('claude'), { timeout: 60_000 }).toHaveLength(1);
   parts.say('claude', 'works');
   await expect(trial).toHaveURL(/\/conv\//, { timeout: 120_000 });
-  await expect(trial.locator('[data-conversation-panel]').first().getByText('On it.').first()).toBeVisible({ timeout: 60_000 });
+  await expect(trial.getByText('Your game is ready.')).toBeVisible({ timeout: 60_000 });
   await expect(trial.getByTestId('trial-line')).toBeVisible();
   expect(parts.messages('claude')).toEqual([WISH]);
 
@@ -168,16 +169,15 @@ test('the whole first day, and nothing of the person changes', async ({ browser 
   const [made] = await get<{ id: number }[]>(trialUrl, '/api/conversations');
   await popout.goto(`${trialUrl}/popout/conversation/${made!.id}`);
   await expect(popout.getByTestId('trial-line')).toBeVisible({ timeout: 30_000 });
-  await expect(popout.getByText('On it.').first()).toBeVisible({ timeout: 30_000 });
+  await expect(popout.getByText(GAME_ANSWER).first()).toBeVisible({ timeout: 30_000 });
   const bottom = await popout.getByTestId('trial-line').evaluate((line) => line.nextElementSibling!.firstElementChild!.getBoundingClientRect().bottom);
   expect(bottom).toBe(popout.viewportSize()!.height);
   await popout.close();
 
   // The wish has a folder of its own, and the question names what is in it.
-  writeFileSync(join(folder, 'home/Overdeck', WISH, 'game.html'), '<h1>Space</h1>');
   await button(trial, 'End the trial').click();
   await expect(trial).toHaveURL(`${own.baseUrl}/`, { timeout: 60_000 });
-  await expect(question(trial, 'Your trial has ended').getByRole('listitem')).toHaveText([WISH, 'game.html'], { timeout: 30_000 });
+  await expect(question(trial, 'Your trial has ended').getByRole('listitem')).toHaveText([WISH, 'index.html'], { timeout: 30_000 });
   // The page that started it asks too.
   await expect(question(page, 'Your trial has ended')).toBeVisible({ timeout: 30_000 });
   expect(await stateOf(page)).toBe('ended');

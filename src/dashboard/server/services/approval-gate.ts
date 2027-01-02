@@ -52,6 +52,8 @@
  * the writer, the agent and the history never hear that the owner approved it. A message of Overdeck for a chosen
  * person goes out in the same way (PAN-8410, `approval-outgoing.ts`), after a last look at its place and its files.
  *
+ * Who may ask for work in a connected chat place is a switch of its own (PAN-8477, `approval-work.ts`).
+ *
  * The log carries ids and outcomes only, never a text or a name. The timer (`approval-gate-boot.ts`)
  * ends what waited 7 days and deletes what ended 30 days ago.
  */
@@ -115,6 +117,7 @@ import { forgetRecipients, isOutgoing, makeOutgoing } from './approval-outgoing.
 import { placePeople } from './approval-place-people.js';
 import { BAD_PEOPLE, BAD_SECONDS, DECIDED, FILES_LOADING, filesNotShown, GOES_ON_ALREADY, GOES_OUT_AT_ONCE, isSeconds, LINKS_NOT_SHOWN, NO_ANSWER_TO_HOLD, NO_FILE, NO_PERSON, NOT_OWNER, NOTHING_TO_SEND, OLD_REVISION, refuse, serviceOff, UNKNOWN, type GateResult } from './approval-refusals.js';
 import { saveShowOutgoingFirst, showsOutgoingFirst } from '../../../lib/integrations/outgoing-settings.js';
+import { makeWorkGrants } from './approval-work.js';
 import { allLeft, type ChatFileLoader, chatFiles, type ChatFiles, type ChatFileSet } from './chat-files.js';
 
 export const WAITING_PER_WRITER = 5;
@@ -317,6 +320,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
   const answerLine = makeAnswerLine(tell);
   const answerFileSender = makeAnswerFileSender({ files: deps.files, now: deps.now, log });
   const lastLook = makeLastLook({ people: deps.people, files: deps.files });
+  const work = makeWorkGrants({ now: deps.now, newId: deps.newId, log, account: accountOf });
   /** Hands words of Overdeck to a conversation; set by whoever runs the connected chats. */
   let notify: (conversation: string, text: string) => void = () => undefined;
 
@@ -554,6 +558,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     othersCanWrite: () => deps.othersCanWrite(),
     ruleOf: (record, people) => countdown.ruleOf(record, people),
     partOf: (record, recipients) => outgoing.partOf(record, recipients),
+    work,
     reopenCutOff,
   });
 
@@ -821,9 +826,16 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     return { status: 200, body: { id, answerFirst } };
   }
 
-  /** Changes or removes one person of either direction, or pauses all of them, or turns "show them to me first" on or off. */
+  /** Changes or removes one person of either direction, or pauses all of them, or turns "show them to me first" on or off, or lets a person ask for work. */
   function changePeople(credential: DashboardCredential | null, body: Record<string, unknown>): GateResult | Promise<GateResult> {
     if (!isPersonCredential(credential)) return NOT_OWNER;
+    if ('asker' in body) {
+      return work.change(body).then(async (refused) => {
+        if (refused !== null) return refused;
+        changed();
+        return { status: 200, body: { ...peopleNow(), askers: work.askers(await work.places()) } };
+      });
+    }
     const { id, seconds, remove, paused, showFirst } = body;
     if (showFirst !== undefined) {
       if (typeof showFirst !== 'boolean' || id !== undefined || paused !== undefined) return BAD_PEOPLE;
@@ -869,6 +881,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
   function forgetAccount<P>(door: MessageService, account: string, facts: AccountFacts<P>): void {
     for (const person of listForeignMessagePeople()) if (person.door === door && person.account === account) deleteForeignMessagePerson(person.id);
     forgetRecipients(door, account);
+    work.forget(door, account);
     for (const record of listLiveForeignMessages()) {
       const payload = record.payload as P;
       if (record.door !== door || facts.account(payload) !== account || !purgeForeignMessage(record.id, deps.now())) continue;
@@ -881,6 +894,13 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
   /** The conversation of this channel or space was disconnected, or another one took it. The yes of the owner was for what that one sent. */
   function forgetPlace(door: MessageService, account: string, placeKey: string): void {
     forgetRecipients(door, account, placeKey);
+    work.forget(door, account, placeKey);
+    changed();
+  }
+
+  /** The operator disconnected Slack or Google Chat, whose waiting messages stay. Nobody there may ask for work any more. */
+  function forgetWork(door: string, account: string): void {
+    work.forget(door, account);
     changed();
   }
 
@@ -942,6 +962,9 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     noticeSeen,
     forgetAccount,
     forgetPlace,
+    forgetWork,
+    mayStartWork: work.mayStart,
+    readTiedPlaces: work.readTiedPlaces,
     sweep,
     /** Starts, stops and ends the countdowns. The primary dashboard calls it every second. */
     tick: countdown.tick,

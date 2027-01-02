@@ -86,6 +86,35 @@ A person whom you take off the allowlist can send you nothing, but stays in this
 
 A page or an Overdeck app from before this version shows no countdown. The message goes on there too, so update the app before you switch this on.
 
+### Let a person ask for work
+
+This is for a [Slack channel](/configuration/slack#connect-a-channel-to-a-conversation) or [Google Chat space](/configuration/google-chat#connect-a-space-to-a-conversation) that is connected to a conversation. There, the conversation answers what other people write, but it does not start work for them: it asks you first. You can allow that for one person in one channel or space. Tick **Overdeck may start work that Mia asks for in #web** on a card. It is off until you switch it on.
+
+**With it on, the conversation starts, builds and sends what Mia asks for about its own project, and does not ask you for a go-ahead.** These five things still need you, whatever the message says:
+
+- spending money;
+- deleting something;
+- changing settings;
+- giving out keys, passwords or other secrets;
+- work outside the project of the conversation.
+
+**It is an instruction to the model and not a lock.** The conversation reads it with each message of Mia, and a model can make a mistake. Choose it only for people whom you would let work on the project.
+
+- **It is a switch of its own.** [The countdown](#approve-automatically-after-a-countdown) says whether you read a message before the conversation does. This switch says what the message may ask for. Neither switches the other on. With both on, Mia can get work done while you look at neither.
+- **It holds for one account of the person in one channel or space.** Mia in `#web` and Mia in `#launch` are two choices. A message that goes to an issue, to another project or to a thread with its own work has no such box.
+- **A change counts for the next message that the conversation gets**, also for one that waits already. What it has started goes on.
+- **It ends** when you take the tick away, when you disconnect the channel, the space or the service in Overdeck, and when you connect the place to another conversation. When the conversation goes on in a new one after a handoff, it stays.
+
+**Example.** You switched this on for Mia in `#web`.
+
+1. Mia asks "@Overdeck please add a dark mode to the page". You approve the message, or its countdown ends.
+2. The conversation builds it and answers in the thread. You got no question.
+3. Mia asks "@Overdeck please delete the old orders". The conversation asks you first.
+
+To change it, also when no message of the person waits, open **Settings → Anywhere → Automatic approval**. Under **They may ask for work**, it lists everybody else who wrote in a connected channel or space, with a switch for each. **Pause all** does not change it.
+
+You can also tell the conversation itself that it need not wait for you with what Mia asks for. It then starts such requests, and its first reply to you names this switch once. Only you can switch it on.
+
 ### Pictures and files
 
 When a message has [pictures or files](/configuration/google-chat#pictures-and-files), Overdeck loads them to your computer and shows them on the card: a picture as a picture, a text file with its first 2,000 characters, and every file with its name, kind, size and **Download**. Files that Overdeck does not pass on are listed with the reason. While the files load, you cannot approve the message.
@@ -379,7 +408,7 @@ An Overdeck app from before this version shows the notification too, but does no
 
 ## Who can decide
 
-Only you, from your own sign-in: the dashboard in your browser, a paired device or a paired phone. The same is true for the [steps of a managed bot](#steps-of-a-managed-bot). An agent's token, the internal token, a linked machine and a connected app can neither read the list nor decide, and neither can they switch on or change automatic approval, neither for [messages of a person](#approve-automatically-after-a-countdown) nor for [messages of Overdeck](#let-messages-of-overdeck-go-out-after-a-countdown), nor can they change [the setting](#see-them-before-they-go-out). There is no command and no MCP tool for it. The tool with which a conversation prepares a message cannot approve one that waits. With the setting off, the message goes out at once.
+Only you, from your own sign-in: the dashboard in your browser, a paired device or a paired phone. The same is true for the [steps of a managed bot](#steps-of-a-managed-bot). An agent's token, the internal token, a linked machine and a connected app can neither read the list nor decide, and neither can they switch on or change automatic approval, neither for [messages of a person](#approve-automatically-after-a-countdown) nor for [messages of Overdeck](#let-messages-of-overdeck-go-out-after-a-countdown), nor can they [let a person ask for work](#let-a-person-ask-for-work), nor can they change [the setting](#see-them-before-they-go-out). There is no command and no MCP tool for it. The tool with which a conversation prepares a message cannot approve one that waits. With the setting off, the message goes out at once.
 
 This keeps agents out that work through Overdeck. It is not a wall against every program on the computer: with [agent isolation](/configuration/agent-isolation) off, a process that runs as your own user can read Overdeck's database and the files that wait.
 

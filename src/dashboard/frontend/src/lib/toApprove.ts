@@ -183,9 +183,9 @@ export function storeAnswerFirst({ id, revision }: ToApproveEntry, answerFirst: 
 
 export type PeopleChange =
   | { readonly id: string; readonly seconds: number } | { readonly id: string; readonly remove: true } | { readonly paused: boolean }
-  | { readonly showFirst: boolean };
+  | { readonly showFirst: boolean } | { readonly asker: string; readonly mayStartWork: boolean };
 
-/** Changes or removes the rule for one person of either direction, pauses all of them, or saves the setting. */
+/** Changes or removes the rule for one person of either direction, pauses all of them, saves the setting, or lets a person ask for work (PAN-8477). */
 export function changePeople(change: PeopleChange): Promise<Decision> {
   return post('people', { ...change });
 }

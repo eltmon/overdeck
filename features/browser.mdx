@@ -221,7 +221,11 @@ The browser opens local `.html`, `.htm`, `.pdf` and `.svg` files from your regis
 
 A local page can read files in its own folder and below, such as its CSS, scripts and images, and
 nothing else. It cannot fetch from or post forms to other sites, open pop-ups, or leave for another
-site by itself; it leaves only when you click a link or press Enter on one.
+site by itself; it leaves only when you click a link or press Enter on one. Forms work inside the
+page, for example in a to-do list or a quiz.
+
+What you make in the [simple view](/features/dashboard-views#home) opens here too, from its folder below
+`Overdeck`, without a project. Such a page never leaves its folder, also not when you click a link.
 
 On a local HTML page, **⋯ → Share as artifact…** shares it as an artifact: a copy the dashboard
 serves at its own `/s/<slug>` link, the same kind `pan artifacts` creates. The dialog shows the link

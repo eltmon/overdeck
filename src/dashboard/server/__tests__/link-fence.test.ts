@@ -626,6 +626,9 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/conversations/:name/sign-in': 'refused',
   // PAN-8318: opening a folder puts a window on the screen.
   'POST /api/conversations/:name/files/open': 'refused',
+  // PAN-8319: so does the page of a thing, and its tab is the person's.
+  'POST /api/conversations/:name/result/tab': 'refused',
+  'POST /api/conversations/:name/result/open': 'refused',
 };
 
 describe('every write a machine token can reach is classified for an agent actor (PAN-6231)', () => {

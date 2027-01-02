@@ -3,12 +3,14 @@ import { BootstrapGate } from '../components/BootstrapGate';
 import { AgentsSkeleton } from '../components/skeletons/AgentsSkeleton';
 import { GodViewSkeleton } from '../components/skeletons/GodViewSkeleton';
 import { HomePage } from '../pages/HomePage';
+import type { SimpleConversationState } from './useSimpleConversation';
 import { getNewWorkspaceProjectFromSearch } from './routes';
 import { isWorkTab, WORK_VIEW_BY_TAB } from '../lib/work/workRoute';
 import type { Tab } from '../components/Header';
 import type { ViewMode as ConversationViewMode } from '../components/chat/ConversationPanel';
 import { BackendConnectionBoundary } from './BackendConnectionBoundary';
 
+const SimpleConversation = lazy(() => import('../components/home/simple/SimpleConversation').then((m) => ({ default: m.SimpleConversation })));
 const FleetAgentsView = lazy(() => import('../components/Agents/FleetAgentsView').then((m) => ({ default: m.FleetAgentsView })));
 const HealthDashboard = lazy(() => import('../components/HealthDashboard').then((m) => ({ default: m.HealthDashboard })));
 const SkillsList = lazy(() => import('../components/SkillsList').then((m) => ({ default: m.SkillsList })));
@@ -80,8 +82,10 @@ interface AppRoutesProps {
   onSelectAgent: (agentId: string | null) => void;
   /** PAN-1234: suppress j/k/Enter shortcuts in Pipeline/Board while search/command palette is open. */
   keyboardShortcutsDisabled?: boolean;
-  /** PAN-8315: the first screen is on. It says itself when Overdeck does not answer. */
-  simpleHome?: boolean;
+  /** PAN-8315: a page without the frame is on. It says itself when Overdeck does not answer. */
+  simplePage?: boolean;
+  /** PAN-8319: the conversation shows in the simple view, or it is not known yet. Null: the full page. */
+  simpleConversation?: SimpleConversationState;
 }
 
 function RouteLoadingFallback() {
@@ -123,17 +127,21 @@ export function AppRoutes({
   onOpenIssue,
   onSelectAgent,
   keyboardShortcutsDisabled = false,
-  simpleHome = false,
+  simplePage = false,
+  simpleConversation = null,
 }: AppRoutesProps) {
   return (
-    <BackendConnectionBoundary ownNotice={simpleHome}>
+    <BackendConnectionBoundary ownNotice={simplePage}>
       <Suspense fallback={<RouteLoadingFallback />}>
       {activeTab === 'home' && (
         <div className="w-full h-full overflow-hidden">
           <HomePage onOpenSettings={onOpenSettings} />
         </div>
       )}
-      {activeTab === 'command-deck' && (
+      {simpleConversation !== null && simpleConversation !== 'pending' && (
+        <Suspense fallback={null}><SimpleConversation key={simpleConversation.conversation.name} {...simpleConversation} /></Suspense>
+      )}
+      {activeTab === 'command-deck' && simpleConversation === null && (
         <div className="w-full h-full">
           <CommandDeck
             convId={selectedConvId}
