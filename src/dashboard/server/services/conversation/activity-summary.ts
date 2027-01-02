@@ -32,7 +32,12 @@ type ActivitySource =
       readonly parse: (sessionFile: string) => Promise<CodexActivitySnapshot>;
       readonly fallback: (sessionFile: string) => Promise<ParseResult>;
     }
-  | { readonly kind: 'parsed'; readonly parse: (sessionFile: string) => Promise<ParseResult> };
+  | {
+      readonly kind: 'parsed';
+      readonly parse: (sessionFile: string) => Promise<ParseResult>;
+      /** PAN-8540: the last message has `completedAt` only when its turn has ended. */
+      readonly provesEnd?: true;
+    };
 
 /** Rows without a harness read as claude-code, so sniff legacy Pi transcripts before the Claude parser. */
 function parseClaudeOrLegacyPiActivity(sessionFile: string): Promise<ParseResult> {
@@ -53,7 +58,7 @@ const ACTIVITY_SOURCES: Record<HarnessTranscriptKind, ActivitySource> = {
   'muse-jsonl': { kind: 'parsed', parse: parseMuseConversationMessages },
   'prime-agent-jsonl': { kind: 'parsed', parse: parsePrimeAgentConversationMessages },
   'kimi-wire-jsonl': { kind: 'parsed', parse: parseKimiConversationMessages },
-  'claude-jsonl': { kind: 'parsed', parse: parseClaudeOrLegacyPiActivity },
+  'claude-jsonl': { kind: 'parsed', parse: parseClaudeOrLegacyPiActivity, provesEnd: true },
 };
 
 /** PAN-6479: true LRU of scalar activity facts, keyed `${harness}:${sessionFile}`. */
@@ -226,8 +231,7 @@ export async function summarizeConversationActivity(
 ): Promise<ConversationActivitySummary> {
   const fileStats = await stat(sessionFile);
   const cacheKey = `${options.harness ?? 'claude-code'}:${sessionFile}`;
-  const { transcriptKind } = getHarnessBehavior(options.harness as Parameters<typeof getHarnessBehavior>[0]);
-  const source = ACTIVITY_SOURCES[transcriptKind];
+  const source = ACTIVITY_SOURCES[getHarnessBehavior(options.harness as Parameters<typeof getHarnessBehavior>[0]).transcriptKind];
   const nowMs = Date.now();
   const cached = activitySummaryCache.get(cacheKey);
   if (cached && cached.keyMtimeMs === fileStats.mtimeMs && cached.keySize === fileStats.size) {
@@ -295,6 +299,6 @@ export async function summarizeConversationActivity(
   // D9: only the Codex inconclusive fallback scans the work log for pending tools.
   return rememberActivity(cacheKey, activityEntryFromParse(await source.parse(sessionFile), fileStats, {
     toolsInWorkLog: false,
-    provesEnd: transcriptKind === 'claude-jsonl',
+    provesEnd: source.provesEnd === true,
   }), nowMs);
 }
