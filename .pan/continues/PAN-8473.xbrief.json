@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8473",
   "created": "2027-01-02T04:16:29.847Z",
-  "updated": "2027-01-02T04:17:16.618Z",
+  "updated": "2027-01-02T04:17:28.439Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,14 +10,31 @@
   "sessionHistory": [],
   "items": {
     "handoff-authors": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8473",
-      "claimedAt": "2027-01-02T04:16:29.847Z"
+      "claimedAt": "2027-01-02T04:16:29.847Z",
+      "doneAt": "2027-01-02T04:17:28.439Z"
     },
     "planning-finished": {
       "status": "in_progress",
       "claimedBy": "agent-pan-8473",
       "claimedAt": "2027-01-02T04:17:16.618Z"
+    },
+    "handoff-authors.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:17:28.439Z"
+    },
+    "handoff-authors.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:17:28.439Z"
+    },
+    "handoff-authors.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:17:28.439Z"
+    },
+    "handoff-authors.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:17:28.439Z"
     }
   }
 }
