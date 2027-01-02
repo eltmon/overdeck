@@ -255,6 +255,24 @@ describe('the sheet', () => {
     expect(sheet.getByRole('menuitem', { name: 'Stop the agent' })).toBeInTheDocument();
   });
 
+  it('opens the model of a stopped chat in the same sheet, in the phone app only', async () => {
+    const stopped = { sessionAlive: false, status: 'ended', endedAt: at, claudeSessionId: 's-1' };
+    open(stopped);
+    expect((await openSheet()).queryByRole('button', { name: /^Model/ })).toBeNull();
+    cleanup();
+    native.__OVERDECK_NATIVE__ = true;
+    open(stopped);
+    const row = (await openSheet()).getByRole('button', { name: /^Model/ });
+    expect(row).toHaveTextContent('Opus 5.6 · Claude Code');
+    fireEvent.click(row);
+    const view = within(screen.getByRole('dialog', { name: 'Model' }));
+    expect(view.getByText('Opus 5.6')).toHaveFocus();
+    expect(view.getByText('The model is fixed once a conversation starts.')).toBeInTheDocument();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    fireEvent.click(view.getByRole('button', { name: 'Close' }));
+    await openSheet();
+  });
+
   it('has no terminal choice for a conversation that ended', async () => {
     open({ sessionAlive: false, status: 'ended', endedAt: at });
     expect((await openSheet()).queryByRole('radio')).toBeNull();

@@ -1,0 +1,109 @@
+{
+  "version": "1",
+  "issueId": "PAN-8567",
+  "created": "2027-01-02T14:13:18.202Z",
+  "updated": "2027-01-02T14:22:25.735Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "phone-model-access": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8567",
+      "claimedAt": "2027-01-02T14:13:18.202Z",
+      "doneAt": "2027-01-02T14:14:28.602Z"
+    },
+    "phone-model-access.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:14:28.602Z"
+    },
+    "phone-model-access.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:14:28.602Z"
+    },
+    "phone-model-access.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:14:28.602Z"
+    },
+    "phone-model-access.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:14:28.602Z"
+    },
+    "phone-model-view": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8567",
+      "claimedAt": "2027-01-02T14:14:29.485Z",
+      "doneAt": "2027-01-02T14:18:32.309Z"
+    },
+    "phone-model-view.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:18:32.309Z"
+    },
+    "phone-model-view.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:18:32.309Z"
+    },
+    "phone-model-view.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:18:32.309Z"
+    },
+    "phone-model-view.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:18:32.309Z"
+    },
+    "phone-model-view.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:18:32.309Z"
+    },
+    "phone-continue-with": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8567",
+      "claimedAt": "2027-01-02T14:18:32.808Z",
+      "doneAt": "2027-01-02T14:20:26.980Z"
+    },
+    "phone-continue-with.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:20:26.980Z"
+    },
+    "phone-continue-with.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:20:26.980Z"
+    },
+    "phone-continue-with.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:20:26.980Z"
+    },
+    "phone-continue-with.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:20:26.980Z"
+    },
+    "phone-continue-with.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:20:26.980Z"
+    },
+    "phone-model-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8567",
+      "claimedAt": "2027-01-02T14:20:27.509Z",
+      "doneAt": "2027-01-02T14:22:25.735Z"
+    },
+    "phone-model-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:22:25.735Z"
+    },
+    "phone-model-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:22:25.735Z"
+    },
+    "phone-model-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:22:25.735Z"
+    },
+    "phone-model-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:22:25.735Z"
+    }
+  }
+}
