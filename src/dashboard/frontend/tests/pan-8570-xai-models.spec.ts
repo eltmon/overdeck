@@ -30,7 +30,7 @@ const IMAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../
 const NO_ACCESS = 'Not available for this xAI key. Needs beta access from xAI: the model list of this key does not have grok-5-beta.';
 
 const grokBuild = (id: string, name: string, costPer1MTokens: number) =>
-  ({ id, name, baseName: name, costPer1MTokens, harness: 'grok', effortLevels: ['low', 'medium', 'high', 'xhigh'] });
+  ({ id, name, baseName: name, costPer1MTokens, harness: 'grok' });
 const xai = (id: string, name: string, costPer1MTokens: number) =>
   ({ id, name, costPer1MTokens, harness: 'pi' });
 
