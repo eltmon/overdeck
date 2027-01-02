@@ -13,7 +13,8 @@
  * - `patienceMs` is how long a post may wait in all when Google or the Worker asks for time
  *   (`try_later`). Without it the post fails at once, and the caller's next pass tries again (D-13).
  * - `updateCard` replaces a card by the same key and `what` that `postCard` had, so nobody has to keep
- *   Google's name of the message (PAN-7719). `updateText` does the same for a text, with its first part only (PAN-8249).
+ *   Google's name of the message (PAN-7719). `deleteText` finds a text of one part in the same way (PAN-8484). It does not wait
+ *   long, because an answer stands behind it, and a Worker from before PAN-8484 may not answer.
  * - `file` loads one file of a message piece by piece (PAN-7891): the directory's socket takes no large frames.
  *
  * - `postFile` brings one file in pieces and then posts the link to it as a message of its own (PAN-8250, PAN-8329). It waits when it is
@@ -39,6 +40,9 @@ export const POST_PATIENCE_MS = 30_000;
 
 /** How long one piece of a file may take. The Worker itself gives Google 20 seconds. */
 export const FILE_PIECE_TIMEOUT_MS = 30_000;
+
+/** How long a delete may take. */
+export const DELETE_TIMEOUT_MS = 5_000;
 
 /** `upload_unanswered`: nobody answered the first piece of a file. A Worker from before PAN-8250 does that. */
 export type GoogleChatPostReason = IntegrationChatError | IntegrationRequestErrorCode | 'upload_unanswered' | 'unknown';
@@ -87,8 +91,6 @@ export interface GoogleChatFilePost {
   readonly bytes: Buffer;
 }
 
-export type GoogleChatTextPost = { readonly key: string; readonly what: string; readonly markdown: string };
-
 export interface GoogleChatCallOptions {
   readonly patienceMs?: number;
 }
@@ -108,8 +110,8 @@ export interface GoogleChatApi {
   postCard(installationId: string, to: GoogleChatTarget, post: GoogleChatCardPost, options?: GoogleChatCallOptions): Promise<string | null>;
   /** Replaces the whole card that was posted in `space` with the same `key` and `what`. */
   updateCard(installationId: string, space: string, post: GoogleChatCardPost, options?: GoogleChatCallOptions): Promise<void>;
-  /** Replaces the text that was posted in `space` with the same `key` and `what`. One message, so only the first part. */
-  updateText(installationId: string, space: string, post: GoogleChatTextPost, options?: GoogleChatCallOptions): Promise<void>;
+  /** Deletes the text of one part that was posted in `space` with the same `key` and `what`. */
+  deleteText(installationId: string, space: string, post: { readonly key: string; readonly what: string }): Promise<void>;
   /** The space of the person's direct messages with the app; null when they have none. */
   direct(installationId: string, person: string, options?: GoogleChatCallOptions): Promise<string | null>;
   /** The bytes of a file by the ticket that came with its message; null when it is larger than Overdeck passes on. */
@@ -219,9 +221,8 @@ export function createGoogleChatApi({
       const message = { kind: 'card', card } as const;
       await patiently(now() + patienceMs, () => send<'update'>(installationId, { op: 'update', postId: postIdOf(key, what, 1), space, message }));
     },
-    async updateText(installationId, space, { key, what, markdown }, { patienceMs = 0 } = {}) {
-      const message = { kind: 'text', text: partsOf(markdown)[0]! } as const;
-      await patiently(now() + patienceMs, () => send<'update'>(installationId, { op: 'update', postId: postIdOf(key, what, 1), space, message }));
+    async deleteText(installationId, space, { key, what }) {
+      await send<'delete'>(installationId, { op: 'delete', postId: postIdOf(key, what, 1), space }, DELETE_TIMEOUT_MS);
     },
     async direct(installationId, person, { patienceMs = 0 } = {}) {
       return (await patiently(now() + patienceMs, () => send<'direct'>(installationId, { op: 'direct', person }))).space;

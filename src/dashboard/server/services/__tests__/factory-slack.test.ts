@@ -1102,7 +1102,7 @@ describe("the installer's first mention in a channel (PAN-7895)", () => {
   it('two mentions in a channel and two in a Google Chat space leave one open row for each place', async () => {
     const google = createGoogleChatHandler({
       store: new GoogleChatThreadStore(() => join(dir, 'google.json')),
-      api: { post: async () => undefined, updateText: async () => undefined, file: async () => null },
+      api: { post: async () => undefined, deleteText: async () => undefined, file: async () => null },
       status: new ChatStatusLines({ path: () => join(dir, 'google-status-lines.json'), now: () => clock }),
       asks: { hasOpenCard: async () => false, click: async () => 'closed', idle: async () => undefined },
       config: async () => ({ delegation, spaceProjects: {} }),

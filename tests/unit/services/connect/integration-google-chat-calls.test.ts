@@ -47,6 +47,7 @@ const post = (over: Partial<Extract<IntegrationChatCall, { op: 'post' }>> = {}):
 const update = (over: Partial<Extract<IntegrationChatCall, { op: 'update' }>> = {}): IntegrationChatCall =>
   ({ op: 'update', postId: 'p1', space: SPACE, message: text('changed'), ...over });
 const people = (space = SPACE): IntegrationChatCall => ({ op: 'people', space, page: null });
+const remove = (over: Partial<Extract<IntegrationChatCall, { op: 'delete' }>> = {}): IntegrationChatCall => ({ op: 'delete', postId: 'p1', space: SPACE, ...over });
 const direct = (person: string): IntegrationChatCall => ({ op: 'direct', person });
 const ok = (answer: Json) => ({ status: 200, body: { ok: true, answer } });
 const no = (error: string, retryAfterSeconds: number | null = null) => ({ status: 200, body: { ok: false, error, retryAfterSeconds } });
@@ -61,6 +62,17 @@ describe('calls a machine may make (PAN-7717 WI-4)', () => {
     expect(await t.chat(update())).toEqual(ok({ op: 'update' }));
     expect(google.messages()).toMatchObject([{ body: { text: 'changed' } }]);
     expect(await t.chat(people())).toEqual(ok({ op: 'people', people: [{ id: BO, name: `Person ${BO}` }], nextPage: 'more' }));
+  });
+
+  it('deletes its own message, once (PAN-8484)', async () => {
+    const t = await connected();
+    await t.send(messageEvent(ADA));
+    await t.chat(post());
+    await t.chat(post({ postId: 'p2' }));
+    expect(await t.chat(remove())).toEqual(ok({ op: 'delete' }));
+    expect(google.messages()).toHaveLength(1);
+    expect(await t.chat(remove())).toEqual(no('unknown_message'));
+    expect(google.messages()).toHaveLength(1);
   });
 
   it('posts one message for a repeated postId', async () => {
@@ -91,7 +103,7 @@ describe('calls a machine may make (PAN-7717 WI-4)', () => {
     await t.send(messageEvent(ADA));
     await t.send(messageEvent(CY), CY);
     await t.chat(post({ message: text('of Ada') }));
-    expect(await t.chat(update(), { from: CY })).toEqual(no('unknown_message'));
+    for (const call of [update(), remove()]) expect(await t.chat(call, { from: CY })).toEqual(no('unknown_message'));
     expect(await t.chat(post({ message: text('of Cy') }), { from: CY })).toEqual(ok({ op: 'post', thread: 't_1' }));
     await t.chat(update(), { from: CY });
     expect(google.messages().map((m) => m.body['text'])).toEqual(['of Ada', 'changed']);
@@ -148,7 +160,7 @@ describe('calls that are refused before any request (PAN-7717 D-1)', () => {
     const t = await connected();
     expect((await t.send(messageEvent(CY))).body['outcome']).toBe('refused');
     await t.send(clickEvent(BO, ADA));
-    for (const call of [post(), update(), people()]) expect(await t.chat(call), call.op).toEqual(no('unknown_space'));
+    for (const call of [post(), update(), remove(), people()]) expect(await t.chat(call), call.op).toEqual(no('unknown_space'));
     expect(await t.listed()).toEqual([]);
     expect(google.requests).toEqual([]);
   });
@@ -159,7 +171,7 @@ describe('calls that are refused before any request (PAN-7717 D-1)', () => {
     await t.send(messageEvent(BO, { dm: true }));
     expect(await t.chat(post({ viewer: CY }))).toEqual(no('not_allowed'));
     await t.allow([], [BO]);
-    for (const call of [post({ viewer: BO }), post({ space: `DM-${BO}` }), update({ space: `DM-${BO}` }), people(`DM-${BO}`), direct(BO)]) expect(await t.chat(call), JSON.stringify(call)).toEqual(no('not_allowed'));
+    for (const call of [post({ viewer: BO }), post({ space: `DM-${BO}` }), update({ space: `DM-${BO}` }), remove({ space: `DM-${BO}` }), people(`DM-${BO}`), direct(BO)]) expect(await t.chat(call), JSON.stringify(call)).toEqual(no('not_allowed'));
     expect(google.requests).toEqual([]);
     await t.allow([BO], []);
     expect((await t.chat(post({ space: `DM-${BO}`, thread: null }))).body['ok']).toBe(true);
@@ -209,6 +221,8 @@ describe('what an answer of Google means (PAN-7717 D-8)', () => {
   it.each<[string, IntegrationChatCall, () => Response, { status: number; body: Json }]>([
     ['update 403', update(), failure(403), no('refused')],
     ['update 404', update(), failure(404), no('unknown_message')],
+    ['delete 403', remove(), failure(403), no('refused')],
+    ['delete 404', remove(), failure(404), no('unknown_message')],
     ['a private post 403', post({ viewer: BO }), failure(403), no('refused')],
     ['a private post 404', post({ viewer: BO }), failure(404), no('refused')],
     ['direct 403', direct(ADA), failure(403), no('refused')],

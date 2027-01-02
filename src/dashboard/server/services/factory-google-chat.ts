@@ -81,7 +81,7 @@ const TO_AGENT_KEY = 'toAgent';
 
 export interface GoogleChatHandlerDeps extends ChatDelegationDeps<GoogleChatThreadRecord> {
   readonly store: Pick<GoogleChatThreadStore, 'get' | 'update' | 'find'>;
-  readonly api: Pick<GoogleChatApi, 'post' | 'updateText' | 'postFile' | 'file'>;
+  readonly api: Pick<GoogleChatApi, 'post' | 'deleteText' | 'postFile' | 'file'>;
   /** The answers to questions and permission requests on their cards (PAN-7719). */
   readonly asks: Pick<GoogleChatAsks, 'click' | 'hasOpenCard' | 'idle'>;
   /** The one status line of a question (PAN-8249). */

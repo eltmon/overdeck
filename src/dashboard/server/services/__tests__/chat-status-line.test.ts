@@ -265,12 +265,24 @@ describe('the post of each provider', () => {
     expect([new SlackApiError('rate_limited', ''), new SlackApiError('unavailable', ''), new SlackApiError('not_found', ''), new SlackApiError('refused', '')].map(slack.mayRetry)).toEqual([true, true, false, false]);
   });
 
-  it('Google Chat: the text with the same key', async () => {
-    const api = { post: vi.fn(async () => undefined) };
+  it('Google Chat: the text with the same key, and another key for the next line', async () => {
+    const api = { post: vi.fn(async () => undefined), deleteText: vi.fn(async () => undefined) };
     const google = googleChatStatusPost(api, { installationId: '42', space: 'AAAA', thread: 't1', eventId: 'e1' }, { patienceMs: 5 });
     const question: ChatQuestion = { provider: 'google-chat', installationId: '42', eventId: 'e1' };
-    await lines.show(question, 'waits', 'a', google);
-    expect(api.post.mock.calls).toEqual([['42', { space: 'AAAA', thread: 't1', viewer: null }, { key: 'status|e1', what: 'status', markdown: 'a' }, { patienceMs: 5 }]]);
+    for (const status of ['waits', 'needsOperator'] as const) {
+      await lines.show(question, status, status, google);
+      await lines.clear(question, status, google);
+    }
+    const posted = (key: string, markdown: string) => ['42', { space: 'AAAA', thread: 't1', viewer: null }, { key, what: 'status', markdown }, { patienceMs: 5 }];
+    expect(api.post.mock.calls).toEqual([posted('status|e1', 'waits'), posted('status|e1|1', 'needsOperator')]);
+    expect(api.deleteText.mock.calls).toEqual([['42', 'AAAA', { key: 'status|e1', what: 'status' }], ['42', 'AAAA', { key: 'status|e1|1', what: 'status' }]]);
     expect((['try_later', 'offline', 'unknown_message'] as const).map((reason) => google.mayRetry(new GoogleChatPostError(reason)))).toEqual([true, true, false]);
+  });
+
+  it('Google Chat: the line of an older version, whose record does not have its key', async () => {
+    const api = { post: vi.fn(async () => undefined), deleteText: vi.fn(async () => undefined) };
+    await keep({ 'google-chat|42|e1': { status: 'countsDown', ref: 'status', at: clock } });
+    await lines.clear({ provider: 'google-chat', installationId: '42', eventId: 'e1' }, 'waits', googleChatStatusPost(api, { installationId: '42', space: 'AAAA', thread: 't1', eventId: 'e1' }));
+    expect(api.deleteText.mock.calls).toEqual([['42', 'AAAA', { key: 'status|e1', what: 'status' }]]);
   });
 });
