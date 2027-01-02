@@ -276,3 +276,17 @@ export const SshTestResult = Schema.Struct({
   message: Schema.NullOr(Schema.String),
 })
 export type SshTestResult = typeof SshTestResult.Type
+
+/**
+ * Whose a linked machine or a connected app is (PAN-7886). Absent: not known, and it works as the owner's own.
+ * `proof`: `account` when it is signed in to the owner's overdeck.ai account, `owner-said` when the owner chose it.
+ */
+export interface PeerOwner {
+  readonly owner: "mine" | "other"
+  readonly proof: "account" | "owner-said"
+}
+
+/** `GET /api/peer-owners`, by peer key: `machine:<environmentId>`, `connector:<clientId>`, `oauth:<clientId>` or `token:<tokenId>`. */
+export interface PeerOwnersResponse {
+  readonly owners: Readonly<Record<string, PeerOwner>>
+}

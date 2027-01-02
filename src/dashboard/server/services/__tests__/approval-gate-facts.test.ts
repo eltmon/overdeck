@@ -8,9 +8,11 @@ const local = vi.hoisted(() => ({
   triggers: vi.fn(async (): Promise<unknown[]> => []),
   shares: vi.fn(async (): Promise<Record<string, { scopeKind: string }>> => ({})),
   members: [] as unknown[],
+  foreignPeer: false,
 }));
 vi.mock('../../../../lib/sharing/share-record.js', () => ({ readShareRecords: local.shares }));
 vi.mock('../../../../lib/access-tokens.js', async (original) => ({ ...(await original<object>()), listActiveRecordsOfKind: (kind: string) => (kind === 'member' ? local.members : []) }));
+vi.mock('../peer-owners.js', () => ({ hasForeignPeer: () => local.foreignPeer }));
 vi.mock('../integration-installs.js', () => ({ currentIntegrationInstalls: () => ({ peek: () => local.installs }) }));
 vi.mock('../../../../lib/config-yaml.js', async (original) => ({ ...(await original<object>()), loadConfigSync: () => ({ config: { integrations: { rally: local.rally } } }) }));
 vi.mock('../../../../lib/triggers/store.js', () => ({ listTriggers: local.triggers }));
@@ -40,6 +42,7 @@ describe('othersCanWrite', () => {
     local.triggers.mockReset().mockResolvedValue([]);
     local.shares.mockReset().mockResolvedValue({});
     local.members = [];
+    local.foreignPeer = false;
     resetGateOwnersForTests();
   });
 
@@ -91,6 +94,11 @@ describe('othersCanWrite', () => {
 
   it('counts a teammate with a credential (PAN-7885)', async () => {
     local.members = [{ id: 'T1' }];
+    expect(await othersCanWrite()).toBe(true);
+  });
+
+  it('counts a linked machine or a connected app of somebody else (PAN-7886)', async () => {
+    local.foreignPeer = true;
     expect(await othersCanWrite()).toBe(true);
   });
 

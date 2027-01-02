@@ -13,6 +13,7 @@ import {
   loadAccessTokens,
   revokeAccessToken,
 } from './anywhereApi';
+import { PeerOwnerControl } from './PeerOwnerControl';
 
 /**
  * Access tokens beside Copy MCP URL (PAN-4649 FR-10): list `kind: 'token'`
@@ -63,6 +64,13 @@ export function AccessTokensPanel() {
           {' · '}created {formatRelativeTime(token.createdAt)}
           {' · '}last used {token.lastUsedAt ? formatRelativeTime(token.lastUsedAt) : '—'}
         </p>
+        {!token.agentId && !token.revokedAt && (
+          <PeerOwnerControl
+            peer={token.oauthClientId ? `oauth:${token.oauthClientId}` : `token:${token.id}`}
+            name={token.name}
+            note={token.oauthClientId ? 'All sign-ins of this app share this.' : undefined}
+          />
+        )}
       </div>
       {token.revokedAt ? (
         <span className="text-xs text-muted-foreground shrink-0">Revoked {formatRelativeTime(token.revokedAt)}</span>

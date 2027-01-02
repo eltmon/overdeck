@@ -7,7 +7,7 @@
  * Every fetcher returns `{ status, body }` so a caller can branch on 403 (a
  * paired device's session cannot create pairing links or add addresses).
  */
-import type { DirectoryPlan, McpSignInApproval } from '@overdeck/contracts';
+import type { DirectoryPlan, McpSignInApproval, PeerOwner, PeerOwnersResponse } from '@overdeck/contracts';
 import type { EnvironmentDescriptor } from '@overdeck/contracts';
 
 import { firstVisitSession } from '../../../lib/firstVisitSession';
@@ -450,5 +450,25 @@ export async function saveMcpRelay(patch: { enabled?: boolean; shared?: boolean 
     method: 'PUT',
     headers: await dashboardMutationJsonHeaders(),
     body: JSON.stringify(patch),
+  }));
+}
+
+export const PEER_OWNERS_QUERY_KEY = ['peer-owners'] as const;
+
+/** Whose each linked machine and connected app is (PAN-7886), by peer key. Null when this browser may not ask. */
+export async function loadPeerOwners(): Promise<PeerOwnersResponse['owners'] | null> {
+  await firstVisitSession();
+  const result = await readResult<PeerOwnersResponse>(await fetch('/api/peer-owners'));
+  if (result.status === 403) return null;
+  if (!isOk(result)) throw new Error(apiError(result));
+  return result.body.owners;
+}
+
+/** `null` is "Not set". */
+export async function setPeerOwner(peer: string, owner: PeerOwner['owner'] | null): Promise<ApiResult<{ ok: true }>> {
+  return readResult(await fetch('/api/peer-owners', {
+    method: 'PUT',
+    headers: await dashboardMutationJsonHeaders(),
+    body: JSON.stringify({ peer, owner }),
   }));
 }

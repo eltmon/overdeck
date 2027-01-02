@@ -19,6 +19,8 @@
  * never reaches this function, because `setupRelayIngressGuard` answers every
  * upgrade on a relay socket with 403 first (PAN-5492 D-6). See
  * docs/DASHBOARD-AUTH.md.
+ * A linked machine or a connected app of somebody else opens only a socket that needs a
+ * `read:` scope, whatever its scopes: that is `/ws/rpc` (PAN-7886).
  *
  * PAN-630 D-8: a teammate's member credential carries no scopes, so it never
  * passes `authorizeDashboardUpgrade`. `/ws/terminal` judges it with
@@ -39,6 +41,7 @@ import { isBrowserViewerCredential } from './phone-browser-access.js';
 import { hasFunnelHeader } from './public-ingress.js';
 import { ISOLATED_FENCED_MESSAGE, managedBotCallerOf } from './isolated-agent-fence.js';
 import { credentialScopes, resolveDashboardCredential, type DashboardCredential } from './routes/dashboard-auth.js';
+import { foreignPeerOf } from './services/peer-owners.js';
 import { validateOriginHeaders, type HeaderMap } from './routes/origin-validation.js';
 
 /**
@@ -83,6 +86,13 @@ export function authorizeDashboardUpgrade(
   const { credential } = pre;
   if (!scopeSatisfies(credentialScopes(credential), requiredScope)) {
     return { ok: false, status: 403, message: `Forbidden: missing scope ${requiredScope}` };
+  }
+  if (!requiredScope.startsWith('read:')) {
+    try {
+      if (foreignPeerOf(credential) !== null) return { ok: false, status: 403, message: 'Forbidden: this machine or app belongs to somebody else' };
+    } catch {
+      return { ok: false, status: 503, message: 'Could not read whose this machine or app is' };
+    }
   }
   return { ok: true, credential };
 }

@@ -1,4 +1,6 @@
 import type { ComposerCommandResult } from '@overdeck/contracts';
+import { toast } from 'sonner';
+
 import { requestMessage, type MessageAnswer } from './messageRequest';
 
 export function isComposerCommandResult(value: unknown): value is ComposerCommandResult {
@@ -209,6 +211,11 @@ export async function sendConversationMessage(
             : typeof details.retryable === 'boolean' ? { retryable: details.retryable } : {}),
         },
       );
+    }
+    // PAN-7886: the conversation is on a machine of somebody else, who reads the message first.
+    if (responseBody && typeof responseBody === 'object' && 'waiting' in responseBody && responseBody.waiting === true
+      && 'message' in responseBody && typeof responseBody.message === 'string') {
+      toast(responseBody.message);
     }
     if (responseBody && typeof responseBody === 'object' && 'steerDegraded' in responseBody
       && typeof responseBody.steerDegraded === 'string') {

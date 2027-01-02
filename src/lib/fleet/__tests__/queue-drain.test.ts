@@ -276,7 +276,7 @@ describe('what is asked again', () => {
     await writeWorkerReport(first.id, { body: 'done' });
     const token = { id: 't2', kind: 'token', agentId: 'agent-pan-1', agentKind: 'agent', scopes: ['operate'] } as unknown as PublicAccessTokenRecord;
     let active: PublicAccessTokenRecord[] = [{ ...token, scopes: ['read:state'] }];
-    const look = drainWith(queueChecks({ confirmWork: async () => undefined, credential: (held) => credentialNow(held, () => active), directory: {} as never }));
+    const look = drainWith(queueChecks({ confirmWork: async () => undefined, credential: (held) => credentialNow(held, 'operate', () => active), directory: {} as never }));
     await look();
     await look();
     expect(local.launched).toEqual([first.id]);

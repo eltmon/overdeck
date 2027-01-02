@@ -796,6 +796,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/questions/:id/answer',             kind: 'http', disposition: 'WRITE',       door: 'services/agent-questions.answer: claim, deliver, settle; operator credentials only (PAN-7201)' },
   { surface: 'POST /api/questions/:id/resolve',            kind: 'http', disposition: 'WRITE',       door: 'services/agent-questions.resolve, the asker only (PAN-7201)' },
   { surface: 'POST /api/questions/:id/dismiss',            kind: 'http', disposition: 'WRITE',       door: 'services/agent-questions.dismiss, operator credentials only (PAN-7201)' },
+  { surface: 'GET /api/peer-owners',                       kind: 'http', disposition: 'READ',        door: 'peer-owner-records.listPeerOwners, a person\'s own credential only (PAN-7886)' },
+  { surface: 'PUT /api/peer-owners',                       kind: 'http', disposition: 'WRITE',       door: 'peer-owner-records.sayPeerOwner / forgetPeerOwner + services/peer-owners.closePeerConnections, a person\'s own credential only (PAN-7886)' },
   { surface: 'GET /api/to-approve',                        kind: 'http', disposition: 'READ',        door: 'services/approval-gate.list, a person\'s own credential only (PAN-7881)' },
   { surface: 'GET /api/to-approve/:id/files/:n',           kind: 'http', disposition: 'READ',        door: 'services/approval-gate.file → chat-files, a person\'s own credential only (PAN-7891)' },
   { surface: 'POST /api/to-approve/notice-seen',           kind: 'http', disposition: 'WRITE',       door: 'services/approval-gate.noticeSeen → foreign-message-records, a person\'s own credential only (PAN-7881)' },

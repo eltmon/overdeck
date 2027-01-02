@@ -24,6 +24,7 @@ import { listManagedBotMessengerPeople, listManagedBotMessengers } from '../../.
 import { getManagedBot } from '../../../lib/overdeck/managed-bot-records.js';
 import { currentIntegrationInstalls } from './integration-installs.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
+import { hasForeignPeer } from './peer-owners.js';
 import { getPlanUsageSnapshot } from './plan-usage-service.js';
 
 /** The model that will read the message: the running one, else the default of what starts. */
@@ -106,12 +107,12 @@ async function guestsCanWrite(): Promise<boolean> {
 }
 
 /**
- * Somebody else is on the list of a connected service (PAN-7892 D-8), a conversation is shared, or a teammate has a
- * credential (PAN-7885). GitHub has no list: whoever can write in the repository can ask, so there the first request
+ * Somebody else is on the list of a connected service (PAN-7892 D-8), a conversation is shared, a teammate has a
+ * credential (PAN-7885), or a linked machine or a connected app is somebody else's (PAN-7886). GitHub has no list: whoever can write in the repository can ask, so there the first request
  * that waits shows it.
  */
 export async function othersCanWrite(): Promise<boolean> {
-  if (listActiveRecordsOfKind('member').length > 0) return true;
+  if (listActiveRecordsOfKind('member').length > 0 || hasForeignPeer()) return true;
   const installs = currentIntegrationInstalls()?.peek() ?? [];
   if (installs.some(({ installer, allowlist }) => hasOther(allowlist.map(({ id }) => id), installer.id))) return true;
   if (listManagedBotMessengers().some((messenger) => hasOther(listManagedBotMessengerPeople(messenger).map(({ id }) => id), messenger.owner?.id ?? null))) return true;

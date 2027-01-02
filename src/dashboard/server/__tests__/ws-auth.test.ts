@@ -5,10 +5,12 @@ import { join } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken } from '../../../lib/access-tokens.js';
+import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../lib/overdeck/infra.js';
+import { sayPeerOwner } from '../../../lib/overdeck/peer-owner-records.js';
 import { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } from '../../../lib/internal-token.js';
 import { _resetDashboardSessionTokenForTests, dashboardSessionCookieHeader } from '../routes/dashboard-auth.js';
 import { _resetTrustedOriginsForTests } from '../routes/origin-validation.js';
-import { authorizeDashboardUpgrade, authorizeMemberTerminalUpgrade } from '../ws-auth.js';
+import { authorizeBrowserViewerUpgrade, authorizeDashboardUpgrade, authorizeMemberTerminalUpgrade } from '../ws-auth.js';
 import type { TeamAccessDeps } from '../team-access.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 
@@ -168,6 +170,29 @@ describe('authorizeDashboardUpgrade scopes (PAN-2351)', () => {
     expect(authorizeDashboardUpgrade(internal, 'GET', 'operate').ok).toBe(true);
     const cookie = requestCookie(dashboardSessionCookieHeader());
     expect(authorizeDashboardUpgrade({ origin: TRUSTED_ORIGIN, cookie }, 'GET', 'operate').ok).toBe(true);
+  });
+
+  it('PAN-7886: one of somebody else opens only a socket for reading, also with admin', async () => {
+    closeOverdeckDatabase();
+    const { token, record } = await createAccessToken({ name: 'app', scopes: ['admin'], kind: 'token' });
+    const headers = { authorization: `Bearer ${token}` };
+    const peer = `token:${record.id}`;
+    const answers = () => (['operate', 'forward', 'admin', 'tell', 'read:events'] as const).map((scope) => {
+      const auth = authorizeDashboardUpgrade(headers, 'GET', scope);
+      return auth.ok ? 'open' : auth.status;
+    });
+    try {
+      expect(answers()).toEqual(['open', 'open', 'open', 'open', 'open']);
+      sayPeerOwner(peer, 'mine', 1);
+      expect(answers()).toEqual(['open', 'open', 'open', 'open', 'open']);
+      sayPeerOwner(peer, 'other', 2);
+      expect(answers()).toEqual([403, 403, 403, 403, 'open']);
+      expect(authorizeBrowserViewerUpgrade(headers, 'GET')).toMatchObject({ ok: false, status: 403 });
+      getOverdeckDatabase().exec('DROP TABLE peer_owners');
+      expect(answers().slice(0, 4)).toEqual([503, 503, 503, 503]);
+    } finally {
+      closeOverdeckDatabase();
+    }
   });
 });
 

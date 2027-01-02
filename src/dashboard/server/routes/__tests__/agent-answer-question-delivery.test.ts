@@ -95,3 +95,16 @@ it('the agent reads that a teammate answered, and no answer of the operator is n
   expect(mocks.deliverAgentMessage).toHaveBeenLastCalledWith(agentId, 'Operator answered the pending question:\n\nQ: Which DB?\nA: Postgres', 'ask-user-question-answer');
   expect(operatorAnsweredBetween('auq:tu-1', 0, Number.MAX_SAFE_INTEGER)).toBe(true);
 });
+
+it('the agent reads which machine of somebody else answered, also through the door of the operator (PAN-7886)', async () => {
+  const { answerQuestionForOperator } = await import('../agents/permissions.js');
+  const { operatorAnsweredBetween, resetOperatorAnswers } = await import('../../../../lib/push/operator-answers.js');
+  resetOperatorAnswers();
+  mocks.deliverAgentMessage.mockResolvedValue({ ok: true, path: 'tmux' });
+  const answeredBy = 'Somebody else\'s machine "desk", approved by the owner of this Overdeck,';
+  const result = await answerQuestionForOperator(agentId, { answers: ['Postgres'], toolUseId: 'tu-1' }, undefined, { exactToolUseId: true, answeredBy });
+  expect(result.body).toMatchObject({ success: true });
+  expect(mocks.deliverAgentMessage).toHaveBeenCalledExactlyOnceWith(agentId, `${answeredBy} answered the pending question:\n\nQ: Which DB?\nA: Postgres`, 'ask-user-question-answer');
+  expect(operatorAnsweredBetween('auq:tu-1', 0, Number.MAX_SAFE_INTEGER)).toBe(false);
+  expect((await answerQuestionForOperator(agentId, { answers: ['x'], toolUseId: 'tu-9' }, undefined, { exactToolUseId: true, answeredBy })).body).toMatchObject({ code: 'decision-closed' });
+});

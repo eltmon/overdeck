@@ -9,6 +9,8 @@ import { Effect } from 'effect';
 import { PanRpcGroup, WS_METHODS } from '@overdeck/contracts';
 
 import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken, MACHINE_TOKEN_SCOPES, PHONE_TOKEN_SCOPES } from '../../../lib/access-tokens.js';
+import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../lib/overdeck/infra.js';
+import { sayPeerOwner } from '../../../lib/overdeck/peer-owner-records.js';
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
 import type { ChannelMarker } from '../channel-peer.js';
 import { allowedRpcTags, RPC_METHOD_SCOPES } from '../route-scopes.js';
@@ -221,6 +223,31 @@ describe('scoped /ws/rpc method groups (PAN-4645 WI-6)', () => {
     const eventsOnly = await Effect.runPromise(selectRpcHandler({ kind: 'token', tokenId: 't', scopes: ['read:events'] }, source));
     expect(eventsOnly).toBe(`RESTRICTED:${PanRpcGroup.requests.size - 4}`);
     expect(builds).toHaveLength(2);
+  });
+
+  it('PAN-7886: one of somebody else calls only what reads, also with admin', async () => {
+    closeOverdeckDatabase();
+    const { token, record } = await createAccessToken({ name: 'app', scopes: ['admin'], kind: 'token' });
+    const request = fakeRequest({ authorization: `Bearer ${token}` });
+    const omitted = () => {
+      const auth = authorizeRpcUpgrade(request);
+      if (!auth.ok) throw new Error(auth.message);
+      return omittedRpcTags(auth.credential);
+    };
+    try {
+      expect(omitted()).toEqual([]);
+      sayPeerOwner(`token:${record.id}`, 'mine', 1);
+      expect(omitted()).toEqual([]);
+      sayPeerOwner(`token:${record.id}`, 'other', 2);
+      const reads = Object.keys(RPC_METHOD_SCOPES).filter((tag) => RPC_METHOD_SCOPES[tag]!.startsWith('read:'));
+      expect(omitted()).toEqual([...PanRpcGroup.requests.keys()].filter((tag) => !reads.includes(tag)).sort());
+      const narrow: DashboardCredential = { kind: 'token', tokenId: record.id, scopes: ['read:events'] };
+      expect(omittedRpcTags(narrow)).toContain(WS_METHODS.subscribeConversationMessages);
+      getOverdeckDatabase().exec('DROP TABLE peer_owners');
+      expect(omitted).toThrow();
+    } finally {
+      closeOverdeckDatabase();
+    }
   });
 
   it('an isolated agent also loses the conversation-content and read-model RPC methods (PAN-6231)', () => {
