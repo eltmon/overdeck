@@ -1,0 +1,270 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T09:45:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8539: Frontend tests fail by chance: a late request after the test's own stub is gone counts as unexpected",
+    "updated": "2027-01-02T10:00:49.810Z"
+  },
+  "plan": {
+    "id": "pan-8539",
+    "title": "Frontend tests fail by chance: a late request after the test's own stub is gone counts as unexpected",
+    "status": "proposed",
+    "uid": "55e51cc2-451b-418d-aea7-db145940f197",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-02T09:45:00Z",
+    "updated": "2027-01-02T10:00:49.810Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8539",
+        "label": "PAN-8539",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "tests",
+      "flaky",
+      "ci"
+    ],
+    "narratives": {
+      "Problem": "A request that a page sends after its test removed its own fetch stub lands in the guard of src/dashboard/frontend/src/test-setup.ts and fails a good test on a slow machine.",
+      "Proposal": "The guard sees the end of the test body, refuses late requests without counting them, and never gives the real fetch back.",
+      "NonGoals": "- No change to settingsPlaces.test.tsx or settingsPageFixture.tsx, and no repair in single test files. Only exception: a test that CI shows to send an unstubbed request in its own body gets a stub, and the pull request names it.\n- No change to product code: the reads that wait for the first-visit session stay as they are.\n- No forgiveness for a request in the body of a test without a stub, for one after the test removed its stub in its own body, or for one after the end of a test that had neither a stub nor an unmounted page.\n- No tracking of which test a request belongs to: a late request that lands in the body of the next test counts there when that test has no stub, as today.\n- No late request that hangs: it is refused with an error.\n- No custom Vitest runner, no retries and no longer timeouts.\n- No repair of ResourcesPanel.test.tsx, which is red on main and excluded from CI (PAN-3532).\n- No changelog entry."
+    },
+    "autoDecisions": [
+      {
+        "summary": "One item: the guard, its tests and the docs ship together.",
+        "rationale": "None of the three can be reverted alone, and the change is under 300 lines."
+      },
+      {
+        "summary": "\"After its end\" means after the end of the test body.",
+        "rationale": "PRD D-2: this is the narrowest reading that covers the red run."
+      },
+      {
+        "summary": "A late request is refused with the same error, not left unanswered.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "A test that removes its stub in its own body is treated as a test without a stub.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "A late request that lands in the body of the next test stays as today.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "The real fetch is never given back, not even between tests.",
+        "rationale": "PRD D-1. Only useDecisions, notificationPause and NotificationPauseButton save the original fetch at load, and all three passed with a trial version."
+      },
+      {
+        "summary": "The setup file adds a hook to the suite of each test through TestRunner.getSuiteHooks to see the end of the test body.",
+        "rationale": "PRD D-4"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "late-after-own-stub",
+          "expected": "A test that had its own fetch stub stays green when a request starts after the stub is gone",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a test that had its own stub, sends after its end does not fail that test"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "guard-late-requests",
+            "criterion": "guard-late-requests.ac1"
+          }
+        },
+        {
+          "id": "late-after-page-gone",
+          "expected": "A test stays green when its page, already unmounted, sends a request after the test's end",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a request that a page already unmounted"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "guard-late-requests",
+            "criterion": "guard-late-requests.ac2"
+          }
+        },
+        {
+          "id": "late-never-on-network",
+          "expected": "Such a late request is never sent over the network",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "never reaches the network"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "guard-late-requests",
+            "criterion": "guard-late-requests.ac3"
+          }
+        },
+        {
+          "id": "no-stub-still-fails",
+          "expected": "A request that a test makes without any stub fails that test",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A request that a test makes without any stub still fails it, as today."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "guard-late-requests",
+            "criterion": "guard-late-requests.ac4"
+          }
+        },
+        {
+          "id": "deterministic-late-request-repro",
+          "expected": "A test reliably reproduces the failure when a request begins after its fetch stub is removed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Prove the cause with a test that fails every time (a request that starts after the stub is gone)."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "guard-late-requests",
+            "criterion": "guard-late-requests.ac1"
+          }
+        },
+        {
+          "id": "unstubbed-request-still-fails",
+          "expected": "A request made during a test without its own fetch stub still fails that test.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A request that a test makes without any stub still fails it, as today."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "guard-late-requests",
+            "criterion": "guard-late-requests.ac4"
+          }
+        },
+        {
+          "id": "guard-remains-strict",
+          "expected": "Other unexpected requests continue to be rejected by the guard.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Do not weaken the guard for anything else."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "guard-late-requests",
+            "criterion": "guard-late-requests.ac4"
+          }
+        },
+        {
+          "id": "late-request-contained",
+          "expected": "A request sent after a page unmounts or after a test with its own stub ends does not fail that test and never reaches the network.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a request that a page already unmounted, or a test that had its own stub, sends after its end does not fail that test and never reaches the network"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "guard-late-requests"
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-02-PAN-8539-frontend-tests-fail-by-chance-a-late-request-after-the-test-s-own-stub-is-gone-counts-as-unexpected.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "guard-late-requests",
+        "title": "The frontend request guard forgives late requests, and a test proves it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T09:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8539",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/test-setup.ts",
+            "src/dashboard/frontend/src/__tests__/unexpectedRequests.test.tsx",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/__tests__/unexpectedRequests.test.tsx src/components/Settings/__tests__/settingsPlaces.test.tsx src/lib/__tests__/useDecisions.test.ts src/components/home/__tests__/NotificationPauseButton.test.tsx src/components/__tests__/BackendRestartCard.test.tsx src/App.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "unexpectedRequests.test.tsx and the five existing files pass; the strict cases show as expected fail",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8539.md: write the proving test file first and run it on the unchanged setup, then repair the guard in src/dashboard/frontend/src/test-setup.ts and describe the rule in docs/TESTING.md."
+        },
+        "items": [
+          {
+            "id": "guard-late-requests.ac1",
+            "title": "Given a test with its own fetch stub, when a request starts after vi.unstubAllGlobals() in its afterEach, then the test passes, also inside a nested describe of a file with tests at the top level; the same test fails on the setup of main, and the pull request shows that red output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-late-requests.ac2",
+            "title": "Given a test without a stub whose page was unmounted by cleanup(), in its body or in its afterEach, when a request starts after the end of the test, then the test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-late-requests.ac3",
+            "title": "When a late request starts after a stub is gone or between two tests, then it rejects with \"Unexpected network request\", a local HTTP server receives nothing from it, and a later test in the same file whose ensureDashboardSession() call is stubbed still resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-late-requests.ac4",
+            "title": "A test fails with an error that names the request in each of these cases: a request in its body without a stub, one in its body after it removed its stub, one after its end when it had no stub and no page, and one after its end while its page is still in the document",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-late-requests.ac5",
+            "title": "docs/TESTING.md contains a section \"Requests without a stub in frontend tests (PAN-8539)\" that names the two kinds of late request the guard forgives and tells the reader to stub the request, not to change the guard, when a test is red with \"Unexpected network request\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "proposed"
+}
