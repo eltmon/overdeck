@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8473",
   "created": "2027-01-02T04:16:29.847Z",
-  "updated": "2027-01-02T04:16:29.847Z",
+  "updated": "2027-01-02T04:17:16.618Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -13,6 +13,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-8473",
       "claimedAt": "2027-01-02T04:16:29.847Z"
+    },
+    "planning-finished": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8473",
+      "claimedAt": "2027-01-02T04:17:16.618Z"
     }
   }
 }
