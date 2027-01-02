@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8319",
   "created": "2027-01-02T02:04:57.814Z",
-  "updated": "2027-01-02T02:13:47.395Z",
+  "updated": "2027-01-02T02:13:48.673Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "result-server.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T02:13:47.395Z"
+    },
+    "ai-instruction": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8319",
+      "claimedAt": "2027-01-02T02:13:48.673Z"
     }
   }
 }
