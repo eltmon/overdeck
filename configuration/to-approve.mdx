@@ -55,7 +55,7 @@ Everybody except you waits. You can choose a person whose messages [go on after 
 A card shows who wrote, in which service and place, when, the whole text, the quoted message and the earlier messages of the thread. In Google Chat and Slack, the card names the writer of the quoted message, or says that the writer is not known. If a message quotes one that Overdeck cannot read, the card says that the quote is not passed on. The card also shows where the message goes, and which model and plan read it.
 
 - **Approve** sends the message on, exactly as you read it.
-- **Edit** changes the text first. The model gets your text. The writer does not hear that it was changed.
+- **Edit** changes the text first. The model gets your text. The writer does not hear that it was changed. A card whose text cannot be changed has no **Edit**: a [start of a machine or an app](#a-request-of-a-machine-or-an-app) or of a team member, a start in Jira or Rally, and [several answers to one set of questions](#an-answer-of-a-team-member).
 - **Decline** sends nothing on. You can add an answer to the writer. A linked machine or a connected app is the exception: there is no answer field, because [the other side is told nothing](#what-the-writer-reads).
 - **Approve selected** sends several messages, oldest first. If one cannot be sent, it stays with the reason, and the others still go.
 - **Wait for me** is there while a message counts down. It stops [the countdown](#approve-automatically-after-a-countdown) of this message, and you decide later. **Edit** and **Decline** stop it too, before their field opens.
@@ -152,16 +152,16 @@ So while the answer waits for you, the thread reads:
 
 A label in Jira, an assignment in GitHub or `@overdeck start` in Rally has no text of its own. The card then shows a sentence such as "Start US100.".
 
-In GitHub and Linear you can edit that sentence, and the agent gets your text. A start in Jira or Rally carries no text to the agent. If you edit it there, nothing is sent, and the card says why: approve it unchanged, or decline it.
+In GitHub and Linear you can edit that sentence, and the agent gets your text. A start in Jira or Rally carries no text to the agent, so its card has no **Edit**: approve it unchanged, or decline it. A reply to an agent in Jira has words of its own, and you can edit them.
 
-A start of a team member is such a request too: the card shows "Start PAN-12.", and an edited one is not sent.
+A start of a team member is such a request too: the card shows "Start PAN-12.", and it has no **Edit**.
 
 ### An answer of a team member
 
 An agent asks a question, and a teammate answers it on `/team`. The card shows the question above the answer. After you approve, the agent reads "Teammate octo-teammate, approved by the owner of this Overdeck, answered the pending question". It does not count as your answer.
 
 - **One answer** can be edited, and the agent gets your text.
-- **Several answers to one set of questions** cannot be edited here. Approve them unchanged, or decline them.
+- **Several answers to one set of questions** cannot be edited here, so the card has no **Edit**. Approve them unchanged, or decline them.
 - **If the question was answered in the meantime**, your approval sends nothing. The entry ends with "The question was already answered or withdrawn, so this answer was not used.".
 
 Until you approve, the question stays open, so you can answer it yourself.
@@ -171,8 +171,8 @@ Until you approve, the question stays open, so you can answer it yourself.
 A linked machine or a connected app that [belongs to somebody else](/configuration/linked-machines#a-machine-of-somebody-else) can ask for three things, and each waits here:
 
 - **A message** to a conversation or an agent. You can edit it.
-- **An answer to a question of an agent.** The card shows the question beside the answer. The agent reads that the machine or app of somebody else answered and that you approved it. If the question was answered or withdrawn before you approve, the answer is not used, and the list says so. A question of Deft, an escalation or a menu, takes an answer only from you, so such an answer is refused at once. An answer also arrives as a message, for example from `answer_question` with the name of a linked conversation or from the page of a linked dashboard. It waits in the same way, and it needs the `approve` scope. A message or a start that begins with "Operator answered the pending question" and is no such answer is refused at once.
-- **A start** of a conversation, a worker, an issue or a lane. The card shows the words, each line behind a `>`, and every other field of the request, also one that Overdeck does not know. You can approve it unchanged or decline it, but not edit it. It starts on this computer with the access that the machine or app has at that moment.
+- **An answer to a question of an agent.** The card shows the question beside the answer. You can edit one answer. A card with several answers to one set of questions has no **Edit**. The agent reads that the machine or app of somebody else answered and that you approved it. If the question was answered or withdrawn before you approve, the answer is not used, and the list says so. A question of Deft, an escalation or a menu, takes an answer only from you, so such an answer is refused at once. An answer also arrives as a message, for example from `answer_question` with the name of a linked conversation or from the page of a linked dashboard. It waits in the same way, and it needs the `approve` scope. A message or a start that begins with "Operator answered the pending question" and is no such answer is refused at once.
+- **A start** of a conversation, a worker, an issue or a lane. The card shows the words, each line behind a `>`, and every other field of the request, also one that Overdeck does not know. You can approve it unchanged or decline it. The card has no **Edit**. It starts on this computer with the access that the machine or app has at that moment.
 
 A start that names another computer, an external agent, files or a wanted capability is refused at once, and so is a text that starts with `/`. If you unlink the machine or revoke the app, nothing that it sent is delivered any more.
 

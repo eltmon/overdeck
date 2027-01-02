@@ -352,9 +352,8 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
             {isSending ? 'Sending…' : counting ? (answer ? 'Send now' : 'Approve now') : answer ? `${edited ? `Send the edited ${isPrepared ? 'message' : 'answer'}` : send}${withFiles}` : edited ? 'Approve the edited text' : 'Approve'}
           </RowButton>
           {files > 0 && <RowButton disabled={cannotSend} onClick={() => onApprove(entry, true)}>Send without the files</RowButton>}
-          {editing
-            ? <RowButton disabled={locked} onClick={() => change(entry.id, { text: null })}>Undo the edit</RowButton>
-            : <RowButton disabled={locked} onClick={edit}>Edit</RowButton>}
+          {editing && <RowButton disabled={locked} onClick={() => change(entry.id, { text: null })}>Undo the edit</RowButton>}
+          {!editing && !entry.fixedText && <RowButton disabled={locked} onClick={edit}>Edit</RowButton>}
           {answer
             ? <RowButton variant="quiet" disabled={locked} onClick={() => onDecline(entry, '')}>Do not send</RowButton>
             : <RowButton variant="quiet" disabled={locked} onClick={() => stopFirst(() => change(entry.id, { decline: '' }))}>Decline</RowButton>}

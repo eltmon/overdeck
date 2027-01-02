@@ -103,7 +103,7 @@ it('answers that the request waits and starts nothing', async () => {
   expect(launch).not.toHaveBeenCalled();
   expect(replies).toEqual([WAITS]);
   expect(await approval.entries()).toMatchObject([
-    { service: 'rally', writerId: MIA, writerName: null, placeLabel: 'US100', text: 'Start US100.', target: { issueId: 'US100', projectKey: 'web' } },
+    { service: 'rally', writerId: MIA, writerName: null, placeLabel: 'US100', text: 'Start US100.', target: { issueId: 'US100', projectKey: 'web' }, fixedText: true },
   ]);
 });
 

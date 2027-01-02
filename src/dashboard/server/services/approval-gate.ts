@@ -183,6 +183,8 @@ export interface GateDoor<P> {
   allowed(payload: P): Promise<boolean>;
   /** The same for anybody, whoever wrote the message (PAN-8410). Absent where no message goes out by itself. */
   allows?(payload: P, personId: string): Promise<boolean>;
+  /** An edited text of this entry would not be passed on, so the card has no Edit (PAN-8543). Absent: it would. */
+  fixedText?(payload: P): boolean;
   /** The message as it is now, in the form the owner read it. */
   current(payload: P): Promise<'same' | 'gone' | 'unknown' | { readonly text: string }>;
   /** Hands the message on. */
@@ -553,6 +555,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     files: deps.files,
     filesOf,
     takesAnswers: (door) => doorOf(door)?.postAnswer !== undefined,
+    fixedText: ({ door, payload }) => doorOf(door)?.fixedText?.(payload) === true,
     showFirst: deps.showFirst,
     describeTarget: (target) => deps.describeTarget(target),
     othersCanWrite: () => deps.othersCanWrite(),

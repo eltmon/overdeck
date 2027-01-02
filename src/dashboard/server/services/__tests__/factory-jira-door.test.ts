@@ -164,8 +164,8 @@ it('keeps the start of a person on the list and says so in the status comment', 
   await expect(commented('/overdeck start')).resolves.toMatchObject({ outcome: 'waits' });
   expect(launch).not.toHaveBeenCalled();
   expect(await approval.entries()).toMatchObject([
-    { service: 'jira', writerId: 'acc-mia', writerName: 'Mia', placeLabel: 'ACME-12', text: 'Start ACME-12 (label overdeck).', target: { issueId: 'ACME-12', projectKey: 'web' } },
-    { text: 'Start ACME-12.' },
+    { service: 'jira', writerId: 'acc-mia', writerName: 'Mia', placeLabel: 'ACME-12', text: 'Start ACME-12 (label overdeck).', target: { issueId: 'ACME-12', projectKey: 'web' }, fixedText: true },
+    { text: 'Start ACME-12.', fixedText: true },
   ]);
   expect(jira.posted).toHaveLength(1);
   expect(jira.posted[0]).toContain(`**[Overdeck]** ACME-12:\n\n- Mia: ${WAITS}`);
@@ -216,6 +216,14 @@ it('withdraws a label that was taken off, and starts one that was set again', as
   jira.label = { id: '9000', by: MIA };
   expect((await approve()).status).toBe(200);
   expect(launch).toHaveBeenCalledExactlyOnceWith(START, expect.anything());
+});
+
+it('offers an edit for a reply, which has words of its own (PAN-8543)', async () => {
+  await labelled(EDDY);
+  await expect(commented('/overdeck use SQLite')).resolves.toMatchObject({ outcome: 'waits' });
+  const [entry] = await approval.entries();
+  expect(entry).toMatchObject({ text: 'use SQLite' });
+  expect(entry).not.toHaveProperty('fixedText');
 });
 
 it('refuses an edited start', async () => {
