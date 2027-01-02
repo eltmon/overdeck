@@ -15,6 +15,9 @@ export const DEFAULT_OLLAMA_AGENT_MODEL = 'gemma4:12b';
 /** Oldest Ollama release that serves the Anthropic Messages API claude-code speaks. */
 export const MIN_OLLAMA_VERSION = '0.14.0';
 
+/** Where a person installs Ollama and its models without a command (PAN-8471). */
+export const OLLAMA_SETTINGS_PATH = 'Settings → Providers → Ollama';
+
 /** Overdeck addresses local tags as `ollama:<tag>`. */
 export const OLLAMA_MODEL_PREFIX = 'ollama:';
 

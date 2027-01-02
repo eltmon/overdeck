@@ -23,7 +23,7 @@ import { resolveExecutableDetailed } from '../harness-binary.js';
 import { getOverdeckHome } from '../paths.js';
 import { isHiddenFromTrial } from '../trial/identity.js';
 import { findGitBash } from '../windows/git-bash.js';
-import { fetchPinned } from './download.js';
+import { fetchPinned, type DownloadProgress } from './download.js';
 import { renderGitWrapper } from './git-wrapper.js';
 import { managedToolsBinDir, managedToolsDir, pathDelimiter, pathWithoutManagedTools } from './path.js';
 import { MANAGED_TOOLS, managedToolAsset, type ManagedTool, type ManagedToolAsset, type ManagedToolSpec } from './pins.js';
@@ -53,6 +53,8 @@ export interface ManagedToolDeps {
   platform?: NodeJS.Platform;
   arch?: string;
   fetchImpl?: typeof fetch;
+  /** How much of a download has arrived. A caller that joins a running install hears nothing. */
+  onProgress?: DownloadProgress;
   /** Runs a program and resolves what it printed. Default: `execFile` with a 10 s limit. */
   run?: (file: string, args: string[]) => Promise<string>;
   /** Tests only: the user's own tool on `pathValue`, or in the places its installer uses. */
@@ -106,7 +108,10 @@ const executable = (path: string): Promise<boolean> => access(path, constants.X_
 async function isGoodEnough({ tool, spec, platform, run }: Context, path: string): Promise<boolean> {
   try {
     if (platform === 'darwin' && path === APPLE_GIT_STUB) await run('/usr/bin/xcode-select', ['-p']);
-    const version = (await run(path, [tool === 'tmux' ? '-V' : '--version'])).match(/\d+\.\d+(?:\.\d+)?/)?.[0];
+    const answer = await run(path, [tool === 'tmux' ? '-V' : '--version']);
+    // Ollama names the version of the running server first, and its own only when that differs.
+    const own = tool === 'ollama' ? answer.match(/client version is (.+)/)?.[1] : undefined;
+    const version = (own ?? answer).match(/\d+\.\d+(?:\.\d+)?/)?.[0];
     if (tool === 'node' && !(await executable(join(dirname(path), platform === 'win32' ? 'npm.cmd' : 'npm')))) return false;
     return spec.minVersion === undefined || (version !== undefined && compareVersions(version, spec.minVersion) >= 0);
   } catch {
@@ -269,7 +274,7 @@ async function ensure(context: Context): Promise<ManagedToolResult> {
   if (!(await executable(dir))) {
     const id = `${spec.version}-${randomBytes(6).toString('hex')}`;
     const staging = join(dirname(dir), `.${id}`);
-    await fetchPinned(asset, { file: join(managedToolsDir(home), 'tmp', `${tool}-${id}`), dir: staging }, deps.fetchImpl, platform);
+    await fetchPinned(asset, { file: join(managedToolsDir(home), 'tmp', `${tool}-${id}`), dir: staging }, deps.fetchImpl, platform, deps.onProgress);
     await moveIntoPlace(staging, dir, platform);
   }
   // Before the link: a build that cannot run here must not hide a tool of the user that can.

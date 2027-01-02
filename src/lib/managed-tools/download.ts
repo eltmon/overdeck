@@ -10,9 +10,10 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { access, chmod, mkdir, open, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
+import type { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
-import { createGunzip } from 'node:zlib';
+import { createGunzip, createZstdDecompress } from 'node:zlib';
 
 import { RequestTimeLimitError, settleWithin } from '../time-limit.js';
 import type { ManagedToolAsset } from './pins.js';
@@ -23,8 +24,16 @@ const execFileAsync = promisify(execFile);
 const SILENCE_LIMIT_MS = 60_000;
 const PORTABLE_GIT_LIMIT_MS = 10 * 60_000;
 
+/** Called at most once for each whole percent of the pinned size. */
+export type DownloadProgress = (received: number, total: number) => void;
+
 /** Download `asset` to the new file `file`; throws unless its size and sha256 are the pinned ones. */
-async function downloadVerified(asset: ManagedToolAsset, file: string, fetchImpl: typeof fetch): Promise<void> {
+async function downloadVerified(
+  asset: ManagedToolAsset,
+  file: string,
+  fetchImpl: typeof fetch,
+  onProgress?: DownloadProgress,
+): Promise<void> {
   const controller = new AbortController();
   const answered = <T>(work: Promise<T>): Promise<T> =>
     settleWithin(work, SILENCE_LIMIT_MS, () => new RequestTimeLimitError(`The download from ${new URL(asset.url).host}`, SILENCE_LIMIT_MS));
@@ -35,6 +44,7 @@ async function downloadVerified(asset: ManagedToolAsset, file: string, fetchImpl
     const hash = createHash('sha256');
     const reader = response.body.getReader();
     let bytes = 0;
+    let percent = 0;
     for (;;) {
       const { done, value } = await answered(reader.read());
       if (done) break;
@@ -42,6 +52,11 @@ async function downloadVerified(asset: ManagedToolAsset, file: string, fetchImpl
       if (bytes > asset.bytes) break;
       hash.update(value);
       await handle.appendFile(value);
+      const reached = Math.floor((bytes / asset.bytes) * 100);
+      if (reached > percent) {
+        percent = reached;
+        onProgress?.(bytes, asset.bytes);
+      }
     }
     if (bytes !== asset.bytes) {
       throw new Error(`the download has ${bytes > asset.bytes ? 'more' : 'fewer'} bytes than the pinned ${asset.bytes}; nothing was installed`);
@@ -54,7 +69,8 @@ async function downloadVerified(asset: ManagedToolAsset, file: string, fetchImpl
   }
 }
 
-async function unpackTarGz(file: string, dir: string): Promise<void> {
+/** Node unpacks the compression, because the `tar` of a small system knows no zstd. */
+async function unpackTar(file: string, dir: string, decompress: Transform): Promise<void> {
   const tar = spawn('tar', ['-xf', '-', '--no-same-owner', '-C', dir], { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
   let stderr = '';
   tar.stderr.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString()).slice(-500); });
@@ -63,7 +79,7 @@ async function unpackTarGz(file: string, dir: string): Promise<void> {
     tar.once('close', (code) => (code === 0 ? resolve() : reject(new Error(`tar exited ${code}: ${stderr.trim()}`))));
   });
   // tar may stop reading after the last file, so a closed pipe is no failure; its exit code decides.
-  const fed = pipeline(createReadStream(file), createGunzip(), tar.stdin).catch((error: NodeJS.ErrnoException) => {
+  const fed = pipeline(createReadStream(file), decompress, tar.stdin).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'EPIPE' && error.code !== 'ERR_STREAM_PREMATURE_CLOSE') throw error;
   });
   await Promise.all([exited, fed]);
@@ -102,12 +118,13 @@ export async function fetchPinned(
   target: { file: string; dir: string },
   fetchImpl: typeof fetch = fetch,
   platform: NodeJS.Platform = process.platform,
+  onProgress?: DownloadProgress,
 ): Promise<void> {
   const { file, dir } = target;
   const program = `${file}.exe`;
   await mkdir(dirname(file), { recursive: true });
   try {
-    await downloadVerified(asset, file, fetchImpl);
+    await downloadVerified(asset, file, fetchImpl, onProgress);
     await mkdir(dir, { recursive: true });
     if (asset.archive === 'none') {
       const binary = join(dir, Object.values(asset.links)[0]!);
@@ -119,7 +136,7 @@ export async function fetchPinned(
       await rename(file, program);
       await unpackPortableGit(program, dir);
     } else {
-      await unpackTarGz(file, dir);
+      await unpackTar(file, dir, asset.archive === 'tar.zst' ? createZstdDecompress() : createGunzip());
     }
     if (asset.sourceOffer) await writeFile(join(dir, 'SOURCE.txt'), asset.sourceOffer);
   } catch (error) {

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { MANAGED_TOOLS, managedToolAsset, type ManagedTool, type ManagedToolPlatform } from '../../../../src/lib/managed-tools/pins.js';
+import { MIN_OLLAMA_VERSION } from '../../../../src/lib/ollama.js';
 
 const PLATFORMS: ManagedToolPlatform[] = ['linux-x64', 'linux-arm64', 'darwin-x64', 'darwin-arm64'];
 const FIRST_START = ['node', 'git', 'tmux', 'herdr'] as const;
@@ -44,12 +45,33 @@ describe('managed tool pins', () => {
     });
   });
 
+  // The hashes of the release's own sha256sum.txt (PAN-8471).
+  it.each([
+    ['linux', 'x64', 'linux-amd64.tar.zst', 1_757_318_934, 'af4d3fd9162092b20626fcf1c28903d45fffe4b32a58a10343121467122a802d', 'bin/ollama'],
+    ['linux', 'arm64', 'linux-arm64.tar.zst', 1_822_722_683, '9be76f2e6c315b9d60b4a4bdcf6620e91bb742ab238f0daffb71a4c8e110aaaa', 'bin/ollama'],
+    ['darwin', 'x64', 'darwin.tgz', 199_141_603, '9398294c675959cbe0e01aa87682dc01efd36a38d307eaa7ce1ba4bae040ab3c', 'ollama'],
+    ['darwin', 'arm64', 'darwin.tgz', 199_141_603, '9398294c675959cbe0e01aa87682dc01efd36a38d307eaa7ce1ba4bae040ab3c', 'ollama'],
+    ['win32', 'x64', 'windows-amd64.zip', 1_812_044_673, '29af00634c3e9122d0c48bc4973b96b5a1fd62ce359b0a25043c36c522bfc891', 'ollama.exe'],
+  ] as const)('Ollama has its build for %s-%s', (platform, arch, file, bytes, sha256, inner) => {
+    expect(managedToolAsset(MANAGED_TOOLS.ollama, platform, arch)).toEqual({
+      url: `https://github.com/ollama/ollama/releases/download/v0.40.26/ollama-${file}`,
+      bytes,
+      sha256,
+      archive: { linux: 'tar.zst', darwin: 'tar.gz', win32: 'zip' }[platform],
+      links: { ollama: inner },
+    });
+  });
+
   it('only PortableGit comes with an offer of its source', () => {
     const rows = Object.values(MANAGED_TOOLS).flatMap((spec) => Object.values(spec.assets)).filter((asset) => asset.sourceOffer);
     expect(rows).toEqual([MANAGED_TOOLS.git.assets['win32-x64']]);
     expect(rows[0]!.sourceOffer).toContain('LICENSE.txt');
     expect(rows[0]!.sourceOffer).toContain('https://github.com/git-for-windows/git/releases/tag/v2.56.1.windows.2');
     expect(rows[0]!.sourceOffer).toContain('ask at https://github.com/eltmon/overdeck/issues');
+  });
+
+  it('the floor of Ollama is that of the launcher', () => {
+    expect(MANAGED_TOOLS.ollama.minVersion).toBe(MIN_OLLAMA_VERSION);
   });
 
   it('every row names https, a size, a sha256 and its own version', () => {
@@ -61,8 +83,9 @@ describe('managed tool pins', () => {
         expect(asset.sha256, row).toMatch(/^[0-9a-f]{64}$/);
         expect(asset.bytes, row).toBeGreaterThan(100_000);
       }
-      const hashes = Object.values(spec.assets).map((asset) => asset.sha256);
-      expect(new Set(hashes).size, tool).toBe(hashes.length);
+      // Two platforms may share one file, so the addresses are compared and not the rows.
+      const count = (field: 'url' | 'sha256') => new Set(Object.values(spec.assets).map((asset) => asset[field])).size;
+      expect(count('sha256'), tool).toBe(count('url'));
     }
   });
 });

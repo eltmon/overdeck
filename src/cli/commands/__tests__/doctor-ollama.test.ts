@@ -57,7 +57,7 @@ describe('checkOllama', () => {
     expect(checks).toHaveLength(1);
     expect(checks[0].status).toBe('warn');
     expect(checks[0].message).toContain('ollama:gemma4:12b');
-    expect(checks[0].fix).toMatch(/ollama/i);
+    expect(checks[0].fix).toBe('Install it in Settings → Providers → Ollama.');
   });
 
   it('warns to start the server when it is installed but unreachable', async () => {
@@ -75,7 +75,7 @@ describe('checkOllama', () => {
 
     expect(checks).toHaveLength(1);
     expect(checks[0].status).toBe('warn');
-    expect(checks[0].fix).toContain('ollama serve');
+    expect(checks[0].fix).toContain('Settings → Providers → Ollama');
   });
 
   it('fails on a server too old to serve the Anthropic Messages API', async () => {
@@ -122,7 +122,24 @@ describe('checkOllama', () => {
     });
 
     expect(checks.map((c) => c.status)).toEqual(['ok', 'warn']);
-    expect(checks[1].fix).toBe('Run: ollama pull gemma4:12b');
+    expect(checks[1].fix).toBe('Download it in Settings → Providers → Ollama.');
+  });
+
+  it.each([
+    ['missing', false, { endpointReachable: false, versionSupported: false, modelPresent: false }],
+    ['stopped', true, { endpointReachable: false, versionSupported: false, modelPresent: false }],
+    ['without its model', true, { ...HEALTHY, modelPresent: false }],
+  ])('the fix holds no command when Ollama is %s', async (_state, installed, health) => {
+    checkHealth.mockResolvedValue(health);
+    const checks = await checkOllama({
+      config: configWith('ollama:gemma4:12b'),
+      detectInstalled: async () => installed,
+      checkHealth: checkHealth as never,
+      fetchImpl: psFetch([]),
+    });
+    const { fix } = checks.at(-1)!;
+    expect(fix).toContain('Settings → Providers → Ollama');
+    expect(fix).not.toMatch(/`|ollama (?:serve|pull)|brew|curl|pan up/);
   });
 
   it('warns when a resident model has a window too small for a first prompt', async () => {
