@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8319",
   "created": "2027-01-02T02:04:57.814Z",
-  "updated": "2027-01-02T03:02:42.431Z",
+  "updated": "2027-01-02T03:02:42.899Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -140,6 +140,11 @@
     "journeys.ac4": {
       "status": "completed",
       "doneAt": "2027-01-02T03:02:42.431Z"
+    },
+    "windows-trial": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8319",
+      "claimedAt": "2027-01-02T03:02:42.899Z"
     }
   }
 }
