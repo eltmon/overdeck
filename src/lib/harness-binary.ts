@@ -37,6 +37,8 @@ const HARNESS_BINARY_BY_RUNTIME: Record<RuntimeName, string> = {
   antigravity: 'agy',
 };
 
+export const HARNESS_BINARIES: readonly string[] = Object.values(HARNESS_BINARY_BY_RUNTIME);
+
 export function harnessBinaryName(harness: RuntimeName): string {
   return HARNESS_BINARY_BY_RUNTIME[harness];
 }

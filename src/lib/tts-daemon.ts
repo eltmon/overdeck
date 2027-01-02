@@ -7,6 +7,8 @@ import { promisify } from 'node:util';
 import { LOGS_DIR, OVERDECK_HOME, SYNC_SOURCES, activeDeploymentRepoRoot, isDeploymentGenerationRoot, packageRoot } from './paths.js';
 import { loadConfigSync, type NormalizedTtsDaemonConfig } from './config-yaml.js';
 import { execFileRead } from './spawn-helper/client.js';
+import { isTrialProcess } from './trial/identity.js';
+import { TRIAL_CANNOT_SHOW } from './trial/shared-things.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -454,6 +456,8 @@ function parseHealthPid(value: unknown): number | null {
 }
 
 async function fetchDaemonHealth(config: NormalizedTtsDaemonConfig, timeoutMs = 2_000): Promise<Partial<TtsDaemonStatus>> {
+  // What answers on this port belongs to the person, so a trial never asks it (PAN-8467).
+  if (isTrialProcess()) return { ok: false, error: TRIAL_CANNOT_SHOW };
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -540,6 +544,7 @@ async function postDaemonControl(
   path: '/stop' | '/volume',
   body: object,
 ): Promise<TtsDaemonControlResult> {
+  if (isTrialProcess()) return 'unavailable';
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 2_000);
   try {
@@ -587,6 +592,8 @@ export async function startTtsDaemon(options: TtsDaemonStartOptions): Promise<Tt
   const { config } = options;
   const detach = options.detach !== false;
   const waitForHealth = options.waitForHealth !== false;
+
+  if (isTrialProcess()) return { ok: false, pid: null, alreadyRunning: false, error: TRIAL_CANNOT_SHOW };
 
   if (process.platform !== 'linux') {
     return { ok: false, pid: null, alreadyRunning: false, error: `Qwen TTS daemon is only supported on Linux (current platform: ${process.platform})` };

@@ -103,7 +103,7 @@ function PastePage({ page, signIn }: { page: SignInRun['page']; signIn: SignIn }
 }
 
 export function SignInScreen({ program, signIn, saved, another }: SignInScreenProps) {
-  const { state, reading, busy, failed, openedAgain, act } = signIn;
+  const { state, reading, busy, failure, openedAgain, act } = signIn;
   const run = state?.run ?? null;
   if (reading || run?.state === 'ended' || (busy && !run)) return <p role="status" className="text-muted-foreground">{ONE_MOMENT}</p>;
 
@@ -133,7 +133,7 @@ export function SignInScreen({ program, signIn, saved, another }: SignInScreenPr
         {another && <button type="button" className={SIMPLE_BUTTON} disabled={another.busy} onClick={another.onClick}>Use another account</button>}
       </div>
       {hint()}
-      {(failed || another?.failed) && <p role="alert">{HOME_VIEW_FAILED}</p>}
+      {(failure || another?.failed) && <p role="alert">{failure ?? HOME_VIEW_FAILED}</p>}
     </>
   );
 }

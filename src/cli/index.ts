@@ -37,6 +37,7 @@ import { COMMAND_GROUP_HELP_STUBS } from './command-group-help-stubs.generated.j
 import { exitCli } from './exit.js';
 import { runCli } from './cli-run.js';
 import { throwOnCommanderExit } from './commander-exit.js';
+import { refuseCommandsInTrial } from './trial-refusal.js';
 import { setDefaultNetworkLane } from '../lib/network/network-call.js';
 
 // PAN-7396: a person waits for every command.
@@ -989,6 +990,7 @@ await groups.finish();
 // PAN-6907: Commander exits throw instead of calling process.exit(), so runCli
 // can drain queued output first. All groups are registered by now.
 throwOnCommanderExit(program);
+refuseCommandsInTrial(program);
 
 // PAN-6443: telemetry loads only after the command finishes (see cli-run.ts).
 await runCli({ parse: () => program.parseAsync(process.argv, { from: 'node' }) });

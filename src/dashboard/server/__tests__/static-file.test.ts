@@ -14,6 +14,9 @@ import { acceptsGzip, keepFirstPageFiles, keptFileResponse, staticFileResponse }
 const home = vi.hoisted(() => ({ view: 'everything' }));
 vi.mock('../../../lib/overdeck/home-view.js', () => ({ readHomeViewState: async () => ({ view: home.view, choice: null, answered: false, offerSimple: false }) }));
 
+const trial = vi.hoisted(() => ({ says: null as string | null }));
+vi.mock('../services/trial-service.js', () => ({ trialFirstPaint: async () => trial.says }));
+
 const SCRIPT = 'export const value = 1;\n'.repeat(200);
 let root = '';
 
@@ -96,6 +99,18 @@ describe('index.html and the view of Home (PAN-8315)', () => {
     const simple = await page();
     expect(await simple.text()).toBe(PAGE.replace('<html lang="en">', '<html data-home-view="simple" lang="en">'));
     for (const name of ['content-type', 'cache-control']) expect(simple.headers.get(name), name).toBe(full.headers.get(name));
+  });
+
+  it('says that there is a trial of the first day, also beside the view (PAN-8467)', async () => {
+    trial.says = 'inside';
+    try {
+      home.view = 'simple';
+      expect(await (await page()).text()).toBe(PAGE.replace('<html lang="en">', '<html data-home-view="simple" data-trial="inside" lang="en">'));
+      home.view = 'everything';
+      expect(await (await page()).text()).toBe(PAGE.replace('<html lang="en">', '<html data-trial="inside" lang="en">'));
+    } finally {
+      trial.says = null;
+    }
   });
 });
 

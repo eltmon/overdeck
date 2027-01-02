@@ -31,6 +31,7 @@ import { homedir } from 'os';
 import { delimiter, join, win32 } from 'path';
 import { getOverdeckHome } from '../paths.js';
 import { managedInstanceName } from '../instance-name.js';
+import { isHiddenFromTrial, isTrialProcess } from '../trial/identity.js';
 import type { TerminalBackendName } from './types.js';
 
 /** The session name for the default `~/.overdeck` home. */
@@ -134,11 +135,14 @@ export function herdrEndpoint(socketPath: string, platform: NodeJS.Platform = pr
  * (the vendor installer's target, which a bare service PATH often omits — the
  * PATH `npx` gives the dashboard does). The probe scans these directories, and
  * the terminal streams spawn with them as PATH, so both find the same binary.
+ * A trial uses only its own (PAN-8467), which is in its `~/.local/bin`, so that comes first there.
  */
 export function herdrSearchDirs(deps: SelectTerminalBackendDeps = {}): string[] {
   const pathEnv = deps.pathEnv ?? process.env.PATH ?? '';
   const [separator, joinPath] = isWindows(deps) ? [win32.delimiter, win32.join] : [delimiter, join];
-  return [...pathEnv.split(separator), joinPath(deps.homeDir ?? homedir(), '.local', 'bin')].filter(Boolean);
+  const fromPath = pathEnv.split(separator);
+  const ownBin = joinPath(deps.homeDir ?? homedir(), '.local', 'bin');
+  return (isTrialProcess() ? [ownBin, ...fromPath] : [...fromPath, ownBin]).filter(Boolean);
 }
 
 /** The `herdr` binary (`herdr.exe` on Windows): the first executable in `herdrSearchDirs`. */
@@ -149,7 +153,7 @@ async function findHerdrBinary(deps: SelectTerminalBackendDeps): Promise<string 
     const candidate = isWindows(deps) ? win32.join(dir, `${HERDR_BINARY}.exe`) : join(dir, HERDR_BINARY);
     if (seen.has(candidate)) continue;
     seen.add(candidate);
-    if (await isExecutable(candidate)) return candidate;
+    if (!isHiddenFromTrial(candidate) && await isExecutable(candidate)) return candidate;
   }
   return null;
 }

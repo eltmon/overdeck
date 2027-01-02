@@ -14,7 +14,8 @@
  * in one step (PAN-7369).
  *
  * While Home is simple, `index.html` says so in `<html data-home-view="simple">`, so
- * the first paint of a fresh Overdeck is right. Otherwise its bytes stay as they are (PAN-8315).
+ * the first paint of a fresh Overdeck is right (PAN-8315). `data-trial` says that a trial of the first day has
+ * something to show (PAN-8467). Otherwise its bytes stay as they are.
  */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -23,6 +24,7 @@ import { Effect, FileSystem } from 'effect';
 import { HttpServerResponse } from 'effect/http';
 
 import { readHomeViewState } from '../../lib/overdeck/home-view.js';
+import { trialFirstPaint } from './services/trial-service.js';
 
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const NEVER_CACHED = 'no-cache, no-store, must-revalidate';
@@ -87,10 +89,11 @@ export function keptFileResponse(relativePath: string, acceptEncoding: string | 
 /** The answer for one file; `relativePath` is its path below the static root. */
 export const staticFileResponse = Effect.fn(function* (filePath: string, relativePath: string, acceptEncoding: string | undefined) {
   if (relativePath === 'index.html') {
-    const { view } = yield* Effect.promise(readHomeViewState);
-    if (view === 'simple') {
+    const [{ view }, trial] = yield* Effect.promise(() => Promise.all([readHomeViewState(), trialFirstPaint()]));
+    const attributes = `${view === 'simple' ? ' data-home-view="simple"' : ''}${trial ? ` data-trial="${trial}"` : ''}`;
+    if (attributes !== '') {
       const html = yield* (yield* FileSystem.FileSystem).readFileString(filePath);
-      return HttpServerResponse.text(html.replace(/<html(?=[\s>])/, '<html data-home-view="simple"'), { contentType: 'text/html', headers: { 'Cache-Control': NEVER_CACHED } });
+      return HttpServerResponse.text(html.replace(/<html(?=[\s>])/, `<html${attributes}`), { contentType: 'text/html', headers: { 'Cache-Control': NEVER_CACHED } });
     }
   }
   if (filePath.endsWith('index.html')) {

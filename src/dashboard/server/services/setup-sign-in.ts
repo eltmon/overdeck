@@ -33,7 +33,7 @@ import {
   typeSecretIntoDashboardTerminal,
 } from '../../../lib/terminal-backends/dashboard-terminal.js';
 import { authTerminalCookie, HIDDEN_AUTH_TERMINAL_PREFIX, isHeadlessAuthHost, startAuthTerminal } from '../routes/codex-auth.js';
-import { openSetupTerminal, signInCommandOf } from './setup-terminals.js';
+import { openSetupTerminal, signInCommandOf, type SetupTerminalError } from './setup-terminals.js';
 
 const READ_EVERY_MS = 1_000;
 const NO_ADDRESS_MS = 15_000;
@@ -120,7 +120,7 @@ export interface SignInPlace {
 
 export interface SignInDeps {
   readonly platform: NodeJS.Platform;
-  readonly command: (program: SignInProgram, options: { headless: boolean }) => Promise<{ command: string } | { error: string }>;
+  readonly command: (program: SignInProgram, options: { headless: boolean }) => Promise<{ command: string } | SetupTerminalError>;
   /** `screen`: the program may open a page on the screen of this computer. */
   readonly openTerminal: (command: string, options: { screen: boolean }) => Promise<{ sessionName: string }>;
   /** Types the code of a person and presses Enter. */
@@ -131,7 +131,7 @@ export interface SignInDeps {
   readonly listTerminals: () => Promise<string[]>;
   readonly cookieOf: (name: string) => string | null;
   /** The window of the way `window`. */
-  readonly openWindow: (program: SignInProgram, place: SignInPlace) => Promise<SignInWindow | { error: string }>;
+  readonly openWindow: (program: SignInProgram, place: SignInPlace) => Promise<SignInWindow | SetupTerminalError>;
   /** Names the program that a live conversation uses now; null when it is stopped, archived or gone. */
   readonly programOf: (conversation: string) => string | null;
   readonly canLookUp: (host: string) => Promise<boolean>;
@@ -149,7 +149,8 @@ export interface SignInWindow {
   readonly cookie: string;
 }
 
-export type SignInRefusal = { readonly refused: 'not-installed' };
+/** `trial`: a trial of the first day does not show this sign-in, and the person reads `words` (PAN-8467). */
+export type SignInRefusal = { readonly refused: 'not-installed' } | { readonly refused: 'trial'; readonly words: string };
 export type CodeRefusal = { readonly refused: 'no-code-wanted' };
 
 interface Run {
@@ -183,6 +184,8 @@ function pageOf(lines: readonly string[]): SignInRun['page'] {
   const code = lines.find((line) => ONE_TIME_CODE.test(line));
   return address && code ? { address, code } : null;
 }
+
+const refusalOf = ({ error, inTrial }: SetupTerminalError): SignInRefusal => (inTrial ? { refused: 'trial', words: error } : { refused: 'not-installed' });
 
 /** The page of the way `paste`: only the provider's own host, and only while the program wants the code. */
 function pageToPasteFrom(lines: readonly string[], { host, prompt }: ProgramSignIn): SignInRun['page'] {
@@ -374,7 +377,7 @@ export function createSignIns(deps: SignInDeps): SignIns {
     const built = await deps.command(program, { headless: way !== 'browser' });
     if ('error' in built) {
       deps.warn(`[sign-in] ${built.error}`);
-      return { refused: 'not-installed' };
+      return refusalOf(built);
     }
     const { sessionName } = await deps.openTerminal(hiddenCommand(built.command), { screen: way === 'browser' });
     const run: Run = {
@@ -458,7 +461,7 @@ export function createSignIns(deps: SignInDeps): SignIns {
       const opened = await deps.openWindow(program, place);
       if (!('error' in opened)) return opened;
       deps.warn(`[sign-in] ${opened.error}`);
-      return { refused: 'not-installed' };
+      return refusalOf(opened);
     },
     async accountChosen(program, conversation) {
       await Promise.all([...runs.values()].map((run) => {

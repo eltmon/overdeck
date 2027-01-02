@@ -196,6 +196,8 @@ To move a project to another home, remove it from the `projects.yaml` of the hom
 
 **Where you see it.** The start log says which file the home reads, what it does not take, and which projects it only looks at. `pan doctor` shows the same in the rows `Access` and `Responsible projects`. A home without `user_access` also gets one notice in the activity feed.
 
+**A trial of the first day is not such a home.** "Try the first day" (PAN-8467) starts a second dashboard too, in `<home>/trial`, and Overdeck sets everything for it. `OVERDECK_TRIAL` names that folder; do not set it yourself, because it counts only together with the mark `trial.json` in the folder and with the `OVERDECK_HOME` and the home folder inside it. A trial takes nothing of yours: its environment is a list of what goes in, without any key or token, and `user_access` is not set in it. Three more variables belong to it: `OVERDECK_TRIAL_CLIPROXY_PORT` is the port of its own CLIProxy, `OVERDECK_TRIAL_PARENT` is the address that "End the trial" leads back to, and `OVERDECK_TRIAL_IN_PEER=1` lets a dashboard of a browser test open a trial. See [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md), "A trial of the first day".
+
 **This is not agent isolation.** `OVERDECK_HOME` separates dashboards. `OVERDECK_ISOLATED=1` marks a sandboxed agent, and only Overdeck's launcher sets it; do not set it yourself to separate a dashboard. See [AGENT-ISOLATION.md](AGENT-ISOLATION.md).
 
 ---

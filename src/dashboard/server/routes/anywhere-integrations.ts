@@ -64,6 +64,7 @@ import { listProjectsAsync } from '../../../lib/projects.js';
 import { canonicalJiraSite, JiraBindingConflictError, jiraBindingsSnapshot, markDisconnected, selectBinding } from '../../../lib/tracker/jira-bindings.js';
 import { type JiraOAuthError, type JiraOAuthErrorCode, type JiraOAuthRequest, parseJiraOAuthRequest } from '../../../lib/tracker/jira-request.js';
 import { channelOfRequest } from '../channel-peer.js';
+import { peerWords } from '../../../lib/trial/shared-things.js';
 import { jsonResponse } from '../http-helpers.js';
 import { currentDirectoryClient } from '../services/directory-client.js';
 import { googleChatOffered } from '../services/directory-health.js';
@@ -845,7 +846,7 @@ async function jiraRequestAnswer(body: unknown): Promise<HttpServerResponse.Http
     return jiraRequestError(jiraOAuthErrorOf(error));
   }
   const client = isPeerDashboardProcess() ? null : currentJiraOAuthClient();
-  if (client === null) return jiraRequestError({ code: 'offline', message: 'This dashboard does not hold the Jira sign-in. Sign in to overdeck.ai on the main dashboard and try again.' });
+  if (client === null) return jiraRequestError({ code: 'offline', message: peerWords('This dashboard does not hold the Jira sign-in. Sign in to overdeck.ai on the main dashboard and try again.') });
   try {
     return json(await client.call(request));
   } catch (error) {

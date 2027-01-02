@@ -42,6 +42,7 @@ import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js'
 import { restartConversationSession } from '../../../lib/overdeck/conversation-restart-all.js';
 import { listActiveConversations } from '../../../lib/overdeck/conversations.js';
 import { savePreferredAccount } from '../../../lib/plan-usage/preferred-accounts.js';
+import { peerWords } from '../../../lib/trial/shared-things.js';
 import { jsonResponse } from '../http-helpers.js';
 import { affectedConversations } from '../services/plan-usage-affected.js';
 import { maskEmails } from '../services/plan-usage-redact.js';
@@ -55,6 +56,7 @@ import {
   refreshPlanUsage,
   refreshPoolNow,
 } from '../services/plan-usage-service.js';
+import { trialSignInRefusal } from '../services/trial-sign-in.js';
 import { isHeadlessAuthHost, startAuthTerminal } from './codex-auth.js';
 import { httpHandler } from './http-handler.js';
 import { hasInternalToken, validateOrigin, type HeaderMap } from './origin-validation.js';
@@ -85,7 +87,7 @@ function refuseOrigin(request: HttpServerRequest.HttpServerRequest): string | nu
 /** D-2a: only the dashboard that runs the plan-usage service (or a fixture-mode one) acts. */
 function refusePeer(): HttpServerResponse.HttpServerResponse | null {
   if (isPlanUsageServiceRunning() || isPlanUsageFixtureMode()) return null;
-  return jsonResponse({ error: 'Plan usage runs on the primary dashboard only' }, { status: 409 });
+  return jsonResponse({ error: peerWords('Plan usage runs on the primary dashboard only') }, { status: 409 });
 }
 
 function isProvider(value: unknown): value is 'claude' | 'codex' {
@@ -218,6 +220,8 @@ const signInRoute = HttpRouter.add(
     if (isPlanUsageFixtureMode()) return jsonResponse({ error: 'Sign-in is not available in fixture mode' }, { status: 409 });
     const peer = refusePeer();
     if (peer) return peer;
+    const inTrial = target === 'native' ? yield* Effect.promise(() => trialSignInRefusal(provider, provider)) : null;
+    if (inTrial !== null) return jsonResponse({ error: inTrial }, { status: 409 });
     const command = signInCommand(provider, target, isHeadlessAuthHost());
     if (command === null) return jsonResponse({ error: 'CLIProxy path cannot be quoted' }, { status: 500 });
     const { sessionName, cookie } = yield* Effect.promise(() => startAuthTerminal(command));

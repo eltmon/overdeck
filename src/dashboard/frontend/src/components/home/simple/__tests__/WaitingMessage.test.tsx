@@ -27,10 +27,12 @@ let jobs: Record<string, unknown>;
 let blocked: string[];
 let posts: { url: string; body: unknown }[];
 let failing: string | null;
+let refusedInTrial: boolean;
 let choice: () => Response;
 let resumed: () => Response | Promise<Response>;
 let signInState: SignInState;
 const SIGN_IN = '/api/conversations/conv-1/sign-in';
+const IN_TRIAL = 'You are signed in on this computer already. A trial cannot show this step here.';
 const OPEN_RUN = { state: 'open', offline: false, page: null, codeSent: false } as const;
 const everything = vi.fn();
 
@@ -39,6 +41,7 @@ beforeEach(() => {
   blocked = [];
   posts = [];
   failing = null;
+  refusedInTrial = false;
   choice = () => Response.json({ model: 'claude-opus-5-5', waiting: null });
   resumed = () => Response.json({ name: 'conv-1' });
   signInState = { way: 'browser', run: null };
@@ -50,6 +53,7 @@ beforeEach(() => {
     if (init?.method === 'POST') {
       posts.push({ url, body: init.body ? JSON.parse(String(init.body)) : undefined });
       if (failing && url.startsWith(failing)) return Response.json({ error: 'spawn codex ENOENT' }, { status: 500 });
+      if (refusedInTrial) return Response.json({ error: IN_TRIAL, code: 'trial' }, { status: 409 });
       if (url === '/api/start-account') return choice();
       if (url === SIGN_IN) {
         const { do: action } = JSON.parse(String(init.body)) as { do: string };
@@ -252,5 +256,13 @@ describe('WaitingMessage', () => {
     fireEvent.click(await screen.findByRole('button', { name: button }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/^That did not work\. Try again\.$/);
     expect(container.textContent).not.toMatch(PROGRAMS);
+  });
+
+  it('says why a trial does not show a sign-in of the computer, and keeps the way to another account (PAN-8467)', async () => {
+    refusedInTrial = true;
+    show({ action: signIn('agy') }, { account: 'google' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in to Google' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(IN_TRIAL);
+    expect(screen.getByRole('button', { name: OTHER })).toBeEnabled();
   });
 });
