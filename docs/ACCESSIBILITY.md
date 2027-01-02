@@ -55,10 +55,11 @@ Two more tests have no list, because they allow nothing:
 | Test | Pages | What it refuses |
 | --- | --- | --- |
 | `src/dashboard/frontend/tests/pan-8432-structure.spec.ts` | every desktop page: those of `fixtures/theme-pages.ts` and those of `fixtures/tab-pages.ts` | a page without exactly one main area and one visible level 1 heading, a skipped heading level, and a main area or a top bar inside another area |
-
-| `src/dashboard/frontend/tests/pan-8430-contrast.spec.ts` | the same pages, in all eight themes, light and dark | a text or a hint in a field below 4.5 to 1, also under the pointer; a field whose edge has less than 3 to 1; anything that takes the focus and shows it with less than 3 to 1 |
+| `src/dashboard/frontend/tests/pan-8430-contrast.spec.ts` | the same pages, light and dark: the main pages (`THEME_PAGES`, `SIMPLE_PAGES`), the search of a conversation, the New conversation dialog and the file editor in all eight themes, and the tab pages in Ledger and Broadsheet | a text or a hint in a field below 4.5 to 1, also under the pointer; a field whose edge has less than 3 to 1; anything that takes the focus and shows it with less than 3 to 1 |
 
 The first names the page and the rule, for example `tab-health: heading-order`. The second names the page, the look, the measured ratio and the element, for example `settings, kiln dark, under the pointer: 4.21: "Off" rgb(…) on rgb(…) <span class="…">`. A new path in `TAB_PATHS` is tested by both without a change here.
+
+The contrast test measures a page as it opens. Another dialog or menu is measured only when it is in `OPENED` in that file; add one when you give it its own colors, edges or focus rings.
 
 What axe does not see: whether the keyboard gets everywhere, where the focus goes, whether a message is spoken, whether a name makes sense, and every page that is not in the table. The review in `docs/audits/` covers these.
 
@@ -100,7 +101,7 @@ A job runs two tests at a time, so it gets longer by about half of the seconds. 
 
 The first test opens four pages at a time. One after another they took 121 s, because a page needs up to 8 s until its connection sign stands still. If the test goes above 90 s again, leave out `conversations` first and then `issue-planned`: other pages show nearly the same.
 
-`pan-8430-contrast.spec.ts` takes about 80 s on a developer machine (2027-01-02), most of it in one pass over the pages that its first three tests share. It opens six pages at a time and changes the theme without loading again. Its CI time is not measured yet; the limit is 90 s. If it goes above that, measure the pages of `TABS` in Ledger and Broadsheet only.
+`pan-8430-contrast.spec.ts` spends most of its time in one pass over the pages that its first three tests share. The pass opens six pages at a time and changes the theme without loading again. Its limit is 90 s in CI. With every page in all eight themes it took 240 s in `test-e2e-shard (5/6)` on 2027-01-02. Three things make it shorter: the tab pages are measured in Ledger and Broadsheet only, axe checks only faded text and text on a gradient, and the color of a stack of backgrounds is read once. The themes share their token checks with `state-tokens-contrast.test.ts`, which covers all 16 looks.
 
 ## Colors that can be read
 
