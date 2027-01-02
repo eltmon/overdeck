@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8481",
   "created": "2027-01-02T02:44:39.559Z",
-  "updated": "2027-01-02T02:53:46.158Z",
+  "updated": "2027-01-02T02:53:46.732Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "private-delivery.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T02:53:46.158Z"
+    },
+    "quiet-places": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8481",
+      "claimedAt": "2027-01-02T02:53:46.732Z"
     }
   }
 }
