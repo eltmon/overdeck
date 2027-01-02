@@ -583,6 +583,18 @@ The server decides it for all pages (`src/lib/overdeck/home-view.ts`, `GET` and 
   of the folder and the title. `POST …/result/tab` gives the tab of the viewer, which `BrowserStreamView` shows
   (BROWSER-ARCHITECTURE.md, "Documents (P16)"), and `POST …/result/open` opens the file in the browser of a person who
   sits at this computer. What the AI is told about such a folder is one section of `renderManagedLaunchContext`.
+- **The next day** (PAN-8320): `GET /api/things` (`services/made-things.ts`, `packages/contracts/src/made-things.ts`)
+  lists what was made, and with at least one thing `SimpleHome.tsx` shows `MadeSoFar.tsx` below the same box. Nothing of
+  the list is stored. There is one tile for each folder, because a successor or a copy of a conversation has the same
+  one (`simpleThings`, `src/lib/overdeck/made-things.ts`). It opens the newest conversation that began in the simple view
+  and is not archived, superseded or still to start. Its day and its place come from the oldest `created_at` of the
+  folder, archived ones included, because the times of files move with a copy, a backup and every change. A folder that
+  is gone gives no tile. A turn counts as running (`services/thing-turn.ts`) while the session is alive and `turnEnded`
+  says no. Without a session it does so only for an `active` row without a transcript that is younger than 10 minutes, so
+  a restart in the middle of a turn leaves no "Making…" behind. The page reads the list when it opens, when its window
+  gets the focus, every 3 s while a turn runs or a picture is on its way, and else every 15 s; nothing is pushed, because
+  only this screen needs it. It waits 3 s at most for the first answer and shows no heading until then. Questions come
+  from `useWaitingQuestion`, as in the conversation. For the pictures see BROWSER-ARCHITECTURE.md, "Documents (P16)".
 - **The first paint:** the server writes `data-home-view="simple"` on `<html>` of `index.html`, so no frame
   flashes. Later changes come with the page status `homeView`. `useHomeView()` (`lib/homeView.ts`) reads the
   pushed answer, then the attribute, else `everything`.

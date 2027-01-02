@@ -161,9 +161,11 @@ order:
    of the app, because Home showed everything by then. The trial with Codex below shows
    the order of the first hour.
    Enter, sent through `/ws/browser`, starts the game. A change gives a new version
-   in the same tab. The route behind **Open** answers 204, and a browser of
+   in the same tab. Home then lists the game first, with a picture of it, and the
+   route of the picture answers a JPEG (PAN-8320). The route behind **Open** answers 204, and a browser of
    Windows starts with the page. `Jörg Test` has no desktop, so there the
-   request is only taken.
+   request is only taken. The app closes and starts again: Home lists the same game
+   with the same day and the same picture, and the game opens in a new tab.
 8. No tool opened a window. The route behind **Show the files** lists the folder
    of the conversation, and its second route opens it. The user of the runner gets
    a window of Explorer at that folder, and the script closes it. `Jörg Test` has
@@ -209,6 +211,13 @@ The route gives Explorer the `file:///` address, and Explorer gives Edge the pla
 of the file. For `Jörg Test` the request was only taken. Earlier runs found two faults:
 the sync that the app runs by itself downloaded the browser in the first hour, and a
 browser that was still being unpacked was started and failed.
+
+The list of Home with the picture of the game, also after a restart of the app, passed for
+both users in
+[run 53270301913](https://github.com/eltmon/overdeck/actions/runs/53270301913) of
+2027-01-02 (PAN-8320). The run before it failed for `Jörg Test`: a Chromium without the
+marker of a finished install was on the disk, and setup took it for installed, so the browser
+never came. Setup now asks for the marker and downloads again.
 
 Before attachments were repaired (#8238), the upload of the first message failed
 for both users with `500 {"error":"Invalid attachment path"}`, in
