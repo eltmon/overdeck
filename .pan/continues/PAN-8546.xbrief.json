@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8546",
   "created": "2027-01-02T11:36:46.212Z",
-  "updated": "2027-01-02T11:38:34.011Z",
+  "updated": "2027-01-02T11:38:34.539Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
     "refusal-leaves-channel.ac2": {
       "status": "completed",
       "doneAt": "2027-01-02T11:38:34.011Z"
+    },
+    "linked-terminal-says-why": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8546",
+      "claimedAt": "2027-01-02T11:38:34.539Z"
     }
   }
 }
