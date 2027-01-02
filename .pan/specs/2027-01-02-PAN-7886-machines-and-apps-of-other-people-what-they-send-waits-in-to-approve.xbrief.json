@@ -4,17 +4,17 @@
     "created": "2027-01-02T01:51:01Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7886: Machines and apps of other people: what they send waits in \"To approve\"",
-    "updated": "2027-01-02T01:51:03.580Z"
+    "updated": "2027-01-02T02:43:50.734Z"
   },
   "plan": {
     "id": "pan-7886",
     "title": "Machines and apps of other people: what they send waits in \"To approve\"",
-    "status": "proposed",
+    "status": "running",
     "uid": "1d9bf88a-4872-4ab0-9dc6-bfea1a256651",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2027-01-02T01:51:01Z",
-    "updated": "2027-01-02T01:51:03.580Z",
+    "updated": "2027-01-02T02:43:50.734Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7886",
@@ -781,5 +781,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
