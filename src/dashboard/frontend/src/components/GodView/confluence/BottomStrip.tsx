@@ -250,7 +250,7 @@ export function BottomStrip({ entries, roleCounts }: BottomStripProps) {
       <div className="confluence-trace gv-glass">
         <canvas ref={canvasRef} aria-label="Hook telemetry trace" />
       </div>
-      <div className="confluence-roles gv-glass" aria-label="Agent role counts">
+      <div className="confluence-roles gv-glass" role="group" aria-label="Agent role counts">
         {Object.entries(roleCounts).map(([role, count]) => (
           <span key={role}>
             <i style={{ background: ROLE_COLORS[role as keyof typeof ROLE_COLORS] ?? 'var(--gv-blue)' }} />

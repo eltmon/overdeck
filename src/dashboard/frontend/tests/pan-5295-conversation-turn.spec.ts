@@ -230,7 +230,8 @@ test('tabs show no shortcut chip or Chat <id> label, and N tabs lists them', asy
   await openDeck(page);
   await openConversation(page);
 
-  const tabs = page.getByRole('tab');
+  // The pane strip only: the left column has tabs of its own.
+  const tabs = page.getByTestId('pane-strip').getByRole('tab');
   const count = await tabs.count();
   for (let i = 0; i < count; i++) {
     const text = (await tabs.nth(i).textContent()) ?? '';
@@ -239,10 +240,21 @@ test('tabs show no shortcut chip or Chat <id> label, and N tabs lists them', asy
   }
   // D2-16: a conversation tab clamps to 120–230 px.
   const widths = await page.getByRole('tab', { name: /Fixture conversation/ }).first().evaluate((el) => {
-    const style = getComputedStyle(el);
+    // The box around the tab has its width.
+    const style = getComputedStyle(el.parentElement!);
     return { min: style.minWidth, max: style.maxWidth };
   });
   expect(widths).toEqual({ min: '120px', max: '230px' });
+  // PAN-8429: a long title is still cut with an ellipsis, now inside the inner box of the tab.
+  const long = await page.getByRole('tab', { name: /Fixture conversation/ }).first().evaluate((el) => {
+    const label = [...el.querySelectorAll('span')].find((span) => span.textContent === 'Fixture conversation')!;
+    label.textContent = 'Fixture conversation with a title that is much longer than one tab can show';
+    const box = el.parentElement!.getBoundingClientRect();
+    return { width: box.width, cut: label.scrollWidth > label.clientWidth, overflow: getComputedStyle(label).textOverflow };
+  });
+  expect(long).toMatchObject({ cut: true, overflow: 'ellipsis' });
+  expect(long.width).toBeGreaterThanOrEqual(120);
+  expect(long.width).toBeLessThanOrEqual(230);
   await page.getByRole('button', { name: `${count} tabs, list all tabs` }).click();
   await expect(page.getByRole('menu', { name: 'All tabs' }).getByRole('menuitemradio')).toHaveCount(count);
   await page.keyboard.press('Escape');

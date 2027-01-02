@@ -1,5 +1,6 @@
 import { EFFORT_LEVELS, type EffortLevel } from '@overdeck/contracts';
 import { useMoneyFormat } from '../../../lib/displayCurrency';
+import { cn } from '../../../lib/utils';
 import { RetiredModelNotice, storedModelName } from '../../shared/RetiredModelNotice';
 import { MODELS_BY_PROVIDER } from '../modelCatalog';
 import { sessionModels } from '../sessionModels';
@@ -97,7 +98,8 @@ export function CrewRow({ crew, owned, ownedKinds, settings, open, onToggle, onC
     onChange({ ...crew, model: representative.model, harness: representative.harness, distribution: next });
   };
 
-  return <details open={open} className="rounded-lg border border-border/70">
+  // PAN-8429: the remove button of a closed crew stands beside the details, not in its summary.
+  return <div className="relative [&:has(>button:hover,>button:focus-visible)>details>summary]:bg-muted/40"><details open={open} className="rounded-lg border border-border/70">
     <summary onClick={(event) => { event.preventDefault(); onToggle(); }} className="group flex flex-wrap cursor-pointer list-none items-center gap-2 px-4 py-3 transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:ring-2 focus-visible:ring-primary focus-within:bg-muted/40">
       <span aria-hidden>{open ? '▾' : '▸'}</span>
       <span className="text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 group-focus-within:opacity-100">edit</span>
@@ -108,18 +110,8 @@ export function CrewRow({ crew, owned, ownedKinds, settings, open, onToggle, onC
       <span className="ml-auto flex items-center gap-2">
         <span className="text-[11px] text-muted-foreground">{owned.length || ownedKinds.length ? `handles ${[...owned, ...ownedKinds.map((kind) => `${kind} override`)].join(' · ')}` : 'handles nothing — assign it on the board or remove it'}</span>
         <span className="shrink-0 text-[11px] font-medium text-signal-cost">{cost == null ? '—' : `≈ ${formatPrice(cost)}/1M`}</span>
-        {!open && <button
-          type="button"
-          aria-label={`Remove crew ${crewLabel(crew)}`}
-          onClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            onRequestRemove();
-          }}
-          className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-primary"
-        >
-          × remove
-        </button>}
+        {/* Keeps the room of the button beside the details. */}
+        {!open && <span aria-hidden className={cn('invisible', REMOVE_BOX)}>× remove</span>}
       </span>
     </summary>
     <div className="space-y-3 border-t border-border/70 px-4 py-3">
@@ -145,7 +137,18 @@ export function CrewRow({ crew, owned, ownedKinds, settings, open, onToggle, onC
         <button type="button" onClick={onRequestRemove} className="rounded-md border border-border px-2.5 py-1.5 text-xs text-muted-foreground">Remove crew</button>
       </div>
     </div>
-  </details>;
+  </details>
+    {!open && <button
+      type="button"
+      aria-label={`Remove crew ${crewLabel(crew)}`}
+      onClick={onRequestRemove}
+      className={cn('absolute bottom-3 right-4 text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-primary', REMOVE_BOX)}
+    >
+      × remove
+    </button>}
+  </div>;
 }
 
 const DEFAULT_CREW_MODEL = 'claude-haiku-4-5';
+/** The size of the "× remove" button, and of the room its summary keeps for it. */
+const REMOVE_BOX = 'shrink-0 rounded px-1.5 py-0.5 text-[11px]';

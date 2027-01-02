@@ -6,14 +6,15 @@ Measured on 2027-01-01 on the development state after version 0.104.1, against W
 ## 1. Summary
 
 Overdeck does not meet WCAG 2.2 AA today. Most pages can be used with the keyboard alone, and zoom, the question
-dialog and error messages work well, but 10 of the 34 findings remain. The eight of group D (keyboard and focus) are
+dialog and error messages work well, but 8 of the 34 findings remain. The eight of group D (keyboard and focus) are
 repaired ([#8431](https://github.com/eltmon/overdeck/issues/8431)), among them the only one that stopped a person
 completely: the keyboard could not leave the terminal. The six of group E (headings, landmarks and live messages) are
 repaired by PAN-8432 ([#8432](https://github.com/eltmon/overdeck/issues/8432)), the five of group A (names and
 labels) by PAN-8428 ([#8428](https://github.com/eltmon/overdeck/issues/8428)), and the five of group C (contrast) by
-PAN-8430 ([#8430](https://github.com/eltmon/overdeck/issues/8430)). One of the rest needs a detour or the
-help of somebody else. Several
-come from shared parts (the switch, the rows), so one repair each helps on many pages.
+PAN-8430 ([#8430](https://github.com/eltmon/overdeck/issues/8430)). The two of group B (controls inside controls, and
+roles) are repaired by PAN-8429 ([#8429](https://github.com/eltmon/overdeck/issues/8429)). One of the rest needs a
+detour or the help of somebody else. Several
+come from shared parts (the switch), so one repair each helps on many pages.
 
 **Who is shut out today**
 
@@ -23,6 +24,7 @@ come from shared parts (the switch, the rows), so one repair each helps on many 
 - **People who use a screen reader:** they did not hear that an answer came (A11Y-02), what command they approve
   (A11Y-04), or anything in the terminal (A11Y-03); PAN-8432 repaired these three.
   44 controls in Settings and the message box had no name (A11Y-08, A11Y-12); PAN-8428 repaired them.
+  Rows with buttons could be read as one, and some roles did not fit (A11Y-21, A11Y-33); PAN-8429 repaired them.
 - **People with low vision:** no text, field border or focus ring on the measured pages is too faint any more. Field borders, message times and focus rings were (A11Y-05,
   A11Y-11, A11Y-16, A11Y-17); PAN-8430 repaired them. A larger text size in the browser still leaves small text (A11Y-26).
 - **People who use forced colors:** the switches in Settings do not show whether they are on (A11Y-09).
@@ -75,7 +77,7 @@ phone app. Files are below `src/dashboard/frontend/src/`.
 | A11Y-18 | **Repaired.** Every text on the measured pages reaches 4.5:1 in all looks, at rest and under the pointer. *Before:* Grey and colored small text is a little too faint, mostly in Broadsheet and Ledger light (4.2 to 4.4:1), and there also under the pointer. Some other looks have up to three such places on an issue. | 22 pages | 1.4.3 Contrast (Minimum) | S3 | C | axe, measured | [#8430](https://github.com/eltmon/overdeck/issues/8430) |
 | A11Y-19 | **Repaired.** The first Tab shows **Skip to content**. *Before:* The message box of a conversation is the 50th stop of the Tab key, and no link skips the bars before it. | Every desktop page. `App.tsx` | 2.4.1 Bypass Blocks | S3 | D | keyboard | [#8431](https://github.com/eltmon/overdeck/issues/8431) |
 | A11Y-20 | **Repaired.** The switch **Single-key shortcuts** in Settings → Appearance turns them off. *Before:* Single keys such as N, J, K, ? and [ act at once and cannot be turned off. Speech control that types letters can set them off by accident. | Every desktop page. `lib/shortcuts/` | 2.1.4 Character Key Shortcuts | S3 | D | code, user docs | [#8431](https://github.com/eltmon/overdeck/issues/8431) |
-| A11Y-21 | A row is a button and holds more buttons, so a screen reader may leave out the inner ones or read all as one. | "Recent changes" on Project home (45 rows), pipeline rows, board cards, pane tabs with their close button | 4.1.2 Name, Role, Value | S3 | B | axe | [#8429](https://github.com/eltmon/overdeck/issues/8429) |
+| A11Y-21 | **Repaired.** The title or the label of a row is its control, and the other buttons stand beside it. A card is a named group. *Before:* A row is a button and holds more buttons, so a screen reader may leave out the inner ones or read all as one. | "Recent changes" on Project home (45 rows), pipeline rows, board cards, pane tabs with their close button | 4.1.2 Name, Role, Value | S3 | B | axe | PAN-8429, [#8429](https://github.com/eltmon/overdeck/issues/8429) |
 | A11Y-22 | **Repaired.** The name contains the words on the button, also where they change with its width or state. *Before:* The name for a screen reader differs from the words on the button, so "click New" by voice does not work. | New conversation, Needs you, agents menu, version, facts on Project home, Send mode | 2.5.3 Label in Name | S3 | A | axe | PAN-8428, [#8428](https://github.com/eltmon/overdeck/issues/8428) |
 | A11Y-23 | **Repaired.** The caption of a field is its label, and a caption over buttons names their group. *Before:* A caption stands over a field or a row of buttons, but is not tied to it. | Search filters: `components/conversations/FacetPanel.tsx` (8). Effort: `components/PlanEffortPicker.tsx` | 1.3.1 Info and Relationships | S3 | A | lint | PAN-8428, [#8428](https://github.com/eltmon/overdeck/issues/8428) |
 | A11Y-24 | With "reduce motion" on, working dots, pulses and spinners still move. The turning brand mark cannot be stopped. Nothing flashes. | Conversation, Home, board, Settings, `/god-view`. `index.css`, block `prefers-reduced-motion`, knows only some classes | 2.2.2 Pause, Stop, Hide | S3 | G | measured | [#8434](https://github.com/eltmon/overdeck/issues/8434) |
@@ -87,7 +89,7 @@ phone app. Files are below `src/dashboard/frontend/src/`.
 | A11Y-30 | Heading levels are skipped, and parts of the screen lie outside every landmark. | `/m?tab=to-approve`, `/shell/settings`, `/shell/pair` and other phone screens | 1.3.1 Info and Relationships (best practice) | S4 | H | axe | [#8435](https://github.com/eltmon/overdeck/issues/8435) |
 | A11Y-31 | The message box is 36 px high; the issue asks for 44 px on a phone. WCAG asks for 24 px, so this is no breach of AA. | `/m?conversation=…` | 2.5.5 Target Size (Enhanced, AAA) | S4 | H | measured | [#8435](https://github.com/eltmon/overdeck/issues/8435) |
 | A11Y-32 | At 400 percent an open Activity feed covers the whole page until it is closed. ([picture](pan-7927/zoom-400.png)) | Every desktop page | 1.4.10 Reflow | S4 | F | picture | [#8433](https://github.com/eltmon/overdeck/issues/8433) |
-| A11Y-33 | Roles that do not fit: a tab list with a menu button in it, a table head without a table, two buttons without a name in an issue, `aria-expanded` on a text field, a definition list with other content. | `components/Stage/PaneBar.tsx`, issue table, `components/workspace/new/SmartWorkspaceField.tsx`, `ship-progress-facts`, `/god-view` | 4.1.2 Name, Role, Value; 1.3.1 Info and Relationships | S4 | B | axe, lint | [#8429](https://github.com/eltmon/overdeck/issues/8429) |
+| A11Y-33 | **Repaired.** Each of these elements has a role that fits it, and a name. *Before:* Roles that do not fit: a tab list with a menu button in it, a table head without a table, two buttons without a name in an issue, `aria-expanded` on a text field, a definition list with other content. | `components/Stage/PaneBar.tsx`, issue table, `components/workspace/new/SmartWorkspaceField.tsx`, `ship-progress-facts`, `/god-view` | 4.1.2 Name, Role, Value; 1.3.1 Info and Relationships | S4 | B | axe, lint | PAN-8429, [#8429](https://github.com/eltmon/overdeck/issues/8429) |
 | A11Y-34 | **Repaired.** One main area, the top bar is a banner, and no level is skipped. *Before:* Settings, Bots, Knowledge and Order books have two main areas, the top bar belongs to no area, and eight pages skip a heading level. | Every desktop page | 1.3.1 Info and Relationships (best practice) | S4 | E | axe | PAN-8432, [#8432](https://github.com/eltmon/overdeck/issues/8432) |
 
 ### Every rule that axe or lint reported

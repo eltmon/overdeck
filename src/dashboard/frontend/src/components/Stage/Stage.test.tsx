@@ -152,7 +152,8 @@ describe('Stage', () => {
     for (const c of conversations) usePanesStore.getState().addPane(DECK, { paneType: 'agent', label: 'Agent', conversationId: c.name })
     renderStage(<Stage deckKey={DECK} renderHome={renderHome} renderIssue={renderIssue} conversations={conversations} />)
 
-    const labels = screen.getAllByRole('tab').map((t) => t.getAttribute('title'))
+    // The title is on the box around the tab, which also holds the close button (PAN-8429).
+    const labels = screen.getAllByRole('tab').map((t) => t.parentElement!.getAttribute('title'))
     expect(labels).toEqual(['Home', 'New conversation', 'New conversation', 'Fix the parser'])
     for (const tab of screen.getAllByRole('tab')) expect(tab.textContent).not.toMatch(/^Chat /)
   })

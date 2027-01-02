@@ -27,12 +27,15 @@ describe('ProjectGroupHeader (PAN-6990)', () => {
         <ProjectGroupHeader projectKey={NO_PROJECT_KEY} label="No project" working={0} />
       </div>,
     );
-    const headers = screen.getAllByRole('heading', { level: 3 });
+    // PAN-8429: the header is a row of the conversation tree, without a tab stop.
+    const headers = screen.getAllByRole('treeitem');
     expect(headers).toHaveLength(2);
+    for (const header of headers) {
+      expect(header).toHaveAttribute('aria-level', '1');
+      expect(header).not.toHaveAttribute('tabindex');
+    }
     const [alphaHeader, noProjectHeader] = headers;
 
-    expect(alphaHeader).toHaveAttribute('aria-level', '3');
-    expect(noProjectHeader).toHaveAttribute('aria-level', '3');
     expect(alphaHeader!.className).toBe(noProjectHeader!.className);
 
     const alphaLabel = alphaHeader!.querySelector('[data-group-label]');

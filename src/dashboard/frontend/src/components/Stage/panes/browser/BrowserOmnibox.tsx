@@ -31,6 +31,7 @@ const HISTORY_ROWS = 6
 const DEFAULT_SEARCH = { searchEngine: 'duckduckgo', customSearchUrl: '' } as const
 
 const hostOf = (url: string) => URL.parse(url)?.host ?? url
+const optionId = (index: number) => `browser-omnibox-suggestion-${index}`
 
 function RowIcon({ row }: { readonly row: OmniboxRow }) {
   if ((row.kind === 'inline' || row.kind === 'switch' || row.kind === 'history') && row.favicon) {
@@ -191,23 +192,25 @@ export function BrowserOmnibox() {
         <BrowserPasswordKeyButton />
       </div>
       {focused && rows.length > 0 ? (
-        <ul id="browser-omnibox-suggestions" className={styles.list} role="listbox" aria-label="Suggestions">
+        <div className={styles.list}>
+          {/* The list owns its options by id, so each can stand beside its remove button (PAN-8429). */}
+          <div id="browser-omnibox-suggestions" role="listbox" aria-label="Suggestions" aria-owns={rows.map((_, index) => optionId(index)).join(' ')} />
           {rows.map((row, index) => (
-            <li
+            <div
               key={`${row.kind}:${row.url}`}
-              role="option"
-              aria-selected={index === active}
               className={index === active ? `${styles.row} ${styles.active}` : styles.row}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => choose(row)}
             >
-              <RowIcon row={row} />
-              <span className={styles.rowTitle}>
-                {row.kind === 'switch' ? `Switch to tab: ${row.title || hostOf(row.url)}` : row.kind === 'search' || row.kind === 'server' ? row.title : row.title || hostOf(row.url)}
-              </span>
-              {row.kind !== 'search' ? (
-                <span className={styles.rowUrl}>{row.kind === 'inline' ? row.completion : row.kind === 'server' ? row.hint : row.url}</span>
-              ) : null}
+              <div role="option" id={optionId(index)} aria-selected={index === active} className={styles.option}>
+                <RowIcon row={row} />
+                <span className={styles.rowTitle}>
+                  {row.kind === 'switch' ? `Switch to tab: ${row.title || hostOf(row.url)}` : row.kind === 'search' || row.kind === 'server' ? row.title : row.title || hostOf(row.url)}
+                </span>
+                {row.kind !== 'search' ? (
+                  <span className={styles.rowUrl}>{row.kind === 'inline' ? row.completion : row.kind === 'server' ? row.hint : row.url}</span>
+                ) : null}
+              </div>
               {row.kind === 'history' || row.kind === 'inline' ? (
                 <button
                   type="button"
@@ -223,9 +226,9 @@ export function BrowserOmnibox() {
                   <X size={12} aria-hidden="true" />
                 </button>
               ) : null}
-            </li>
+            </div>
           ))}
-        </ul>
+        </div>
       ) : null}
     </div>
   )

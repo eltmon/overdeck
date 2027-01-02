@@ -74,6 +74,19 @@ describe('BrowserOmnibox', () => {
     expect(calls.some((call) => call.url === '/api/browser/history?q=loc&order=frequent&limit=6')).toBe(true)
   })
 
+  it('the list owns the options, each beside its remove button (PAN-8429)', async () => {
+    renderWithBrowserChrome(<BrowserOmnibox />, fakeBrowserChrome(), client())
+    type('local')
+    await screen.findByText('Local app')
+    const list = screen.getByRole('listbox', { name: 'Suggestions' })
+    const options = screen.getAllByRole('option')
+    expect(list.getAttribute('aria-owns')!.split(' ')).toEqual(options.map((option) => option.id))
+    expect(list.childElementCount).toBe(0)
+    for (const option of options) expect(option.querySelector('button')).toBeNull()
+    const remove = screen.getByRole('button', { name: 'Remove http://127.0.0.1:4000/ from history' })
+    expect(options.map((option) => option.parentElement)).toContain(remove.parentElement)
+  })
+
   it('searches the configured engine for text that is not a URL', () => {
     const chrome = fakeBrowserChrome({
       settings: {

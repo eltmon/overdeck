@@ -19,6 +19,20 @@ describe('BrowserTabStrip', () => {
     expect(tabs[0]!.getAttribute('aria-selected')).toBe('true')
   })
 
+  it('the tab list owns the tabs, each beside its close button (PAN-8429)', () => {
+    const chrome = fakeBrowserChrome({ snapshot: shown, ownerTabs: [shown, loading] })
+    renderWithBrowserChrome(<BrowserTabStrip />, chrome)
+    const list = screen.getByRole('tablist', { name: 'Browser tabs' })
+    const tabs = screen.getAllByRole('tab')
+    expect(list.getAttribute('aria-owns')!.split(' ')).toEqual(tabs.map((tab) => tab.id))
+    expect(list.childElementCount).toBe(0)
+    for (const tab of tabs) expect(tab.querySelector('button')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Close b.test' }).parentElement).toBe(tabs[1]!.parentElement)
+    expect(tabs.map((tab) => tab.getAttribute('tabindex'))).toEqual(['0', '-1'])
+    fireEvent.keyDown(tabs[1]!, { key: 'Enter' })
+    expect(chrome.actions.activateTab).toHaveBeenCalledExactlyOnceWith('tab-2')
+  })
+
   it('names a tab by its title, else its host, else New tab', () => {
     expect(tabLabel(shown)).toBe('Orders')
     expect(tabLabel(loading)).toBe('b.test')

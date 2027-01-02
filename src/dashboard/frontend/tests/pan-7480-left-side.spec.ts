@@ -605,7 +605,7 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1500, height: 120
     expect(await distanceAtRest(scroller)).toBeGreaterThan(100);
     // The keyboard reaches both ends too: the focused row is in view, whole.
     for (const key of ['Home', 'End']) {
-      await scroller.getByRole('treeitem').last().focus();
+      await scroller.locator('[role="treeitem"][data-conversation-name]').last().focus();
       await page.keyboard.press(key);
       await expect.poll(() => scroller.evaluate((el, edge) => (edge === 'Home' ? el.scrollTop < 60 : el.scrollHeight - el.scrollTop - el.clientHeight < 60), key)).toBe(true);
       await expect(page.locator('[role="treeitem"]:focus')).toBeInViewport({ ratio: 0.98 });
@@ -732,7 +732,7 @@ test('Page Down and Page Up go through the conversations page by page', async ({
     }
   };
 
-  await scroller.getByRole('treeitem').first().focus();
+  await scroller.locator('[role="treeitem"][data-conversation-name]').first().focus();
   const first = (await view()).focused;
   for (let presses = 0; presses < 20; presses++) await press('ArrowDown', 1);
   await press('End', 1);

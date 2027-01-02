@@ -1,4 +1,4 @@
-import { useCallback, useState, type JSX } from 'react';
+import { useCallback, useId, useState, type JSX } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -571,6 +571,7 @@ export function AgentStepRow({
   const limitEntry = useHeldSession(session.tmuxSession ?? session.sessionId); // PAN-6057
   const lastActivity = runtime?.lastActivity;
   const [isStopping, setIsStopping] = useState(false);
+  const secondLineId = useId();
 
   // PAN-3917: a session node is a backend pane. The pause gate is an agent
   // fact, not a pane fact, so it is no longer mirrored onto the node.
@@ -724,18 +725,8 @@ export function AgentStepRow({
         className={`${cockpitStyles.row} ${isSelected ? cockpitStyles.sel : ''}`}
         onClick={() => onClick?.()}
       >
-        <span className={cockpitStyles.caret} data-section={SECTIONS.caret}>
-          {expandable ? (
-            <span
-              role="button"
-              tabIndex={-1}
-              className={cockpitStyles.caretBtn}
-              onClick={(e) => { e.stopPropagation(); onToggleExpand?.(); }}
-            >
-              {expanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-            </span>
-          ) : null}
-        </span>
+        {/* The place of the caret, which is a button of its own beside this one. */}
+        <span className={cockpitStyles.caret} data-section={expandable ? undefined : SECTIONS.caret} />
         {renderCockpitDot()}
         <span className={cockpitStyles.body}>
           <span className={cockpitStyles.l1}>
@@ -757,6 +748,18 @@ export function AgentStepRow({
     );
     const cockpitContent = (
       <div className={cockpitStyles.rowWrap}>
+        {expandable && (
+          <button
+            type="button"
+            aria-expanded={Boolean(expanded)}
+            aria-label={`Details of ${sessionLabel}`}
+            className={`${cockpitStyles.caret} ${cockpitStyles.caretBtn}`}
+            data-section={SECTIONS.caret}
+            onClick={(e) => { e.stopPropagation(); onToggleExpand?.(); }}
+          >
+            {expanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+          </button>
+        )}
         {cockpitButton}
       </div>
     );
@@ -777,7 +780,8 @@ export function AgentStepRow({
   return (
     <ContextMenuRoot>
       <ContextMenuTrigger asChild>
-        <button
+        {/* A plain box for the mouse: the caret and the label are its buttons (PAN-8429). */}
+        <div
           className={`${railStyles.sessionNode} ${railStyles.sessionNodeTwoLine} ${isSelected ? railStyles.sessionNodeSelected : ''} ${flashClass}`}
           onClick={() => onClick?.()}
           onDoubleClick={() => {
@@ -788,26 +792,33 @@ export function AgentStepRow({
         >
           <span className={railStyles.sessionToggleSlot} data-section={SECTIONS.caret}>
             {expandable && (
-              <span
-                role="button"
-                tabIndex={-1}
+              <button
+                type="button"
+                aria-expanded={Boolean(expanded)}
+                aria-label={`Details of ${sessionLabel}`}
                 onClick={(e) => { e.stopPropagation(); onToggleExpand?.(); }}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onToggleExpand?.(); } }}
                 className={railStyles.sessionToggleButton}
               >
                 {expanded
                   ? <ChevronDown size={12} style={{ color: 'var(--muted-foreground)' }} />
                   : <ChevronRight size={12} style={{ color: 'var(--muted-foreground)' }} />}
-              </span>
+              </button>
             )}
           </span>
           <span className={railStyles.sessionDotSlot} data-section={SECTIONS.verdict}>
             <ReviewerVerdict session={session} dotStatus={dotStatus} runtime={runtime} />
           </span>
           {renderRailIcon()}
-          <span className={railStyles.sessionLabel} data-section={SECTIONS.label} title={sessionLabelTitle}>
+          {/* No handler of its own: the click reaches the row. */}
+          <button
+            type="button"
+            aria-describedby={secondLineId}
+            className={railStyles.sessionLabel}
+            data-section={SECTIONS.label}
+            title={sessionLabelTitle}
+          >
             {sessionLabel}
-          </span>
+          </button>
           <span className={railStyles.sessionTrailing}>
             {limitEntry && <UsageLimitMark entry={limitEntry} size={12} />}
             {session.awaitingInput === true && (
@@ -832,7 +843,7 @@ export function AgentStepRow({
               <span className={railStyles.sessionDuration} data-section={SECTIONS.duration}>{formatDuration(session.duration)}</span>
             )}
           </span>
-          <span className={railStyles.sessionSecondLine}>
+          <span id={secondLineId} className={railStyles.sessionSecondLine}>
             <span className={`${railStyles.sessionWords} ${RAIL_TONE_CLASS[words.tone]}`} data-section={SECTIONS.status} title={statusTitle}>
               {words.text}
             </span>
@@ -846,7 +857,7 @@ export function AgentStepRow({
               </span>
             )}
           </span>
-        </button>
+        </div>
       </ContextMenuTrigger>
       {showMenu && renderContextMenu()}
     </ContextMenuRoot>

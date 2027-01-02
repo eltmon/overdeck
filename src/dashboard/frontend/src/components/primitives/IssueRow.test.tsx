@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import IssueRow, { type IssueRowPriority } from './IssueRow';
@@ -77,13 +78,31 @@ describe('IssueRow', () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it('the ID and the title are links to the issue and no tab stops; only the title has the row menu (PAN-8072)', () => {
+  it('is a plain box: the title link is its Tab stop, named and described (PAN-8429)', () => {
+    const { row } = renderIssueRow();
+    expect(row).not.toHaveAttribute('role');
+    expect(row).not.toHaveAttribute('tabindex');
+    const title = screen.getByRole('link', { name: 'PAN-123 Ship dashboard redesign' });
+    expect(title).not.toHaveAttribute('tabindex');
+    expect(title).toHaveAccessibleDescription(/Overdeck.*frontend.*design/);
+    const stops = [...row.querySelectorAll('a[href], button, [tabindex]')].filter((element) => element.getAttribute('tabindex') !== '-1');
+    expect(stops).toEqual([screen.getByRole('link', { name: 'Open PAN-123 on its tracker' }), title]);
+  });
+
+  it.each(['{Enter}', ' '])('%j on the title opens the issue once', async (key) => {
+    const { onOpen } = renderIssueRow();
+    screen.getByRole('link', { name: 'PAN-123 Ship dashboard redesign' }).focus();
+    await userEvent.setup().keyboard(key);
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith('PAN-123');
+  });
+
+  it('the ID and the title are links to the issue; only the title has the row menu (PAN-8072)', () => {
     const onContextMenu = vi.fn();
     const { onOpen } = renderIssueRow({ onContextMenu });
-    const links = ['PAN-123', 'Ship dashboard redesign'].map((name) => screen.getByRole('link', { name }));
+    const links = ['PAN-123', 'PAN-123 Ship dashboard redesign'].map((name) => screen.getByRole('link', { name }));
+    expect(links[0]).toHaveAttribute('tabindex', '-1');
     for (const link of links) {
       expect(link).toHaveAttribute('href', '/issues/PAN-123');
-      expect(link).toHaveAttribute('tabindex', '-1');
       fireEvent.click(link, { ctrlKey: true });
     }
     expect(onOpen).not.toHaveBeenCalled();

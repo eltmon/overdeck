@@ -1,6 +1,8 @@
 /**
  * PAN-8432: a screen reader jumps by area and by heading, so every desktop page has one main area, one
- * main heading and no skipped heading level. PAN-8428: it says the name of a field, so each has one. See docs/ACCESSIBILITY.md. `npm run build` first.
+ * main heading and no skipped heading level. PAN-8428: it says the name of a field, so each has one.
+ * PAN-8429: it leaves out or joins controls that lie in one another, and says a wrong role, so neither may
+ * occur. See docs/ACCESSIBILITY.md. `npm run build` first.
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { runAxe } from './fixtures/axe.js';
@@ -11,6 +13,8 @@ import { startLookDashboard, waitForMainHeading, withLookPage, type ThemePage } 
 const RULES = [
   'heading-order', 'landmark-one-main', 'landmark-main-is-top-level', 'landmark-no-duplicate-main', 'landmark-banner-is-top-level',
   'label', 'select-name', 'aria-input-field-name', 'aria-toggle-field-name',
+  'nested-interactive', 'aria-required-children', 'aria-required-parent', 'aria-command-name',
+  'aria-allowed-attr', 'aria-allowed-role', 'aria-prohibited-attr', 'definition-list', 'dlitem',
 ];
 
 /** What is wrong with the structure of `page`, one message for each problem. */
@@ -36,7 +40,7 @@ async function check(browser: Browser, page: ThemePage): Promise<string[]> {
   return found;
 }
 
-test('every desktop page has one main area, one main heading, no skipped level and a name for every field', async ({ browser }) => {
+test('every desktop page has one main area, one main heading, no skipped level, a name for every field and no control in a control', async ({ browser }) => {
   test.setTimeout(90_000);
   const found: string[] = [];
   await onEveryDesktopPage(async (page) => { found.push(...await check(browser, page)); });
@@ -50,6 +54,15 @@ test('a second main area, a skipped level and a list without a name are reported
   expect(found).toContain('probe: landmark-no-duplicate-main');
   expect(found).toContain('probe: heading-order');
   expect(found).toContain('probe: select-name');
+});
+
+test('a button inside a button and a menu button inside a tablist are reported', async ({ page }) => {
+  await page.setContent(`<html lang="en"><title>x</title><main><h1>Probe</h1>
+    <div role="button" tabindex="0">Row<button>Open</button></div>
+    <div role="tablist" aria-label="Panes"><button aria-haspopup="menu">More</button></div></main></html>`);
+  const found = (await problemsOf('probe', page)).join('\n');
+  expect(found).toContain('probe: nested-interactive');
+  expect(found).toContain('probe: aria-required-children');
 });
 
 test('a heading that comes late is counted, because the page is read only then', async ({ browser }) => {

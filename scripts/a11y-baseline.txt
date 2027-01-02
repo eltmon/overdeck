@@ -1,32 +1,6 @@
 # Accessibility problems of today, found by axe (PAN-7927): "<count> <page>|<rule>", for contrast
 # "<count> <page>|color-contrast@<theme>-<mode>". A count may only go down. docs/ACCESSIBILITY.md, axe.
-2 conversations|aria-required-children
-1 conversations|nested-interactive
-9 conversations|target-size
-1 conversation|aria-required-children
-1 conversation|nested-interactive
-1 conversation|target-size
-1 issue-drawer|aria-required-children
-1 issue-drawer|aria-required-parent
-1 issue-drawer|definition-list
-48 issue-drawer|nested-interactive
-5 issue-drawer|target-size
-1 issue-planned|aria-required-children
-1 issue-planned|nested-interactive
-1 issue-planned|target-size
-1 issue-ready|aria-required-children
-1 issue-ready|definition-list
-1 issue-ready|nested-interactive
-1 issue-ready|target-size
-2 issue-tab|aria-command-name
-1 issue-tab|aria-required-children
-3 issue-tab|nested-interactive
-9 issue-tab|target-size
-1 narrow|aria-required-children
-48 narrow|nested-interactive
+8 conversations|target-size
+8 issue-tab|target-size
 4 narrow|target-size
 1 phone:/shell/statuses|aria-required-parent
-1 project-home|aria-required-children
-1 project-home|aria-required-parent
-48 project-home|nested-interactive
-4 work-board|nested-interactive

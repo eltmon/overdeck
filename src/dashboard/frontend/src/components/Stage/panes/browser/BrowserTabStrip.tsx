@@ -8,6 +8,7 @@
  */
 import type { BrowserTabSnapshot } from '@overdeck/contracts'
 import { Globe, Loader2, Plus, Volume2, VolumeX, X } from 'lucide-react'
+import { useId } from 'react'
 
 import { ContextMenuContent, ContextMenuItem, ContextMenuRoot, ContextMenuSeparator, ContextMenuTrigger } from '../../../shared/ContextMenu'
 import { useBrowserChromeContext } from './browserChromeContext'
@@ -27,9 +28,13 @@ export function BrowserTabStrip() {
   const { ownerTabs, tabId, snapshot, control, actions } = useBrowserChromeContext()
   // The shown tab's newest snapshot comes on its own stream; the list may lag behind it.
   const tabs = ownerTabs.length > 0 ? ownerTabs.map((tab) => (tab.tabId === snapshot?.tabId ? snapshot : tab)) : snapshot ? [snapshot] : []
+  // The list owns its tabs by id, so each tab can stand beside its close button (PAN-8429).
+  const idBase = useId()
+  const tabIds = tabs.map((_, index) => `${idBase}tab-${index}`)
   return (
-    <div className={styles.strip} role="tablist" aria-label="Browser tabs">
-      {tabs.map((tab) => {
+    <div className={styles.strip}>
+      {tabs.length > 0 ? <div role="tablist" aria-label="Browser tabs" aria-owns={tabIds.join(' ')} className={styles.tabOwner} /> : null}
+      {tabs.map((tab, index) => {
         const active = tab.tabId === tabId
         const label = tabLabel(tab)
         const agent = active && control?.controller === 'agent'
@@ -37,16 +42,10 @@ export function BrowserTabStrip() {
           <ContextMenuRoot key={tab.tabId}>
             <ContextMenuTrigger asChild>
               <div
-                role="tab"
-                aria-selected={active}
-                tabIndex={active ? 0 : -1}
                 title={label}
                 className={active ? `${styles.tab} ${styles.active}` : styles.tab}
                 data-browser-tab={tab.tabId}
                 onClick={() => actions.activateTab(tab.tabId)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') actions.activateTab(tab.tabId)
-                }}
                 onMouseDown={(event) => {
                   // Keep the middle button from starting autoscroll.
                   if (event.button === 1) event.preventDefault()
@@ -57,20 +56,31 @@ export function BrowserTabStrip() {
                   actions.closeTab(tab.tabId)
                 }}
               >
-                {tab.navStatus._tag === 'Loading' ? (
-                  <Loader2 size={13} className={styles.spinner} aria-label="Loading" />
-                ) : tab.favicon ? (
-                  <img src={tab.favicon} alt="" className={styles.favicon} />
-                ) : (
-                  <Globe size={13} className={styles.icon} aria-hidden="true" />
-                )}
-                <span className={styles.title}>{label}</span>
-                {agent ? <span className={styles.agentDot} aria-label="An agent controls this tab" /> : null}
-                {tab.muted ? (
-                  <VolumeX size={12} className={styles.icon} aria-label="Muted" />
-                ) : tab.audible ? (
-                  <Volume2 size={12} className={styles.icon} aria-label="Playing audio" />
-                ) : null}
+                <div
+                  role="tab"
+                  id={tabIds[index]}
+                  aria-selected={active}
+                  tabIndex={active ? 0 : -1}
+                  className={styles.control}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') actions.activateTab(tab.tabId)
+                  }}
+                >
+                  {tab.navStatus._tag === 'Loading' ? (
+                    <Loader2 size={13} className={styles.spinner} aria-label="Loading" />
+                  ) : tab.favicon ? (
+                    <img src={tab.favicon} alt="" className={styles.favicon} />
+                  ) : (
+                    <Globe size={13} className={styles.icon} aria-hidden="true" />
+                  )}
+                  <span className={styles.title}>{label}</span>
+                  {agent ? <span className={styles.agentDot} role="img" aria-label="An agent controls this tab" /> : null}
+                  {tab.muted ? (
+                    <VolumeX size={12} className={styles.icon} aria-label="Muted" />
+                  ) : tab.audible ? (
+                    <Volume2 size={12} className={styles.icon} aria-label="Playing audio" />
+                  ) : null}
+                </div>
                 <button
                   type="button"
                   className={styles.close}

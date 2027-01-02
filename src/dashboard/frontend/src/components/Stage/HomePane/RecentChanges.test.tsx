@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ProjectChanges, ProjectCommit } from '@overdeck/contracts'
 import type { Conversation } from '../../CommandDeck/ConversationList'
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode'
@@ -95,7 +96,7 @@ describe('RecentChanges (PAN-5294 G-D11)', () => {
 
     const row = screen.getByTestId('recent-change-row')
     expect(row).toHaveTextContent('Archived work')
-    expect(row).not.toHaveAttribute('role', 'button')
+    expect(row.querySelectorAll('a[href], button')).toHaveLength(1)
     expect(row).toHaveAttribute('title', 'This conversation is not in the list (archived or on another machine)')
     fireEvent.click(row)
     expect(h.onOpenConversation).not.toHaveBeenCalled()
@@ -122,11 +123,47 @@ describe('RecentChanges (PAN-5294 G-D11)', () => {
     expect(h.onSelectFeature).toHaveBeenCalledTimes(2)
   })
 
+  describe('a row that opens something (PAN-8429)', () => {
+    const CASES = [
+      ['an issue', { kind: 'agent', id: 'agent-wfx-1', title: 'WFX-1' }, 'link', 'commit 1: WFX-1'],
+      ['a conversation', { kind: 'conversation', id: 'fixture-1' }, 'button', 'commit 1: Fix the login page'],
+    ] as const
+
+    it.each(CASES)('of %s is a plain box, and its subject is the control', (_what, by, role, name) => {
+      const h = renderChanges({ changes: changes([commit(1, at(1), by)]) })
+      const row = screen.getByTestId('recent-change-row')
+      expect(row).not.toHaveAttribute('role')
+      expect(row).not.toHaveAttribute('tabindex')
+      const subject = screen.getByRole(role, { name })
+      expect(subject).toHaveTextContent(/^commit 1$/)
+      const stops = [...row.querySelectorAll('a[href], button, [tabindex]')].filter((element) => element.getAttribute('tabindex') !== '-1')
+      expect(stops).toEqual([screen.getByRole('button', { name: 'Copy sha1' }), subject])
+
+      const opened = () => h.onSelectFeature.mock.calls.length + h.onOpenConversation.mock.calls.length
+      fireEvent.click(row)
+      expect(opened()).toBe(1)
+      fireEvent.click(subject)
+      expect(opened()).toBe(2)
+    })
+
+    it.each(CASES)('of %s opens once with Enter or Space on the subject', async (_what, by, role, name) => {
+      vi.useRealTimers()
+      const h = renderChanges({ changes: changes([commit(1, new Date().toISOString(), by)]) })
+      const user = userEvent.setup()
+      const opened = () => h.onSelectFeature.mock.calls.length + h.onOpenConversation.mock.calls.length
+      screen.getByRole(role, { name }).focus()
+      await user.keyboard('{Enter}')
+      expect(opened()).toBe(1)
+      await user.keyboard(' ')
+      expect(opened()).toBe(2)
+    })
+  })
+
   it('shows unattributed commits as inert rows', () => {
     renderChanges({ changes: changes([commit(1, at(1))]) })
     const row = screen.getByTestId('recent-change-row')
     expect(row).toHaveTextContent('unattributed')
-    expect(row).not.toHaveAttribute('role', 'button')
+    expect(row.querySelectorAll('a[href], button')).toHaveLength(1)
   })
 
   it('copies the full sha from the short sha button without opening the row', async () => {

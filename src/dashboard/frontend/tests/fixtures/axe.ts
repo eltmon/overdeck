@@ -16,8 +16,8 @@ const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 /** Shows other themes on purpose. */
 const SPECIMENS = '[data-testid^="theme-specimen-"]';
 /** Rows with controls of their own. Their name is the title and the state, never all the text in them (PAN-8428). */
-const ROWS = '[role="treeitem"][data-conversation-name], [data-testid="pipeline-row"], [data-testid="backlog-row"]';
-const ROW_TITLES = '[data-testid="conversation-title"], [data-testid="lane-key"], [data-cell="title"]';
+const ROWS = '[role="treeitem"][data-conversation-name]';
+const ROW_TITLES = '[data-testid="conversation-title"], [data-testid="lane-key"]';
 export const BASELINE_FILE = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../scripts/a11y-baseline.txt');
 
 /**

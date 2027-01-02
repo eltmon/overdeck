@@ -89,8 +89,8 @@
 }
 
 .head button:hover,
-.head [aria-sort='ascending'] button,
-.head [aria-sort='descending'] button {
+.head [data-sort='ascending'] button,
+.head [data-sort='descending'] button {
   color: var(--foreground);
 }
 
@@ -184,6 +184,8 @@
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* The title cell cuts what is outside it, so the focus ring goes inside (PAN-8429). */
+  outline-offset: -2px;
 }
 
 .status {

@@ -34,22 +34,22 @@ export function ShipProgress({ ship }: { ship: IssueShipModel }) {
 
       <dl className={cockpitStyles.steps} data-section="ship-progress-facts">
         <div className={cockpitStyles.step} data-step-key="pr">
-          <span className={cockpitStyles.stepLabel}>Pull request</span>
-          <span className={cockpitStyles.stepLabel}>
+          <dt className={`${cockpitStyles.stepLabel} m-0`}>Pull request</dt>
+          <dd className={`${cockpitStyles.stepLabel} m-0`}>
             {ship.prUrl
               ? <a href={ship.prUrl} target="_blank" rel="noreferrer">#{ship.prNumber ?? '—'}</a>
               : 'none'}
-          </span>
+          </dd>
         </div>
         <div className={cockpitStyles.step} data-step-key="checks" data-step-state={ship.checks ?? 'pending'}>
-          <span className={cockpitStyles.stepLabel}>Checks</span>
-          <span className={cockpitStyles.stepLabel}>{ship.checks === 'unknown' ? 'not known' : ship.checks ?? '—'}</span>
+          <dt className={`${cockpitStyles.stepLabel} m-0`}>Checks</dt>
+          <dd className={`${cockpitStyles.stepLabel} m-0`}>{ship.checks === 'unknown' ? 'not known' : ship.checks ?? '—'}</dd>
         </div>
         <div className={cockpitStyles.step} data-step-key="mergeable">
-          <span className={cockpitStyles.stepLabel}>Mergeable</span>
-          <span className={cockpitStyles.stepLabel}>
+          <dt className={`${cockpitStyles.stepLabel} m-0`}>Mergeable</dt>
+          <dd className={`${cockpitStyles.stepLabel} m-0`}>
             {ship.mergeable === undefined ? '—' : ship.mergeable === null ? 'not known' : ship.mergeable ? 'yes' : 'no'}
-          </span>
+          </dd>
         </div>
       </dl>
 

@@ -197,6 +197,19 @@ async function settled(page: Page): Promise<void> {
   }, { intervals: [300] }).toBe(true);
 }
 
+/**
+ * Waits until `target` rests. A card lifts 2 px under the pointer, and a click on a moving element retries and then
+ * scrolls by itself, which would move the positions that the test compares.
+ */
+async function still(target: Locator): Promise<void> {
+  let before = '';
+  await expect.poll(async () => {
+    const last = before;
+    before = JSON.stringify(await target.boundingBox());
+    return before === last;
+  }, { intervals: [200] }).toBe(true);
+}
+
 async function open(page: Page, place: Pick<Place, 'path' | 'leftColumn'> & { liveTab?: boolean }, width: Width): Promise<void> {
   await seedIssuePlaces(page, { ...place, backlog: place.path.startsWith('/backlog'), ...(place.path.includes('limits') ? { planUsage: usage.planUsage } : {}) });
   await page.setViewportSize(WINDOWS[width]);
@@ -247,6 +260,7 @@ for (const width of [1440, 390] as const) {
         }
         if (leave === 'Escape') await settled(page);
         await target.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+        await still(target);
         const address = pathOf(page);
         const marks = await remember(page);
         if (!place.short && width === 1440) expect(marks.some(({ top }) => top > 0), 'the page is scrolled').toBe(true);

@@ -66,8 +66,9 @@ export function ProjectGroupHeader({ projectKey, label, working, onOpenProject }
   return (
     <div
       className={`${styles.convSectionHeader} ${styles.convProjectGroupHeader}`}
-      role="heading"
-      aria-level={3}
+      role="treeitem"
+      aria-level={1}
+      aria-selected={false}
       data-section="inbox"
       data-project-group={projectKey}
       data-testid={`conversation-project-group-${projectKey}`}

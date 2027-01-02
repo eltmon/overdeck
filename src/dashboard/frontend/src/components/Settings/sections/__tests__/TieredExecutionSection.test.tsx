@@ -318,11 +318,12 @@ describe('TieredExecutionSection', () => {
 
     expect(screen.getByText(/Invalid — .*weights must total exactly 100/)).toBeTruthy();
     const removeButton = screen.getByRole('button', { name: 'Remove crew 2-model mix' });
-    const row = removeButton.closest('details');
+    // The button stands beside the details, not in its summary (PAN-8429).
+    expect(removeButton.closest('summary')).toBeNull();
+    const row = removeButton.parentElement!.querySelector('details');
     expect(row).not.toHaveAttribute('open');
     fireEvent.click(removeButton);
-    // happy-dom applies the native <details> toggle after React prevents the
-    // summary default action. The button only renders while React's row state is closed.
+    expect(row).not.toHaveAttribute('open');
     expect(removeButton).toBeInTheDocument();
     expect(screen.getByText('Removing 2-model mix — give trivial · simple to:')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: (name) => name.startsWith('Give trivial · simple to Claude Haiku 4.5 (200K context), ') }));

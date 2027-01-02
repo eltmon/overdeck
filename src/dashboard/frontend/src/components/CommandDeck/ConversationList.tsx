@@ -597,10 +597,12 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
 
     if (id === 'needsYou' && nodes.length > 0) {
       rendered.push({ key: 'section-header-needsYou', estimate: 28, node: (
+        // PAN-8429: a tree holds only tree items. A header has no tab stop, and the arrow keys skip it.
         <div
           className={`${styles.convSectionHeader} text-state-needs-you`}
-          role="heading"
-          aria-level={3}
+          role="treeitem"
+          aria-level={1}
+          aria-selected={false}
           data-section="needsYou"
         >
           {SECTION_LABELS.needsYou}
@@ -620,17 +622,19 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
     if (COLLAPSIBLE_SECTIONS.has(id) && nodes.length > 0) {
       const expanded = expandedSections.has(id);
       rendered.push({ key: `section-header-${id}`, estimate: 28, node: (
-        <button
-          type="button"
-          className={styles.convSectionHeader}
-          aria-expanded={expanded}
-          data-section={id}
-          onClick={() => toggleSection(id)}
-        >
-          {!expanded && nodes.some(groupHasUnread) && <UnreadMark inside />}
-          {`${expanded ? '▾' : '▸'} ${SECTION_LABELS[id]}`}
-          <span className={styles.convSectionCount}> · {nodes.length}</span>
-        </button>
+        <div role="treeitem" aria-level={1} aria-selected={false}>
+          <button
+            type="button"
+            className={styles.convSectionHeader}
+            aria-expanded={expanded}
+            data-section={id}
+            onClick={() => toggleSection(id)}
+          >
+            {!expanded && nodes.some(groupHasUnread) && <UnreadMark inside />}
+            {`${expanded ? '▾' : '▸'} ${SECTION_LABELS[id]}`}
+            <span className={styles.convSectionCount}> · {nodes.length}</span>
+          </button>
+        </div>
       ) });
       if (!expanded) return rendered;
     }
