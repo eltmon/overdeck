@@ -127,10 +127,10 @@ function StepCard({ entry, busy, onDecide, onRevoke }: { entry: ManagedBotWaitin
       {ask ? <AskFacts entry={entry} /> : <StepDetails args={effect.args} tool={tool} label={`${step} for ${bot}`} />}
       <div className="mt-3 flex flex-wrap gap-2">
         {ask
-          ? button('Set it up', `Set up ${step} for ${bot}`, () => goToBots({ bot: effect.botId, view: 'apps', ...(entry.chatId === null ? {} : { chat: entry.chatId }) }), formStyles.primaryButton)
+          ? button('Set it up', `Set it up: ${step} for ${bot}`, () => goToBots({ bot: effect.botId, view: 'apps', ...(entry.chatId === null ? {} : { chat: entry.chatId }) }), formStyles.primaryButton)
           : button('Approve once', `Approve once: ${step} for ${bot}`, () => onDecide('approve'), formStyles.primaryButton)}
         {button('Deny', `Deny ${step} for ${bot}`, () => onDecide('deny'))}
-        {grant && button('Take away access', `Take away the access behind ${step} for ${bot}`, () => onRevoke(grant))}
+        {grant && button('Take away access', `Take away access: ${step} for ${bot}`, () => onRevoke(grant))}
       </div>
     </li>
   );
@@ -336,7 +336,7 @@ export function ReviewManagedBotAuthority({ takeFocus = false, step: named = nul
                     <p className="break-words text-xs text-muted-foreground">{idOf(receipt.principal)} · {when(receipt.at)}</p>
                   </div>
                   {data.mayAdminister && data.bots.some((bot) => bot.id === receipt.botId && bot.status !== 'archived') && (
-                    <button type="button" className={formStyles.button} aria-label={`Let ${nameOf(receipt.principal)} ask ${nameOfBot(receipt.botId)}`} onClick={() => setLetting({ principal: receipt.principal, botId: receipt.botId })}>
+                    <button type="button" className={formStyles.button} aria-label={`Let them ask: ${nameOf(receipt.principal)}, ${nameOfBot(receipt.botId)}`} onClick={() => setLetting({ principal: receipt.principal, botId: receipt.botId })}>
                       Let them ask
                     </button>
                   )}

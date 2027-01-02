@@ -143,7 +143,7 @@ describe('ShareDialog (PAN-4473 WI-8)', () => {
     const lobby = { githubId: 100, login: 'alice', avatarUrl: 'https://avatars.githubusercontent.com/u/100', state: 'lobby' as const, contributor: false, connected: true };
     api.shares = { data: [{ ...SHARE, snapshot: { ...base, participants: [lobby] } }], isLoading: false, error: null };
     wrap(<ShareDialog target={{ name: 'conv-a' }} onClose={vi.fn()} />);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Admit @alice as contributor' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Admit as contributor: @alice' })); });
     expect(api.sendShareCommand).toHaveBeenCalledWith('BCDFGHJK', { type: 'admit', githubId: 100, contributor: true });
   });
 });
@@ -295,7 +295,7 @@ describe('ShareDialog timelapse target (PAN-6708 WI-18)', () => {
     wrap(<ShareDialog target={TARGET} onClose={vi.fn()} />);
     expect((screen.getByLabelText('Join link') as HTMLInputElement).value).toBe(TIMELAPSE_SHARE.joinUrl);
     expect(screen.getByRole('button', { name: 'Admit @alice' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Admit @alice as contributor' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Admit as contributor: @alice' })).toBeNull();
     expect(document.querySelector('[data-component="share-queue"]')).toBeNull();
     expect(screen.queryByText('a draft')).toBeNull();
   });

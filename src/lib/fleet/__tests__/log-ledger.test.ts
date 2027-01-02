@@ -186,6 +186,18 @@ describe('one row for one delegation', () => {
     expect(only()).toMatchObject({ direction: 'received', state: 'ended', outcome: 'refused', parentId: 'agent-pan-7', caller: { kind: 'machine', id: 'env-desk' }, decisions: [{ kind: 'refused', code: 'project-missing' }] });
   });
 
+  it('a request that a machine of somebody else keeps for its owner waits, and claims no end (PAN-8542)', async () => {
+    const message = "Your message waits for ed's approval. No model has read it.";
+    const body = { waiting: true, id: 'w1', message, code: 'waits-for-approval', error: message };
+    const answer = await handleFleetWorker({ machine: 'auto', issueId: 'PAN-1', prompt: 'Train it.', parentId: 'agent-pan-1' }, { actor: 'operator' },
+      fleetDeps(THERE, { fetchPeer: vi.fn(async () => ({ status: 202, json: body })) }));
+    expect(readJsonResponse(answer)).toMatchObject({ status: 202, body });
+    expect(only()).toMatchObject({
+      state: 'ended', outcome: 'waits-for-owner', reason: message, workerId: null, startedAt: null, endedAt: null, durationMs: null,
+      decisions: [{ kind: 'admitted' }, { kind: 'waiting', code: 'waits-for-approval', reason: message }],
+    });
+  });
+
   it('a refused request stays, with a reason without secrets, and the same request later goes on with the row', async () => {
     const refuse = fleetDeps(HERE, { startLocal: (options) => startWorker(options, workerDeps({ reserveBudget: async () => { throw new Error(`no room, key ${SECRET}`); } })) });
     await delegate({ task: 'Fix it.', model: 'claude-sonnet-5-5' }, refuse);

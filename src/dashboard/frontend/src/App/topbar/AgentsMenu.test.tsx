@@ -283,7 +283,9 @@ describe('AgentsMenu', () => {
     const countSpan = trigger.querySelector('.sm\\:hidden');
     expect(countSpan).toHaveTextContent('2');
     expect(countSpan).toHaveAttribute('aria-hidden', 'true');
-    expect(within(trigger).getByText('2 agents working')).toHaveClass('max-sm:hidden');
+    // The name is hidden text, because the shown words come and go with the width (PAN-8428).
+    expect(trigger).not.toHaveAttribute('aria-label');
+    expect(within(trigger).getByText('2 agents working', { selector: '[aria-hidden]' })).toHaveClass('max-sm:hidden');
   });
 
   it('does no work while closed: an issue title change and 15 s of ticks cause no render (PAN-6446)', async () => {

@@ -577,7 +577,7 @@ describe('SharedConversationView timelapse scope (PAN-6708)', () => {
     expect(screen.getByRole('heading', { name: 'You have control' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Hand control back to @owner' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Admit @bob' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Admit @bob as contributor' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Admit as contributor: @bob' })).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 });

@@ -80,7 +80,7 @@ export function DecisionCards({ decisions, label }: { decisions: readonly BotDec
       {decisions.map(({ id, text, target }) => (
         <li key={id} className="flex flex-wrap items-center gap-2 px-4 py-3">
           <span className="min-w-0 flex-1 basis-48 break-words text-sm text-foreground">{text}</span>
-          <button type="button" className={BUTTON} aria-label={`Look at ${text}`} onClick={() => goToBots(target)}>Look and decide</button>
+          <button type="button" className={BUTTON} aria-label={`Look and decide: ${text}`} onClick={() => goToBots(target)}>Look and decide</button>
         </li>
       ))}
     </ul>

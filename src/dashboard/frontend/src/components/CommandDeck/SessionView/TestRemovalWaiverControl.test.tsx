@@ -47,7 +47,7 @@ describe('TestRemovalWaiverControl (PAN-4438)', () => {
     renderControl();
 
     await waitFor(() => expect(screen.getByTestId('waiver-head')).toHaveTextContent('abc123'));
-    await user.type(screen.getByTestId('waiver-reason'), 'operator approved');
+    await user.type(screen.getByRole('textbox', { name: 'Reason for the removed tests' }), 'operator approved');
     expect(screen.getByTestId('waiver-grant')).not.toBeDisabled();
 
     await user.click(screen.getByTestId('waiver-grant'));

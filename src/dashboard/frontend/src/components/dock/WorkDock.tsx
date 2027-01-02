@@ -374,7 +374,7 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
         {scope.overridden && (
           <button
             type="button"
-            aria-label="Follow the active tab"
+            title="Follow the active tab"
             className="shrink-0 rounded-md px-1.5 py-0.5 text-foreground hover:bg-accent"
             onClick={() => store.setRootOverride(deckKey, undefined)}
           >

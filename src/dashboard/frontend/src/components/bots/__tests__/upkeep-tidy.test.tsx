@@ -145,9 +145,9 @@ describe('tidy.ac2', () => {
 
   it('tidies now once, and is not loaded for somebody who may not decide', async () => {
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Tidy the memory now' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Tidy the memory now' }).getAttribute('aria-disabled')).toBe('true'));
-    fireEvent.click(screen.getByRole('button', { name: 'Tidy the memory now' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Tidy now: the memory' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Tidy now: the memory' }).getAttribute('aria-disabled')).toBe('true'));
+    fireEvent.click(screen.getByRole('button', { name: 'Tidy now: the memory' }));
     expect(posts).toHaveLength(1);
     cleanup();
 

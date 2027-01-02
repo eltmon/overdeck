@@ -143,7 +143,7 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await expect(page.getByRole('heading', { name: 'History' })).toBeFocused();
     await expect(page.getByRole('region', { name: 'Changes in version 2' })).toContainText('Answer in one paragraph');
     await shot('history');
-    await press('Restore version 1');
+    await press('Restore this version: 1');
     await expect(status).toHaveText('Version 1 is back, as a new version.');
     await expect(told).toContainText('Answer in one paragraph');
 

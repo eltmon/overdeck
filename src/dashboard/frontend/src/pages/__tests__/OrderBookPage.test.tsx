@@ -120,7 +120,7 @@ function header(): HTMLElement {
   return document.querySelector('[data-section="OrderBookHeader"]') as HTMLElement;
 }
 
-const projectButton = () => screen.getByLabelText('Order book project');
+const projectButton = () => screen.getByLabelText(/^Order book project: /);
 
 /** Picks a project, or All projects, in the header. */
 async function chooseProject(name: string): Promise<void> {
@@ -634,7 +634,7 @@ describe('OrderBookPage', () => {
       fireEvent.change(screen.getByLabelText('Book name'), { target: { value: 'First one' } });
       const create = screen.getByRole('button', { name: 'Create book' });
       expect(create).toBeDisabled();
-      const picker = screen.getByLabelText('Project of the new book');
+      const picker = screen.getByLabelText('Project of the new book: Choose a project');
       expect(picker).toHaveTextContent('Choose a project');
       fireEvent.click(picker);
       const menu = screen.getByRole('dialog', { name: 'Choose a project' });

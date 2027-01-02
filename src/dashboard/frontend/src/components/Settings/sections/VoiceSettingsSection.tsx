@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useId } from 'react';
 import { Eye, Mic } from 'lucide-react';
 import type { VoiceHardwareSettings, VoiceSettings } from '../types';
 import { settingsPlaceLabel } from '@overdeck/contracts';
@@ -17,6 +17,7 @@ export function VoiceSettingsSection({
   onVoiceSettingsChange,
   onVoiceHardwareSettingsChange,
 }: VoiceSettingsSectionProps) {
+  const fieldId = useId();
   const [showVoiceApiKey, setShowVoiceApiKey] = useState(false);
 
   const handleVoiceProviderChange = (provider: VoiceSettings['stt']['provider']) => {
@@ -104,12 +105,13 @@ export function VoiceSettingsSection({
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
           <div className="min-w-0">
-            <span className="text-sm font-medium text-foreground">STT provider</span>
+            <label htmlFor={`${fieldId}-stt-provider`} className="text-sm font-medium text-foreground">STT provider</label>
             <p className="text-xs text-muted-foreground mt-0.5">
               Speech-to-text backend used by the voice widget and AutoPreso
             </p>
           </div>
           <select
+            id={`${fieldId}-stt-provider`}
             value={voiceFormData.stt.provider}
             onChange={(e) => handleVoiceProviderChange(e.target.value as VoiceSettings['stt']['provider'])}
             className="bg-background border border-border rounded-md px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary"
@@ -121,12 +123,13 @@ export function VoiceSettingsSection({
 
         <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
           <div className="min-w-0">
-            <span className="text-sm font-medium text-foreground">AutoPreso provider</span>
+            <label htmlFor={`${fieldId}-autopreso-provider`} className="text-sm font-medium text-foreground">AutoPreso provider</label>
             <p className="text-xs text-muted-foreground mt-0.5">
               Whiteboard agent backend used for live diagram updates
             </p>
           </div>
           <select
+            id={`${fieldId}-autopreso-provider`}
             value={voiceFormData.autopreso.provider}
             onChange={(e) => handleAutoPresoProviderChange(e.target.value as VoiceSettings['autopreso']['provider'])}
             className="bg-background border border-border rounded-md px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary"
@@ -139,12 +142,13 @@ export function VoiceSettingsSection({
 
         <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
           <div className="min-w-0">
-            <span className="text-sm font-medium text-foreground">AutoPreso model</span>
+            <label htmlFor={`${fieldId}-autopreso-model`} className="text-sm font-medium text-foreground">AutoPreso model</label>
             <p className="text-xs text-muted-foreground mt-0.5">
               Model passed to the whiteboard agent
             </p>
           </div>
           <input
+            id={`${fieldId}-autopreso-model`}
             type="text"
             value={voiceFormData.autopreso.model}
             onChange={(e) => handleAutoPresoModelChange(e.target.value)}
@@ -156,12 +160,13 @@ export function VoiceSettingsSection({
         {voiceFormData.stt.provider === 'moonshine' ? (
           <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
             <div className="min-w-0">
-              <span className="text-sm font-medium text-foreground">Moonshine model</span>
+              <label htmlFor={`${fieldId}-moonshine-model`} className="text-sm font-medium text-foreground">Moonshine model</label>
               <p className="text-xs text-muted-foreground mt-0.5">
                 Tiny is faster; base is more accurate
               </p>
             </div>
             <select
+              id={`${fieldId}-moonshine-model`}
               value={voiceFormData.stt.moonshine.model}
               onChange={(e) => handleMoonshineModelChange(e.target.value)}
               className="bg-background border border-border rounded-md px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary"
@@ -174,13 +179,14 @@ export function VoiceSettingsSection({
           <>
             <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
               <div className="min-w-0">
-                <span className="text-sm font-medium text-foreground">Google Cloud API key</span>
+                <label htmlFor={`${fieldId}-google-cloud-api-key`} className="text-sm font-medium text-foreground">Google Cloud API key</label>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   Used only when Google Cloud STT is selected
                 </p>
               </div>
               <div className="relative w-[260px] shrink-0">
                 <input
+                  id={`${fieldId}-google-cloud-api-key`}
                   type={showVoiceApiKey ? 'text' : 'password'}
                   value={voiceFormData.stt.googleCloud.apiKey}
                   onChange={(e) => handleGoogleCloudApiKeyChange(e.target.value)}
@@ -209,12 +215,13 @@ export function VoiceSettingsSection({
 
             <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
               <div className="min-w-0">
-                <span className="text-sm font-medium text-foreground">Google Cloud model</span>
+                <label htmlFor={`${fieldId}-google-cloud-model`} className="text-sm font-medium text-foreground">Google Cloud model</label>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   Recognition model passed to Google Cloud STT
                 </p>
               </div>
               <select
+                id={`${fieldId}-google-cloud-model`}
                 value={voiceFormData.stt.googleCloud.model}
                 onChange={(e) => handleGoogleCloudModelChange(e.target.value)}
                 className="bg-background border border-border rounded-md px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary"
@@ -229,12 +236,13 @@ export function VoiceSettingsSection({
 
         <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
           <div className="min-w-0">
-            <span className="text-sm font-medium text-foreground">Input device</span>
+            <label htmlFor={`${fieldId}-input-device`} className="text-sm font-medium text-foreground">Input device</label>
             <p className="text-xs text-muted-foreground mt-0.5">
               Browser microphone device ID stored on this machine
             </p>
           </div>
           <input
+            id={`${fieldId}-input-device`}
             type="text"
             value={voiceHardwareSettings.inputDevice}
             onChange={(e) => handleVoiceHardwareChange('inputDevice', e.target.value)}
@@ -245,12 +253,13 @@ export function VoiceSettingsSection({
 
         <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
           <div className="min-w-0">
-            <span className="text-sm font-medium text-foreground">Output device</span>
+            <label htmlFor={`${fieldId}-output-device`} className="text-sm font-medium text-foreground">Output device</label>
             <p className="text-xs text-muted-foreground mt-0.5">
               Browser speaker device ID stored on this machine
             </p>
           </div>
           <input
+            id={`${fieldId}-output-device`}
             type="text"
             value={voiceHardwareSettings.outputDevice}
             onChange={(e) => handleVoiceHardwareChange('outputDevice', e.target.value)}

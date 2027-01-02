@@ -164,7 +164,7 @@ function RuleRow({ rule, isOperator, isOpen, onToggle, onRun }: { rule: ManagedB
       <p className="mt-1 break-words text-sm text-foreground">{plain(managedBotRuleWhen(rule.trigger))}</p>
       <p data-testid="bot-rule-times" className={HINT}>{times}</p>
       {lastRun?.delivery && lastRun.delivery.state !== 'delivered' && <p className={`break-words ${HINT}`}>{deliveryText(lastRun.delivery)}</p>}
-      <button type="button" className={`${BUTTON} mt-2`} aria-expanded={isOpen} aria-controls={moreId} aria-label={`Details of ${name}`} onClick={onToggle}>{isOpen ? 'Less' : 'More'}</button>
+      <button type="button" className={`${BUTTON} mt-2`} aria-expanded={isOpen} aria-controls={moreId} aria-label={`${isOpen ? 'Less' : 'More'}: ${name}`} onClick={onToggle}>{isOpen ? 'Less' : 'More'}</button>
       {isOpen && <div id={moreId} className="mt-3"><OpenRule ruleId={rule.id} onRun={onRun} /></div>}
     </li>
   );

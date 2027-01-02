@@ -10,7 +10,7 @@
  * In a browser (no window.overdeckBridge) it only says where these settings are.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId } from 'react';
 import { Monitor, Bell, ToggleLeft, ToggleRight, RefreshCw, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { settingsPlaceLabel } from '@overdeck/contracts';
@@ -73,6 +73,7 @@ const NOTIFICATION_LABELS: Record<NotificationEventType, { label: string; descri
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export function DesktopSettingsSection() {
+  const tooltipDetailId = useId();
   const [settings, setSettings] = useState<DesktopSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -169,8 +170,9 @@ export function DesktopSettingsSection() {
               description="Displays active agent count on dock/taskbar icon"
             />
             <div className="py-2">
-              <label className="text-sm font-medium text-foreground block mb-1">Tooltip detail</label>
+              <label htmlFor={tooltipDetailId} className="text-sm font-medium text-foreground block mb-1">Tooltip detail</label>
               <select
+                id={tooltipDetailId}
                 value={settings.tray.tooltipDetail}
                 onChange={(e) => void updateSetting('tray.tooltipDetail', e.target.value)}
                 className="w-full bg-background border border-border rounded-lg px-3 py-1.5 text-sm text-foreground focus:ring-1 focus:ring-primary focus:border-primary"

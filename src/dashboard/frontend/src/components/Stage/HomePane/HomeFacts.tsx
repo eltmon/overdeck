@@ -87,14 +87,15 @@ interface FactProps {
 }
 
 function Fact({ label, value, valueText = String(value), word, caption, captionNode, detail, dotClass, color, onClick }: FactProps) {
-  const text = `${label}: ${valueText} ${word}. ${detail ?? caption}`
+  // The shown words stand in the name as one run: "2 need you, and 3 outside this project" (PAN-8428).
+  const text = `${label}: ${valueText} ${word}${caption.startsWith('and ') ? ',' : '.'} ${detail ?? caption}`
   return (
     <button type="button" onClick={onClick} data-fact={label} aria-label={text} title={text} className={styles.fact}>
       <span className={styles.factLine}>
         {dotClass && <span aria-hidden className={`h-1.5 w-1.5 shrink-0 self-center rounded-full ${dotClass}`} />}
-        <b data-fact-value className={color}>{value}</b>
+        <b data-fact-value className={color}>{value}</b>{' '}
         {word}
-      </span>
+      </span>{' '}
       <span data-fact-sub className={styles.factSub}>{captionNode ?? caption}</span>
     </button>
   )
@@ -137,7 +138,7 @@ function needsYouFact({ here, outside }: ProjectNeedsYou, gap: HomeFactsProps['n
     value: missing ? `${count}+` : count,
     word: count === 1 && !missing ? 'needs you' : 'need you',
     caption: outside > 0 ? `and ${elsewhere}` : ask,
-    detail: outside > 0 ? `${ask}, and ${elsewhere}` : ask,
+    detail: outside > 0 ? `and ${elsewhere}. ${ask}` : ask,
     dotClass: 'bg-state-needs-you',
     color: 'text-state-needs-you',
   }

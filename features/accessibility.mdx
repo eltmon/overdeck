@@ -13,6 +13,8 @@ Overdeck does not yet meet [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/), the com
 - **Zoom:** at 200 and 400 percent no page as a whole scrolls sideways. The board does, because its columns stand side by side. See [Make everything larger](/configuration/appearance#make-everything-larger).
 - **Screen reader, what is spoken:** Orca on Linux speaks an agent's question with its choices, the command and the reason of a permission prompt, "Message sent.", and an error when a message cannot be sent. When an agent finishes, its last message is spoken once. A long answer stops after about 300 characters; the whole text stands in the conversation.
 - **Screen reader, moving around:** every page has one main heading and one main area. The title of a conversation is a heading, and so is each message: "You" or "Agent".
+- **Screen reader, names:** every field and switch is read with its caption, and the message box is called "Message". A conversation in the list is read by its title and its state, such as "Working", and starts with "Unread" when it has something new. Press `i` on it for cost, model and time.
+- **Names for voice control:** the name of a button contains the words on it, so "click New" finds the button **New**. We checked the names, but not a voice control program.
 - **Terminal text:** the rows that you see are also text in the group "Terminal text", right after the terminal. Go there with the arrow keys in the reading mode of your screen reader, and read row by row. New output is not spoken by itself. Scroll the terminal to read older rows.
 - **Color:** nothing on the board needs red and green to be told apart. Nothing in the dashboard flashes.
 - **Sound:** every spoken announcement also has a text, under **Diagnostics**, tab **Speech**.
@@ -21,7 +23,6 @@ Overdeck does not yet meet [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/), the com
 
 | Who | What happens | Ticket |
 | --- | --- | --- |
-| Screen reader, voice control | 44 controls in Settings have no name. The name of some buttons differs from the words on them. | [#8428](https://github.com/eltmon/overdeck/issues/8428) |
 | Screen reader | Some rows are buttons that hold more buttons. | [#8429](https://github.com/eltmon/overdeck/issues/8429) |
 | Low vision | Borders of fields, the time of a message and some focus rings are too faint, in all themes. | [#8430](https://github.com/eltmon/overdeck/issues/8430) |
 | Low vision | A larger text size in the browser settings leaves a third of the text small. Use zoom instead. | [#8433](https://github.com/eltmon/overdeck/issues/8433) |

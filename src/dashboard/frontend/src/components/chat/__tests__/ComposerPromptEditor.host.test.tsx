@@ -78,10 +78,16 @@ describe('ComposerPromptEditor inside a host', () => {
     expect(editable).toHaveAttribute('aria-activedescendant', 'row-2');
   });
 
-  it('adds no ARIA attribute without the prop', () => {
+  it('is named "Message" without the prop, and has no other ARIA attribute', () => {
     render(editor());
-    const aria = screen.getByTestId('editor').getAttributeNames().filter((name) => name.startsWith('aria-'));
-    expect(aria).toEqual(['aria-placeholder']);
+    const editable = screen.getByRole('textbox', { name: 'Message' });
+    const aria = editable.getAttributeNames().filter((name) => name.startsWith('aria-'));
+    expect(aria.sort()).toEqual(['aria-label', 'aria-placeholder']);
+  });
+
+  it('takes its name from another element of the host alone', () => {
+    render(<><h1 id="title">Ask the team</h1>{editor({ aria: { labelledBy: 'title' } })}</>);
+    expect(screen.getByRole('textbox', { name: 'Ask the team' })).not.toHaveAttribute('aria-label');
   });
 
   it.each(['@', '$', '/'])('reports the %s menu as open, and as closed on Escape', async (char) => {

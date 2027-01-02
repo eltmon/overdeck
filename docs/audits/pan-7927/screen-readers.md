@@ -6,7 +6,7 @@ quotes are `SPEECH OUTPUT` lines of Orca's own log. `…` marks a part that is l
 
 **Measured again on 2027-01-01 after the repair in [PAN-8432](https://github.com/eltmon/overdeck/issues/8432).** The
 section [After PAN-8432](#after-pan-8432) has the new quotes. Everything between here and there is the first
-measurement.
+measurement. [After PAN-8428](#after-pan-8428) has the names of controls and rows, measured on 2027-01-02.
 
 ## Results in short
 
@@ -205,6 +205,45 @@ In the terminal itself Shift+Tab still goes to the program, and the focus stays 
 - **Not changed:** the focus does not move to the card of a permission prompt. Shift+Tab from the message box reaches it.
 - **Good to know:** Orca may read a whole page aloud after it has loaded. What the dashboard announces in that time can be
   lost. The Control key stops the reading.
+
+## After PAN-8428
+
+The same journeys with the same versions of Orca and Chromium, on 2027-01-02. This repair is about names.
+
+The message box has a name, and the grey hint comes after it:
+
+```text
+SPEECH OUTPUT: 'Message entry Ask anything. $ skills, / commands.'
+```
+
+A row of the conversation list is its title and its state:
+
+```text
+SPEECH OUTPUT: 'Conversations tree'
+SPEECH OUTPUT: 'Repair the date picker test, case 0, Working.'
+SPEECH OUTPUT: 'Investigate the flaky upload test, run 1, Idle.'
+SPEECH OUTPUT: 'Plan the export rework, step 1, Ended.'
+```
+
+The names of buttons start with the words on them:
+
+```text
+SPEECH OUTPUT: 'Needs you: 4+. Not complete: still reading agents and issues. collapsed push button.'
+SPEECH OUTPUT: '2 agents working collapsed push button.'
+SPEECH OUTPUT: 'Thinking: high push button.'
+SPEECH OUTPUT: 'Send: normally collapsed push button.'
+```
+
+Settings, by selection list and checkbox. These keys reach 9 controls; axe finds none without a name on the whole page:
+
+```text
+SPEECH OUTPUT: 'Plan model combo box.'
+SPEECH OUTPUT: 'Advance waves automatically check box checked.'
+```
+
+- **The terminal, in two runs:** in the first, Orca was in its reading mode, the Up key left the terminal and the check
+  of Shift+Tab failed. In the second, for this journey alone, it passed and the text was read. The first measurement
+  describes the same difference.
 
 ## VoiceOver
 

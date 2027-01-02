@@ -94,7 +94,7 @@ function show(ui = <BoardManagedBotItems />, address = '/bots?view=items') {
 }
 const poll = () => act(async () => { await client.refetchQueries(); });
 const section = (name: string) => screen.findByRole('region', { name });
-const more = async (name: string) => fireEvent.click(await screen.findByRole('button', { name: `Details of ${name}` }));
+const more = async (name: string) => fireEvent.click(await screen.findByRole('button', { name: `More: ${name}` }));
 
 beforeEach(() => {
   useItemDrafts.setState({ drafts: {} });
@@ -156,7 +156,7 @@ describe('board.ac2', () => {
     const row = await section('Canceled');
     expect(await screen.findByText('“Merge the fix” is canceled. example/site#7 stays open.')).toBeTruthy();
     // The row moved to another list and is still open.
-    expect(within(row).getByRole('button', { name: 'Details of Merge the fix' }).getAttribute('aria-expanded')).toBe('true');
+    expect(within(row).getByRole('button', { name: 'Less: Merge the fix' }).getAttribute('aria-expanded')).toBe('true');
     expect(within(row).getByText(/open, commit 4f1c2ab, checks pending/)).toBeTruthy();
     expect(row.textContent).not.toContain('merged');
     expect(posts.map(({ path, body }) => [path, body.action, body.version])).toEqual([['/api/managed-bots/items/mbi_1/state', 'cancel', 1]]);
@@ -167,10 +167,11 @@ describe('board.ac2', () => {
     show();
     await more('Merge the fix');
     fireEvent.click(screen.getByRole('button', { name: /^Write/ }));
-    const toggle = screen.getByRole('button', { name: 'Details of Merge the fix' });
+    const toggle = screen.getByRole('button', { name: 'Less: Merge the fix' });
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle).toHaveAccessibleName('More: Merge the fix');
     expect(screen.queryByRole('button', { name: /^Write/ })).toBeNull();
   });
 
@@ -196,7 +197,7 @@ describe('board.ac2', () => {
     expect(prompt.textContent).toContain('Ops needs your approval: pull-request.merge on example/site#7');
     expect(prompt.textContent).not.toContain('example/other#8');
     expect(screen.getByText(/The account is at its usage limit\./)).toBeTruthy();
-    fireEvent.click(within(prompt).getByRole('button', { name: 'Look at pull-request.merge and decide' }));
+    fireEvent.click(within(prompt).getByRole('button', { name: 'Look and decide: pull-request.merge' }));
     expect(window.location.search).toBe('?view=approvals&step=mbe_1');
   });
 });
@@ -209,7 +210,7 @@ it('tells an approval from a question, and offers no answer to it', async () => 
   expect(consent.textContent).toContain('An answer or a comment here does not allow it.');
   expect(within(screen.getByTestId('bot-item')).queryByRole('group')).toBeNull();
   expect(screen.queryByTestId('bot-item-dependencies')).toBeNull();
-  fireEvent.click(within(consent).getByRole('button', { name: 'Look at pull-request.merge and decide' }));
+  fireEvent.click(within(consent).getByRole('button', { name: 'Look and decide: pull-request.merge' }));
   expect(window.location.search).toBe('?view=approvals&step=mbe_1');
 });
 
@@ -232,7 +233,7 @@ it('sends a reply to the bot, keeps a comment here, and hands an item over', asy
   fireEvent.change(form.getByRole('textbox'), { target: { value: ' Newest first ' } });
   fireEvent.click(form.getByRole('button', { name: 'Send to Ops' }));
   expect(await screen.findByText('Ops gets it now.')).toBeTruthy();
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Details of Sort the issues' }));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Less: Sort the issues' }));
 
   fireEvent.click(screen.getByRole('button', { name: 'Write: Sort the issues' }));
   form = within(screen.getByRole('form', { name: 'Write about Sort the issues' }));

@@ -183,7 +183,7 @@ for (const [name, viewport, words] of [
       await page.goto(`${dashboard.baseUrl}/conv/${CONVERSATION.id}`, { waitUntil: 'domcontentloaded' });
       await expect(page.getByTestId('conversation-composer-card')).toBeVisible({ timeout: 30_000 });
       await expect(connectionSign(page, 'none')).toBeVisible({ timeout: 30_000 });
-      await expect(page.getByTestId('agents-menu-trigger')).toHaveAttribute('aria-label', '3 agents working, 47k tokens per minute', { timeout: 30_000 });
+      await expect(page.getByTestId('agents-menu-trigger')).toHaveAccessibleName('3 agents working, 47k tokens per minute', { timeout: 30_000 });
       await steadyLayout(page);
       const before = await settledPositions(page);
       expect(Object.keys(before)).toEqual(expect.arrayContaining(['page', 'message box']));

@@ -49,3 +49,15 @@ test('a control without a name is reported with its rule, both counts and its se
   expect(messages[0]).toContain('probe: 1 × button-name (WCAG 4.1.2), 0 allowed');
   expect(messages[0]).toContain('#nameless');
 });
+
+test('a row with its own controls is measured by its title, and every other element by all of its words', async ({ page }) => {
+  const row = (id: string, name: string) => `<div id="${id}" role="treeitem" tabindex="0" data-conversation-name="${id}" aria-label="${name}">
+    <span data-testid="conversation-title">Keep the exported files</span> <span>$1.20</span> <span>5 min</span></div>`;
+  await page.setContent(`<html lang="en"><title>x</title><main>
+    <div role="tree" aria-label="Conversations">${row('titled', 'Unread. Keep the exported files, Working')}${row('untitled', 'Conversation 7, Working')}</div>
+    <button id="other" aria-label="Keep the files"><span data-testid="conversation-title">Keep the exported files</span></button></main></html>`);
+  const findings = await runAxe(page, { rules: ['label-content-name-mismatch'] });
+  expect(findings.flatMap(({ nodes }) => nodes.map(({ target }) => target))).toEqual(['#untitled', '#other']);
+  await page.locator('#untitled, #other').evaluateAll((elements) => elements.forEach((element) => element.remove()));
+  expect(await runAxe(page, { rules: ['label-content-name-mismatch'] })).toEqual([]);
+});

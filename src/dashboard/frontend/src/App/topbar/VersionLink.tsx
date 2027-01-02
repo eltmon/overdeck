@@ -21,7 +21,7 @@ export function VersionLink({ onOpenUpdater }: { onOpenUpdater: () => void }) {
       <button
         type="button"
         onClick={onOpenUpdater}
-        aria-label={`Version ${newerVersion} is available, open the updater`}
+        aria-label={`Update: v${newerVersion} available, open the updater`}
         title={titled(`You run ${version}`)}
         data-testid="topbar-version"
         className={`${CONTROL} text-foreground`}
@@ -37,7 +37,7 @@ export function VersionLink({ onOpenUpdater }: { onOpenUpdater: () => void }) {
       href={changelogUrl(version)}
       target="_blank"
       rel="noreferrer"
-      aria-label={`Version ${version}, open the changelog`}
+      aria-label={`Version v${version}, open the changelog`}
       title={titled(`Version ${version}`)}
       data-testid="topbar-version"
       className={`${CONTROL} text-muted-foreground hover:text-foreground`}

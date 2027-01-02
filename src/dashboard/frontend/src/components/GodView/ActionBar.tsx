@@ -102,6 +102,7 @@ export function ActionBar({ agent, onClose }: ActionBarProps) {
             value={messageText}
             onChange={(e) => setMessageText(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
+            aria-label="Message to the agent"
             placeholder="Type a message to the agent..."
             className="flex-1 px-2.5 py-1.5 rounded-lg text-xs gv-mono outline-none"
             style={{

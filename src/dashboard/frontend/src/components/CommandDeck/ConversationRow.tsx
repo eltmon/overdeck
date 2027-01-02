@@ -24,6 +24,7 @@ import { useHeldSession } from '../../lib/useUsageLimitHoldEntry';
 import { ConversationStatusSlot } from './ConversationStatusSlot';
 import { ConversationRowMenu } from './ConversationRowMenu';
 import { ConversationRowContent } from './ConversationRowContent';
+import { conversationRowName } from './conversationRowName';
 import { detailsHoverEnd, detailsHoverStart, toggleDetailsCard } from './ConversationDetailsCard';
 import { resolveConversationStatus } from './conversationStatus';
 
@@ -264,6 +265,7 @@ export function ConversationRow({
       aria-level={row.level}
       aria-expanded={row.expanded ?? undefined}
       aria-selected={isSelected || isMultiSelected}
+      aria-label={conversationRowName(row, status, leavingKind)}
       data-conversation-name={conv.name}
       data-row-kind={row.kind}
       className={rowClass}

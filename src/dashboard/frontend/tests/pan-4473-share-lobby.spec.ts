@@ -11,7 +11,7 @@
  * test-results/pan-4473/. Not part of `test:playwright` (D-16).
  *
  * Buttons are located with `exact: true`: Playwright's name match is a case-insensitive substring
- * match, so `Admit @alice` would also match `Admit @alice as contributor`.
+ * match, so `Revoke @alice` would also match `Un-revoke @alice`.
  */
 
 import { mkdirSync, mkdtempSync } from 'node:fs';
@@ -141,7 +141,7 @@ for (const theme of THEMES) {
 
     await dialog.screenshot({ path: `${SHOT_DIR}/share-lobby-${theme}.png` });
 
-    const admit = dialog.getByRole('button', { name: 'Admit @alice as contributor', exact: true });
+    const admit = dialog.getByRole('button', { name: 'Admit as contributor: @alice', exact: true });
     await expect(admit).toBeEnabled();
     const posted = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/api/shares/BCDFGHJK/commands'));
     await admit.click();

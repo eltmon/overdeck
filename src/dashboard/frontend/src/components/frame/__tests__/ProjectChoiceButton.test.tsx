@@ -16,7 +16,7 @@ function open(count: number, props: Partial<Parameters<typeof ProjectChoiceButto
       <ProjectChoiceButton label="Order book project" placeholder="Choose a project" value={null} onChange={onChange} {...props} />
     </QueryClientProvider>,
   );
-  const button = screen.getByLabelText('Order book project');
+  const button = screen.getByLabelText(/^Order book project: /);
   fireEvent.click(button);
   const menu = screen.getByRole('dialog', { name: 'Choose a project' });
   return { onChange, button, menu, rows: () => within(menu).getAllByRole('menuitem') };

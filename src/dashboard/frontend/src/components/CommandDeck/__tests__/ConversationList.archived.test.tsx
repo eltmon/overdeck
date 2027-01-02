@@ -89,6 +89,7 @@ describe('ConversationList archived children (PAN-7110 WI-8)', () => {
       expect(row).toHaveAttribute('data-row-kind', 'archived');
       expect(row.querySelector('[data-testid="archived-mark"]')).not.toBeNull();
       expect(row).toHaveTextContent('Archived');
+      expect(row).toHaveAccessibleName(/, Archived$/);
       expect(row.querySelector('[data-status-kind]')).toBeNull();
       expect(row.querySelector('[data-testid="conversation-actions"]')).toBeNull();
       expect(row).not.toHaveAttribute('draggable');

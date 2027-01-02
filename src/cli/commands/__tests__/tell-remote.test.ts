@@ -64,6 +64,14 @@ describe('pan tell to a linked machine (PAN-4650 WI-16)', () => {
     expect(callDashboard).not.toHaveBeenCalled();
   });
 
+  it('prints what a machine of somebody else says about a message that waits, never Delivered (PAN-8542)', async () => {
+    const message = "Your message waits for ed's approval. No model has read it.";
+    callDashboard.mockResolvedValue(new Response(JSON.stringify({ waiting: true, id: 'w1', message }), { status: 202 }));
+    expect(await tellRemote('@desk/conv-x', 'hi', {})).toBe(1);
+    expect(errors).toEqual([`conv-x on desk: ${message}`, '  Do not send it again: each send waits there as a message of its own.']);
+    expect(logs).toEqual([]);
+  });
+
   it("prints the owner's error and exits 1 when delivery fails", async () => {
     callDashboard.mockResolvedValue(new Response(JSON.stringify({ error: 'desk is offline', code: 'machine-offline' }), { status: 503 }));
     expect(await tellRemote('@desk/conv-x', 'hi', {})).toBe(1);

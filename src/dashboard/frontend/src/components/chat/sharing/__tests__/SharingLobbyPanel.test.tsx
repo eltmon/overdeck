@@ -51,7 +51,7 @@ describe('SharingLobbyPanel (PAN-4473 WI-7)', () => {
     render(<SharingLobbyPanel share={share()} onCommand={onCommand} />);
     const cases: Array<[string, unknown]> = [
       ['Admit @alice', { type: 'admit', githubId: 100 }],
-      ['Admit @alice as contributor', { type: 'admit', githubId: 100, contributor: true }],
+      ['Admit as contributor: @alice', { type: 'admit', githubId: 100, contributor: true }],
       ['Revoke @alice', { type: 'revoke', githubId: 100 }],
       ['Remove contributor from @bob', { type: 'set-contributor', githubId: 200, contributor: false }],
       ['Grant contributor to @carol', { type: 'set-contributor', githubId: 300, contributor: true }],
@@ -142,7 +142,7 @@ describe('SharingLobbyPanel without contributors (PAN-6708)', () => {
   it('hides Admit as contributor and Grant/Remove contributor, and keeps the other actions', () => {
     render(<SharingLobbyPanel share={share()} onCommand={vi.fn()} allowContributors={false} />);
     expect(screen.getByRole('button', { name: 'Admit @alice' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Admit @alice as contributor' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Admit as contributor: @alice' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remove contributor from @bob' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Grant contributor to @carol' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Kick @bob' })).toBeTruthy();

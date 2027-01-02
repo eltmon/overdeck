@@ -24,6 +24,7 @@ export function HarnessesSection({ formData, onSettingsChange }: HarnessesSectio
           </p>
         </div>
         <Toggle
+          ariaLabel="Keep coding-agent CLIs up to date automatically"
           checked={formData.harnesses?.auto_update ?? true}
           onChange={(checked) => onSettingsChange({ ...formData, harnesses: { ...formData.harnesses, auto_update: checked } })}
         />

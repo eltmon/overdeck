@@ -266,7 +266,7 @@ describe('send.ac2', () => {
     expect(within(card).getByRole('link', { name: 'example/site#7' }).getAttribute('href')).toBe(url);
     expect(within(card).getByRole('link', { name: 'example/api#3' }).closest('li')!.textContent).toBe('example/api#3 open, checks not known now');
     expect(card.textContent).toContain('1 of 2 tasks done');
-    fireEvent.click(within(card).getByRole('button', { name: 'Progress of LIN-12' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Show progress: LIN-12' }));
     const [page, check] = within(card).getAllByTestId('bot-work-task');
     expect(within(page!).getByRole('link', { name: 'Open the worker page' }).getAttribute('href')).toBe('/issues/LIN-12?tab=conversation&agent=worker-page');
     // What a worker writes stays text.
@@ -301,7 +301,7 @@ describe('send.ac2', () => {
       expect(screen.queryByRole('region', { name: 'Work' })).toBeNull();
       work = [progress({ tasks: [task('phone', { state: 'waiting', code: 'capability-mismatch', workerId: null, branch: null })] })];
       await act(() => vi.advanceTimersByTimeAsync(30_000));
-      fireEvent.click(await screen.findByRole('button', { name: 'Progress of LIN-12' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Show progress: LIN-12' }));
       expect(screen.getByTestId('bot-work-task').textContent).toContain('The worker lacks a capability that this task needs.');
     } finally {
       vi.useRealTimers();

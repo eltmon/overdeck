@@ -658,7 +658,7 @@ export function ComposerPromptEditor({
                 tabIndex={locked ? 0 : undefined}
                 onPaste={onPaste}
                 data-testid={contentEditableTestId}
-                ariaLabel={aria?.label}
+                ariaLabel={aria?.label ?? (aria?.labelledBy ? undefined : 'Message')}
                 ariaLabelledBy={aria?.labelledBy}
                 ariaAutoComplete={aria?.autoComplete}
                 ariaControls={aria?.controls}

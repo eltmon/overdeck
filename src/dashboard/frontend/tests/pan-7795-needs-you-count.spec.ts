@@ -50,7 +50,7 @@ test.beforeAll(async () => { dashboard = await startIsolatedDashboard(); });
 test.afterAll(async () => { await dashboard?.stop(); });
 
 async function framesUntilComplete(page: Page): Promise<Frame[]> {
-  await expect(page.getByTestId('flywheel-needs-you-indicator')).toHaveAccessibleName('4 things need you', { timeout: 30_000 });
+  await expect(page.getByTestId('flywheel-needs-you-indicator')).toHaveAccessibleName('Needs you: 4', { timeout: 30_000 });
   return page.evaluate(async () => {
     // The name can be there before the next frame notes the number.
     for (let i = 0; i < 2; i++) await new Promise((resolve) => { requestAnimationFrame(resolve); });

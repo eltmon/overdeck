@@ -59,7 +59,7 @@ export function ToApproveIndicator() {
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`${count} ${count === 1 ? 'message waits' : 'messages wait'} for your approval`}
+        aria-label={`To approve: ${count} ${count === 1 ? 'message' : 'messages'}`}
         data-testid="to-approve-indicator"
         onClick={() => setOpen((value) => !value)}
         className={`chrome-control inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent group-data-[out~=padding]/topbar:gap-1 group-data-[out~=padding]/topbar:px-1.5 ${count > 0 ? 'badge-border-state-needs-you badge-bg-state-needs-you' : 'border-border bg-card'}`}

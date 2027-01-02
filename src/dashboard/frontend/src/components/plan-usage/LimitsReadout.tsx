@@ -75,16 +75,22 @@ export function LimitsReadout({ model, harness, contextUsage }: LimitsReadoutPro
   const session = account?.windows.find((window) => window.kind === 'session');
   const weekly = account?.windows.find((window) => window.kind === 'weekly');
 
-  // PAN-6714 FR-6: the title (and aria-label, for when the text is hidden
-  // below 720px of toolbar container width) names the provider and every
-  // shown window's value, so the value is never lost to an ellipsis or a
-  // hidden span.
+  // PAN-6714 FR-6: the title and the name (for when the text is hidden below
+  // 720px of toolbar container width) have the provider and every shown
+  // window's value, so the value is never lost to an ellipsis or a hidden
+  // span. In the name the shown words stand as one run (PAN-8428).
   const readoutTitle = notConfigured
     ? `${provider.name} plan limits: not set up`
     : `${provider.name} plan limits: ${[
         session && `5h ${shownPercent(session.usedPercent, prefs.unit)}% ${unitWord(prefs.unit)}`,
         weekly && `wk ${shownPercent(weekly.usedPercent, prefs.unit)}% ${unitWord(prefs.unit)}`,
       ].filter(Boolean).join(' · ')}`;
+  const readoutName = notConfigured
+    ? readoutTitle
+    : `${provider.name} plan limits: ${[
+        session && `5h ${shownPercent(session.usedPercent, prefs.unit)}%`,
+        weekly && `wk ${shownPercent(weekly.usedPercent, prefs.unit)}%`,
+      ].filter(Boolean).join(', ')} ${unitWord(prefs.unit)}`;
 
   return (
     <span ref={wrapperRef} className="relative inline-flex">
@@ -92,7 +98,7 @@ export function LimitsReadout({ model, harness, contextUsage }: LimitsReadoutPro
         type="button"
         className="list-row inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[12px]"
         title={readoutTitle}
-        aria-label={readoutTitle}
+        aria-label={readoutName}
         aria-expanded={open}
         data-testid="limits-readout"
         onClick={() => setOpen((value) => !value)}
@@ -103,8 +109,8 @@ export function LimitsReadout({ model, harness, contextUsage }: LimitsReadoutPro
             <span className="text-muted-foreground">Limits</span>
           ) : (
             <>
-              {session && <><span className="text-muted-foreground">5h</span><span className="font-mono-ui tabular-nums">{shownPercent(session.usedPercent, prefs.unit)}%</span></>}
-              {weekly && <><span className="text-muted-foreground">wk</span><span className="font-mono-ui tabular-nums">{shownPercent(weekly.usedPercent, prefs.unit)}%</span></>}
+              {session && <><span className="text-muted-foreground">5h</span>{' '}<span className="font-mono-ui tabular-nums">{shownPercent(session.usedPercent, prefs.unit)}%</span>{' '}</>}
+              {weekly && <><span className="text-muted-foreground">wk</span>{' '}<span className="font-mono-ui tabular-nums">{shownPercent(weekly.usedPercent, prefs.unit)}%</span></>}
             </>
           )}
         </span>

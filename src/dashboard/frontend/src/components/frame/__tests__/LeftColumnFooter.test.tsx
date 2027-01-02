@@ -126,7 +126,7 @@ describe('LeftColumnFooter (PAN-5293 F-D19)', () => {
   it('shows a newer version on the version entry (PAN-7787)', () => {
     renderFooter({ version: '0.90.0', newerVersion: '0.91.0' });
     openHelp();
-    const version = screen.getByRole('menuitem', { name: 'Version 0.91.0 is available, open the updater' });
+    const version = screen.getByRole('menuitem', { name: 'Version v0.91.0 available, open the updater' });
     expect(version).toHaveTextContent('v0.91.0 available');
     fireEvent.click(version);
     expect(props.onOpenUpdater).toHaveBeenCalledTimes(1);

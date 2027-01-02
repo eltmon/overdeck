@@ -167,7 +167,7 @@ describe('connections.ac2', () => {
   it('disconnects after a question, and a new connection begins without the old answers', async () => {
     sends = { mbrt_1: [delivery('mbrd_2', { state: 'waiting', reason: 'The service was not reached.' }), delivery('mbrd_1')] };
     show();
-    await click('Answers of Ops in Slack: Acme');
+    await click('Show answers: Ops in Slack: Acme');
     expect((await screen.findAllByTestId('bot-route-delivery')).map((row) => row.dataset['state'])).toEqual(['waiting', 'delivered']);
     await click('Disconnect Ops in Slack: Acme');
     const question = await screen.findByRole('alertdialog');
@@ -186,7 +186,7 @@ describe('connections.ac2', () => {
     await click('Connect a bot');
     select('Bot', 'mb_ops');
     await click('Connect');
-    await click('Answers of Ops in Slack: Acme');
+    await click('Show answers: Ops in Slack: Acme');
     expect(await screen.findByText('It has not answered here yet.')).toBeTruthy();
     expect(posts).toHaveLength(2);
     expect(routes[0]!.id).not.toBe('mbrt_1');
@@ -195,7 +195,7 @@ describe('connections.ac2', () => {
   it('gives an account to another bot and says where the earlier chats stay', async () => {
     routes = routes.map((route) => ({ ...route, identity: 'U0OPSAPP' }));
     show();
-    await click(/^Give Slack: Acme to another bot/);
+    await click(/^Give to another bot: Slack: Acme/);
     const form = await screen.findByRole('form', { name: 'Another bot for Slack: Acme' });
     expect(form.textContent).toContain('Earlier chats stay with the earlier bot, and the other one does not read them.');
     expect(form.textContent).toContain('The Slack app of the earlier bot does not go along.');
@@ -214,7 +214,7 @@ describe('connections.ac2', () => {
       return server(input, init);
     }));
     show();
-    await click(/^Give Slack: Acme to another bot/);
+    await click(/^Give to another bot: Slack: Acme/);
     expect(await screen.findByText('Loading the bots…')).toBeTruthy();
     arrive();
     const form = await screen.findByRole('form', { name: 'Another bot for Slack: Acme' });
@@ -256,7 +256,7 @@ describe('the page', () => {
   it('links an answer to its chat, and says why one is not there', async () => {
     sends = { mbrt_1: [delivery('mbrd_1', { what: 'file', state: 'blocked', reason: 'This person may not ask the bot any more.' })] };
     show();
-    await click('Answers of Ops in Slack: Acme');
+    await click('Show answers: Ops in Slack: Acme');
     const row = await screen.findByTestId('bot-route-delivery');
     expect(row.textContent).toContain('Not sent');
     expect(row.textContent).toContain('File for Ada · #dev');

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import type { ColorTheme } from '@overdeck/contracts';
 import { useColorTheme } from '../../../hooks/useColorTheme';
@@ -29,11 +29,13 @@ interface PickerRowProps {
 }
 
 function PickerRow({ draft, group, theKey, label, onChange, onRevert }: PickerRowProps) {
+  const fieldId = useId();
   const { value, isSet, isEdited } = pickerValue(draft, group, theKey);
   return (
     <div className="flex items-center gap-2 py-0.5">
-      <span className="w-32 shrink-0 text-xs text-foreground">{label}</span>
+      <label htmlFor={fieldId} className="w-32 shrink-0 text-xs text-foreground">{label}</label>
       <input
+        id={fieldId}
         type="color"
         data-testid={`color-theme-editor-${group}-${theKey}`}
         value={value}

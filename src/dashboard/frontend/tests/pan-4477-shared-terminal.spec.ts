@@ -214,7 +214,7 @@ test('an admitted viewer watches the host tmux terminal live and cannot type int
     await expect(viewerPage.getByRole('heading', { name: 'Join a shared conversation' })).toBeVisible({ timeout: 60_000 });
     await viewerPage.getByRole('button', { name: 'Join', exact: true }).click();
     await expect(viewerPage.getByRole('heading', { name: 'Waiting for the host to let you in' })).toBeVisible({ timeout: 60_000 });
-    // Buttons use `exact: true`: `Admit @alice` would also match `Admit @alice as contributor`.
+    // Buttons use `exact: true`: `Revoke @alice` would also match `Un-revoke @alice`.
     const admit = dialog.getByRole('button', { name: 'Admit @alice', exact: true });
     await expect(admit).toBeEnabled({ timeout: 30_000 });
     await admit.click();

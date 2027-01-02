@@ -292,9 +292,9 @@ describe('finding work', () => {
     expect(within(found).getAllByRole('button')).toHaveLength(1);
     fireEvent.click(within(found).getByRole('button', { name: /Fix the flaky login test/ }));
     expect(window.location.search).toBe('?view=items&item=i2');
-    await waitFor(() => expect(document.activeElement).toHaveAccessibleName('Details of Fix the flaky login test'));
+    await waitFor(() => expect(document.activeElement).toHaveAccessibleName('Less: Fix the flaky login test'));
     expect(document.activeElement).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: 'Details of Publish the notes' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'More: Publish the notes' })).toHaveAttribute('aria-expanded', 'false');
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search bots and jobs' }), { target: { value: 'changelog' } });
     fireEvent.click(within(nav()).getByRole('button', { name: /Check the changelog/ }));
     expect(window.location.search).toBe('?bot=mb_ops&chat=ops-a');

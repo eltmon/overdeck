@@ -130,13 +130,13 @@ describe('cards.ac1', () => {
     show(<InboxManagedBotChats />, '/bots?bot=mb_ops&chat=ops-a');
     const card = await screen.findByTestId('bot-app-ask');
     for (const text of ['gmail.googleapis.com', 'https://www.googleapis.com/auth/gmail.readonly', 'To prepare answers.']) expect(within(card).getByText(text)).toBeTruthy();
-    fireEvent.click(within(card).getByRole('button', { name: 'Set up Google: Read mail' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Set it up: Google: Read mail' }));
     expect(window.location.search).toBe('?bot=mb_ops&view=apps&chat=ops-a');
     expect(posts.filter(({ path }) => !path.includes('/chats/'))).toEqual([]);
     cleanup();
 
     show(<CardsManagedBotApps botId="mb_ops" chatId="ops-a" />, '/bots?bot=mb_ops&view=apps&chat=ops-a');
-    await press('Connect Google: Read mail');
+    await press('Connect it: Google: Read mail');
     const form = screen.getByRole('form', { name: 'Connect an account' });
     expect((within(form).getByRole('combobox', { name: 'What the bot can do' }) as HTMLSelectElement).value).toBe('mail.read');
     fireEvent.submit(form);
@@ -155,7 +155,7 @@ describe('cards.ac1', () => {
     await press('Allow a tool of Google: Read mail');
     await press('Allow gmail_search');
     expect(await screen.findByText('Without asking · not used in the last 30 days')).toBeTruthy();
-    await press('Tell Ops that Google: Read mail is done');
+    await press('Tell the bot it is done: Ops, Google: Read mail');
     await waitFor(() => expect(decisions()).toMatchObject([{ body: { decision: 'approve', digest: 'digest-1' } }]));
     await press('Back to the chat');
     expect(window.location.search).toBe('?bot=mb_ops&chat=ops-a');
@@ -307,7 +307,7 @@ describe('cards.ac2', () => {
     show(<ReviewManagedBotAuthority />, '/bots');
     await screen.findByTestId('managed-bot-step');
     expect(screen.queryByRole('button', { name: /^Approve/ })).toBeNull();
-    await press('Set up the account Google: Read mail for Ops');
+    await press('Set it up: the account Google: Read mail for Ops');
     expect(window.location.search).toBe('?bot=mb_ops&view=apps&chat=ops-a');
     expect(posts).toEqual([]);
   });
@@ -324,7 +324,7 @@ describe('a connection', () => {
     expect(within(card).getByText(/^Without asking · used 3 times in the last 30 days, last /)).toBeTruthy();
     await press('Test Google: Read mail');
     expect(await screen.findByText('The sign-in works. Gmail shows 2 mails.')).toBeTruthy();
-    await press('Change what Google: Read mail reaches');
+    await press('Change what it reaches: Google: Read mail');
     fireEvent.change(screen.getByRole('textbox', { name: 'Labels' }), { target: { value: 'For Ops\n\n INBOX \nINBOX' } });
     fireEvent.submit(screen.getByRole('form', { name: 'What Google: Read mail reaches' }));
     expect(await screen.findByText('Saved. It reaches more than before, so allow its tools again.')).toBeTruthy();
@@ -338,7 +338,7 @@ describe('a connection', () => {
   it('saves limits only on the version they were written on', async () => {
     apps = [used];
     show();
-    await press('Change what Google: Read mail reaches');
+    await press('Change what it reaches: Google: Read mail');
     fireEvent.change(screen.getByRole('textbox', { name: 'Labels' }), { target: { value: 'INBOX' } });
     // Another tab saves first, and this page reads it.
     apps = [{ ...used, version: 4, limits: { labels: ['For Ops', 'Invoices'] } }];

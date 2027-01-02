@@ -109,13 +109,13 @@ describe('the list of jobs', () => {
     expect(document.activeElement?.textContent).toBe('Ready-made jobs');
 
     fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'gmail answer' } });
-    expect(screen.getAllByRole('button', { name: /^Look at/ }).map((button) => button.getAttribute('aria-label'))).toEqual(['Look at Mail triage']);
+    expect(screen.getAllByRole('button', { name: /^Look at/ }).map((button) => button.getAttribute('aria-label'))).toEqual(['Look at it: Mail triage']);
     fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'code' } });
     expect(screen.getByText('No job fits.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Show all jobs' }));
     fireEvent.change(screen.getByLabelText('Reads'), { target: { value: 'GitHub or GitLab' } });
     expect(screen.getByText('2 jobs')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Look at CI Doctor' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Look at it: CI Doctor' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'CI Doctor' })).toBeTruthy();
     expect(window.location.search).toBe('?view=library&job=ci-doctor');
   });

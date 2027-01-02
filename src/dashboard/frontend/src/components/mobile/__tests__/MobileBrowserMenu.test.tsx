@@ -79,7 +79,7 @@ const control: Extract<BrowserViewerOutput, { type: 'control' }> = { type: 'cont
 async function openMenu() {
   await waitFor(() => expect(stream.props).not.toBeNull());
   act(() => stream.props!.onControl?.(control));
-  await screen.findByRole('button', { name: 'Address' });
+  await screen.findByRole('button', { name: /^Address: / });
   fireEvent.click(screen.getByRole('button', { name: 'More' }));
   return screen.getByRole('menu', { name: 'Browser tab' });
 }

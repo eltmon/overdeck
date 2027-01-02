@@ -192,7 +192,7 @@ describe('the page of a bot', () => {
 
   it('shows the commands of a session to read, and the session leads back to its chat', async () => {
     show('/bots?bot=mb_ops&view=activity');
-    fireEvent.click(await screen.findByRole('button', { name: 'Commands of Fix the login' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Show commands: Fix the login' }));
     expect(await screen.findByTestId('panel')).toHaveTextContent('mbot-fix');
     expect(screen.getByTestId('panel')).toHaveAttribute('data-composer', 'false');
     expect(screen.getByRole('list', { name: 'Record' })).toHaveTextContent('Ops asked for github.comment.');
@@ -246,7 +246,7 @@ describe('Back', () => {
   it('brings back the row that was open, the text that was begun and the place in the page', async () => {
     items = [item('mbi_1', 'First'), item('mbi_2', 'Second', { chat: { id: 'mbc_fix', title: 'Fix the login' } } as Partial<ManagedBotItem>)];
     show('/bots?view=items');
-    fireEvent.click(await screen.findByRole('button', { name: 'Details of Second' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'More: Second' }));
     fireEvent.click(screen.getByRole('button', { name: 'Write: Second' }));
     fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Not sent yet' } });
     fireEvent.change(screen.getByLabelText('Search items'), { target: { value: 'second' } });
