@@ -62,13 +62,44 @@ Do this with accounts and devices that are there for tests. Never use the data o
    `ownerAgreed`.
 2. Do what the check says in [the list of open checks](parity.md#live-checks-that-are-open). For `push`: let a bot ask for a step while the phone is locked. The notification must name no bot and no text, and a tap
    must open that step. For `messages`: send yourself one message to the bot, and read its one answer.
-3. Make the evidence free of names, addresses, numbers and sign-ins. Then add it to `live` in `delivery-evidence.json`:
+3. Make the evidence free of names, addresses, numbers and sign-ins. Then add an entry to `live` in `delivery-evidence.json`. `capabilities` names only the rows that you really tried. This one passed:
 
 ```json
-{ "check": "push", "host": "iOS 26.2, a test phone", "at": "2027-01-15T10:00:00Z", "operations": ["received it on the lock screen", "opened its step"], "evidence": "<where the redacted picture is>", "ownerAgreed": true }
+{ "check": "push", "capabilities": ["surfaces.notify"], "result": "passed", "host": "iOS 26.2, a test phone", "at": "2027-01-15T10:00:00Z", "operations": ["received it on the lock screen", "opened its step"], "evidence": "<where the redacted picture is>", "ownerAgreed": true }
 ```
 
-A row is verified live when all of its checks are there. An entry that names a mail address or holds a credential does not count.
+4. When it fails, open an issue for the cause and record the failure with its number:
+
+```json
+{ "check": "claude-code", "capabilities": ["rules.time"], "result": "failed", "ticket": "#8460", "host": "Linux 7.0", "at": "2027-01-15T10:00:00Z", "operations": ["let a rule run at its time"], "evidence": "<where the redacted notes are>" }
+```
+
+An entry counts only for the rows it names, and of the entries for one row and check only the newest counts. So a repaired row gets a new entry, and the old one stays as history.
+A row is verified live when all of its checks passed for it. A failed row shows "Failed live". That is no problem of the matrix, because parity is about the tests. An entry that names a mail
+address or holds a credential does not count.
+
+A starter job that needs a Google account or the server of a vendor also has the check `google` or `mcp-vendor`. An answer of its bot in a chat does not close that one.
+
+### Try Claude Code behind a bot
+
+This runs the product with your own sign-in of Claude Code and changes nothing in `~/.overdeck`. It uses your plan, so take a small model and few turns.
+
+1. Run `npm run build`. Make a folder outside the repository, such as `~/.overdeck-trial`, with `home/` and `user/` in it. Write down the checksums of `~/.overdeck/config.yaml`,
+   `~/.overdeck/projects.yaml` and `~/.claude/settings.json`, to compare them afterwards.
+2. In `home/config.yaml`, set `terminal.backend: tmux` and the small model for `models.default_conversation_model` and the three `workhorses`. Set `harnesses.auto_update: false` there too, and write `auto_start = false`
+   under `[startup]` in `home/cloister.toml`. Without these two, the trial can update the agent programs of this computer and start cleaners that work on all of it. In `home/projects.yaml`, add a made-up project. Plant facts
+   in it that an answer has to name, and write them down before the first turn.
+3. Copy the access token of Claude Code into `user/.claude/.credentials.json`, mode 600, **without the refresh token**. With it, the trial could renew the sign-in and sign your own sessions out. The
+   access token ends after some hours, so copy it again each minute. Never copy anything back.
+4. Start `node dist/dashboard/server.js` with an empty environment (`env -i`) and only these: `HOME=<folder>/user`, `OVERDECK_HOME=<folder>/home`, `PORT` and `API_PORT` with a free port, `HOST=127.0.0.1`,
+   `OVERDECK_TMUX_SOCKET_NAME` with a name of its own, `PATH`, `SHELL` and `LANG`. Leave `OVERDECK_DISABLE_DEACON` out: with it, the dashboard stores messages and answers none.
+5. For a repository, add `user_access: [gh]` to `home/config.yaml`, link `user/.config/gh` to your own, and give `user/.gitconfig` the credential helper `gh auth git-credential`. Do this before the first
+   start, because the tmux server keeps the environment it began with. That sign-in reaches all your repositories, so name the one for tests in each task and approve no step that names another.
+   As long as [#8469](https://github.com/eltmon/overdeck/issues/8469) is open, `GITHUB_TOKEN` has to be in the environment too, with `shell` in `user_access`.
+6. Real events come with `gh webhook forward` (the extension `cli/gh-webhook`), signed with a random secret in `home/github-app/webhook-secret`, to `/api/webhooks/github`. A rule for a failed check hears
+   `check_suite` and `workflow_run`, so the repository needs a workflow. A commit status is not enough.
+7. Repeat what fails once, in a new chat. Look for a fault of the trial before you blame the product.
+8. Afterwards stop the server, its tmux server and each `claude` whose command line names the folder. Remove the link to `gh` before you delete the folder. Compare the checksums.
 
 ## When something goes wrong
 
@@ -77,13 +108,16 @@ A row is verified live when all of its checks are there. An entry that names a m
 | `undocumented-change` | The product has a job, channel, app, import or agent that no row knows. | Add a row with its tests, or take the thing out. |
 | `missing-from-product` | A row promises something that is gone. | Take the row out, and tell the users on the page of the feature. |
 | `unproved` | A test of the row failed, or has no result. | Run it, repair what it found, and record it again. Never edit the numbers. |
-| `bad-live-evidence` | An entry says too little, too much, or not that the owner agreed. | The message says which. Until it is right, the row stays unverified. |
+| `bad-live-evidence` | An entry says too little or too much, names no row that has this check, failed without a ticket, or does not say that the owner agreed. | The message says which. Until it is right, the row stays unverified. |
 | The snapshot of `parity.md` differs | The rows or the evidence changed. | Make it again with step 3. |
 
 ## What nobody has tried
 
-There is no live evidence yet: `live` is empty. All capabilities are tested with stand-ins only, and [the open checks](parity.md#live-checks-that-are-open) say what is missing. That includes each chat service, Google,
-real phones, native notifications, Messages on a Mac, two real computers, and Claude Code behind a bot.
+On 2027-01-01 a running Claude Code worked behind bots on one Linux computer, with the model `claude-haiku-5-5` and a real repository of GitHub that is there for tests.
+[parity.md](parity.md) shows each result. The notes are in [claude-code.md](../../.pan/uat/pan-8445/claude-code.md) and [forge.md](../../.pan/uat/pan-8445/forge.md).
+
+[The open checks](parity.md#live-checks-that-are-open) say what is missing: each chat service, Google, the servers of vendors, real phones, native notifications, Messages on a Mac and two real
+computers. Of GitHub, two things are open. Nobody has tried a bot that answers in an issue (`channel.github`), and no real event of a failed check (`check.failed`) has started a rule.
 
 ## Known differences
 

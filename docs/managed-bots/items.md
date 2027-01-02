@@ -17,11 +17,13 @@ that still depends on something. The session of a bot, a linked computer and `pa
   `add_bot_item` answers `unknown-bot`. What a person writes about an item here goes into the chat of such a bot; no test covers that way.
 - The page is for whoever can open the Bots page. A teammate gets the same data through the routes only.
 - People do not file items on the page. A bot does it with `add_bot_item`; the route takes one from a person too.
-- Pull requests are known only from what this computer already read from GitHub. An item asks GitHub nothing itself. On another forge
+- Pull requests are known only from what this computer already read from GitHub. An item asks GitHub nothing itself. While an item
+  waits for a pull request on GitHub, Overdeck reads the checks of that one as well, also when the branch is not its own. On another forge
   the state stays unknown, which counts as not over.
 - `other` as the reason for a wait means that Overdeck cannot see the event. Only its time wakes the item.
 - A question names an agent that asked it. A person who wants to know something writes to the bot instead.
-- No live person of a team, no live linked computer and no live GitHub took part in a test. That a running Claude Code uses the tools at the right moment is unverified.
+- No live person of a team and no live linked computer took part in a test. In a [live trial](../../.pan/uat/pan-8445/forge.md) (2027-01-01), a running bot made an item for a pull request on GitHub when it was asked to,
+  and was told once that the checks failed. That it makes items at the right moment by itself is unverified.
 
 ## State ownership
 

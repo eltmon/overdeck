@@ -25,13 +25,16 @@ A chat text, a schedule, the owner of a task, a relay, the session of a bot and 
 - There is no queue for each target (PAN-8212) yet. A turn that waits has nothing set aside. The amount is set aside right before the launch.
 - Looking around and tidying work for a Claude Code bot of this computer only, because the model is asked without any tool, and Overdeck can promise that only there.
 - Looking around reads what Overdeck already has on this computer: items, steps that wait, issues, and pull requests with their checks. It asks no web
-  service. A GitLab repository, or a GitHub repository that is not read here, gives `some-sources-unread`.
+  service. A GitLab repository, or a GitHub repository that is not read here, gives `some-sources-unread`. So does an
+  open pull request whose checks were never read.
 - The memory facts of a repository (`.overdeck/memory/`) are not tidied. They are files in Git with a review of their own. `handleMemoryFacts` in `routes/memory-facts.ts` lists the
   project facts of the bots beside them, from the same store, so a tidied fact is changed there as well.
 - The assistants in `BotRow.tsx` are programs of somebody else that signed in to Overdeck. They have no memory here, so there is nothing to tidy. The sections are on the page
   of a managed bot, **Budget and upkeep**.
 - A cut-off model call, or a turn that the limit of the account ended, can have cost something without a receipt. It is counted as unknown.
-- **Unverified live:** the tests use a fake model, made-up receipts and local records. No live provider, gateway or GitHub took part.
+- **Unverified live:** no gateway took part, and no ceiling on a cost that is known. The tests use a fake model, made-up receipts and local records. In a [live trial](../../.pan/uat/pan-8445/claude-code.md)
+  (2027-01-01) with a real model, a turn waited at the budget of the day and went on after it was raised, one look made one suggestion, and tidying proposed one change that was accepted and undone.
+  The cost of each turn of the bots was unknown there.
 
 ## State ownership
 

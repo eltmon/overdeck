@@ -150,7 +150,7 @@ describe('journey.ac2', () => {
   });
 
   describe('the checks on real devices', () => {
-    const seen = (check: string, over: Partial<LiveEvidence> = {}): LiveEvidence => ({ check, host: 'iOS 26.2, a test phone', at: JOURNEY_AT, operations: ['received one notification', 'opened its step'], evidence: 'docs/managed-bots/evidence/made-up.png', ownerAgreed: true, ...over });
+    const seen = (check: string, over: Partial<LiveEvidence> = {}): LiveEvidence => ({ check, capabilities: MANAGED_BOT_CAPABILITIES.filter(({ live }) => live.includes(check)).map(({ key }) => key), result: 'passed', host: 'iOS 26.2, a test phone', at: JOURNEY_AT, operations: ['received one notification', 'opened its step'], evidence: 'docs/managed-bots/evidence/made-up.png', ownerAgreed: true, ...over });
     const matrixWith = (live: readonly LiveEvidence[]) => {
       // Every test passed, so that only the live checks decide.
       const evidence: ManagedBotEvidence = { ...recorded, live, fixtures: Object.fromEntries(MANAGED_BOT_CAPABILITIES.flatMap(({ proofs }) => proofs).map((path) => [path, { passed: 1, failed: 0 }])) };
