@@ -312,9 +312,9 @@ A page or an Overdeck app from before this version shows no countdown for these 
 
 ## Questions of the agent
 
-When work that somebody else started stops at a question or a permission request, **you** get it in Needs you, and for Slack and Google Chat also in your direct messages with Overdeck. The writer cannot answer it and does not see it. In Slack and Google Chat their thread stays quiet, and only when your answer takes more than 4 hours does it read once: "This waits for a decision by the person who runs Overdeck. You do not need to do anything." In Linear, GitHub and Jira it reads "A decision is waiting in Overdeck.", and in Rally that the issue needs a person.
+When work that somebody else started stops at a question or a permission request, **you** get it in Needs you, and for Slack and Google Chat also in your direct messages with Overdeck. The writer cannot answer it and does not see it. Their thread or issue stays quiet, and only when your answer takes more than 4 hours does it read: "This waits for a decision by the person who runs Overdeck. You do not need to do anything." In Rally it reads that the issue needs a person.
 
-Who started the work counts, not who wrote last. If you started it, its questions show in Linear, GitHub and Jira as before.
+Questions of work that you started yourself stay with you in the same way, because others can read the chat or the issue. With `integrations.outgoing.questions_in_shared_places: true` in `~/.overdeck/config.yaml` they show there. In Linear, GitHub and Jira that holds only for work that you started. Who started the work counts, not who wrote last.
 
 ## Steps of a managed bot
 

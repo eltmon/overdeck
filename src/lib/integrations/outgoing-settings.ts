@@ -21,8 +21,13 @@ export async function saveShowOutgoingFirst(showFirst: boolean, deps?: { configP
   );
 }
 
+/** A file that cannot be read shows nothing: others could read what it shows. */
 export function showsQuestionsInSharedPlaces(): boolean {
-  return loadConfigSync().config.integrations.outgoing.questionsInSharedPlaces;
+  try {
+    return loadConfigSync().config.integrations.outgoing.questionsInSharedPlaces;
+  } catch {
+    return false;
+  }
 }
 
 export async function saveQuestionsInSharedPlaces(inSharedPlaces: boolean, deps?: { configPath?: string }): Promise<void> {

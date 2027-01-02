@@ -57,7 +57,7 @@ let reads: string[];
 let duringRead: () => Promise<void>;
 let tied: TiedWork[] | Error;
 /** The setting. */
-let showsQuestions: boolean | Error;
+let showsQuestions: boolean;
 
 const thread = (overrides: Partial<SlackThreadRecord>, channel = 'C1', threadTs = '1700000000.000100'): SlackThreadRecord => ({
   key: slackRecordKey('T1', channel, threadTs)!, installationId: 'T1', channel, threadTs, requestedBy: ALICE, projectKey: 'myn',
@@ -124,7 +124,7 @@ function open(): void {
   };
   const log = (line: string): void => void logs.push(line);
   asks = new SlackAsks({ store, api, installs, sources, now: () => clock, log });
-  watch = new SlackAskWatch({ store, asks, api, installs, sources, now: () => clock, newId: () => `ask-${(ids += 1)}`, log, showsQuestions: () => { if (showsQuestions instanceof Error) throw showsQuestions; return showsQuestions; }, tied: async () => { if (tied instanceof Error) throw tied; return tied; } });
+  watch = new SlackAskWatch({ store, asks, api, installs, sources, now: () => clock, newId: () => `ask-${(ids += 1)}`, log, showsQuestions: () => showsQuestions, tied: async () => { if (tied instanceof Error) throw tied; return tied; } });
 }
 let ids = 0;
 
@@ -645,12 +645,5 @@ describe('what others read in the thread (PAN-8481)', () => {
     await pass(records, 2);
     expect(lines).toHaveLength(3);
     expect(lines[2]!.text).toContain('Only Alice can answer this.');
-  });
-
-  it('a setting that cannot be read shows nothing', async () => {
-    showsQuestions = new Error('config.yaml');
-    waiting['agent-pan-1'] = [QUESTION];
-    await pass(records, 2);
-    expect(lines).toEqual([]);
   });
 });

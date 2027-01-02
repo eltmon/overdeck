@@ -345,7 +345,7 @@ export class ChatAskWatch<R extends ChatAskRecord, T extends ChatThreadRecord> i
     // Answered, or over in another way. An open ask that one read did not find may still wait (D-8).
     if (state === 'closed' && (ask.dm !== null || found === undefined)) return this.change(id, { line: null });
     if (found === undefined) return;
-    if (found.kind === 'question' && this.showsQuestions()) {
+    if (found.kind === 'question' && (this.deps.showsQuestions ?? showsQuestionsInSharedPlaces)()) {
       const owner = (await this.ownerOf(ask.installationId))?.name || null;
       if (await this.postLine(ask, { markdown: askedInPlace(found, owner) })) await this.change(id, { line: null });
       return;
@@ -354,15 +354,6 @@ export class ChatAskWatch<R extends ChatAskRecord, T extends ChatThreadRecord> i
     const isTold = (await this.deps.store.all()).some((other) => other.told && other.thread.key === ask.thread.key && keyOf(other.subject) === keyOf(ask.subject));
     if (isTold) return this.change(id, { line: null });
     if (await this.postLine(ask, { text: WAITS_FOR_OPERATOR })) await this.change(id, { line: null, told: true });
-  }
-
-  /** A setting that cannot be read shows nothing. */
-  private showsQuestions(): boolean {
-    try {
-      return (this.deps.showsQuestions ?? showsQuestionsInSharedPlaces)();
-    } catch {
-      return false;
-    }
   }
 
   /** False while the post has to be tried again. One that the provider refuses is over. */

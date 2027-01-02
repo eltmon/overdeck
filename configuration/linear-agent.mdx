@@ -106,7 +106,9 @@ A stop that arrives while `pan start` is still setting up the issue waits for th
 
 ## Answer questions
 
-When the agent asks a question in a run that the installer started, the session shows it (see [What Linear shows](#what-linear-shows)). In a run that somebody else started, the session shows only "A decision is waiting in Overdeck.", and the installer answers in Overdeck.
+When the agent asks a question, the installer gets it in Overdeck and answers there. Others can read the issue, so the session shows nothing at first. When the answer takes more than 4 hours, the session reads once: "This waits for a decision by the person who runs Overdeck. You do not need to do anything."
+
+**To see questions in Linear,** set `integrations.outgoing.questions_in_shared_places: true` in `~/.overdeck/config.yaml`. It is off until you do that. Then the session shows the questions of each run that the installer started (see [What Linear shows](#what-linear-shows)). In a run that somebody else started, it never shows one.
 
 Reply in the session to answer a question that it shows. A reply of anyone but the installer waits in [To approve](/configuration/to-approve) first:
 
@@ -168,7 +170,7 @@ While your machine runs a delegated issue, the issue's Linear session shows what
 | Current step | The work or planning agent uses a tool, at most once a minute | A short-lived action with the tool's name. `Bash`, `Agent` and `Task` also show their description; other tools show the current plan step instead, so a URL or a search pattern never leaves your machine. |
 | Pipeline moves | The issue's pipeline state changes | "Working on ENG-42.", `ENG-42 is in review: [#7](…).`, "Review asked for changes to ENG-42. The agent is making them." and `ENG-42 passed review and checks and is ready to merge: [#7](…).` The first and the third are short-lived. |
 | Plan | The issue's xBRIEF changes | The xBRIEF's top-level items, up to 50, as the session plan. A completed item is completed, a claimed or running item is in progress, a cancelled item is canceled, and every other item is pending. |
-| Questions | An agent asks a question (AskUserQuestion or `pan ask`) | One question per agent question, in order. A single-choice question shows its options; a multiple-choice question lists them in the text. Each ends "Reply here to answer, or answer in the Overdeck dashboard on this machine." In a run that somebody other than the installer started, the question is not shown. The session reads "A decision is waiting in Overdeck." |
+| Questions | An agent asks a question (AskUserQuestion or `pan ask`) | Nothing for 4 hours, then once "This waits for a decision by the person who runs Overdeck. You do not need to do anything." With [the setting](#answer-questions) on, and in a run that the installer started: one question per agent question, in order. A single-choice question shows its options; a multiple-choice question lists them in the text. Each ends "Reply here to answer, or answer in the Overdeck dashboard on this machine." |
 | Pull request | The issue has a pull request | A link on the session, labelled "Pull request #7" (or "Merge request !7" on GitLab). |
 | Errors | The pipeline needs a person | One error per occurrence: "Merging ENG-42 failed. Open the Overdeck dashboard on this machine to see why.", "The review of ENG-42 stalled and needs a person. Open the Overdeck dashboard on this machine.", "ENG-42 has a merge conflict that Overdeck could not repair. Open the Overdeck dashboard on this machine.", "The checks for ENG-42 could not run because its stack is down. Open the Overdeck dashboard on this machine." and "Planning ENG-42 failed. Open the Overdeck dashboard on this machine to see why." An error does not end the run. |
 | Result | The pull request merges, or the issue closes | One final response: `Merged [#7](…). ENG-42 is done.` or "ENG-42 was closed without a merge. Overdeck will not post more updates here." |

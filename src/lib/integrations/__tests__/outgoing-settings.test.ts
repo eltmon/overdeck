@@ -3,9 +3,15 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { saveQuestionsInSharedPlaces, saveShowOutgoingFirst } from '../outgoing-settings.js';
+import * as load from '../../config-yaml/load.js';
+import { saveQuestionsInSharedPlaces, saveShowOutgoingFirst, showsQuestionsInSharedPlaces } from '../outgoing-settings.js';
+
+vi.mock('../../config-yaml/load.js', async (importOriginal) => {
+  const original = await importOriginal<typeof load>();
+  return { ...original, loadConfigSync: vi.fn(original.loadConfigSync) };
+});
 
 let dir: string;
 let configPath: string;
@@ -48,5 +54,12 @@ describe('saveQuestionsInSharedPlaces (PAN-8481)', () => {
     await writeFile(configPath, 'integrations:\n  slack:\n    delegation: true\n');
     await saveQuestionsInSharedPlaces(false, { configPath });
     expect(await text()).toBe('integrations:\n  slack:\n    delegation: true\n');
+  });
+});
+
+describe('showsQuestionsInSharedPlaces (PAN-8481)', () => {
+  it('shows nothing when the file cannot be read', () => {
+    vi.mocked(load.loadConfigSync).mockImplementationOnce(() => { throw new Error('config.yaml: integrations.outgoing must be a mapping'); });
+    expect(showsQuestionsInSharedPlaces()).toBe(false);
   });
 });
