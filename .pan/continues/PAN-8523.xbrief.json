@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8523",
   "created": "2027-01-02T06:34:22.125Z",
-  "updated": "2027-01-02T06:36:10.636Z",
+  "updated": "2027-01-02T06:36:11.755Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "undispatched-closed.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T06:36:10.636Z"
+    },
+    "patrol-siblings": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8523",
+      "claimedAt": "2027-01-02T06:36:11.754Z"
     }
   }
 }
