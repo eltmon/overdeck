@@ -1108,10 +1108,10 @@ describe('rule 4: the answer', () => {
     expect(posts).toEqual([line('interrupted')]);
   });
 
-  it('a question goes to nobody in the place: the thread hears that the operator is needed', async () => {
+  it('a question goes to nobody in the place, and nothing is said about it (PAN-8481)', async () => {
     Object.assign(conversations['otter']!, { pending: 1, activity: working });
     await passes(3);
-    expect(posts).toEqual([line('needsOperator')]);
+    expect(posts).toEqual([]);
   });
 
   it('says nothing while it works, however long, and gives up after a day (PAN-8484)', async () => {
@@ -1168,12 +1168,11 @@ describe('a question for the operator (PAN-8481)', () => {
     answer = { kind: 'asked' };
     openQuestion = true;
   };
-  const answers = (): string[] => posts.filter((post) => post !== line('needsOperator'));
 
   it('a turn that ends at it waits without an answer, and the transcript is read once', async () => {
     endsAtQuestion();
     await passes(12);
-    expect(answers()).toEqual([]);
+    expect(posts).toEqual([]);
     expect([await states(), answerReads]).toEqual([['sent'], 1]);
   });
 
@@ -1182,7 +1181,7 @@ describe('a question for the operator (PAN-8481)', () => {
     await passes(4);
     finishTurn('The second one.');
     await passes(2);
-    expect(answers()).toEqual(['slack t1: The second one.']);
+    expect(posts).toEqual(['slack t1: The second one.']);
   });
 
   it("the operator's answer makes the turn mixed, and the conversation is asked to send its answer", async () => {
@@ -1195,7 +1194,7 @@ describe('a question for the operator (PAN-8481)', () => {
     conversations['otter']!.activity = idle('the-end');
     answer = { kind: 'mixed' };
     await passes(2);
-    expect(answers()).toEqual([line('mixedAsked')]);
+    expect(posts).toEqual([line('mixedAsked')]);
   });
 
   it('a question that was closed without an answer ends the message', async () => {
@@ -1203,16 +1202,16 @@ describe('a question for the operator (PAN-8481)', () => {
     await passes(3);
     openQuestion = false;
     await passes(1);
-    expect(answers()).toEqual([]);
+    expect(posts).toEqual([]);
     await passes(2);
-    expect(answers()).toEqual([line('noAnswer')]);
+    expect(posts).toEqual([line('noAnswer')]);
   });
 
   it('a session that ended at a question does not post it', async () => {
     Object.assign(conversations['otter']!, { alive: false, pending: 1 });
     finishTurn('Which database should I use?');
     await passes(4);
-    expect(answers()).toEqual([]);
+    expect(posts).toEqual([]);
     expect(await states()).toEqual(['sent']);
   });
 });
@@ -1227,38 +1226,29 @@ describe('one status line for a question (PAN-8249)', () => {
   const asksOperator = (): void => void Object.assign(conversations['otter']!, { pending: 1, activity: working });
   const operatorAnswers = (): void => void Object.assign(conversations['otter']!, { pending: 0, activity: working });
 
-  it('the line goes when the conversation goes on, and comes again when it waits again (PAN-8484)', async () => {
+  /** A line from before PAN-8481 that the conversation waits for its operator. */
+  const showOld = (): Promise<unknown> =>
+    status.show(QUESTION, 'needsOperator', tieText('needsOperator', 'channel'), port('slack').statusPost({ installationId: 'T1', place: 'C1', thread: 't1', messageId: 'none', ...EVENT }));
+
+  it('no line comes while it waits for its operator, and one from before the update goes before the answer', async () => {
     await tie();
     await ask({ requester: 'bob', name: 'Bob', passed: passedByApproval('m-1') });
     asksOperator();
     await passes(3);
-    expect(posts).toEqual([line('needsOperator')]);
-    operatorAnswers();
-    await passes(3);
     expect(posts).toEqual([]);
-    asksOperator();
+    await showOld();
     await passes(2);
     expect(posts).toEqual([line('needsOperator')]);
-    operatorAnswers();
-    await passes(1);
-    finishTurn('A test is red.');
-    await passes(2);
-    expect(posts).toEqual(['slack t1: A test is red.']);
-    expect(deleted).toEqual([line('needsOperator'), line('needsOperator')]);
-  });
-
-  it('the line is gone before the answer is posted', async () => {
-    await tie();
-    await ask();
-    asksOperator();
-    await passes(1);
+    restart();
     operatorAnswers();
     finishTurn('A test is red.');
     await passes(1);
-    expect(posts).toEqual([]);
+    expect([posts, deleted]).toEqual([[], [line('needsOperator')]]);
     await passes(1);
     expect(posts).toEqual(['slack t1: A test is red.']);
-    expect(deleted).toEqual([line('needsOperator')]);
+    asksOperator();
+    await passes(2);
+    expect(deleted).toHaveLength(1);
   });
 
   it('a line that cannot be deleted stays, and the answer comes all the same', async () => {
@@ -1266,7 +1256,7 @@ describe('one status line for a question (PAN-8249)', () => {
     await tie();
     await ask();
     asksOperator();
-    await passes(1);
+    await showOld();
     keepsLines = true;
     operatorAnswers();
     await passes(3);
@@ -1280,24 +1270,12 @@ describe('one status line for a question (PAN-8249)', () => {
     await tie();
     await ask();
     asksOperator();
-    await passes(1);
+    await showOld();
     conversations['otter']!.pending = new Error('unreadable');
     await passes(2);
-    expect(posts).toEqual([line('needsOperator')]);
     asksOperator();
     await passes(2);
     expect([posts, deleted]).toEqual([[line('needsOperator')], []]);
-  });
-
-  it('the line is deleted after a restart too', async () => {
-    await tie();
-    await ask();
-    asksOperator();
-    await passes(1);
-    restart();
-    operatorAnswers();
-    await passes(2);
-    expect([posts, deleted]).toEqual([[], [line('needsOperator')]]);
   });
 
   const ends = (kind: TieAnswer): void => {
@@ -1331,45 +1309,8 @@ describe('one status line for a question (PAN-8249)', () => {
     asksOperator();
     await passes(1);
     await runner.disconnected((await ties.end(id))!);
-    expect(posts).toEqual([line('intro'), line('files'), line('needsOperator'), line('disconnected')]);
+    expect(posts).toEqual([line('intro'), line('files'), line('disconnected')]);
     expect(deleted).toEqual([]);
-  });
-
-  it('a refused status is reported once', async () => {
-    await tie();
-    await ask();
-    asksOperator();
-    failure.slack = new Error('channel_not_found');
-    await passes(4);
-    expect(refused).toEqual(['slack otter']);
-    failure.slack = null;
-    operatorAnswers();
-    await passes(3);
-    expect([posts, refused]).toEqual([[], ['slack otter']]);
-    finishTurn('A test is red.');
-    await passes(2);
-    expect(posts).toEqual(['slack t1: A test is red.']);
-  });
-
-  it('a line that fails for now 20 times is reported once, and one after an outage is posted', async () => {
-    await tie();
-    await ask();
-    asksOperator();
-    failure.slack = new Offline();
-    await passes(TIE_MAX_ATTEMPTS + 5);
-    expect(refused).toEqual([]);
-    failure.slack = null;
-    await passes(1);
-    expect(posts).toEqual([line('needsOperator')]);
-    operatorAnswers();
-    await passes(1);
-    asksOperator();
-    failure.slack = new Later();
-    await passes(TIE_MAX_ATTEMPTS + 5);
-    expect(refused).toEqual(['slack otter']);
-    failure.slack = null;
-    await passes(2);
-    expect(posts).toEqual([]);
   });
 
   it.each(['stillWorking', 'needsOperator'] as const)('a stored message that heard "%s" before the update hears nothing more', async (heard) => {
@@ -1410,8 +1351,7 @@ describe('the end of a message that opened its thread (PAN-7990)', () => {
     await passes(1);
     clock += TIE_GIVE_UP_MS;
     await passes(1);
-    const before = (['intro', 'needsOperator'] as const).map((what) => line(what, 'google-chat'));
-    expect(posts).toEqual([...before, `google-chat null: ${ASKED}${tieText('gaveUp', 'space')}`]);
+    expect(posts).toEqual([line('intro', 'google-chat'), `google-chat null: ${ASKED}${tieText('gaveUp', 'space')}`]);
     expect(await states()).toEqual([]);
   });
 

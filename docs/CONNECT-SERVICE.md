@@ -457,7 +457,7 @@ The operator can tie a Slack channel or a Google Chat space (a **place**) to one
 
 **Record file.** `${OVERDECK_HOME}/integrations/chat-ties.json` (mode 0600) holds the ties and their open messages, at most 20 waiting for each tie. A message goes through `waiting`, `sending`, `sent` and `answered`, and is removed after its post. Its text is emptied as soon as it is delivered. `asked`, the first words of a Google Chat question that opened its thread, stays until the end is posted. So does `quoted`, the quoted text with its writer; it is cut to its first words when the message is delivered. `quote: true` says that there was a quote that could not be passed on. One that a restart cut off in `sending`, or whose text may stand unsent in the composer (PAN-8045), is never sent twice: its id in the transcript makes it `sent`, and without it after 5 minutes the thread hears "Overdeck could not confirm that your message arrived. Mention it again if no answer comes." A message waits for a free conversation for at most a day; then its thread hears that no answer came.
 
-**One status line for a question (PAN-8249, PAN-8484).** A question has a line only while somebody has to act: "waits for approval" (`waits`), "waits for its operator" (`needsOperator`) and "the answer waits for approval" (`answerWaits`). The gate clears the last one when the answer went out, was discarded or expired, and no text says which (`approval-answer-line.ts`). When the question goes on, the line is deleted and nothing takes its place. The countdown, an approval and work that goes on have no line in a chat. Every other line, and the answer, is a post of its own. This holds for Slack, Google Chat, Telegram, Discord, Feishu, Lark and the GitHub threads of bots. Messages has the line but cannot delete it, and neither can Linear and Rally, which get it through `tell`.
+**One status line for a question (PAN-8249, PAN-8484).** A question has a line only while somebody has to act: "waits for approval" (`waits`) and "the answer waits for approval" (`answerWaits`). A conversation that waits for its operator has none (PAN-8481): the ask watch tells the place when that takes [more than 4 hours](#slack-questions-and-permissions-pan-6602). The runner of the tied places still deletes a line of that kind (`needsOperator`) from before. The gate clears the last one when the answer went out, was discarded or expired, and no text says which (`approval-answer-line.ts`). When the question goes on, the line is deleted and nothing takes its place. The countdown, an approval and work that goes on have no line in a chat. Every other line, and the answer, is a post of its own. This holds for Slack, Google Chat, Telegram, Discord, Feishu, Lark and the GitHub threads of bots. Messages has the line but cannot delete it, and neither can Linear and Rally, which get it through `tell`.
 
 - **Key.** A question is the message that asked: `provider|installationId|eventId`. The gate knows the event id as `ChatAsk.eventId` and the runner as `TiedMessage.eventId`. A repeated message that waits already is the same question.
 - **Show.** `show` posts `waits` once for a question and never after another line. The other two are posted again when the last line is over, because a conversation can ask twice; `nth` counts the lines, so each has a post id of its own in Google Chat.
@@ -553,7 +553,7 @@ A start that fails forgets its sign. A sign that never comes ends after 30 minut
 
 ### Slack questions and permissions (PAN-6602)
 
-When work that Slack started stops at a question or a permission request, the owner gets a direct message with buttons, whoever started it (PAN-7881). The owner is the installer. No question, command or answer is posted in the thread. There is no setting of its own: `integrations.slack.delegation` covers it.
+When work that Slack started stops at a question or a permission request, the owner gets a direct message with buttons, whoever started it (PAN-7881). The owner is the installer. So does the owner of a conversation that a channel is connected to (PAN-8481). No command and no answer is posted in the thread, and no question either unless the owner wants that (`integrations.outgoing.questions_in_shared_places`). Without `integrations.slack.delegation` nothing is asked here.
 
 The rules are in files that know no provider and that [Google Chat](#google-chat-questions-and-permissions-pan-7719) uses too: `chat-ask-sources.ts`, `chat-ask-message.ts`, `chat-ask-store.ts`, `chat-ask-watch.ts` and `chat-asks.ts`. The `slack-ask*.ts` files add what is Slack's: the message, where it goes, and the record file.
 
@@ -571,11 +571,13 @@ The rules are in files that know no provider and that [Google Chat](#google-chat
 
 **What stays in the dashboard:** Codex approvals, Deft questions, plan approvals, prompts of other harnesses, questions of conversations whose harness takes the answer in its terminal, and the asks of review, test and other agents.
 
-**Who gets it.** The owner, because an answer is text for a model and a permission lets it act (PAN-7881 D-7). The thread's record keeps in `startedBy` who started or last resumed the agent, or opened the conversation. When that is somebody else, the ask has `startedByOther`: the line in the thread then names the owner, and it is posted in a direct message too, because the owner is not in it. A thread that only joined a running agent started nothing, so nobody gets a message for it. If two threads started one agent in turn, the newest start counts. Just before the message is sent, the machine asks overdeck.ai again who the owner is. An open ask from before PAN-7881 that went to somebody else is closed there, and the owner gets a new one.
+**Who gets it.** The owner, because an answer is text for a model and a permission lets it act (PAN-7881 D-7). The thread's record keeps in `startedBy` who started or last resumed the agent, or opened the conversation. When that is somebody else, the ask has `startedByOther`: what the thread hears is then posted in a direct message too, because the owner is not in it. A thread that only joined a running agent started nothing, so nobody gets a message for it. If two threads started one agent in turn, the newest start counts. Just before the message is sent, the machine asks overdeck.ai again who the owner is. An open ask from before PAN-7881 that went to somebody else is closed there, and the owner gets a new one.
 
 **Only while the thread waits for an answer** are a conversation's asks sent. After its answer or the 30-minute line was posted, a later question of that conversation is in the dashboard only, until somebody writes in the thread again.
 
-**The thread** gets at most one line for each agent or conversation, and none when the owner started the work in a direct message. If Slack is not connected any more, or Slack refuses the direct message, the line says that Overdeck needs an answer.
+**A connected conversation (PAN-8481)** is read on every pass, because a channel can be connected to a conversation that Slack did not start. Its questions are always sent, its permission requests only while it works on a message of the channel. A question that was asked without stopping the work is sent too, but it holds no answer back.
+
+**The thread** hears nothing for 4 hours after the ask ([`question-places.ts`](../src/dashboard/server/services/question-places.ts), PAN-8481). When the ask still waits then, the thread gets `WAITS_FOR_OPERATOR`, at most once for each agent or conversation. This is also so when Slack is not connected any more or refuses the direct message. An ask that is over before then leaves nothing. Nothing is posted when the owner started the work in a direct message, or when a connected conversation asks while it works on no message of the channel. With `integrations.outgoing.questions_in_shared_places` on, a question is posted at once instead, each one once: its text, its choices and who can answer it, without secrets of a known form (`askedInPlace`). A permission request gets only the sentence, also then.
 
 **Checks before an answer is delivered** ([`chat-asks.ts`](../src/dashboard/server/services/chat-asks.ts)). If one fails, nothing is delivered and the person hears why:
 
@@ -617,8 +619,8 @@ The rules are in files that know no provider and that [Google Chat](#google-chat
 | A typed reply to a permission request | "Use the buttons to answer a permission request." |
 | A reply without text | "That reply has no text. Write your answer in this thread." |
 | A reply when the message may show another question of the set, for example after a restart | "Overdeck cannot tell which question that answers. Look at the message above and answer again." |
-| The line in the thread | "Overdeck asked the person who started this in a direct message." For work of somebody else: "Overdeck asked Ed in a direct message." |
-| The line when nobody could be asked | "Overdeck needs an answer. Open it in Overdeck." |
+| The thread, after 4 hours | "This waits for a decision by the person who runs Overdeck. You do not need to do anything." |
+| The end of a question in the thread, with the setting on | "Only Ed can answer this." |
 
 For a conversation, "Your conversation" stands in place of the issue id.
 
@@ -965,7 +967,7 @@ Log lines are `[google-chat-agent] <deliveryId> <outcome>` and `[google-chat-rel
 
 ### Google Chat questions and permissions (PAN-7719)
 
-When work that Google Chat started stops at a question or a permission request, the owner, who is the connected person, gets a card and answers on it, whoever started it (PAN-7881). Nobody else sees the question, the command or the answer. There is no setting of its own: `integrations.google_chat.delegation` covers it.
+When work that Google Chat started stops at a question or a permission request, the owner, who is the connected person, gets a card and answers on it, whoever started it (PAN-7881). Nobody else sees the command or the answer, nor the question unless the owner wants that (`integrations.outgoing.questions_in_shared_places`). Without `integrations.google_chat.delegation` nothing is asked here.
 
 What is asked, of whom, and what stays in the dashboard are the same as in [Slack](#slack-questions-and-permissions-pan-6602), from the same files. [`google-chat-asks.ts`](../src/dashboard/server/services/google-chat-asks.ts) says where a card goes, and [`google-chat-ask-card.ts`](../src/dashboard/server/services/google-chat-ask-card.ts) builds it and reads a click. If one agent was started from both Slack and Google Chat, both people are asked, and the first answer counts. The other message then says "answered in Overdeck, or no longer needed."
 
@@ -977,7 +979,7 @@ What is asked, of whom, and what stays in the dashboard are the same as in [Slac
 | A space | The person's direct messages with the app, which the `direct` call finds |
 | A space, and the person has no direct messages with the app, or Google refuses the card there for good | The thread of the work, where only that person sees it (`viewer`) |
 
-The thread in the space also gets one line for each agent or conversation, without the question. Work from a direct message gets no line.
+The thread in the space hears of it as in [Slack](#slack-questions-and-permissions-pan-6602): nothing for 4 hours, then one sentence without the question. Work from a direct message gets none.
 
 **The card.** Its title is also the notification, so it says who waits and never what for. The text holds the question with its choices, or the tool and the command. Google joins several spaces into one, so indentation and runs of spaces are sent as no-break spaces (U+00A0), and a tab as two. A copied command therefore holds no-break spaces.
 
@@ -1001,8 +1003,7 @@ The thread in the space also gets one line for each agent or conversation, witho
 | The ask ended | Title "PAN-123", and each question with "You answered: …", or "Allowed." or "Denied." with the tool and the command. An answer given in the dashboard reads "Answered in Overdeck: …", "Allowed in Overdeck." or "Denied in Overdeck.". When no answer is known, the text starts with "Answered in Overdeck, or no longer needed." |
 | The answer was lost on its way to the agent | Title "PAN-123", and "Your answer did not reach the agent. Open it in Overdeck." with the question or the command |
 | The ask ended and its text is not in memory | Title "PAN-123", and "Answered.", "Allowed.", "Denied.", "Answered in Overdeck, or no longer needed." or the lost line alone |
-| The line in the thread | "Overdeck asked the person who started this. Only they can see it." For work of somebody else: "Overdeck asked Ed. Only they can see it." |
-| The line when nobody could be asked | "Overdeck needs an answer. Open it in Overdeck." |
+| The thread, after 4 hours | "This waits for a decision by the person who runs Overdeck. You do not need to do anything." |
 | The ask is closed or unknown, or the click comes from another space | "That request is already answered." |
 | Another click is being delivered | "Overdeck is already passing on your answer." |
 | The card is still being sent | "Overdeck is still sending this card. Try again in a few seconds." |
@@ -1039,7 +1040,7 @@ For a conversation, "Your conversation" stands in place of the issue id. In a sp
    }
    ```
 
-4. Thread `t1` in `AAAA` gets "Overdeck asked the person who started this. Only they can see it.", with the `postId` `719ef9e6ef216c3d4525ab767ff4b6ff`.
+4. Thread `t1` in `AAAA` gets nothing. Only if the question still waited 4 hours later would it get "This waits for a decision by the person who runs Overdeck. You do not need to do anything.", with the `postId` `719ef9e6ef216c3d4525ab767ff4b6ff`.
 5. Bo writes "MySQL, version 8" in the field and clicks **Send my answer**. The event's text is `ask:5b0c2c1e-8f0a-4d4e-9a57-2f1f0f6f3c11:0:send`, a line break, and `MySQL, version 8`. The record goes to `answering`, and the intake acks the event.
 6. Bo is still allowed and the same question still waits, so the agent gets "MySQL, version 8". The record is `closed`.
 7. The machine sends an `update` with the `postId` of step 3. The card now shows "PAN-123", "Which database?" and "You answered: MySQL, version 8", without a button or a field.

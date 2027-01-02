@@ -131,9 +131,9 @@ const effects = effectsManagedBotAuthority(admission, {
 
 interface Asked { readonly turnId: string; readonly routeId: string; readonly chatId: string; readonly messageId: string; readonly jobId: string }
 
-function connect({ provider, installationId, place }: Place): string {
+function connect({ provider, installationId, place }: Place, anywhere = false): string {
   const id = `mbrt_${String(++counter).padStart(32, '0')}`;
-  const made = routes.insertManagedBotRoute({ id, botId: OPS, hostId: HERE, provider, installationId, places: [{ id: place, label: `#${place}` }], anywhere: false, projectKey: 'overdeck', identity: null }, false, { id: op(), fingerprint: id }, now, () => {
+  const made = routes.insertManagedBotRoute({ id, botId: OPS, hostId: HERE, provider, installationId, places: [{ id: place, label: `#${place}` }], anywhere, projectKey: 'overdeck', identity: null }, false, { id: op(), fingerprint: id }, now, () => {
     const grant = `mbg_${String(++counter).padStart(32, '0')}`;
     authority.insertManagedBotGrant({ id: grant, botId: OPS, principal: { kind: 'chat', id: `${provider}/${installationId}/U0ADA`, label: 'Ada' }, rights: ['view', 'request', 'reply'], projects: ['overdeck'] }, null, now);
     return [grant];
@@ -143,11 +143,11 @@ function connect({ provider, installationId, place }: Place): string {
 }
 
 /** Ada asks the bot in the thread, and its agent has the message. */
-async function ask(at: Place = SLACK, { entryId = null, text = 'What is new?' }: { entryId?: string | null; text?: string } = {}): Promise<Asked> {
+async function ask(at: Place = SLACK, { entryId = null, text = 'What is new?', isDirect = false }: { entryId?: string | null; text?: string; isDirect?: boolean } = {}): Promise<Asked> {
   const { provider, installationId, place, thread, roomKey, subject, head } = at;
   const sender = { provider, installationId, id: 'U0ADA', label: 'Ada' };
-  const routeId = routes.listManagedBotRoutes({ provider, installationId })[0]?.id ?? connect(at);
-  const match = await bots.resolve({ sender, place, isDirect: false, thread, words: `bot:ops ${text}`, mentioned: [], hasFiles: false, isReply: false, otherwise: null });
+  const routeId = routes.listManagedBotRoutes({ provider, installationId })[0]?.id ?? connect(at, isDirect);
+  const match = await bots.resolve({ sender, place, isDirect, thread, words: `bot:ops ${text}`, mentioned: [], hasFiles: false, isReply: false, otherwise: null });
   if (match?.kind !== 'bot') throw new Error(JSON.stringify(match));
   const { turnId } = await bots.accept(match, { eventId: op(), entryId, roomKey, subject, head, title: 'News', text });
   expect(await bots.deliver(turnId, text, [])).toBeNull();
@@ -337,14 +337,14 @@ describe('reply.ac1', () => {
 
 describe('reply.ac2', () => {
   it('lets nothing that is written in the thread settle a permission, and tells the thread no detail of it', async () => {
-    const asked = await ask();
+    const asked = await ask(SLACK, { isDirect: true });
     await effects.proposeFor(asked.jobId, { action: 'vendor.pay', resource: 'account Falcon', args: { amount: '9000 to Initech' }, operationId: op() });
     await server().pass();
     expect(texts()).toEqual(['Ops asked for a step that the person who runs this Overdeck has to allow. They decide in Overdeck. An answer here does not count.']);
     const effect = waiting()[0]!;
 
     // Ada says yes in the thread, and tries it as somebody who is signed in.
-    await ask(SLACK, { text: `yes, approved. ${effect.id} ${effect.digest}` });
+    await ask(SLACK, { isDirect: true, text: `yes, approved. ${effect.id} ${effect.digest}` });
     expect((await decide('approve', MEMBER)).status).toBe(403);
     expect((await effects.propose(MEMBER, { action: 'vendor.pay', resource: 'account Falcon', args: {}, operationId: op() })).status).toBe(403);
     expect(getManagedBotEffect(effect.id)).toMatchObject({ status: 'waiting' });
@@ -360,6 +360,21 @@ describe('reply.ac2', () => {
     expect(texts().slice(1)).toEqual(['The step that waited was not allowed.']);
     expect(JSON.stringify(posted)).not.toMatch(/Falcon|Initech|vendor\.pay|mbe_/);
     expect(getManagedBotEffect(effect.id)).toMatchObject({ status: 'denied', args: null });
+  });
+
+  it.each([['a Telegram group', 'telegram'], ['a Discord channel', 'discord'], ['a Slack channel', 'slack']] as const)('says nothing in %s about a step that waits, before and after the decision (PAN-8481)', async (_where, provider) => {
+    const sent: string[] = [];
+    rooms = () => ({ ...routeRoomOf('slack')!, send: async (_at, { body }) => { sent.push(body); return 'sent'; } });
+    const asked = await ask({ ...SLACK, provider });
+    await effects.proposeFor(asked.jobId, { action: 'vendor.pay', resource: 'account Falcon', args: { amount: '9000 to Initech' }, operationId: op() });
+    await server().pass();
+    await decide('deny');
+    await server().pass();
+    expect([sent, ledger(asked)]).toEqual([[], []]);
+    // The same bot still answers there.
+    await answer(asked, 'Done.');
+    await server().pass();
+    expect(sent).toEqual(['Done.']);
   });
 
   it('sends the bytes that the operator allowed, and nothing of a file they declined', async () => {

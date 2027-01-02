@@ -337,7 +337,7 @@ describe('a conversation that waits for a person (PAN-6602)', () => {
 
   // The real watch: an ask that cannot be sent is closed at the start of the wait, not at its end.
   it.each([
-    ['cannot be asked, because Slack was disconnected', 'U1', [SLACK_TEXT.askUnreachable, ANSWER]],
+    ['cannot be asked, because Slack was disconnected', 'U1', [ANSWER]],
     ['is not known', null, [ANSWER]],
   ])('posts the real reply after a wait of 45 minutes when the person who started it %s', async (_label, startedBy, expected) => {
     relay.stop();

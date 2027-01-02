@@ -12,7 +12,7 @@ describe('config-yaml integrations block (PAN-6147)', () => {
       rally: { delegation: false, allowedUsers: [] },
       slack: { delegation: false, channelProjects: {} },
       googleChat: { delegation: false, spaceProjects: {} },
-      outgoing: { showFirst: false },
+      outgoing: { showFirst: false, questionsInSharedPlaces: false },
     });
   });
 
@@ -51,7 +51,7 @@ describe('config-yaml integrations.github block (PAN-6507)', () => {
       rally: { delegation: false, allowedUsers: [] },
       slack: { delegation: false, channelProjects: {} },
       googleChat: { delegation: false, spaceProjects: {} },
-      outgoing: { showFirst: false },
+      outgoing: { showFirst: false, questionsInSharedPlaces: false },
     });
   });
 
@@ -63,7 +63,7 @@ describe('config-yaml integrations.github block (PAN-6507)', () => {
       rally: { delegation: false, allowedUsers: [] },
       slack: { delegation: false, channelProjects: {} },
       googleChat: { delegation: false, spaceProjects: {} },
-      outgoing: { showFirst: false },
+      outgoing: { showFirst: false, questionsInSharedPlaces: false },
     });
   });
 
@@ -226,5 +226,19 @@ describe('config-yaml integrations.google_chat block (PAN-7718)', () => {
   it('gives each merged config its own space map', () => {
     (mergeConfigs(null).config.integrations.googleChat.spaceProjects as Record<string, string>)['AAAA'] = 'myn';
     expect(mergeConfigs(null).config.integrations.googleChat.spaceProjects).toEqual({});
+  });
+});
+
+describe('config-yaml integrations.outgoing block (PAN-8465, PAN-8481)', () => {
+  const outgoingOf = (outgoing: object) => mergeConfigs({ integrations: { outgoing } }).config.integrations.outgoing;
+
+  it('reads each key on its own, and both are off by default', () => {
+    expect(outgoingOf({})).toEqual({ showFirst: false, questionsInSharedPlaces: false });
+    expect(outgoingOf({ questions_in_shared_places: true })).toEqual({ showFirst: false, questionsInSharedPlaces: true });
+    expect(outgoingOf({ show_first: true })).toEqual({ showFirst: true, questionsInSharedPlaces: false });
+  });
+
+  it.each(['show_first', 'questions_in_shared_places'])('throws on a %s that is not true or false, naming the key', (key) => {
+    expect(() => outgoingOf({ [key]: 'yes' })).toThrow(`integrations.outgoing.${key} must be true or false (got: yes)`);
   });
 });

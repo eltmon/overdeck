@@ -18,7 +18,8 @@ import type { TiedWork } from '../chat-ties.js';
 import { SlackAskStore, type SlackAskRecord } from '../slack-ask-store.js';
 import { SlackAskWatch, SlackNotReached, SLACK_ASK_MAX_ATTEMPTS } from '../slack-ask-watch.js';
 import { SlackAsks } from '../slack-asks.js';
-import { closedAskMessage, SLACK_TEXT } from '../slack-request.js';
+import { QUESTION_OVERDUE_MS, WAITS_FOR_OPERATOR } from '../question-places.js';
+import { closedAskMessage } from '../slack-request.js';
 import { slackRecordKey, type SlackThreadRecord } from '../slack-threads.js';
 import { SLACK_HOST, SlackApiError, type SlackDirectMessage } from '../slack-web-api.js';
 
@@ -55,6 +56,8 @@ let logs: string[];
 let reads: string[];
 let duringRead: () => Promise<void>;
 let tied: TiedWork[] | Error;
+/** The setting. */
+let showsQuestions: boolean | Error;
 
 const thread = (overrides: Partial<SlackThreadRecord>, channel = 'C1', threadTs = '1700000000.000100'): SlackThreadRecord => ({
   key: slackRecordKey('T1', channel, threadTs)!, installationId: 'T1', channel, threadTs, requestedBy: ALICE, projectKey: 'myn',
@@ -67,6 +70,14 @@ const pass = async (records: SlackThreadRecord[], count = 1): Promise<void> => {
     clock += 10_000;
     await watch.pass(records);
   }
+};
+/** Passes on both sides of the moment when what was asked first is overdue. */
+const overdue = async (records: SlackThreadRecord[]): Promise<void> => {
+  clock = NOW + QUESTION_OVERDUE_MS - 10_000;
+  await pass(records);
+  expect(lines).toEqual([]);
+  clock += 10_000;
+  await pass(records, 2);
 };
 const all = (): Promise<SlackAskRecord[]> => store.all();
 const states = async (): Promise<string[]> => (await all()).map((ask) => ask.state);
@@ -113,7 +124,7 @@ function open(): void {
   };
   const log = (line: string): void => void logs.push(line);
   asks = new SlackAsks({ store, api, installs, sources, now: () => clock, log });
-  watch = new SlackAskWatch({ store, asks, api, installs, sources, now: () => clock, newId: () => `ask-${(ids += 1)}`, log, tied: async () => { if (tied instanceof Error) throw tied; return tied; } });
+  watch = new SlackAskWatch({ store, asks, api, installs, sources, now: () => clock, newId: () => `ask-${(ids += 1)}`, log, showsQuestions: () => { if (showsQuestions instanceof Error) throw showsQuestions; return showsQuestions; }, tied: async () => { if (tied instanceof Error) throw tied; return tied; } });
 }
 let ids = 0;
 
@@ -126,6 +137,7 @@ beforeEach(async () => {
   [clock, calls, ids] = [NOW, 0, 0];
   duringRead = async () => undefined;
   tied = [];
+  showsQuestions = false;
   resetGivenAnswers();
   open();
 });
@@ -142,17 +154,18 @@ describe('what is sent', () => {
     ['a permission of a planner', 'planning-pan-1', PROMPT, { issue: run() }, 'PAN-1 asks for permission'],
     ['a question of a conversation', 'otter', QUESTION, { conversation: chat() }, 'Your conversation has a question.'],
     ['a permission of a conversation', 'otter', PROMPT, { conversation: chat() }, 'Your conversation asks for permission'],
-  ])('%s becomes one DM and one thread line', async (_label, name, ask, record, headline) => {
+  ])('%s becomes one DM, and its thread hears one sentence when it is overdue', async (_label, name, ask, record, headline) => {
     waiting[name] = [ask];
     await pass([thread(record)], 3);
+    await overdue([thread(record)]);
     expect(directs.map(({ user }) => user)).toEqual([ALICE]);
     expect(directs[0]!.message.headline).toContain(headline);
     expect(directs[0]!.message.buttons.length).toBeGreaterThan(0);
-    expect(lines).toEqual([{ channel: 'C1', threadTs: '1700000000.000100', text: SLACK_TEXT.asked }]);
+    expect(lines).toEqual([{ channel: 'C1', threadTs: '1700000000.000100', text: WAITS_FOR_OPERATOR }]);
     expect(await states()).toEqual(['open']);
   });
 
-  it('later asks of the same subject post no line, and another subject posts its own', async () => {
+  it('the thread hears of one ask of a subject, and of another subject too', async () => {
     waiting['agent-pan-1'] = [QUESTION, CHANNEL];
     const record = thread({ issue: run(), conversation: chat() });
     await pass([record]);
@@ -160,6 +173,7 @@ describe('what is sent', () => {
     waiting['otter'] = [QUESTION];
     await pass([record], 3);
     expect(directs).toHaveLength(4);
+    await overdue([record]);
     expect(lines).toHaveLength(2);
   });
 
@@ -172,24 +186,31 @@ describe('what is sent', () => {
 
   it('a DM task gets no thread line', async () => {
     waiting['otter'] = [QUESTION];
-    await pass([thread({ conversation: chat() }, 'D7')], 2);
+    const records = [thread({ conversation: chat() }, 'D7')];
+    await pass(records, 2);
+    showsQuestions = true;
+    clock += QUESTION_OVERDUE_MS;
+    await pass(records, 2);
     expect(directs).toHaveLength(1);
     expect(lines).toEqual([]);
   });
 
   it('the thread of the newest of two starts of one agent gets the line', async () => {
     waiting['agent-pan-1'] = [QUESTION];
-    await pass([thread({ issue: run(ALICE, NOW + 5) }), thread({ issue: run(ALICE, NOW) }, 'C2')], 2);
+    const records = [thread({ issue: run(ALICE, NOW + 5) }), thread({ issue: run(ALICE, NOW) }, 'C2')];
+    await pass(records, 2);
+    await overdue(records);
     expect(directs).toHaveLength(1);
     expect(lines.map(({ channel }) => channel)).toEqual(['C1']);
   });
 
   it('what the work of somebody else asks goes to the owner, and their thread or direct message says so (PAN-7881)', async () => {
     waiting = { 'agent-pan-1': [QUESTION, CHANNEL], otter: [PROMPT] };
-    await pass([thread({ issue: run(BOB) }), thread({ conversation: chat(BOB) }, 'D7')], 3);
+    const records = [thread({ issue: run(BOB) }), thread({ conversation: chat(BOB) }, 'D7')];
+    await pass(records, 3);
     expect(directs.map(({ user }) => user)).toEqual([ALICE, ALICE, ALICE]);
-    const text = 'Overdeck asked Alice in a direct message.';
-    expect(lines.map(({ channel, text: line }) => [channel, line])).toEqual([['C1', text], ['D7', text]]);
+    await overdue(records);
+    expect(lines.map(({ channel, text }) => [channel, text])).toEqual([['C1', WAITS_FOR_OPERATOR], ['D7', WAITS_FOR_OPERATOR]]);
   });
 
   it('a change of owner shows no question: the ask is closed there, and the owner gets it (PAN-7881)', async () => {
@@ -203,6 +224,8 @@ describe('what is sent', () => {
     expect(edits).toEqual([closedAskMessage('PAN-1', 'elsewhere')]);
     expect(directs.map(({ user }) => user)).toEqual([BOB, ALICE]);
     expect((await all()).map(({ person, state }) => [person, state])).toEqual([[BOB, 'closed'], [ALICE, 'open']]);
+    clock += QUESTION_OVERDUE_MS;
+    await pass(records, 2);
     expect(lines).toHaveLength(1);
   });
 
@@ -224,8 +247,9 @@ describe('what cannot be sent', () => {
     owner = null;
     waiting['agent-pan-1'] = [QUESTION, CHANNEL, PROMPT];
     await pass([thread({ issue: run() })], 4);
+    await overdue([thread({ issue: run() })]);
     expect(directs).toEqual([]);
-    expect(lines.map(({ text }) => text)).toEqual([SLACK_TEXT.askUnreachable]);
+    expect(lines.map(({ text }) => text)).toEqual([WAITS_FOR_OPERATOR]);
     expect(await states()).toEqual(['closed', 'closed', 'closed']);
   });
 
@@ -233,8 +257,10 @@ describe('what cannot be sent', () => {
     failure.direct = REFUSED;
     waiting['agent-pan-1'] = [PROMPT];
     await pass([thread({ issue: run() })], 3);
+    expect(calls).toBe(1);
+    await overdue([thread({ issue: run() })]);
     expect(calls).toBe(2);
-    expect(lines.map(({ text }) => text)).toEqual([SLACK_TEXT.askUnreachable]);
+    expect(lines.map(({ text }) => text)).toEqual([WAITS_FOR_OPERATOR]);
     failure.direct = null;
     waiting['agent-pan-1'] = [];
     await pass([thread({ issue: run() })]);
@@ -263,13 +289,16 @@ describe('what cannot be sent', () => {
     waiting['otter'] = [QUESTION];
     failure.direct = BUSY;
     await pass([thread({ conversation: chat() })], SLACK_ASK_MAX_ATTEMPTS + 5);
-    expect(calls).toBe(SLACK_ASK_MAX_ATTEMPTS + 1);
-    expect(lines.map(({ text }) => text)).toEqual([SLACK_TEXT.askUnreachable]);
+    expect(calls).toBe(SLACK_ASK_MAX_ATTEMPTS);
+    await overdue([thread({ conversation: chat() })]);
+    expect(lines.map(({ text }) => text)).toEqual([WAITS_FOR_OPERATOR]);
   });
 
   it('a thread line waits for Slack, and is given up after a refusal', async () => {
     waiting['otter'] = [QUESTION];
     failure.line = BUSY;
+    await pass([thread({ conversation: chat() })]);
+    clock += QUESTION_OVERDUE_MS;
     await pass([thread({ conversation: chat() })], 2);
     expect((await all())[0]!.line).toBe('asked');
     failure.line = REFUSED;
@@ -518,5 +547,110 @@ describe('a conversation that a channel is connected to (PAN-8481)', () => {
     tied = new Error('unreadable');
     await pass([thread({ conversation: chat() })]);
     expect(directs).toHaveLength(1);
+  });
+});
+
+describe('what others read in the thread (PAN-8481)', () => {
+  const records = [thread({ issue: run() })];
+
+  it('nothing when the question was answered before it was overdue', async () => {
+    waiting['agent-pan-1'] = [QUESTION];
+    await pass(records, 2);
+    clock = NOW + QUESTION_OVERDUE_MS - 60_000;
+    waiting['agent-pan-1'] = [];
+    await pass(records, 2);
+    clock += QUESTION_OVERDUE_MS;
+    await pass(records, 3);
+    expect(lines).toEqual([]);
+    expect((await all())[0]).toMatchObject({ state: 'closed', line: null });
+  });
+
+  it('nothing of a question that could not be sent and was answered in Overdeck', async () => {
+    owner = null;
+    waiting['agent-pan-1'] = [QUESTION];
+    await pass(records, 2);
+    waiting['agent-pan-1'] = [];
+    await pass([]);
+    clock += QUESTION_OVERDUE_MS;
+    await pass(records, 2);
+    expect(lines).toEqual([]);
+  });
+
+  it('exactly one sentence, without the question or the command, also after a restart', async () => {
+    waiting['agent-pan-1'] = [QUESTION, PROMPT];
+    await pass(records);
+    open();
+    clock = NOW + QUESTION_OVERDUE_MS + 60_000;
+    await pass(records);
+    open();
+    await pass(records, 3);
+    expect(lines).toEqual([{ channel: 'C1', threadTs: '1700000000.000100', text: WAITS_FOR_OPERATOR }]);
+  });
+
+  it('the sentence waits while nobody can read whether the question is still open', async () => {
+    waiting['agent-pan-1'] = [QUESTION];
+    await pass(records);
+    clock += QUESTION_OVERDUE_MS;
+    waiting['agent-pan-1'] = new Error('unreadable');
+    await pass(records, 2);
+    expect(lines).toEqual([]);
+    waiting['agent-pan-1'] = [QUESTION];
+    await pass(records);
+    expect(lines).toHaveLength(1);
+  });
+
+  it('a later question of the same work is not announced again, and one after a quick answer is', async () => {
+    waiting['agent-pan-1'] = [QUESTION];
+    await pass(records);
+    waiting['agent-pan-1'] = [{ ...QUESTION, ref: 'toolu_2' }];
+    await pass(records, 2);
+    clock += QUESTION_OVERDUE_MS;
+    await pass(records);
+    expect(lines).toHaveLength(1);
+    waiting['agent-pan-1'] = [{ ...QUESTION, ref: 'toolu_3' }];
+    await pass(records);
+    clock += QUESTION_OVERDUE_MS;
+    await pass(records);
+    expect(lines).toHaveLength(1);
+  });
+
+  it('a line that waits since before the update keeps to the 4 hours', async () => {
+    waiting['agent-pan-1'] = [QUESTION];
+    await pass(records);
+    await store.update('ask-1', (ask) => ({ ...ask!, line: 'asked' }), clock);
+    open();
+    await overdue(records);
+    expect(lines).toHaveLength(1);
+  });
+
+  it('the thread of a connected channel gets the sentence for a message, and none without one', async () => {
+    tied = [{ conversation: 'otter', installationId: 'T1', place: 'C9', tieId: 'tie-1', messageId: 'm-1', thread: '1700000000.000900' }, { conversation: 'badger', installationId: 'T1', place: 'C8', tieId: 'tie-2', messageId: null, thread: null }];
+    waiting = { otter: [QUESTION], badger: [QUESTION] };
+    await pass([]);
+    await overdue([]);
+    expect(directs).toHaveLength(2);
+    expect(lines).toEqual([{ channel: 'C9', threadTs: '1700000000.000900', text: WAITS_FOR_OPERATOR }]);
+  });
+
+  it('with the setting, each question stands there once with its options, and never a command', async () => {
+    showsQuestions = true;
+    waiting['agent-pan-1'] = [{ ...QUESTION, questions: [{ question: 'Which confidential database, <!channel>?', header: '', multiSelect: false, options: [...OPTIONS, { label: 'SQLite', description: 'One file' }] }] }, PROMPT];
+    await pass(records, 3);
+    expect(lines.map(({ text }) => text)).toEqual(['Which confidential database, <\u200b!channel>?\n\n- Postgres\n- SQLite: One file\n\nOnly Alice can answer this.']);
+    clock += QUESTION_OVERDUE_MS;
+    await pass(records, 2);
+    // The permission request is overdue, and its thread hears only that.
+    expect(lines.slice(1).map(({ text }) => text)).toEqual([WAITS_FOR_OPERATOR]);
+    waiting['agent-pan-1'] = [{ ...QUESTION, ref: 'toolu_2' }];
+    await pass(records, 2);
+    expect(lines).toHaveLength(3);
+    expect(lines[2]!.text).toContain('Only Alice can answer this.');
+  });
+
+  it('a setting that cannot be read shows nothing', async () => {
+    showsQuestions = new Error('config.yaml');
+    waiting['agent-pan-1'] = [QUESTION];
+    await pass(records, 2);
+    expect(lines).toEqual([]);
   });
 });

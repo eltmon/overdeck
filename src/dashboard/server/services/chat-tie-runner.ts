@@ -23,9 +23,9 @@
  *    A message that its idle conversation does not show after 5 minutes is lost, as in rule 3.
  *    A turn that ended at a question for the operator, which the conversation asked without stopping, has no answer
  *    while that question is open, and waits like one that a question holds (PAN-8481).
- *    A conversation that works says nothing, however long it takes (PAN-8484). "Waits for its operator" is the
- *    question's one status line (`chat-status-line.ts`, PAN-8249). It is deleted as soon as the conversation goes
- *    on, before the answer is posted. Every other line is a post of its own.
+ *    A conversation that works says nothing, however long it takes (PAN-8484), and neither does one that waits for its
+ *    operator: the ask watch tells the place when that is long overdue (`chat-ask-watch.ts`, PAN-8481). A status line
+ *    from before that, which says so, is deleted as soon as the conversation goes on.
  *    The answer to an approved message is offered to the approval gate first (PAN-7881). When the owner
  *    wants to see it before anybody else, the gate keeps it and posts it later.
  *    The end of a message that opened its thread (`asked`) is posted in the place itself, below a line that
@@ -115,7 +115,7 @@ export interface ChatTieRunnerDeps {
   readonly fileDoors: Pick<ChatFileDoors, 'toConversation'>;
   readonly answerFiles: AnswerFiles;
   /** The one status line of a question; the approval gate writes to the same one. */
-  readonly status: Pick<ChatStatusLines, 'show' | 'shown' | 'clear'>;
+  readonly status: Pick<ChatStatusLines, 'shown' | 'clear'>;
   /** 👍 on the message in its place, when the conversation has read it (PAN-8485). */
   readonly reactions: Pick<ChatReactions, 'startsWhen'>;
   now(): number;
@@ -540,7 +540,6 @@ export class ChatTieRunner {
       await this.close(job, 'gaveUp');
       return false;
     }
-    if (turn === 'pending') await this.showOperator(job);
     return true;
   }
 
@@ -729,20 +728,7 @@ export class ChatTieRunner {
     return true;
   }
 
-  /** Says in the question's status line that the conversation waits for its operator. Once more does nothing. */
-  private async showOperator(job: Job): Promise<void> {
-    const status = 'needsOperator';
-    const current = (await this.deps.ties.messages()).find(({ message }) => message.id === job.message.id)?.message;
-    if (current === undefined || current.told.includes(status) || current.told.includes('stillWorking')) return;
-    if (!(await this.introduce(job))) return;
-    const shown = await this.attempt(job, status, (port) =>
-      withNetworkLane('pulse', () => this.deps.status.show(this.questionOf(job), status, tieText(status, port.name.place), this.statusPost(port, job))),
-    );
-    // Else every pass would try it again.
-    if (shown === 'refused') await this.deps.ties.change(current, { told: [...current.told, status] });
-  }
-
-  /** The conversation goes on, so nobody has to act any more. */
+  /** The conversation goes on, so a line from before PAN-8481 that it waits for its operator is over. */
   private async clearOperator(job: Job): Promise<void> {
     const port = this.ports.get(job.tie.provider);
     if (port === undefined || this.enabled.get(job.tie.provider) !== true || port.resting()) return;
@@ -774,7 +760,7 @@ export class ChatTieRunner {
     return this.attempt(job, post.what, (port) => this.send(port, job, post, thread));
   }
 
-  /** One try of what `post` and `showOperator` send, with the checks before it and the count of its failures. */
+  /** One try of a post, with the checks before it and the count of its failures. */
   private async attempt({ message, tie }: Job, what: string, send: (port: ChatTiePort) => Promise<void>): Promise<boolean | 'refused'> {
     const { provider } = tie;
     const port = this.ports.get(provider);

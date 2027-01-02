@@ -5,20 +5,22 @@
  * message, so neither the writer's name nor their words may stand there. It carries the message's id,
  * which finds the answer later (`chat-tie-answer.ts`).
  *
- * `needsOperator` is shown in the one status line of a question (`chat-status-line.ts`, PAN-8249). Every other line is
- * a post of its own. A message that waits for its turn, or that the conversation works on, has no line (PAN-8484), and of
+ * `needsOperator` was shown in the one status line of a question (`chat-status-line.ts`, PAN-8249) until PAN-8481: now the
+ * ask watch posts that sentence when a question is long overdue. Stored messages can still have the word. Every line is a
+ * post of its own. A message that waits for its turn, or that the conversation works on, has no line (PAN-8484), and of
  * an answer that waits for the owner the gate tells (`approval-answer-line.ts`).
  */
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
 import { ASK_OPERATOR_PRIVATELY, CHAT_TEXT, filesSentence, quoteParts, requestText, type ChatName } from './chat-request.js';
 import { FILE_TEXT_KB } from './google-chat-file-text.js';
 import { memberText } from './linear-agent-api.js';
+import { WAITS_FOR_OPERATOR } from './question-places.js';
 
 export const TIE_TEXT = {
   intro: (place: string) =>
     `This ${place} is connected to one conversation in Overdeck. Overdeck reads only messages that mention it, and the answers come from that conversation. Messages of anybody but its owner wait for the owner's approval.`,
   quote: 'The message you quoted was not passed on. Write what matters in your own message.',
-  needsOperator: 'The conversation waits for its operator. Your message is not lost.',
+  needsOperator: WAITS_FOR_OPERATOR,
   mixed: 'Something else was written in the conversation during this turn, so the answer is not posted here. Mention Overdeck again if you need it.',
   /** The conversation is asked to send that answer itself (PAN-8465). */
   mixedAsked:

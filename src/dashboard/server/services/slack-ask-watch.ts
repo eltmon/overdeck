@@ -9,7 +9,7 @@ import type { IntegrationInstalls } from './integration-installs.js';
 import { gaveNoAnswer } from './linear-command-run.js';
 import { SLACK_ASK_LOG_TAG, type SlackAskRecord, type SlackAskStore } from './slack-ask-store.js';
 import type { SlackAsks } from './slack-asks.js';
-import { askMessageOf, SLACK_TEXT } from './slack-request.js';
+import { askMessageOf, safeAnswer } from './slack-request.js';
 import type { SlackThreadRecord } from './slack-threads.js';
 import { isSlackTransient, type SlackWebApi } from './slack-web-api.js';
 
@@ -25,6 +25,7 @@ export interface SlackAskWatchDeps {
   readonly sources: Pick<ChatAskSources, 'read'>;
   /** The conversations that channels are connected to (PAN-8481). */
   tied?(): Promise<readonly TiedWork[]>;
+  showsQuestions?(): boolean;
   now(): number;
   newId(): string;
   log(line: string): void;
@@ -34,7 +35,6 @@ function sendPort(api: SlackAskWatchDeps['api']): ChatAskSendPort<SlackAskRecord
   return {
     provider: 'slack',
     logTag: SLACK_ASK_LOG_TAG,
-    texts: SLACK_TEXT,
     newRecord: (shared, { key, channel, threadTs }) => ({ ...shared, thread: { key, channel, threadTs }, dm: null }),
     tiedRecord: (shared, work) => ({ ...shared, thread: { key: tiedThreadKey(work), channel: work.place, threadTs: work.thread }, dm: null }),
     inDirect: ({ thread, startedByOther }) => thread.channel.startsWith('D') && !startedByOther,
@@ -42,8 +42,8 @@ function sendPort(api: SlackAskWatchDeps['api']): ChatAskSendPort<SlackAskRecord
       const channel = await api.openDirect(installationId, person);
       return { channel, ts: await api.postDirect(installationId, channel, askMessageOf(view)) };
     },
-    async postLine({ installationId, thread: { channel, threadTs } }, text) {
-      if (threadTs !== null) await api.post(installationId, { channel, threadTs, text });
+    async postLine({ installationId, thread: { channel, threadTs } }, post) {
+      if (threadTs !== null) await api.post(installationId, { channel, threadTs, ...('markdown' in post ? { markdown: safeAnswer(post.markdown) } : post) });
     },
     isTransient: isSlackTransient,
     notReached: gaveNoAnswer,
