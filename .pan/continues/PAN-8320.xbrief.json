@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8320",
   "created": "2027-01-02T07:02:35.311Z",
-  "updated": "2027-01-02T07:12:39.520Z",
+  "updated": "2027-01-02T07:12:40.447Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -86,6 +86,11 @@
     "made-so-far.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T07:12:39.520Z"
+    },
+    "first-hour": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8320",
+      "claimedAt": "2027-01-02T07:12:40.447Z"
     }
   }
 }
