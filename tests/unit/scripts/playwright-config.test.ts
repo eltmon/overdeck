@@ -15,10 +15,10 @@ afterEach(() => {
   while (homes.length > 0) rmSync(homes.pop()!, { recursive: true, force: true })
 })
 
-async function loadConfig(): Promise<{ workers?: number; globalSetup?: string }> {
+async function loadConfig(): Promise<{ workers?: number; globalSetup?: string; expect?: { timeout?: number } }> {
   vi.resetModules()
   const { default: config } = await import('../../../src/dashboard/frontend/playwright.config.js')
-  return config as { workers?: number; globalSetup?: string }
+  return config as { workers?: number; globalSetup?: string; expect?: { timeout?: number } }
 }
 
 describe('playwright.config.ts worker cap (PAN-7024)', () => {
@@ -54,6 +54,14 @@ describe('playwright.config.ts worker cap (PAN-7024)', () => {
     const config = await loadConfig()
     expect(config.workers).toBeUndefined()
     expect(config.globalSetup).toBe('../../../tests/playwright-global-setup.ts')
+  })
+
+  it('gives expect 15 s on CI and 5 s locally', async () => {
+    vi.stubEnv('CI', 'true')
+    expect((await loadConfig()).expect?.timeout).toBe(15_000)
+
+    vi.stubEnv('CI', undefined)
+    expect((await loadConfig()).expect?.timeout).toBe(5_000)
   })
 
   it('a real local run waits for a slot and says why', async () => {
