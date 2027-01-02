@@ -1,0 +1,128 @@
+{
+  "version": "1",
+  "issueId": "PAN-8476",
+  "created": "2027-01-02T00:45:07.120Z",
+  "updated": "2027-01-02T01:18:56.717Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2027-01-02T00:45Z] verification-gate → FAILED — seq 1",
+      "timestamp": "2027-01-02T00:45:07.120Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2027-01-02T00:46Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2027-01-02T00:46:31.119Z"
+    }
+  ],
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2027-01-02T00:45:07Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-8476 (attempt 1/3):\n\nFailed check: vbrief-ac\n\nAcceptance criteria check FAILED — 17/17 AC incomplete:\n\n### A failed start keeps its cause and turns it into one sentence (5/5 incomplete)\n  - [ ] Given a Codex host whose file is missing, the card line says that a part of Overdeck is missing and to install Overdeck again, and the details hold the error of Node\n  - [ ] Given an unknown exit, the line says that the tool stopped before it was ready and the details return its last output\n  - [ ] Given a start that failed, after a restart of Overdeck the wait returns the same line and details from spawn_error\n  - [ ] Given output that holds an API key or a bearer token, the details show it redacted\n  - [ ] Given a final cause, the driver starts the tool once and not three times; given another cause, it still tries three times\n\n### The card shows the reason, what to do, and the details (3/3 incomplete)\n  - [ ] Given details, the card renders a \"Show details\" button that opens and closes the text; without details there is no such button\n  - [ ] Given a screen of 390 px and a long line in the details, the card shows a box that scrolls by itself, and the page does not scroll sideways\n  - [ ] Given the command npm run lint:docs, it passes with the new text in docs/DASHBOARD-ARCHITECTURE.md and the entry changelog.d/pan-8476.md\n\n### Overdeck does not start Codex with a file that it cannot read (2/2 incomplete)\n  - [ ] Given any config.toml that initCodexHome writes for a home folder with a space, \"ö\", a quote and backslashes, the TOML parser reads back the same paths\n  - [ ] Given a config text that does not parse, initCodexHome throws an error that names config.toml and starts nothing\n\n### The clean-up after a failed start works on Windows (3/3 incomplete)\n  - [ ] Given a process whose recorded parent started after it, the parser returns no parent for it\n  - [ ] Given the platform win32, readProcessTable calls PowerShell and returns rows, and it does not call ps\n  - [ ] Given a launcher path with forward slashes, the conversation's own process is found and another conversation's is not\n\n### The real Codex on a real Windows reads the file, and a real account was tried (4/4 incomplete)\n  - [ ] The job with the real codex.exe passes for a user folder with a space and \"ö\", with the notify hook in config.toml\n  - [ ] Given a missing codex-app-server-host.js, the API returns the line that a part of Overdeck is missing, and Try again starts the conversation after the repair\n  - [ ] The log of the trial contains no \"spawn ps ENOENT\"\n  - [ ] docs/WINDOWS.md returns an honest row for each step with a real account: start, answer, stop and resume\n\n## REQUIRED: Complete all acceptance criteria BEFORE resubmitting\n\n1. Review the incomplete AC above\n2. Implement the missing requirements and write tests\n3. Commit each finished item with the trailer `Item: <item-id>` and push the feature branch\n4. Record each finished item and its criteria with `pan task done PAN-8476 <item-id> <item-id>.ac1 …` — it checks the pushed `Item:` trailer; never hand-edit spec or continue files\n5. ONLY THEN resubmit: pan review request PAN-8476 -m \"Completed acceptance criteria\"\n\nDo NOT resubmit until all AC are completed."
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2027-01-02T00:46:31Z",
+      "markdownBody": "# CodeRabbit findings for PAN-8476 (PR #8488)\n\nCodeRabbit posted 4 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5119802531 · src/lib/overdeck/conversation-processes.ts:95 [Minor]: Do not treat every command line that names `launcher.sh` as a runtime process\n  https://github.com/eltmon/overdeck/pull/8488#discussion_r5119802531\n- Thread 5119802537 · src/lib/overdeck/start-failure.ts:65 [Minor]: Sensitive Data Exposure\n  https://github.com/eltmon/overdeck/pull/8488#discussion_r5119802537\n- Thread 5119802544 · src/lib/overdeck/start-failure.ts:93 [Minor]: Do not let unrelated output mark a start as a missing Overdeck component\n  https://github.com/eltmon/overdeck/pull/8488#discussion_r5119802544\n- Thread 5119802551 · src/lib/runtimes/codex.ts:74 [Major]: Sensitive Data Exposure\n  https://github.com/eltmon/overdeck/pull/8488#discussion_r5119802551\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8488/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-8476 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #8488 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ],
+  "items": {
+    "start-failure-reason": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "start-failure-reason.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "start-failure-reason.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "start-failure-reason.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "start-failure-reason.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "start-failure-reason.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "start-failure-card": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "start-failure-card.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "start-failure-card.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "start-failure-card.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "codex-start-checks": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "codex-start-checks.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "codex-start-checks.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "windows-process-cleanup": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "windows-process-cleanup.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "windows-process-cleanup.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "windows-process-cleanup.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "windows-real-codex-trial": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "windows-real-codex-trial.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "windows-real-codex-trial.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "windows-real-codex-trial.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    },
+    "windows-real-codex-trial.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:18:56.716Z"
+    }
+  }
+}
