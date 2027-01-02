@@ -507,6 +507,7 @@ export async function setLook(page: Page, theme: string, dark: boolean): Promise
     document.documentElement.dataset.theme = name;
     document.documentElement.classList.toggle('dark', isDark);
     document.body.getBoundingClientRect(); // the layout asks for the font
+    if (![...document.fonts].some(({ status }) => status === 'loading')) return;
     await document.fonts.ready;
     await new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
   }, [theme, dark] as const);
