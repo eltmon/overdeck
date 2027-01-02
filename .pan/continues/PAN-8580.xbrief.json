@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8580",
   "created": "2027-01-02T15:37:40.582Z",
-  "updated": "2027-01-02T15:37:40.582Z",
+  "updated": "2027-01-02T15:43:34.799Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "grok-gemini-refusal": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8580",
-      "claimedAt": "2027-01-02T15:37:40.582Z"
+      "claimedAt": "2027-01-02T15:37:40.582Z",
+      "doneAt": "2027-01-02T15:43:34.799Z"
+    },
+    "grok-gemini-refusal.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T15:43:34.799Z"
+    },
+    "grok-gemini-refusal.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T15:43:34.799Z"
+    },
+    "grok-gemini-refusal.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T15:43:34.799Z"
+    },
+    "grok-gemini-refusal.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T15:43:34.799Z"
     }
   }
 }
