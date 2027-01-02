@@ -252,6 +252,17 @@ describe('tickConflictRepair', () => {
     expect(conflictEntries()[1].data).toEqual({ head: 'aaaa1111', reason: 'conflict survived one repair attempt' });
   });
 
+  it('sends nothing for a head whose conflict message still waits for memory (PAN-8472)', async () => {
+    approve();
+    appendPipelineEntry(workspace, { type: 'feedback.waiting', issueId: ISSUE, data: { kind: 'conflict', head: HEAD_A.slice(0, 8) } });
+    const { deps, deliver, resolveTarget } = makeDeps();
+
+    expect(await tickConflictRepair(deps)).toEqual([]);
+
+    expect(resolveTarget).not.toHaveBeenCalled();
+    expect(deliver).not.toHaveBeenCalled();
+  });
+
   it('journals nothing and raises nothing while the agent waits for memory, and asks again (PAN-8472)', async () => {
     approve();
     const resolveTarget = vi.fn(async () => ({ waitsForMemory: true, reason: 'too little memory' }) as const);

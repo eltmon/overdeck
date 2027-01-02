@@ -28,7 +28,7 @@ import { deliverRepair } from './conflict-repair.js';
 import type { DeaconTickContext } from './deacon-tick-context.js';
 import { recordFeedbackDelivered, recordFeedbackUndelivered, type VerdictFeedbackKind } from './feedback-delivery-record.js';
 import { resolveIssueFeedbackTarget, type IssueFeedbackTarget } from './feedback-target.js';
-import { readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
+import { appendPipelineEntry, readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
 import { feedbackHead, hasOneRepository, movedOn, readPrLocally, settledByPr } from './undelivered-feedback-patrol.js';
 import { VERIFICATION_STUCK_PAUSE_PREFIX } from './verification-escalation.js';
 
@@ -90,6 +90,7 @@ export function __resetWaitingFeedbackForTests(): void {
 const textOf = (value: unknown): string | null => typeof value === 'string' && value !== '' ? value : null;
 
 function endsWait(later: PipelineJournalEntry, kind: VerdictFeedbackKind): boolean {
+  if (kind === 'conflict' && (later.type === 'conflict.repair-requested' || later.type === 'conflict.repair-escalated')) return true;
   return movedOn(later, kind) || (later.type === 'feedback.undelivered' && later.data?.['kind'] === kind);
 }
 
@@ -149,7 +150,12 @@ async function attempt(waiting: WaitingCase, deps: WaitingFeedbackDeps): Promise
     if ('needsYou' in target) return fail(target.reason);
     const outcome = await deps.deliver(target.agentId, waiting.message, dedupKey, MESSAGE_SOURCE[kind]);
     if (!outcome.delivered) return fail(`Feedback delivery to ${target.agentId} failed: ${outcome.reason ?? 'delivery was not accepted'}`);
-    recordFeedbackDelivered(workspacePath, { issueId, kind, dedupKey, agentId: target.agentId, source, details });
+    // The conflict patrol counts its own entry type, so a conflict message is journaled as that.
+    if (kind === 'conflict') {
+      appendPipelineEntry(workspacePath, { type: 'conflict.repair-requested', issueId, source, data: { ...details, agentId: target.agentId } });
+    } else {
+      recordFeedbackDelivered(workspacePath, { issueId, kind, dedupKey, agentId: target.agentId, source, details });
+    }
     return `${ROUTINE}: delivered ${name} to ${target.agentId}`;
   } catch (err) {
     return fail(`Feedback delivery failed: ${err instanceof Error ? err.message : String(err)}`);

@@ -174,6 +174,34 @@ describe('deliverWaitingFeedback', () => {
     expect(deps.deliver).not.toHaveBeenCalled();
   });
 
+  it('journals a delivered conflict message as the repair the conflict patrol counts', async () => {
+    recordFeedbackWaiting(workspaceOf('PAN-1'), {
+      issueId: 'PAN-1', kind: 'conflict', dedupKey: 'conflict-repair:pan-1:abcdef12', message: 'Message for PAN-1',
+      reason: 'too little memory', source: 'merge-conflict-feedback', details: { head: 'abcdef12', conflictPaths: [] },
+    });
+    const deps = makeDeps();
+
+    await patrol(deps);
+    await patrol(deps);
+
+    expect(deps.deliver).toHaveBeenCalledExactlyOnceWith('agent-pan-1', 'Message for PAN-1', 'conflict-repair:pan-1:abcdef12', 'conflict-repair');
+    expect(entriesOf('PAN-1', 'feedback.delivered')).toEqual([]);
+    expect(entriesOf('PAN-1', 'conflict.repair-requested')).toEqual([expect.objectContaining({
+      data: { head: 'abcdef12', conflictPaths: [], agentId: 'agent-pan-1' },
+    })]);
+  });
+
+  it('sends no waiting conflict message once another path sent one', async () => {
+    recordFeedbackWaiting(workspaceOf('PAN-1'), {
+      issueId: 'PAN-1', kind: 'conflict', dedupKey: 'k', message: 'Message for PAN-1', reason: 'too little memory', source: 'merge-conflict-feedback',
+    });
+    journal('PAN-1', 'conflict.repair-requested', { head: 'abcdef12' });
+    const deps = makeDeps();
+
+    expect(await patrol(deps)).toEqual([]);
+    expect(deps.deliver).not.toHaveBeenCalled();
+  });
+
   it('keeps the verification stuck pause when it asks for the agent of a verification message', async () => {
     wait('PAN-1', 'verification');
     const deps = makeDeps({ resolveTarget: vi.fn(async () => WAITS) });

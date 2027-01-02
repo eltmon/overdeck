@@ -322,6 +322,21 @@ async function dispatchRepair(
 }
 
 /**
+ * PAN-8472: whether a conflict message for this head still waits for memory
+ * (`deliverWaitingFeedback` sends it, so no other path may).
+ */
+export function conflictMessageWaits(entries: readonly PipelineJournalEntry[], head: string): boolean {
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const { type, data } = entries[index]!;
+    if (type === 'feedback.waiting' && data?.kind === 'conflict') return data.head === head;
+    if (type === 'conflict.repair-requested' || type === 'conflict.repair-escalated') return false;
+    if (type === 'review.requested' || type === 'verification.started' || type === 'merge.completed') return false;
+    if (type === 'feedback.undelivered' && data?.kind === 'conflict') return false;
+  }
+  return false;
+}
+
+/**
  * FR-7: the agent pushed a repair but never asked for review, so the moved
  * head sits approved-by-nobody. Once the repair is old enough, ask the guarded
  * door once; the door journals `review.requested`, which ends the backstop.
@@ -388,7 +403,7 @@ async function tickIssue(d: Resolved, issueId: string, workspacePath: string): P
 
   const head = gate.facts.headSha.slice(0, 8);
   const { repairs, escalations } = entriesForHead(entries, head);
-  if (escalations.length > 0) return null;
+  if (escalations.length > 0 || conflictMessageWaits(entries, head)) return null;
   const repairedAt = repairs.length === 0 ? null : Date.parse(repairs[repairs.length - 1].at);
   if (repairedAt === null || d.now() - repairedAt >= CONFLICT_REPAIR_GRACE_MS) {
     const now = await confirmed(d, issueId, (fresh) => fresh.conflicting && fresh.facts.headSha === gate.facts.headSha);
