@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8473",
   "created": "2027-01-02T04:16:29.847Z",
-  "updated": "2027-01-02T04:21:05.722Z",
+  "updated": "2027-01-02T04:21:06.368Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "fly-prices.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T04:21:05.722Z"
+    },
+    "editor-button": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8473",
+      "claimedAt": "2027-01-02T04:21:06.368Z"
     }
   }
 }
