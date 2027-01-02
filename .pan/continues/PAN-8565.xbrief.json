@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8565",
   "created": "2027-01-02T13:30:44.836Z",
-  "updated": "2027-01-02T13:31:43.150Z",
+  "updated": "2027-01-02T13:31:52.459Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "xai-model.ac3": {
       "status": "completed",
       "doneAt": "2027-01-02T13:31:43.150Z"
+    },
+    "beta-access": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8565",
+      "claimedAt": "2027-01-02T13:31:52.459Z"
     }
   }
 }
