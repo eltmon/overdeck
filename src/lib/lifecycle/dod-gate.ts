@@ -13,6 +13,7 @@ import type { ProjectConfig } from '../projects.js';
 import { splitProjectOf } from '../projects/issues-repo.js';
 import { DEPLOY_PROBE_TIMEOUT_MS, readHealthWithRetry } from './dod-deploy-probe.js';
 import { issueRunsTestsOnCi } from '../cloister/verification-tests-mode.js';
+import { strikeMergedByPerson } from '../cloister/strike-person-merges.js';
 import { checksOutcome } from './dod-checks-outcome.js';
 import { PullRequestReadError, readPullRequestWithRetry } from './dod-pr-read.js';
 import {
@@ -93,6 +94,8 @@ export interface DodStatusRowDeps {
   readReviewFacts?: (issueId: string, pr: IssuePullRequestData) => Promise<PrFacts>;
   /** PAN-7597: whether the project's tests run on CI, so that the test job alone decides row 2. */
   testsOnCi?: (issueId: string) => boolean;
+  /** PAN-8472: whether a person merged the strike's pull request with the Merge button. */
+  mergedByPerson?: (issueId: string, prNumber: number) => boolean;
 }
 
 /** Landing evidence the verdict rows need; `checkMergedRow` computes it from git and the forge. */
@@ -362,6 +365,7 @@ export const defaultDeps: DodStatusRowDeps = {
     return workspacePath ? readVerificationArtifact(workspacePath) : null;
   },
   readReviewFacts: readReviewFactsFromPr,
+  mergedByPerson: strikeMergedByPerson,
 };
 
 /**
@@ -510,6 +514,10 @@ async function checkVerdict(
     }
     // PAN-8472: also a miss on a closed issue, which the strike's own pull request closed.
     if (landing?.strikeLanded && !rejected) {
+      // Their click was the decision, so the close-out does not ask the same person again.
+      if (deps.mergedByPerson?.(issueId, pr.number)) {
+        return result('review', 'skip', `${observed}; strike/${issueId.toLowerCase()} was merged by a person without a review`);
+      }
       return result('review', 'miss', `${observed}; strike/${issueId.toLowerCase()} was merged without an approving review`);
     }
     const negative = rejected ? 'failed' : undefined;

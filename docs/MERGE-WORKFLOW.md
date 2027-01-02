@@ -193,9 +193,17 @@ it on GitHub. Three pieces let it merge without a hand-written approval:
    server rebases it; if that fails, the row fails and the operator updates
    the branch (`pan sync-main <id>`) or merges it by hand.
 
-**The closing check wants that review (PAN-8472).** Row 1 of the Definition of
-Done misses a strike without an approval, also when the ticket is closed
-already, because the strike's own pull request closes it. Row 2 judges the
+**The closing check wants that review, or a person's Merge click (PAN-8472).**
+Row 1 of the Definition of Done misses a strike without an approval, also when
+the ticket is closed already, because the strike's own pull request closes it.
+It skips instead, with `was merged by a person without a review`, when a person
+merged it with the strike Merge button: their click was the decision. That is
+also how a strike held for UAT is released without a review. The server records
+the click in `overdeck.db` (`strike_person_merges`,
+`cloister/strike-person-merges.ts`), which the striking agent cannot write. A
+person is a caller with the dashboard's browser session or a paired device or
+phone; an agent calls with the internal token or a token of its own. A merge on
+GitHub's own page, and one by an agent or an automatic step, is not recorded. Row 2 judges the
 checks of a strike's pull request like those of any other. A strike that landed
 without a pull request misses row 1 and skips row 2, which has no checks to
 read; row 6 reads the checks of main. The operator can still close it with

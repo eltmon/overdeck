@@ -51,7 +51,7 @@ async function defaultGit(args: string[], cwd: string): Promise<string> {
  */
 export async function buildStrikeMergeRequest(
   issueId: string,
-  mode: { operatorStarted: true } | { expectedHeadSha: string },
+  mode: { operatorStarted: true; byPerson?: true } | { expectedHeadSha: string },
   deps: BuildStrikeMergeRequestDeps = {},
 ): Promise<BuildStrikeMergeRequestResult> {
   const lower = issueId.toLowerCase();
@@ -84,12 +84,22 @@ async function defaultTriggerMerge(issueId: string, request: StrikeMergeRequest)
   return triggerMerge(issueId, request);
 }
 
+/**
+ * PAN-8472: whether the caller is a person at this dashboard or at a paired
+ * device or phone. An agent calls with the internal token or a token of its
+ * own. The close-out counts only a person's click as a decision.
+ */
+export function isPersonClick(credential: { kind: string } | null): boolean {
+  return credential !== null && ['root-session', 'device', 'phone'].includes(credential.kind);
+}
+
 /** `POST /api/merge-train/strikes/:issueId/merge`: build the operator's strike request and merge it. */
 export async function postStrikeMergePayload(
   issueId: string,
   deps: PostStrikeMergeDeps = {},
+  byPerson = false,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  const built = await buildStrikeMergeRequest(issueId, { operatorStarted: true }, deps);
+  const built = await buildStrikeMergeRequest(issueId, { operatorStarted: true, ...(byPerson ? { byPerson: true as const } : {}) }, deps);
   if (!built.ok) return { status: built.status, body: { success: false, error: built.error } };
   const { statusCode, ...body } = await (deps.triggerMerge ?? defaultTriggerMerge)(issueId, built.request);
   return { status: statusCode, body };

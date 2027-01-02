@@ -11,9 +11,9 @@ import { getProjectSync } from '../../../lib/projects.js';
 import { jsonResponse } from '../http-helpers.js';
 import { getMergeTrainBoard } from '../services/merge-train-board.js';
 import { isMergePolicyWrite, writeIssueMergePolicy } from '../services/merge-policy-write.js';
-import { postStrikeMergePayload } from '../services/strike-merge.js';
+import { isPersonClick, postStrikeMergePayload } from '../services/strike-merge.js';
 import { voidUatGeneration } from '../services/uat-generation-void.js';
-import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
+import { rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 import { readJsonBody } from './misc/shared.js';
 import { RALLY_ID } from '../../../lib/issue-id-pattern.js';
@@ -30,7 +30,8 @@ const postStrikeMergeRoute = HttpRouter.add(
     if (authError) return authError;
     const issueId = ((yield* HttpRouter.params)['issueId'] ?? '').trim().toUpperCase();
     if (!ISSUE_ID.test(issueId)) return jsonResponse({ error: 'Invalid issue ID' }, { status: 400 });
-    const result = yield* Effect.promise(() => postStrikeMergePayload(issueId));
+    const byPerson = isPersonClick(resolveRequestCredential(request));
+    const result = yield* Effect.promise(() => postStrikeMergePayload(issueId, {}, byPerson));
     return jsonResponse(result.body, { status: result.status });
   })),
 );

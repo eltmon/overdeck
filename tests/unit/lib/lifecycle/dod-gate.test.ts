@@ -277,6 +277,21 @@ describe('Definition-of-Done status rows', () => {
     expect(verification.observed).toContain('no verification gate runs on the strike path');
   });
 
+  it('does not ask again about a strike that a person merged with the Merge button (PAN-8472)', async () => {
+    const unreviewed = deps(pr({ reviewDecision: null } as Partial<IssuePullRequestData>));
+    const mergedByPerson = vi.fn((_issueId: string, prNumber: number) => prNumber === 42);
+    const landing = { strikeLanded: true };
+
+    expect(await checkReviewRow(issueId, { ...unreviewed, mergedByPerson }, undefined, landing)).toMatchObject({
+      status: 'skip', observed: 'PR #42 reviewDecision: none; strike/pan-2715 was merged by a person without a review',
+    });
+    expect(mergedByPerson).toHaveBeenCalledWith(issueId, 42);
+    // Anything else that merged it without a review still misses, and so does a rejected one.
+    expect(await checkReviewRow(issueId, { ...unreviewed, mergedByPerson: () => false }, undefined, landing)).toMatchObject({ status: 'miss' });
+    const rejected = deps(pr({ reviewDecision: 'CHANGES_REQUESTED' } as Partial<IssuePullRequestData>));
+    expect(await checkReviewRow(issueId, { ...rejected, mergedByPerson: () => true }, undefined, landing)).toMatchObject({ status: 'miss' });
+  });
+
   it('misses a strike that was merged without an approving review, and judges its checks (PAN-8472)', async () => {
     const landing = { strikeLanded: true };
     const unreviewed = deps(pr({ reviewDecision: null, statusCheckRollup: [] } as Partial<IssuePullRequestData>));
