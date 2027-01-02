@@ -1,0 +1,400 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T09:55:25Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8540: First hour: the page can stay on \"Making your game…\" although the answer is there",
+    "updated": "2027-01-02T09:55:34.441Z"
+  },
+  "plan": {
+    "id": "pan-8540",
+    "title": "First hour: the page can stay on \"Making your game…\" although the answer is there",
+    "status": "proposed",
+    "uid": "8f7f5db9-c78e-4431-ae88-f491bcb93a44",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-02T09:55:25Z",
+    "updated": "2027-01-02T09:55:34.441Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8540",
+        "label": "PAN-8540",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "first-hour",
+      "conversations",
+      "reliability"
+    ],
+    "narratives": {
+      "Problem": "The first-hour page can stay on \"Making your game…\" for ever, because the server takes an activity event from before the end of the turn for work that still runs.",
+      "Proposal": "The server ignores an activity event of Claude Code that is older than the end of the turn in the transcript, and the start of a turn is reported with the time of its Enter.",
+      "NonGoals": "- Raising a time limit of a spec, of the page or of the hooks\n- Sending `pending-events.jsonl` in another way than with the next hook\n- Changing the order or the content of stored activity events, or the reducer in packages/contracts\n- A new rule for Pi, Codex, ACP or other programs\n- A change of the page's own rules in conversationPhase.ts or of its words\n- Uploading records of specs that are not first-hour specs, or whole home folders\n- Milliseconds in the times of the hooks"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The rule is in readConversationWork, so the conversation list, the settle pass and the restart of an idle conversation get it too.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "Both ways into the stuck state are repaired, although the failed run does not say which one it was.",
+        "rationale": "Both were reproduced; see \"What was missing\" in the PRD."
+      },
+      {
+        "summary": "An event in the same second as the end of the turn still counts.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "The failure record also has the server's answers about the turn, not only the transcript and the server lines.",
+        "rationale": "They alone tell the two ways apart; the record of 2027-01-02 could not."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "reaches-result",
+          "expected": "The page reaches the result by itself, without a reload.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "repair it at the cause, so that the page reaches the result by itself without a reload"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "outdated-activity",
+            "criterion": "outdated-activity.ac1"
+          }
+        },
+        {
+          "id": "failed-before",
+          "expected": "A test that failed before proves the repair.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "prove it with a test that failed before"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "outdated-activity",
+            "criterion": "outdated-activity.ac1"
+          }
+        },
+        {
+          "id": "cause-known",
+          "expected": "It is written down what was missing at the end.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Find out what was missing at the end"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "outdated-activity",
+            "criterion": "outdated-activity.ac5"
+          }
+        },
+        {
+          "id": "only-stand-in",
+          "expected": "If only the stand-in or the test can do this, it is repaired there, with the proof.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If only the stand-in program or the test can do this: say why, with the proof, and repair it there."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "The product can do it: a late start and a lost end both come from the product's own events (PRD, \"What was missing\")."
+          }
+        },
+        {
+          "id": "failure-readable",
+          "expected": "A failed first-hour spec uploads the transcript and the last server lines.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Add the transcript and the last server lines to what a failure of these first-hour specs uploads"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "failure-record",
+            "criterion": "failure-record.ac1"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "time of turn-started",
+          "owner": "outdated-activity",
+          "check": "The Playwright test with a turn whose end nobody hears runs through the real supervisor: its turn-started is older than the end of the turn, and the page reaches the result."
+        }
+      ],
+      "sizeJustification": "About 360 changed lines. The seven areas come from one-line changes and texts: the CI upload step, two documentation pages and the changelog entry each count as an area. The code is one rule in the server, one time in the supervisor and one test helper.",
+      "canonicalFilename": "2027-01-02-PAN-8540-first-hour-the-page-can-stay-on-making-your-game-although-the-answer-is-there.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "enter-time",
+        "title": "turn-started carries the time of the Enter",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T09:55:25Z",
+        "metadata": {
+          "issueLabel": "pan-8540",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/channels/pty-supervisor.ts",
+            "src/lib/channels/__tests__/pty-supervisor.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/channels/__tests__/pty-supervisor.test.ts tests/unit/lib/channels/pty-supervisor-lifecycle.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "both test files pass, with the new case of a slow confirmation",
+            "lint:docs exits 0"
+          ],
+          "owns": [
+            "tell when a turn began"
+          ],
+          "interfaces": [
+            {
+              "name": "time of turn-started",
+              "expects": "the ISO time of the first Enter of the message, not of its confirmation"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8540.md: the PTY supervisor reports the start of a turn with the time at which it pressed Enter."
+        },
+        "items": [
+          {
+            "id": "enter-time.ac1",
+            "title": "Given a confirmation of the Enter that takes 3 s, when the supervisor posts `turn-started`, then the post carries the time at which Enter was pressed, for a message with and without a dedupKey.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "enter-time.ac2",
+            "title": "Given a first Enter that left the text in the input line, when a second Enter sends it, then the post carries the time of the first Enter.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "enter-time.ac3",
+            "title": "When a delivery is not confirmed, the supervisor still returns an error and emits no `turn-started`, and the paragraph about the PTY supervisor in docs/DASHBOARD-ARCHITECTURE.md says that `at` of `turn-started` is the time of the Enter.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "outdated-activity",
+        "title": "An old \"working\" no longer hides the end of a turn",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T09:55:25Z",
+        "metadata": {
+          "issueLabel": "pan-8540",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/overdeck/conversation-working.ts",
+            "src/lib/overdeck/__tests__/conversation-working.test.ts",
+            "src/dashboard/server/services/conversation/types.ts",
+            "src/dashboard/server/services/conversation/activity-summary.ts",
+            "src/dashboard/frontend/tests/fixtures/stand-in-accounts.ts",
+            "src/dashboard/frontend/tests/pan-8319-result.spec.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-8540.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-working.test.ts src/lib/overdeck/__tests__/conversation-list-usage-limit-working.test.ts src/dashboard/server/services/__tests__/thing-turn.test.ts src/dashboard/server/services/conversation/__tests__/activity-summary-acp.test.ts",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8319-result.spec.ts tests/pan-8316-which-account.spec.ts --workers=1",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the named Vitest files pass",
+            "the build exits 0",
+            "both Playwright specs pass, with the new test about a turn whose end nobody hears",
+            "lint:docs exits 0"
+          ],
+          "owns": [
+            "decide whether an activity event is outdated"
+          ],
+          "interfaces": [
+            {
+              "name": "time of turn-started",
+              "expects": "the ISO time of the first Enter of the message, not of its confirmation"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8540.md: readConversationWork ignores an activity event of Claude Code that is older than the end of the turn in the transcript."
+        },
+        "items": [
+          {
+            "id": "outdated-activity.ac1",
+            "title": "Given a Claude Code stand-in that never reports the end of its turn, when its answer is in the transcript, then the page shows \"Your game is ready.\" without a reload within the 60 s that the other tests allow, and a change after it that ends unheard too shows \"Done.\"; the same test fails on the code before this item, and the pull request shows that failure.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outdated-activity.ac2",
+            "title": "Given a `turn-started` with the time of its Enter that arrives after the Stop of the same turn, when 5 s have passed since that time, then `readConversationWork` returns `isWorking: false` for the finished transcript.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outdated-activity.ac3",
+            "title": "`readConversationWork` still returns `isWorking: true` for a finished transcript when the last event is less than 5 s old, when Stop says that a subagent runs, when the event is in the same second as the end, and when a later message has been sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outdated-activity.ac4",
+            "title": "For a Pi, Codex or ACP conversation `summarizeConversationActivity` returns `turnEndedAtMs: null`, and `readConversationWork` returns the same answer as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outdated-activity.ac5",
+            "title": "The repair preserves every time limit of the specs, the hooks and the page, and \"The conversation (PAN-8319)\" in docs/DASHBOARD-ARCHITECTURE.md names the two ways in which the end of a turn was lost and the rule by which `GET …/result` now returns `ended: true`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "failure-record",
+        "title": "A failed first-hour spec keeps what the server knew",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T09:55:25Z",
+        "metadata": {
+          "issueLabel": "pan-8540",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "test",
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/failure-record.ts",
+            "src/dashboard/frontend/tests/fixtures/isolated-dashboard.ts",
+            "src/dashboard/frontend/tests/fixtures/stand-in-accounts.ts",
+            "src/dashboard/frontend/tests/pan-8315-first-screen.spec.ts",
+            "src/dashboard/frontend/tests/pan-8467-trial.spec.ts",
+            "tests/unit/dashboard/frontend/failure-record.test.ts",
+            ".github/workflows/ci.yml",
+            "docs/TESTING.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/frontend/failure-record.test.ts tests/unit/dashboard/frontend/isolated-dashboard-port.test.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8318-own-folder.spec.ts --workers=1",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "both Vitest files pass",
+            "pan-8318-own-folder.spec.ts passes and leaves no folder first-hour in test-results",
+            "lint:docs exits 0"
+          ],
+          "owns": [
+            "keep what the server knew when a first-hour spec fails"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8540.md: a failed first-hour spec writes the transcripts, the last server lines and the server's answers about the turn, and CI uploads them."
+        },
+        "items": [
+          {
+            "id": "failure-record.ac1",
+            "title": "Given a first-hour spec that fails, when its teardown runs, then its output folder holds `first-hour/` with `server.log`, `turns.json` and the transcripts of its conversations, and a spec that passes leaves no such folder.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failure-record.ac2",
+            "title": "`writeFailureRecord` creates a `turns.json` that holds for each conversation the answer of its `…/result` route and its runtime snapshot, and it writes the `pending-events.jsonl` of each session beside the transcripts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failure-record.ac3",
+            "title": "Given homes that hold `internal-token`, `pty-token` and sign-in files, `writeFailureRecord` copies none of them: it writes only `server.log`, `turns.json`, `hooks.log` and `*.jsonl` files.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failure-record.ac4",
+            "title": "Given a dashboard that does not answer, `writeFailureRecord` still writes `server.log` and the transcripts, and the teardown goes on without an error of its own.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failure-record.ac5",
+            "title": "When a shard of `test-e2e-shard` fails, its upload step in .github/workflows/ci.yml creates an artifact with the `error-context.md` and the `first-hour*` folders of the failed specs, and docs/TESTING.md names each kept file with the question that it answers.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "enter-time",
+        "to": "outdated-activity",
+        "type": "blocks"
+      },
+      {
+        "from": "outdated-activity",
+        "to": "failure-record",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
