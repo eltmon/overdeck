@@ -38,7 +38,7 @@ export function IssueDrawer() {
   const setDrawerTab = useDashboardStore((state) => state.setDrawerTab);
   const { issue, issueStatus, agents, derived, tasks } = useDrawerData();
   const openFullPage = useOpenFullPage(drawer.issueId);
-  const panelRef = useRef<HTMLElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const onPanelKeyDown = useDrawerFocus(panelRef, drawer.issueId);
   useDrawerKeys(panelRef, drawer.issueId);
   const [closeSlot, setCloseSlot] = useState<HTMLDivElement | null>(null);
