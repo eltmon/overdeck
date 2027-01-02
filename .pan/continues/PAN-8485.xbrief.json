@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8485",
   "created": "2027-01-02T00:06:53.364Z",
-  "updated": "2027-01-02T00:14:05.106Z",
+  "updated": "2027-01-02T00:14:05.667Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "reactions-core.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T00:14:05.106Z"
+    },
+    "slack": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8485",
+      "claimedAt": "2027-01-02T00:14:05.667Z"
     }
   }
 }
