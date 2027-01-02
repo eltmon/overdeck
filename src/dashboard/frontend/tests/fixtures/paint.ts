@@ -15,6 +15,8 @@ declare global {
       ratio: (a: number[], b: number[]) => number;
       /** The contrast of the element's focus ring with what surrounds it; 0 when it has none. */
       ring: (el: Element) => number;
+      /** The contrast of the element's bottom border with what surrounds it; 0 when it has none. */
+      edge: (el: Element) => number;
     };
   }
 }
@@ -44,6 +46,11 @@ export async function installPainter(page: Page): Promise<void> {
       ratio: (a, b) => {
         const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y) as [number, number];
         return (high + 0.05) / (low + 0.05);
+      },
+      edge: (el) => {
+        const { borderBottomWidth, borderBottomColor } = getComputedStyle(el);
+        const behind = paint.layers(el.parentElement);
+        return Number.parseFloat(borderBottomWidth) > 0 ? paint.ratio(paint.over([...behind, borderBottomColor]), paint.over(behind)) : 0;
       },
       ring: (el) => {
         const style = getComputedStyle(el);
@@ -94,4 +101,16 @@ export async function lowContrast(page: Page, root = 'body', skip: readonly stri
     }
     return [...found];
   }, { rootSelector: root, extra: skip });
+}
+
+/** What index.css gives an edge. */
+const FIELDS = ":is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='hidden']), select, textarea)";
+
+/** Fields whose edge has less than 3 to 1 with what surrounds them. The edge of a field in a frame is the frame's. */
+export async function faintEdges(page: Page, skip: readonly string[] = []): Promise<string[]> {
+  return page.evaluate(({ fields, skipped }) => [...new Set([...document.querySelectorAll(fields)].flatMap((field) => {
+    if (field.matches(':disabled') || field.closest(skipped) || !field.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return [];
+    const value = window.__paint.edge(field.closest('.field-frame') ?? field);
+    return value < 3 ? [`${value.toFixed(2)}: edge of <${field.tagName.toLowerCase()} class="${field.className}"> "${field.getAttribute('aria-label') ?? field.getAttribute('placeholder') ?? ''}"`] : [];
+  }))], { fields: FIELDS, skipped: [...skip, '.xterm', '.monaco-editor'].join(',') });
 }

@@ -3580,7 +3580,7 @@
 .composerBox {
   max-width: 760px;
   margin: 0 auto;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: 12px;
   background: var(--background);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
@@ -4214,7 +4214,7 @@
   align-items: flex-end;
   gap: 8px;
   padding: 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: 10px;
   background: var(--muted);
 }
@@ -4414,7 +4414,7 @@
   align-items: center;
   gap: 6px;
   padding: 7px 10px 6px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--field-border);
   flex-shrink: 0;
 }
 

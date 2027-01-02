@@ -301,7 +301,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  border: 1.5px solid var(--primary);
+  border: 1.5px solid var(--ring);
   border-radius: 12px;
   padding: 11px 14px;
   background: var(--card);

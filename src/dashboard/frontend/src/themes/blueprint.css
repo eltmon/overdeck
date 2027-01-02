@@ -36,6 +36,7 @@
   --accent: #e6edf2;
   --border: #dbe4ea;
   --input: #ccd0d4;
+  --field-border: #7d8892;
   --surface-remote: color-mix(in srgb, var(--card), var(--foreground) 5%);
 
   /* Actions: teal. Blue is never an action, it means a machine is working (--activity). */
@@ -210,6 +211,7 @@
   --accent: #203646;
   --border: #2a4151;
   --input: #41505b;
+  --field-border: #748a9a;
 
   /* Actions: teal. Blue is never an action, it means a machine is working (--activity). */
   --primary: #86e6cd;

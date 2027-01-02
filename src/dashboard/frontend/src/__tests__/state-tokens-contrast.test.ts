@@ -239,8 +239,8 @@ describe('Dashboard themes — text contrast on every surface (PAN-7134 NFR-3, P
     expect(failures).toEqual([]);
   });
 
-  it.each(SCOPES)('focus rings reach 3:1 in %s', (scope) => {
-    for (const { name, rgb } of surfacesOf(scope)) expect(contrast(parseColor(tokenValue(scope, '--ring')), rgb), `--ring on ${name}`).toBeGreaterThanOrEqual(3);
+  it.each(SCOPES.flatMap((scope) => ['--ring', '--field-border'].map((token) => [token, scope])))('%s reaches 3:1 in %s', (token, scope) => {
+    for (const { name, rgb } of surfacesOf(scope)) expect(contrast(parseColor(tokenValue(scope, token)), rgb), `${token} on ${name}`).toBeGreaterThanOrEqual(3);
   });
 
   it.each(THEMED_SCOPES)('the selection rail reaches 3:1 in %s', (scope) => {

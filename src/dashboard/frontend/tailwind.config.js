@@ -74,6 +74,7 @@ export default {
         },
         border: 'var(--border)',
         input: 'var(--input)',
+        'field-border': 'var(--field-border)',
         ring: 'var(--ring)',
         // ─── Signal colors ───
         info: {

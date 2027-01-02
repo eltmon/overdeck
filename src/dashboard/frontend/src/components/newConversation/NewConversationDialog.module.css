@@ -165,7 +165,7 @@
 .message {
   min-width: 0;
   background: var(--surface-overlay-field, var(--background));
-  border: 1px solid var(--border-overlay, var(--border));
+  border: 1px solid var(--field-border);
   border-radius: 6px;
   transition: border-color 120ms, box-shadow 120ms;
 }

@@ -245,7 +245,7 @@ export function HomeMessageBox({
     <div data-testid="home-message-box" onKeyDown={onBoxKeyDown}>
       <ComposerBody
         body={body}
-        className={styles.box!}
+        className={`${styles.box} field-frame`}
         attachInputTestId="home-message-attach-input"
         editor={{
           ...composer.editor,

@@ -194,6 +194,7 @@
   /* Borders & inputs */
   --border: color-mix(in srgb, black 8%, transparent);
   --input: color-mix(in srgb, black 10%, transparent);
+  --field-border: #7d8696;
   --ring: oklch(0.488 0.217 264);
 
   /* Semantic signal colors */
@@ -284,6 +285,7 @@
   /* Borders & inputs */
   --border: color-mix(in srgb, white 6%, transparent);
   --input: color-mix(in srgb, white 8%, transparent);
+  --field-border: #69778a;
   --ring: oklch(0.7 0.19 264);
 
   /* Semantic signal colors — foreground lightens for dark mode */
@@ -414,6 +416,7 @@
   --muted-foreground: #5f6673;
   --border: color-mix(in srgb, black 8%, transparent);
   --input: color-mix(in srgb, black 10%, transparent);
+  --field-border: #7d8696;
 
   /* F-8: Ledger never had a three-way body/muted/faint text ramp or a
      primary-ink text color — new tokens, derived from Ledger's existing
@@ -446,6 +449,7 @@
   --muted-foreground: hsl(35 5% 39%);
   --border: hsl(30 4% 88.5%);
   --input: hsl(30 4% 88.5%);
+  --field-border: #817c77;
 
   /* F-8: three-tier text ramp (foreground > body-foreground > muted-foreground,
      each step lighter, approaching --background; faint is muted, because a
@@ -478,6 +482,7 @@
   --muted-foreground: #9ca3af;
   --border: color-mix(in srgb, white 6%, transparent);
   --input: color-mix(in srgb, white 8%, transparent);
+  --field-border: #69778a;
 
   /* F-8, dark derivation — new tokens, sourced from Ledger's existing dark
      gray ramp so they resolve to a value in-family rather than being left
@@ -509,6 +514,7 @@
   --muted-foreground: hsl(30 2% 69%);
   --border: hsl(0 0% 22.7%);
   --input: hsl(0 0% 22.7%);
+  --field-border: #8c8c8c;
 
   /* A lightened blue, not the same value as light mode's darkened one, so
      --primary-ink stays readable across the theme's own dark/light toggle.
@@ -1708,4 +1714,12 @@ body:has([data-component="modal-scrim"]) #plan-usage-popover { z-index: 90; }
 }
 @media (prefers-reduced-motion: no-preference) {
   [data-settings-place][data-settings-landed] { animation: settings-landed 2s linear; }
+}
+
+/* PAN-8430: the edge of a field has 3 to 1 on every surface. --border and --input are fainter, because
+   cards, tables and buttons use them too. A class such as border-destructive still wins. */
+:is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']), select, textarea) {
+  --border: var(--field-border);
+  --input: var(--field-border);
+  --border-overlay: var(--field-border);
 }

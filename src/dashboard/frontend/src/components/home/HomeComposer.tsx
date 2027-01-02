@@ -381,7 +381,7 @@ export function HomeComposer({ shownProject, plain }: {
       <div>
         <ComposerBody
           body={body}
-          className={styles.homeComposerPlain}
+          className={`${styles.homeComposerPlain} field-frame`}
           testId="home-composer-card"
           attachInputTestId="home-composer-attach-input"
           canSendWithout={!nothingToSend}
@@ -419,7 +419,7 @@ export function HomeComposer({ shownProject, plain }: {
       <RetiredDraftNotice model={model} />
       <ComposerBody
         body={body}
-        className={`${styles.composerBox} ${styles.homeComposerCard}`}
+        className={`${styles.composerBox} ${styles.homeComposerCard} field-frame`}
         testId="home-composer-card"
         attachInputTestId="home-composer-attach-input"
         canSendWithout={!nothingToSend}

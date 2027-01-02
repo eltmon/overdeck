@@ -244,6 +244,7 @@
   --accent: #e5e8ed;
   --border: #d3d7dc;
   --input: #a4abb6;
+  --field-border: #7a8494;
   --primary: #0057ac;
   --selection: #dcecff;
   --selection-foreground: #003b73;
@@ -272,6 +273,7 @@
   --accent: #303339;
   --border: #393c42;
   --input: #5b626b;
+  --field-border: #757e89;
   --primary: #78bcff;
   --selection: #173653;
   --selection-foreground: #cde6ff;
@@ -293,6 +295,7 @@
   --accent: #e9e5fb;
   --border: #dcd6ef;
   --input: #b9b0d4;
+  --field-border: #897ab7;
   --primary: #6035bf;
   --selection: #e9e1ff;
   --selection-foreground: #412181;
@@ -321,6 +324,7 @@
   --accent: #353050;
   --border: #433e5f;
   --input: #645e80;
+  --field-border: #807a9d;
   --primary: #c2a5ff;
   --selection: #3a2c59;
   --selection-foreground: #eddfff;
@@ -342,6 +346,7 @@
   --accent: #dceee7;
   --border: #c6dcd3;
   --input: #91b5a7;
+  --field-border: #608e7c;
   --primary: #006455;
   --selection: #d4f1e6;
   --selection-foreground: #074836;
@@ -370,6 +375,7 @@
   --accent: #233d36;
   --border: #305047;
   --input: #50736a;
+  --field-border: #679085;
   --primary: #6be3bf;
   --selection: #114536;
   --selection-foreground: #c0f7e1;
@@ -391,6 +397,7 @@
   --accent: #f1e7d6;
   --border: #e1d2b9;
   --input: #bda284;
+  --field-border: #a17d56;
   --primary: #933911;
   --selection: #ffe5cb;
   --selection-foreground: #692605;
@@ -419,6 +426,7 @@
   --accent: #433328;
   --border: #564331;
   --input: #796047;
+  --field-border: #9a7b5b;
   --primary: #ffad70;
   --selection: #4c2d1d;
   --selection-foreground: #ffdec0;
@@ -440,6 +448,7 @@
   --accent: #f5e2eb;
   --border: #eacfd9;
   --input: #c698ab;
+  --field-border: #b0708b;
   --primary: #9c2153;
   --selection: #ffdeeb;
   --selection-foreground: #76163d;
@@ -469,6 +478,7 @@
   --accent: #452d3c;
   --border: #59394c;
   --input: #84596e;
+  --field-border: #9f7187;
   --primary: #ff97c1;
   --selection: #50243e;
   --selection-foreground: #ffe0ed;

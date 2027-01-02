@@ -7,7 +7,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { runAxe } from './fixtures/axe.js';
 import { onEveryDesktopPage } from './fixtures/desktop-pages.js';
 import type { IsolatedDashboard } from './fixtures/isolated-dashboard.js';
-import { installPainter, lowContrast } from './fixtures/paint.js';
+import { faintEdges, installPainter, lowContrast } from './fixtures/paint.js';
 import { setLook, startLookDashboard, THEME_PAGES, withLookPage } from './fixtures/theme-pages.js';
 
 const LOOKS = DESIGN_LANGUAGE_IDS.flatMap((theme) => (['light', 'dark'] as const).map((mode) => ({ theme, mode })));
@@ -51,19 +51,23 @@ async function hoverAll(page: Page): Promise<void> {
   await Promise.all(nodeIds.map((nodeId) => session.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] })));
 }
 
+type Look = (typeof LOOKS)[number];
+interface Problems { texts: string[]; edges: string[] }
+
 /** What is wrong on `page` in each of `looks`, as `page, theme mode: ratio, element`. */
-async function problemsOf(id: string, page: Page, looks: ReadonlyArray<{ theme: string; mode: string }> = LOOKS): Promise<string[]> {
-  const found: string[] = [];
-  const inEachLook = async (when: string, read: () => Promise<string[]>) => {
+async function problemsOf(id: string, page: Page, looks: readonly Look[] = LOOKS): Promise<Problems> {
+  const found: Problems = { texts: [], edges: [] };
+  const inEachLook = async (kind: keyof Problems, when: string, read: () => Promise<string[]>) => {
     for (const { theme, mode } of looks) {
       await setLook(page, theme, mode === 'dark');
-      found.push(...(await read()).map((problem) => `${id}, ${theme} ${mode}${when}: ${problem}`));
+      found[kind].push(...(await read()).map((problem) => `${id}, ${theme} ${mode}${when}: ${problem}`));
     }
   };
   await installPainter(page);
-  await inEachLook('', () => faintTexts(page));
+  await inEachLook('texts', '', () => faintTexts(page));
+  await inEachLook('edges', '', () => faintEdges(page, SKIP));
   await hoverAll(page);
-  await inEachLook(', under the pointer', () => lowContrast(page, 'body', SKIP));
+  await inEachLook('texts', ', under the pointer', () => lowContrast(page, 'body', SKIP));
   return found;
 }
 
@@ -71,17 +75,29 @@ let dashboard: IsolatedDashboard;
 test.beforeAll(async () => { dashboard = await startLookDashboard(); });
 test.afterAll(async () => { await dashboard?.stop(); });
 
-async function measure(browser: Browser): Promise<string[]> {
-  const found: string[] = [];
-  await onEveryDesktopPage((desktopPage) => withLookPage(browser, dashboard.baseUrl, desktopPage, 'light', async (page) => {
-    found.push(...await problemsOf(desktopPage.id, page));
-  }));
-  return found;
+let measured: Promise<Problems> | undefined;
+/** Opens every desktop page once; the tests below share the result. */
+function measure(browser: Browser): Promise<Problems> {
+  measured ??= (async () => {
+    const all: Problems = { texts: [], edges: [] };
+    await onEveryDesktopPage((desktopPage) => withLookPage(browser, dashboard.baseUrl, desktopPage, 'light', async (page) => {
+      const { texts, edges } = await problemsOf(desktopPage.id, page);
+      all.texts.push(...texts);
+      all.edges.push(...edges);
+    }));
+    return all;
+  })();
+  return measured;
 }
 
 test('every text reaches 4.5 to 1, also under the pointer', async ({ browser }) => {
   test.setTimeout(300_000);
-  expect((await measure(browser)).join('\n')).toBe('');
+  expect((await measure(browser)).texts.join('\n')).toBe('');
+});
+
+test('every field has an edge of 3 to 1', async ({ browser }) => {
+  test.setTimeout(300_000);
+  expect((await measure(browser)).edges.join('\n')).toBe('');
 });
 
 test('the time under a message, the separator beside it and the model of a session are drawn in the muted color', async ({ browser }) => {
@@ -111,10 +127,20 @@ test('a faint text, a faint hint and a text that gets faint under the pointer ar
   await page.setContent(`<html lang="en"><title>x</title><style>
     .hint::placeholder { color: #aaa; opacity: 1 } .turns:hover { color: #aaa }
   </style><main><p class="faint" style="color: #aaa">Faint</p><p style="opacity: .4">Faded</p><input class="hint" placeholder="Hint" aria-label="x"><button class="turns">Turns</button></main></html>`);
-  const found = (await problemsOf('probe', page, [{ theme: 'ledger', mode: 'light' }])).join('\n');
+  const found = (await problemsOf('probe', page, [{ theme: 'ledger', mode: 'light' }])).texts.join('\n');
   expect(found).toMatch(/probe, ledger light: 2\.\d\d: "Faint" .*class="faint"/);
   expect(found).toMatch(/probe, ledger light: axe: .*Faded/);
   expect(found).toMatch(/probe, ledger light: 2\.\d\d: hint "Hint" <input class="hint">/);
   expect(found).toMatch(/probe, ledger light, under the pointer: 2\.\d\d: "Turns" .*class="turns"/);
   expect(found).not.toMatch(/probe, ledger light: .*Turns/);
+});
+
+test('a field without an edge and one with a faint edge are reported, also through its frame', async ({ page }) => {
+  await page.setContent(`<html lang="en"><title>x</title><style>input, div { border: 0 solid #ccc } .faint { border-width: 1px } .strong { border: 1px solid #777 }</style>
+    <main><input class="none"><input class="faint"><input class="strong"><div class="field-frame strong"><input class="framed"></div>
+    <div class="field-frame faint"><input class="badly-framed"></div><input class="off" disabled></main></html>`);
+  const { edges } = await problemsOf('probe', page, [{ theme: 'ledger', mode: 'light' }]);
+  expect(edges.map((line) => line.replace(/ of .*class="(.*?)".*/, ' $1'))).toEqual([
+    'probe, ledger light: 0.00: edge none', 'probe, ledger light: 1.61: edge faint', 'probe, ledger light: 1.61: edge badly-framed',
+  ]);
 });

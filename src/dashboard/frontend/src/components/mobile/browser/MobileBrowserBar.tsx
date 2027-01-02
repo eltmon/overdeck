@@ -107,7 +107,7 @@ export function MobileBrowserBar(props: MobileBrowserBarProps) {
                 // Leaving the field without Go keeps the page where it is.
                 if (!event.currentTarget.form?.contains(event.relatedTarget as Node | null)) setEditing(null);
               }}
-              className="min-h-touch min-w-0 flex-1 rounded-md bg-muted px-3 font-mono-ui text-sm text-foreground outline-none"
+              className="min-h-touch min-w-0 flex-1 rounded-md border border-border bg-muted px-3 font-mono-ui text-sm text-foreground outline-none"
             />
             <button type="submit" className="min-h-touch shrink-0 px-3 text-sm font-medium text-foreground">
               Go
