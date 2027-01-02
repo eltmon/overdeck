@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8567",
   "created": "2027-01-02T14:13:18.202Z",
-  "updated": "2027-01-02T14:20:26.981Z",
+  "updated": "2027-01-02T14:20:27.509Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "phone-continue-with.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T14:20:26.980Z"
+    },
+    "phone-model-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8567",
+      "claimedAt": "2027-01-02T14:20:27.509Z"
     }
   }
 }
