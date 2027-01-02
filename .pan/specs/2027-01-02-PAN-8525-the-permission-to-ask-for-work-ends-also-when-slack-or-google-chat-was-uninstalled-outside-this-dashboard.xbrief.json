@@ -1,0 +1,102 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T07:35:00Z",
+    "updated": "2027-01-02T07:32:26.295Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8525"
+  },
+  "plan": {
+    "id": "pan-8525",
+    "title": "The permission to ask for work ends also when Slack or Google Chat was uninstalled outside this dashboard",
+    "status": "running",
+    "uid": "158ed3b8-0588-4a8f-b53d-d8c3febc86eb",
+    "created": "2027-01-02T07:35:00Z",
+    "updated": "2027-01-02T07:32:26.295Z",
+    "narratives": {
+      "Problem": "An uninstall of Slack or Google Chat outside this dashboard ends no permission to ask for work, so it counts again after a reconnect, and the settings list names people of accounts that are gone.",
+      "Proposal": "IntegrationInstalls.follow gives every list frame to the approval gate and asks for a new list after welcome and integration-changed. The gate deletes the grants of accounts that are not on the list and offers only people of accounts on it. Before any list was read, nothing is hidden. An error frame reaches nobody. Risk: overdeck.ai leaves installs of a provider it has not configured out of the list, which ends their permissions (the safe direction). An uninstall plus reconnect while this machine is offline stays unseen.",
+      "NonGoals": "Ties, waiting messages, countdown people and the existing forgetWork call stay as they are."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "gone-accounts",
+        "title": "End permissions of accounts that are gone from the installed list",
+        "status": "pending",
+        "narrative": {
+          "Action": "Implement WI-1 of .pan/drafts/PAN-8525.md: follow() in integration-installs.ts, the account filter and cleanup in approval-work.ts, connectedAccounts in approval-gate.ts, the wiring in anywhere-boot.ts, tests, and the docs."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8525",
+          "requiresInspection": false,
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/approval-work.ts",
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/integration-installs.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "src/dashboard/server/services/__tests__/approval-work.test.ts",
+            "src/dashboard/server/services/__tests__/integration-installs.test.ts",
+            "configuration/to-approve.mdx",
+            "changelog.d/pan-8525.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/approval-work.test.ts src/dashboard/server/services/__tests__/integration-installs.test.ts"
+          ],
+          "expected_outputs": [
+            "both test files report no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "gone-accounts.ac1",
+            "title": "Given a list without an account, its permissions are off, also after the same account is connected again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gone-accounts.ac2",
+            "title": "Given a list that cannot be read, every permission stays",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gone-accounts.ac3",
+            "title": "Given a person of an account that is not on the last list read, the feed returns no asker for them and switching them on answers 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gone-accounts.ac4",
+            "title": "configuration/to-approve.mdx says when the permission ends",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2027-01-02-PAN-8525-the-permission-to-ask-for-work-ends-also-when-slack-or-google-chat-was-uninstalled-outside-this-dashboard.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}
