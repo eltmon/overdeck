@@ -225,16 +225,13 @@ in `C:\ProgramData\OpenAI\Codex\config.toml`, which Codex reads too. The steps:
    Herdr by itself.
 2. One install request brings `codex.exe`, and `codex --version` answers. No Claude
    Code comes with it.
-3. A message from the first screen, without a project, is kept, and the conversation
-   asks for the sign-in. It starts in the new folder `Overdeck\first message`
-   (PAN-8318).
+3. A message without a project is kept, and the conversation asks for the sign-in. It
+   starts in the new folder `Overdeck\first message` (PAN-8318).
 4. The sign-in route opens a pane that shows an address at `auth.openai.com`. The
    script closes the pane. Then the same login runs without a window, asks nothing,
-   and a stop leaves no `codex.exe` of it (PAN-8317). Until now the browser of
-   Overdeck is missing, and nothing downloads it (PAN-8319).
+   and a stop leaves no `codex.exe` of it (PAN-8317).
 5. The script writes a made-up ChatGPT sign-in to `~/.codex/auth.json`. The kept
-   message is answered once, and its start begins the download of the browser, which
-   is there at the end. Then a second message is answered. ChatGPT becomes the default of
+   message is answered once, and then a second message. ChatGPT becomes the default of
    new conversations.
 6. A command writes a file into the folder of the conversation. Neither the user nor
    Codex's reviewer model is asked.
@@ -248,12 +245,15 @@ in `C:\ProgramData\OpenAI\Codex\config.toml`, which Codex reads too. The steps:
    within 5 s.
 10. Stop leaves no `codex.exe`. Resume continues the same thread with all earlier
    answers, and a third message is answered once.
-11. No tool opened a window, CLIProxy is not on the disk, and the registry is as
+11. Until now the browser of Overdeck is missing, and nothing downloads it. A first
+    message from the first screen goes out and begins the download, and then the
+    browser comes (PAN-8319).
+12. No tool opened a window, CLIProxy is not on the disk, and the registry is as
     before.
-12. The program that hosts Codex is taken away for one start. The card says that a part
+13. The program that hosts Codex is taken away for one start. The card says that a part
     of Overdeck is missing, and after the repair **Try again** brings the answer. Each
     clean-up worked, and nothing asked for `ps`, which Windows does not have.
-13. Herdr and Codex live on after the app ends.
+14. Herdr and Codex live on after the app ends.
 
 [Run 53225430121](https://github.com/eltmon/overdeck/actions/runs/53225430121) of
 2027-01-02 passed all of this with `codex.exe` 0.180.0. Earlier runs found two faults:

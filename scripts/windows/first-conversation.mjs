@@ -134,7 +134,7 @@ const titleOf = (tabId, title) => until(`the title "${title}" in the browser of 
   const { navStatus } = JSON.parse(await request('GET', `/api/browser/tabs/${encodeURIComponent(tabId)}`));
   return navStatus.title === title && title;
 });
-/** Presses Enter in a tab as the page does: take control, wait for it, then the key. */
+/** Presses Enter in a tab as "Play" does: take control, wait for it, then the key. The window of the app shows the game too. */
 async function pressEnter(tabId) {
   const socket = new WebSocket(`${ORIGIN.replace('http', 'ws')}/ws/browser?tabId=${encodeURIComponent(tabId)}`, { headers: ownHeaders() });
   const send = (input) => socket.send(JSON.stringify(input));
@@ -146,8 +146,8 @@ async function pressEnter(tabId) {
     if (isBinary) return send({ type: 'ack' });
     const output = JSON.parse(data.toString());
     if (output.type !== 'control') return;
-    if (output.controller === 'you') inControl = true;
-    else if (output.controller === 'unclaimed') send({ type: 'takeControl' });
+    inControl = output.controller === 'you';
+    if (!inControl) send({ type: 'takeControl' });
   });
   try {
     await until('the control of the page', 30_000, () => { if (failed) throw new Error(`/ws/browser: ${failed}`); return inControl; });
