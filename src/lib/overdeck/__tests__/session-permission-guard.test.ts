@@ -117,6 +117,7 @@ describe('the verdict of a chat ask (PAN-7905)', () => {
       agentPrompt: async () => parsePermissionPrompt(BASH),
       agentLiveTranscript: async () => transcript,
       askedCommand: async () => null,
+      openAgentQuestions: async () => [],
     } as never);
     const since = Date.now();
     const verdictOf = async (name: string) => {

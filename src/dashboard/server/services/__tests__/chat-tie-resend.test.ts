@@ -23,6 +23,12 @@ describe('the answers that can be sent again', () => {
     expect(ids([])).toEqual([]);
   });
 
+  it('has no row for a turn that ended on a question to the operator (PAN-8481)', () => {
+    const question: Row = { ...row('assistant', 'aside'), aside: true };
+    expect(ids([...TALK, row('user', 'q4'), row('assistant', 'narration'), question])).toEqual(['a3', 'a2']);
+    expect(ids([...TALK, row('user', 'q4'), question, row('assistant', 'a4')])).toEqual(['a4', 'a3', 'a2']);
+  });
+
   it('lists the 20 newest', () => {
     const long = Array.from({ length: 30 }, (_, turn) => [row('user', `q${turn}`), row('assistant', `a${turn}`)]).flat();
     expect(ids(long)).toEqual(Array.from({ length: RESEND_ANSWERS_MAX }, (_, back) => `a${29 - back}`));

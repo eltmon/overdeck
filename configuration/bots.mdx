@@ -393,7 +393,7 @@ For Discord, make an application in the [Discord Developer Portal](https://disco
 
 **Let others ask.** Press **Invite somebody** and send the link, or the line for Discord, to one person. It works once, within a day. Being on the list gives access to no bot: add the person to a bot with **Edit** under **Connected accounts**. In Discord you can add a role instead, such as `@Team (Lab)`. Then everybody with that role can ask. Overdeck asks Discord about the role before each request, so somebody who loses it cannot ask any more, also not in a thread that has begun.
 
-**Who may approve.** Only you, in Overdeck. A person, a role or an invitation gives the right to ask and to read the answers, and nothing else. Every message of somebody else [waits for your approval](/configuration/to-approve) before a model reads it. When a bot wants to do more than answer, the step waits on the Bots page. The group reads only that something waits, and no answer there approves it.
+**Who may approve.** Only you, in Overdeck. A person, a role or an invitation gives the right to ask and to read the answers, and nothing else. Every message of somebody else [waits for your approval](/configuration/to-approve) before a model reads it. When a bot wants to do more than answer, the step waits on the Bots page. No answer in the chat approves it, also not yours. A group or a channel hears nothing about the step. In a direct chat the bot says that a step waits, and later what became of it, but not what the step is. A question that the bot asks the person who wrote to it is different: it stands in the chat where they asked, and they answer there.
 
 **When something goes wrong:**
 
@@ -459,7 +459,7 @@ Feishu and Lark are two services. Feishu is for mainland China, and Lark for eve
 
 Overdeck reads the words only of chats in which somebody sent a code of yours, and nothing from before you connected it. While a code is open, it also looks for that code in new messages of other chats. It keeps nothing of them and gives them to no bot. To work in a group, a person whom you invited sends their code there, and each request begins with `@ops` or replies to the bot. Only iMessage counts, not SMS.
 
-**Who may approve.** Only you, in Overdeck. Being on the list or in a group gives the right to ask and to read the answers, and nothing else. Every message of somebody else [waits for your approval](/configuration/to-approve) before a model reads it. A step that waits is decided on the Bots page, and no answer in the chat approves it, also not yours.
+**Who may approve.** Only you, in Overdeck. Being on the list or in a group gives the right to ask and to read the answers, and nothing else. Every message of somebody else [waits for your approval](/configuration/to-approve) before a model reads it. A step that waits is decided on the Bots page, and no answer in the chat approves it, also not yours. A group hears nothing about the step; a direct chat hears that it waits, and later what became of it. A question that the bot asks the person who wrote to it stands in the chat, and they answer there.
 
 **When something goes wrong:**
 
@@ -612,6 +612,13 @@ with &lt;access&gt;" (for example "Read + Tell"), with **Revoke** (removes
 the connector at once) and **Dismiss** (clears the notice; the connector
 stays paired). The notice disappears on its own 24 hours after the bot
 connects, when dismissed, or when the connector is removed.
+
+If another person uses the bot, set **Belongs to** to **Somebody else** on its
+row in **Settings → Anywhere → Bots**. Its messages, its answers to agents'
+questions and everything that it wants to start then wait for you in
+[To approve](/configuration/to-approve#a-request-of-a-machine-or-an-app),
+whatever its access. Its reports of tasks that your agents gave to it do not
+wait. A bot that is **Not set** works as yours.
 
 ## Connect from the Bots Together prompt
 

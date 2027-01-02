@@ -192,12 +192,16 @@ export function replyManagedBotRoutes(admission: Pick<ManagedBotAdmission, 'iden
     }
   }
 
-  /** Says that a step waits, and later that this is over. Never what the step is. */
+  /**
+   * Says that a step waits, and later that this is over. Never what the step is, and only to somebody who is alone with the
+   * bot: others cannot decide it, and a step expires long before the operator is overdue (PAN-8481).
+   */
   function planQuestions(): void {
     for (const { id, jobId } of listWaitingManagedBotEffects(deps.now())) {
       const chat = managedBotChatOfJob(jobId);
       const turn = chat && newestManagedBotRouteTurnOfChat(chat.id);
       if (!turn || isManagedBotRouteQuestionAsked(turn.routeId, id)) continue;
+      if (getManagedBotRouteThread(turn.threadId)?.audience !== 'direct') continue;
       const line = `${nameOf(turn.botId)} asked for a step that the person who runs this Overdeck has to allow. They decide in Overdeck. An answer here does not count.`;
       addManagedBotRouteDeliveries(turn, jobId, [{ artifact: `waits:${id}`, kind: 'text', content: line }], deps.now());
     }

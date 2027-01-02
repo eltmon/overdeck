@@ -3,12 +3,16 @@
  * kind is checked against every command path the scope table names, one
  * terminal-only path and one sub-command path.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { AGENT_TOKEN_SCOPES } from '../../../lib/mcp/agent-token.js';
 import { CONNECTOR_SCOPE_CHOICES, PHONE_TOKEN_SCOPES, type AccessTokenScope } from '../../../lib/access-tokens.js';
 import { composerCommandAuthorizer, mayRunComposerCommand } from '../composer-command-authorization.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
+
+/** PAN-7886: the peers that the owner said are somebody else's. */
+const foreign = vi.hoisted(() => new Set<string>());
+vi.mock('../../../lib/overdeck/peer-owner-records.js', () => ({ getPeerOwner: (peer: string) => (foreign.has(peer) ? { owner: 'other' } : null) }));
 
 const KEY = 'a'.repeat(64);
 const CLIENT_ID = '11111111-1111-4111-8111-111111111111';
@@ -107,5 +111,21 @@ describe('mayRunComposerCommand (PAN-6231)', () => {
   it('asks for admin on a path that is not in the scope table', () => {
     expect(mayRunComposerCommand(device(['operate', 'tell', 'read:state']), ['constructor'])).toBe(false);
     expect(mayRunComposerCommand(device(['admin']), ['constructor'])).toBe(true);
+  });
+});
+
+describe('a machine or app of somebody else (PAN-7886)', () => {
+  it.each([
+    ['an admin token', token(['admin']), 'token:tok-1'],
+    ['the operator of a linked machine', machine(['operate', 'tell'], 'operator'), 'machine:env-1'],
+  ])('%s runs no command', (_name, credential, peer) => {
+    expect(mayRunComposerCommand(credential, ['help'])).toBe(true);
+    foreign.add(peer);
+    try {
+      for (const path of PATHS) expect(mayRunComposerCommand(credential, path.split(' ')), path).toBe(false);
+      expect(composerCommandAuthorizer(credential)).toBeUndefined();
+    } finally {
+      foreign.clear();
+    }
   });
 });

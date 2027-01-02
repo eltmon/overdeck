@@ -8,8 +8,10 @@
  * - an agent's channel permission requests;
  * - the permission prompt on a Claude Code agent's screen;
  * - a conversation's questions, when its harness takes the answer as a message;
- * - the permission prompt on a Claude Code conversation's screen.
- * An agent that is stopped or gone and a conversation without a live session have none. `read` throws
+ * - the permission prompt on a Claude Code conversation's screen;
+ * - the open questions that an agent or a conversation asked without stopping (`agent_questions`, PAN-8481).
+ * An agent that is stopped or gone has none. A conversation without a live session has only those of the last
+ * kind, because an answer starts it again, and an archived one has none. `read` throws
  * when a source cannot be read, because "nothing waits" closes asks (D-8). `openQuestions` are the ids of
  * the subject's questions that are still open: without a transcript they are unread, not answered.
  *
@@ -21,6 +23,9 @@
  * `answer` calls the subject's door and never throws. The record of a permission answer names `via`, the
  * provider that it came from. A prompt is read again and compared with the ask's hash first, and so is a
  * conversation's question, whose door refuses nothing.
+ *
+ * `holdsTurn` tells the two kinds of questions apart: one of `agent_questions` does not block the work that asked it, so
+ * nobody may take it for the reason that an answer does not come.
  *
  * The captured screen can hold leftovers of earlier content next to a command (PAN-7876). So a Bash
  * prompt shows the command of the live session's transcript, when `askedCommand` is certain of the call,
@@ -43,6 +48,7 @@ import type { Question } from '../../../lib/ask-user-question-signals.js';
 import { answeredOperatorDecision, isOperatorDecisionToolId, OPERATOR_DECISION_TOOL_ID_PREFIX } from '../../../lib/cloister/operator-decision.js';
 import { givenAnswerSince } from '../../../lib/given-answers.js';
 import type { ConversationPermissionRead, PermissionPromptAnswer } from '../../../lib/overdeck/conversation-permission.js';
+import type { AgentQuestionRecord } from '../../../lib/overdeck/agent-question-records.js';
 import type { LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { getHarnessBehavior } from '../../../lib/runtimes/behavior.js';
 import type { RuntimeName } from '../../../lib/runtimes/types.js';
@@ -54,6 +60,13 @@ import { isDeftToolId } from './factory-queue.js';
 
 const CODEX_APPROVAL_PREFIX = 'codex-approval:';
 const PROMPT_REF_PREFIX = 'sha256:';
+/** Opens the ref of a question of `agent_questions`; its id follows. */
+export const AGENT_QUESTION_REF_PREFIX = 'agent-question:';
+
+/** Does the work that asked wait for the answer? False for a question that was asked without stopping. */
+export function holdsTurn(ref: string): boolean {
+  return !ref.startsWith(AGENT_QUESTION_REF_PREFIX);
+}
 
 /** One ask that waits now, with its text. In memory only. */
 export type PendingAsk =
@@ -108,6 +121,11 @@ export interface ChatAskSourceDeps {
   agentQuestions(agentId: string): Promise<readonly PendingQuestion[]>;
   /** The recorded answer of a `pan ask` decision of the agent's workspace, else null. */
   decisionAnswer(agentId: string, questionId: string): Promise<string | null>;
+  /** The open questions that the subject asked without stopping; none of an archived conversation. */
+  openAgentQuestions(subject: ChatAskSubject): Promise<readonly AgentQuestionRecord[]>;
+  agentQuestion(id: string): Promise<AgentQuestionRecord | null>;
+  /** Answers in the owner's name. */
+  answerAgentQuestion(id: string, answer: string): Promise<DoorResult>;
   /** The readable transcript, else null. */
   agentTranscript(agentId: string): Promise<string | null>;
   agentPrompt(agentId: string): Promise<PermissionPrompt | null>;
@@ -135,6 +153,11 @@ function questionAsks(sets: readonly PendingQuestion[]): PendingAsk[] {
   return sets
     .filter(({ toolId, questions }) => questions.length > 0 && !isDeftToolId(toolId) && !toolId.startsWith(CODEX_APPROVAL_PREFIX))
     .map(({ toolId, questions }) => ({ kind: 'question', ref: toolId, questions }));
+}
+
+function agentQuestionAsk({ id, title, context, choices, recommended }: AgentQuestionRecord): PendingAsk {
+  const options = choices.map(({ label, effect }, index) => ({ label, description: effect || (index === recommended ? 'Recommended' : '') }));
+  return { kind: 'question', ref: `${AGENT_QUESTION_REF_PREFIX}${id}`, questions: [{ question: title, ...(context === '' ? {} : { context }), header: '', options, multiSelect: false }] };
 }
 
 interface PromptOnScreen {
@@ -190,7 +213,7 @@ function resultOf({ status = 200, body }: DoorResult, lostOn?: number): AskResul
   const { code, since, deliveryOk } = (body ?? {}) as { readonly code?: unknown; readonly since?: unknown; readonly deliveryOk?: unknown };
   if (status >= 200 && status < 300) return { kind: deliveryOk === false ? 'failed' : 'delivered' };
   if (code === LATE_PERMISSION_ANSWER_CODE && typeof since === 'string') return { kind: 'late', since };
-  if (status === 404 || code === 'decision-closed' || code === 'prompt-gone' || code === 'prompt-changed') return { kind: 'gone' };
+  if (status === 404 || code === 'decision-closed' || code === 'prompt-gone' || code === 'prompt-changed' || code === 'already-answered') return { kind: 'gone' };
   return { kind: status === lostOn ? 'lost' : 'failed' };
 }
 
@@ -258,9 +281,9 @@ export function createChatAskSources(via: string, deps: ChatAskSourceDeps = defa
     const { agents, permissions } = await deps.waitFacts();
     const agent = agents.find((row) => row.id === subject.name);
     if (agent === undefined || agent.status === 'stopped') return [];
-    const inTranscript = openQuestions.some((ref) => !isOperatorDecisionToolId(ref));
+    const inTranscript = openQuestions.some((ref) => holdsTurn(ref) && !isOperatorDecisionToolId(ref));
     if (inTranscript && (await deps.agentTranscript(subject.name)) === null) throw new Error('the transcript could not be read');
-    const asks = questionAsks(await deps.agentQuestions(subject.name));
+    const asks = [...questionAsks(await deps.agentQuestions(subject.name)), ...(await deps.openAgentQuestions(subject)).map(agentQuestionAsk)];
     for (const { agentId, requestId, toolName, description, inputPreview } of permissions) {
       if (agentId !== subject.name) continue;
       const details = [description, inputPreview].filter((part) => part !== '').join('\n\n');
@@ -275,12 +298,12 @@ export function createChatAskSources(via: string, deps: ChatAskSourceDeps = defa
 
   async function conversationAsks(subject: ChatAskSubject, openQuestions: readonly string[]): Promise<PendingAsk[]> {
     const conversation = await deps.conversation(subject.name);
-    if (conversation === null) return [];
-    const asks: PendingAsk[] = [];
+    const asks = (await deps.openAgentQuestions(subject)).map(agentQuestionAsk);
+    if (conversation === null) return asks;
     if (getHarnessBehavior(conversation.harness).capabilities.askAnswerDelivery === 'message') {
       const transcript = await deps.conversationTranscript(conversation);
       if (transcript !== null) asks.push(...questionAsks(await deps.conversationQuestions(transcript)));
-      else if (openQuestions.length > 0) throw new Error('the transcript could not be read');
+      else if (openQuestions.some(holdsTurn)) throw new Error('the transcript could not be read');
     }
     if ((conversation.harness ?? 'claude-code') === 'claude-code') {
       const shown = await promptOn(subject, conversation);
@@ -293,6 +316,7 @@ export function createChatAskSources(via: string, deps: ChatAskSourceDeps = defa
     subject.kind === 'agent' ? agentAsks(subject, openQuestions) : conversationAsks(subject, openQuestions);
 
   async function answerQuestion(subject: ChatAskSubject, ask: Extract<PendingAsk, { kind: 'question' }>, answers: readonly string[]): Promise<AskResult> {
+    if (!holdsTurn(ask.ref)) return resultOf(await deps.answerAgentQuestion(ask.ref.slice(AGENT_QUESTION_REF_PREFIX.length), answers[0] ?? ''));
     if (subject.kind === 'agent') return resultOf(await deps.answerQuestion(subject.name, { answers: [...answers], toolUseId: ask.ref }));
     if (!(await read(subject, [ask.ref])).some(({ ref }) => ref === ask.ref)) return { kind: 'gone' };
     const lines = answers.map((answer, index) => `Q: ${ask.questions[index]?.question ?? `Question ${index + 1}`}\nA: ${answer}`);
@@ -320,6 +344,10 @@ export function createChatAskSources(via: string, deps: ChatAskSourceDeps = defa
     if (ask.kind === 'permission') {
       const verdict = givenAnswerSince(subject.name, ask.signature ?? ask.ref, since);
       return verdict !== null && 'behavior' in verdict ? verdict : null;
+    }
+    if (!holdsTurn(ask.ref)) {
+      const question = await deps.agentQuestion(ask.ref.slice(AGENT_QUESTION_REF_PREFIX.length));
+      return question === null || question.answer === null || (question.answeredAtMs ?? 0) < since ? null : { answers: [question.answer] };
     }
     if (subject.kind === 'agent' && isOperatorDecisionToolId(ask.ref)) {
       const answer = await deps.decisionAnswer(subject.name, ask.ref.slice(OPERATOR_DECISION_TOOL_ID_PREFIX.length));
@@ -372,6 +400,18 @@ const defaultDeps = (via: string): ChatAskSourceDeps => ({
     const workspace = (await import('../../../lib/agents/agent-state-read.js')).getAgentState(agentId)?.workspace;
     return workspace ? answeredOperatorDecision(workspace, questionId) : null;
   },
+  async openAgentQuestions({ kind, name }) {
+    const [{ listLiveAgentQuestions }, { getConversationByName }] = await Promise.all([
+      import('../../../lib/overdeck/agent-question-records.js'),
+      import('../../../lib/overdeck/conversations.js'),
+    ]);
+    const asked = listLiveAgentQuestions().filter(({ status, askerKind, askerId }) => status === 'open' && askerKind === kind && askerId === name);
+    // The conversation is looked up only when it asked something.
+    return asked.length > 0 && kind === 'conversation' && (getConversationByName(name)?.archivedAt ?? null) !== null ? [] : asked;
+  },
+  agentQuestion: async (id) => (await import('../../../lib/overdeck/agent-question-records.js')).getAgentQuestion(id),
+  // `ChatAsks` has checked that the person is the owner, so this is the operator's own answer.
+  answerAgentQuestion: async (id, answer) => (await import('./agent-questions.js')).agentQuestions.answer({ kind: 'root-session' }, id, { answer }),
   agentTranscript: async (agentId) => readable(await (await import('../../../lib/agent-enrichment.js')).getAgentJsonlPath(agentId)),
   agentPrompt: async (agentId) => (await import('../../../lib/overdeck/session-permission-guard.js')).readAgentPermissionPrompt(agentId),
   async agentLiveTranscript(agentId) {

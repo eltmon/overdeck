@@ -91,6 +91,7 @@ describe('linear conversation relay', () => {
   let messages: RelayMessage[];
   let clock: number;
   let relay: LinearConversationRelay;
+  let pendingAsks: number;
 
   function start(overrides: { readonly activity?: () => Promise<ConversationActivity> } = {}): LinearConversationRelay {
     return startLinearConversationRelay({
@@ -100,6 +101,7 @@ describe('linear conversation relay', () => {
       enabled: async () => enabled,
       activity: overrides.activity ?? (async () => activity),
       recentMessages: async () => messages,
+      pendingAsks: async () => pendingAsks,
       now: () => clock,
       log: (line) => logs.push(line),
     });
@@ -112,6 +114,7 @@ describe('linear conversation relay', () => {
     sessions.records.set('sess-c', waiting());
     logs = [];
     enabled = true;
+    pendingAsks = 0;
     activity = ENDED;
     messages = [
       { role: 'user', text: 'the mention', createdAt: iso(SENT_AT) },
@@ -135,6 +138,21 @@ describe('linear conversation relay', () => {
     expect(logs.join('\n')).not.toContain('migration');
   });
 
+  it('never posts an open question as the answer, and the later answer once (PAN-8481)', async () => {
+    const answer = messages;
+    messages = [{ role: 'assistant', text: 'Which table should I change?', createdAt: iso(SENT_AT + 10_000) }];
+    pendingAsks = 1;
+    await relay.reconcileNow();
+    messages = [];
+    await relay.reconcileNow();
+    expect(linear.posts).toEqual([]);
+    expect(sessions.records.get('sess-c')?.pendingTurn).toBeDefined();
+    pendingAsks = 0;
+    messages = answer;
+    await relay.reconcileNow();
+    expect(linear.bodies()).toEqual([ANSWER]);
+  });
+
   it('waits while the conversation works or shows no new message', async () => {
     activity = { kind: 'read', isWorking: true, turnEnded: false, lastMessageId: 'm2' };
     await relay.reconcileNow();
@@ -145,6 +163,17 @@ describe('linear conversation relay', () => {
     await relay.reconcileNow();
     expect(linear.posts).toEqual([]);
     expect(sessions.records.get('sess-c')?.pendingTurn).toBeDefined();
+  });
+
+  it('posts no question to the operator, and the answer that follows once (PAN-8481)', async () => {
+    messages = [messages[0]!, { role: 'assistant', text: 'Red or blue?', createdAt: iso(SENT_AT + 10_000), aside: true }];
+    await relay.reconcileNow();
+    expect(linear.posts).toEqual([]);
+    expect(sessions.records.get('sess-c')?.pendingTurn).toBeDefined();
+    messages = [...messages, { role: 'assistant', text: ANSWER, createdAt: iso(SENT_AT + 26_000) }];
+    await relay.reconcileNow();
+    await relay.reconcileNow();
+    expect(linear.bodies()).toEqual([ANSWER]);
   });
 
   it("never re-posts an answer written before the reply was sent", async () => {

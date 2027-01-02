@@ -416,7 +416,8 @@ export function resumeManagedBotChats(
       return 0;
     }
     if (reading.kind === 'answered') return relay(chat, messages, reading.text);
-    if (reading.kind === 'waiting') {
+    // Words to the operator alone are no answer: nobody in the chat may read them (PAN-8481).
+    if (reading.kind === 'waiting' || reading.kind === 'asked') {
       if (await deps.isAlive(conversation)) return MANAGED_BOT_CHAT_TICK_MS;
       // The session is gone and the turn never ended, so nobody else will answer.
       return Math.max(...messages.map((message) => again(message, 'session-ended')));

@@ -33,6 +33,10 @@ const userMessage = (message: string): string =>
   jsonl({ type: 'event_msg', timestamp: nextTs(), payload: { type: 'user_message', message } });
 const agentMessage = (message: string): string =>
   jsonl({ type: 'event_msg', timestamp: nextTs(), payload: { type: 'agent_message', message } });
+const aside = (text: string): string =>
+  jsonl({ type: 'event_msg', timestamp: nextTs(), payload: { type: 'item_completed', item: { type: 'AgentMessage', content: [{ type: 'Text', text }], phase: 'final_answer', delivery: 'async' } } });
+const call = (): string =>
+  jsonl({ type: 'response_item', timestamp: nextTs(), payload: { type: 'function_call', name: 'request_user_input_async', call_id: 'c1', arguments: '{}' } });
 const taskComplete = (): string => jsonl({ type: 'event_msg', timestamp: nextTs(), payload: { type: 'task_complete' } });
 const tokenCount = (): string =>
   jsonl({ type: 'event_msg', timestamp: nextTs(), payload: { type: 'token_count', info: { total_token_usage: { total_tokens: clock } }, pad: 'x'.repeat(1000) } });
@@ -104,5 +108,20 @@ describe('Codex activity through the tail reader (PAN-6479)', () => {
     expect(second).toMatchObject({ isWorking: false, turnEnded: true });
     expect(spies.activity).toHaveBeenCalledTimes(1);
     expect(spies.messages).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['tail', 'full'] as const)('keeps the turn open after a question to the operator until its end is written, with the %s parser (PAN-8481)', async (reader) => {
+    const { parseCodexConversationActivity } = await vi.importActual<typeof import('../../codex-conversation-parser.js')>('../../codex-conversation-parser.js');
+    if (reader === 'full') spies.activity.mockImplementation(async (path: string) => ({ ...await parseCodexConversationActivity(path), inconclusive: true }));
+    try {
+      const file = join(dir, 'rollout-aside.jsonl');
+      await writeFile(file, userMessage('paint the shed') + call() + aside('Red or blue?'));
+      expect(await summarize(file)).toMatchObject({ isWorking: true, turnEnded: false });
+      await appendFile(file, taskComplete());
+      expect(await summarize(file)).toMatchObject({ isWorking: false, turnEnded: true });
+      expect(spies.messages).toHaveBeenCalledTimes(reader === 'full' ? 2 : 0);
+    } finally {
+      spies.activity.mockImplementation(parseCodexConversationActivity);
+    }
   });
 });

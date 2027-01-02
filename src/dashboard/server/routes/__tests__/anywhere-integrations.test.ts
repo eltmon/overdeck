@@ -48,6 +48,8 @@ vi.mock('../../../../lib/config-yaml.js', async (importOriginal) => {
   };
 });
 
+const { clearConfigCache, getGlobalConfigPath } = await import('../../../../lib/config-yaml/load.js');
+const { showsQuestionsInSharedPlaces } = await import('../../../../lib/integrations/outgoing-settings.js');
 const { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } = await import('../../../../lib/internal-token.js');
 const { _resetDashboardSessionTokenForTests } = await import('../dashboard-auth.js');
 const { writeAccount } = await import('../../../../lib/account/store.js');
@@ -926,5 +928,55 @@ describe('DELETE /api/anywhere/integrations/:provider/:workspaceId (PAN-6528 WI-
     expect(response.status).toBeLessThan(500);
     expect(response.headers['cache-control']).toBe('no-store');
     expect(directory.sent).toHaveLength(0);
+  });
+});
+
+describe('POST /api/anywhere/integrations/questions (PAN-8481)', () => {
+  const PATH = '/api/anywhere/integrations/questions';
+  // Fixed when the module loads: inside the temporary home of this test file, never the operator's.
+  const CONFIG = getGlobalConfigPath();
+  const clean = async (): Promise<void> => {
+    await rm(CONFIG, { force: true });
+    clearConfigCache();
+  };
+  beforeEach(async () => {
+    expect(CONFIG).toBe(join(savedEnv.OVERDECK_HOME!, 'config.yaml'));
+    await clean();
+  });
+  afterEach(clean);
+
+  it('saves the setting, and the next list and its readers know it without a restart', async () => {
+    fillCache([]);
+    await writeFile(CONFIG, '# mine\nintegrations:\n  outgoing:\n    show_first: true\n');
+    expect((await call('GET', '/api/anywhere/integrations')).json.questionsInSharedPlaces).toBe(false);
+
+    const saved = await call('POST', PATH, { body: { inSharedPlaces: true } });
+    expect(saved).toMatchObject({ status: 200, json: { questionsInSharedPlaces: true } });
+    expect(saved.headers['cache-control']).toBe('no-store');
+    expect(await readFile(CONFIG, 'utf8')).toBe('# mine\nintegrations:\n  outgoing:\n    show_first: true\n    questions_in_shared_places: true\n');
+    expect(showsQuestionsInSharedPlaces()).toBe(true);
+    expect((await call('GET', '/api/anywhere/integrations')).json.questionsInSharedPlaces).toBe(true);
+
+    expect((await call('POST', PATH, { body: { inSharedPlaces: false } })).json).toEqual({ questionsInSharedPlaces: false });
+    expect((await call('GET', '/api/anywhere/integrations')).json.questionsInSharedPlaces).toBe(false);
+  });
+
+  it.each([undefined, {}, [], { inSharedPlaces: 'yes' }, { inSharedPlaces: null }, { inSharedPlaces: true, more: 1 }])('answers 400 for the body %j and writes nothing', async (body) => {
+    expect(await call('POST', PATH, { body })).toMatchObject({ status: 400, json: { code: 'bad_request' } });
+    await expect(readFile(CONFIG, 'utf8')).rejects.toThrow('ENOENT');
+  });
+
+  it('answers 422 for a config file that does not load, and keeps it', async () => {
+    const broken = 'integrations:\n  outgoing:\n    show_first: maybe\n';
+    await writeFile(CONFIG, broken);
+    expect(await call('POST', PATH, { body: { inSharedPlaces: true } })).toMatchObject({ status: 422, json: { code: 'config_invalid' } });
+    expect(await readFile(CONFIG, 'utf8')).toBe(broken);
+  });
+
+  it('refuses a linked machine and a caller without a credential', async () => {
+    expect((await call('POST', PATH, { body: { inSharedPlaces: true }, token: false })).status).toBe(401);
+    mocks.channelOfRequest.mockReturnValue({});
+    expect(await call('POST', PATH, { body: { inSharedPlaces: true } })).toMatchObject({ status: 403, json: { code: 'channel' } });
+    await expect(readFile(CONFIG, 'utf8')).rejects.toThrow('ENOENT');
   });
 });

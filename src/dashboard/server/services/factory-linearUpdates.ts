@@ -11,9 +11,9 @@
  * - One-shot ops carry a mark key (`pr:<url>`, `q:<toolUseId>:<index>`, `edge:<type>:<at>`); a key
  *   already in the ledger is never emitted again (D-4).
  * - Each question is one elicitation that ends with `ANSWER_HINT`: a reply in the session answers
- *   it (PAN-6149, `factory-linearReply.ts`), or the operator answers in the dashboard. Work that somebody
- *   other than the owner started shows no question, only one `DECISION_WAITS` line per question set
- *   (`showQuestions`, PAN-7892). Its key is not a question's key, so a reply to it answers nothing.
+ *   it (PAN-6149, `factory-linearReply.ts`), or the operator answers in the dashboard. Without `showQuestions`
+ *   (PAN-7892, PAN-8481) the session hears nothing for 4 hours, and then one sentence per question set
+ *   (`question-places.ts`). Its key is not a question's key, so a reply to it answers nothing.
  * - The plan is the top-level xBRIEF items, mapped by the D-8 status table and sent only when its
  *   hash changed. A progress op is an ephemeral `action`, at most once a minute and never while a
  *   question is open (D-7). A keepalive is an ephemeral thought after 20 minutes without a post
@@ -36,6 +36,7 @@ import { readWorkspacePlanSync } from '../../../lib/xbrief/io.js';
 import type { XBriefDocument } from '../../../lib/xbrief/types.js';
 import { type LinearActivity, type LinearExternalUrl, type LinearPlanStep, passing } from './linear-agent-api.js';
 import type { MirrorEntry } from './linear-mirror-ledger.js';
+import { isQuestionOverdue, WAITS_FOR_OPERATOR } from './question-places.js';
 
 export const PLAN_MAX_STEPS = 50;
 export const PLAN_STEP_MAX_CHARS = 200;
@@ -47,9 +48,6 @@ export const WORK_ACTIVE_WINDOW_MS = 25 * 60_000;
 export const DESCRIPTION_TOOLS: ReadonlySet<string> = new Set(['Bash', 'Agent', 'Task']);
 /** PAN-6149 D-15: the line that ends each question; a reply in the session answers it (factory-linearReply.ts). */
 export const ANSWER_HINT = 'Reply here to answer, or answer in the Overdeck dashboard on this machine.';
-
-/** What people read in place of a question that only the owner may see (PAN-7892). */
-export const DECISION_WAITS = 'A decision is waiting in Overdeck.';
 
 export type MirrorErrorKind =
   | 'merge.failed'
@@ -89,7 +87,7 @@ export interface MirrorFacts {
   readonly plan: readonly LinearPlanStep[] | null;
   /** Pending questions now, ordered. */
   readonly questions: readonly MirrorQuestion[];
-  /** The owner started the run, so its questions may be posted. */
+  /** The owner started the run and wants questions in shared places, so they may be posted. */
   readonly showQuestions: boolean;
   /** Pending pipeline errors, oldest first. */
   readonly errors: readonly MirrorError[];
@@ -310,10 +308,16 @@ export function mirrorLinear(input: {
   }
 
   for (const question of facts.questions) {
-    const key = facts.showQuestions ? question.key : decisionKey(question);
-    if (marked.has(key)) continue;
+    // A question that was posted stands there for an answer, also when the setting is off now.
+    if (marked.has(question.key)) continue;
+    if (facts.showQuestions) {
+      ops.push({ kind: 'question', key: question.key, activity: elicitation(question) });
+      continue;
+    }
+    const key = decisionKey(question);
+    if (marked.has(key) || !isQuestionOverdue(Date.parse(question.askedAt), now)) continue;
     marked.add(key);
-    ops.push({ kind: 'question', key, activity: facts.showQuestions ? elicitation(question) : { type: 'thought', body: DECISION_WAITS } });
+    ops.push({ kind: 'question', key, activity: { type: 'thought', body: WAITS_FOR_OPERATOR } });
   }
 
   let errorPosted = false;

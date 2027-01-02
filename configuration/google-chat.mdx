@@ -176,7 +176,7 @@ Google Chat folds the replies of a thread away. So the answer to a new question 
 
 ![The space Team. Bo asked "@Overdeck why is CI red?", and the replies of that question are folded away as "2 replies". Below, at the bottom of the space, Overdeck's answer begins with: Bo asked: "why is CI red?"](/images/google-chat/connected-space-answer.png)
 
-- **You ask in the space:** the answer stands at the bottom of the space. The short lines before it stand in the thread of your question, for example that the conversation waits for its operator.
+- **You ask in the space:** the answer stands at the bottom of the space. The short lines before it stand in the thread of your question, for example that a message waits for approval.
 - **You ask inside a thread:** the answer comes into that thread, without the line about the question.
 - **The message you quoted could not be passed on:** the answer says so above its text.
 - **The last line says how to answer.** A name that is only typed does not reach Overdeck. So an answer ends with "To answer, type @ and choose Overdeck from the list." The line goes away once everybody else you allow has mentioned Overdeck in the space, and after three answers at most. It does not appear when you allow nobody else.
@@ -257,7 +257,7 @@ While the space is connected:
 - **Earlier messages of the thread stay out**, because other people may have written them.
 - **The text of a message that you quote goes along** with the name of its writer, as background, also when somebody else wrote it. When another person quotes a message, the card in To approve shows it, and it goes along only after you approve. A mention with a quote and no other word is a request about the quoted message.
 - **[Pictures and files](#pictures-and-files) go along** with the message they are attached to. The conversation [can send files back](#files-with-an-answer).
-- **Questions and permission requests of the conversation never go to the space.** The line of your message in the thread only says that the conversation waits for its operator. Answer in Overdeck. Then that line goes away.
+- **Questions of the conversation go to you, not to the space.** You get them in Overdeck and on a card in your direct messages with Overdeck, also when nobody in the space wrote something. You get its permission requests there only while it works on a message of the space. The space hears nothing at first. When an answer takes more than 4 hours, the thread of the message reads once: "This waits for a decision by the person who runs Overdeck. You do not need to do anything." See [Questions and approvals](#questions-and-approvals).
 
 **When the conversation is busy**, your message waits for its turn, in order of arrival. The space gets no line about that; the answer comes when it is ready. To see what waits, open the conversation: the line above the message box lists each waiting message with its writer and its age. `pan integrations connections` prints how many wait and when the oldest came. At most 20 messages wait for a space, each for at most a day. Write "stop" in the thread to drop your messages that wait there. When you or anything else writes in the conversation while it works on a message from the space, Overdeck cannot tell whose answer it is. The report of a background task that ran before counts too. It then posts none of that text. It asks the conversation to send the answer by itself, and the thread says so. With **Show me Overdeck's messages before they go out** [on](/configuration/to-approve#see-them-before-they-go-out), the answer waits in [To approve](/configuration/to-approve#show-me-the-answer-first) instead: read the whole text, because it may be about something else, then press **Send it to the space** or **Do not send**.
 
@@ -290,7 +290,7 @@ A [managed bot](/configuration/bots#managed-bots) can take messages in Google Ch
 
 Choose Overdeck from the list that opens after @. The name of the bot is plain text after it. Mention Overdeck in each later message too, because Google Chat sends it nothing else. In a thread with one bot, the name of the bot is not needed again. A message that names two bots starts nothing and says so. So does one from a person who is not among the people of the bot: "Nothing started: you cannot ask this bot from here. The person who runs this Overdeck can allow it."
 
-**Who may approve.** Only you, signed in to Overdeck. Nothing that somebody writes in the space approves a step. What the bot wants to do beyond its answer waits [on the Bots page](/configuration/to-approve#steps-of-a-managed-bot), and the thread reads only that a step waits.
+**Who may approve.** Only you, signed in to Overdeck. Nothing that somebody writes in the space approves a step. What the bot wants to do beyond its answer waits [on the Bots page](/configuration/to-approve#steps-of-a-managed-bot), and the space hears nothing about it. In direct messages the bot says that a step waits, and later what became of it, but not what the step is. A question that the bot asks the person who wrote to it is different: it stands in the thread, and that person answers there.
 
 **When an answer is missing,** press **Show answers** at the connection on the **Bots** page. It says what became of each answer and why. Overdeck tries again for up to a day when Google Chat is not reached. If the list is empty, look at the chat of the bot before you ask again, because the bot can still be at work on the message. When nothing is there either, the message did not reach the bot: see [Recovery](#recovery). A space that is [connected to a conversation](#connect-a-space-to-a-conversation) cannot belong to a bot as well; disconnect it there first.
 
@@ -300,15 +300,21 @@ This was tested with a stand-in for Google Chat, not yet in a real space. [Ask a
 
 ## Questions and approvals
 
-This part is about work that Overdeck started from Google Chat. A [connected conversation](#connect-a-space-to-a-conversation) asks its questions in Overdeck only.
+This part is about work that Overdeck started from Google Chat, and about a [conversation that is connected to a space](#connect-a-space-to-a-conversation).
 
-When work that was started from Google Chat stops at a question or needs a permission, Overdeck sends you, the connected person, a card, whoever started the work. It goes to your direct messages with Overdeck. If you have none, it appears in the thread of the space, where only you can see it. It never goes into the direct messages of somebody else. The thread in a space gets at most one short line for each agent or conversation, never the question or the command.
+When such work stops at a question or needs a permission, Overdeck sends you, the connected person, a card, whoever started the work. It goes to your direct messages with Overdeck. If you have none, it appears in the thread of the space, where only you can see it. It never goes into the direct messages of somebody else.
 
 - **A question:** click an answer, or write your own in the text field and click **Send my answer**.
 - **A permission request:** click **Allow** or **Deny**. **Allow** counts for this one request.
 - **A reply to a card answers nothing.** Answer on the card itself.
 
-Only you can answer. Other people never see the question or the command; their thread reads only that Overdeck asked you. If a thread only joins an agent that already runs, its questions do not come to Google Chat.
+Only you can answer.
+
+**What others in the space see:** nothing at first. When your answer takes more than 4 hours, the thread gets one sentence, once for each agent or conversation: "This waits for a decision by the person who runs Overdeck. You do not need to do anything." If you answer before that, nobody notices. For work that you started in your direct messages with Overdeck, no such line comes.
+
+**To let others read the questions,** open Settings → Anywhere → Integrations and switch on **Show questions for me in shared chats and issues**. The key is `integrations.outgoing.questions_in_shared_places` in `~/.overdeck/config.yaml`. It is off until you do that. Then each question is posted in the thread at once, with its choices and the line that only you can answer. A permission request never shows its command there.
+
+If a thread only joins an agent that already runs, its questions do not come to Google Chat.
 
 Some requests need the dashboard:
 
@@ -317,7 +323,7 @@ Some requests need the dashboard:
 - A request that has waited for more than an hour asks you to confirm with **Allow anyway**, because the files may have changed since.
 - Codex approvals, plan approvals and the questions of review and test agents show in the dashboard only.
 
-After you answer, the card loses its buttons and keeps what was asked. It shows the question and your answer, or "Allowed." or "Denied." with the command. A long question or answer is shortened, and a command that holds a secret is not shown. The line in the thread does not change. If the dashboard restarted before the card could be changed, it shows only one line, for example "Answered."
+After you answer, the card loses its buttons and keeps what was asked. It shows the question and your answer, or "Allowed." or "Denied." with the command. A long question or answer is shortened, and a command that holds a secret is not shown. If the dashboard restarted before the card could be changed, it shows only one line, for example "Answered."
 
 You can always answer in the dashboard. The card then loses its buttons and shows the question with the answer you gave there, or the verdict with the command.
 

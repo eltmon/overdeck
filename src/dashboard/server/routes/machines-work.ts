@@ -259,7 +259,7 @@ export interface IssueStartDoorDeps<R> extends WorkDoorDeps {
   antigravitySignInRefusal: (launch: LinkedLaunch) => Promise<string | null>;
 }
 
-const defaultIssueStartDoorDeps = {
+export const defaultIssueStartDoorDeps = {
   ...defaultWorkDoorDeps,
   antigravitySignInRefusal: linkedAntigravitySignInRefusal,
   projectKeyForIssue: defaultWorkerDoorDeps.projectKeyForIssue,

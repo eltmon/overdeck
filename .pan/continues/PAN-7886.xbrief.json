@@ -1,0 +1,150 @@
+{
+  "version": "1",
+  "issueId": "PAN-7886",
+  "created": "2027-01-02T02:43:57.333Z",
+  "updated": "2027-01-02T03:42:22.470Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2027-01-02T03:42Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2027-01-02T03:42:22.470Z"
+    }
+  ],
+  "items": {
+    "peer-fact": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7886",
+      "claimedAt": "2027-01-02T02:43:57.333Z",
+      "doneAt": "2027-01-02T02:49:26.305Z"
+    },
+    "peer-fact.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:49:26.305Z"
+    },
+    "peer-fact.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:49:26.305Z"
+    },
+    "peer-fact.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:49:26.305Z"
+    },
+    "peer-fact.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:49:26.305Z"
+    },
+    "peer-fact.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:49:26.305Z"
+    },
+    "peer-fence": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7886",
+      "claimedAt": "2027-01-02T02:49:27.055Z",
+      "doneAt": "2027-01-02T02:52:29.419Z"
+    },
+    "peer-fence.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:52:29.419Z"
+    },
+    "peer-fence.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:52:29.419Z"
+    },
+    "peer-fence.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:52:29.419Z"
+    },
+    "peer-fence.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:52:29.419Z"
+    },
+    "peer-fence.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:52:29.419Z"
+    },
+    "held-messages": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7886",
+      "claimedAt": "2027-01-02T02:52:30.025Z",
+      "doneAt": "2027-01-02T03:00:13.259Z"
+    },
+    "held-messages.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:00:13.259Z"
+    },
+    "held-messages.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:00:13.259Z"
+    },
+    "held-messages.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:00:13.259Z"
+    },
+    "held-messages.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:00:13.259Z"
+    },
+    "held-messages.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:00:13.259Z"
+    },
+    "held-answers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7886",
+      "claimedAt": "2027-01-02T03:00:13.860Z",
+      "doneAt": "2027-01-02T03:03:34.754Z"
+    },
+    "held-answers.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:03:34.754Z"
+    },
+    "held-answers.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:03:34.754Z"
+    },
+    "held-answers.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:03:34.754Z"
+    },
+    "held-starts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7886",
+      "claimedAt": "2027-01-02T03:03:35.265Z",
+      "doneAt": "2027-01-02T03:08:41.785Z"
+    },
+    "held-starts.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:08:41.785Z"
+    },
+    "held-starts.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:08:41.785Z"
+    },
+    "held-starts.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:08:41.785Z"
+    },
+    "held-starts.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:08:41.785Z"
+    },
+    "held-starts.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:08:41.785Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2027-01-02T03:42:22Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7886\n\n# Review — PAN-7886\n\n## Verdict: CHANGES REQUESTED — an approved answer of somebody else's machine or app to a Deft question reaches the agent as \"Operator resolved …\" and is recorded as `operator:dashboard` (held-answers.ac2)\n\nOne blocker. Everything else in the change held up, and the fix is small.\n\n## Context\n\n- Run ID: agent-pan-7886-review-6c56b775\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7886/.pan/review/agent-pan-7886-review-6c56b775/context.json\n- Branch / workspace: `feature/pan-7886`, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7886\n- HEAD reviewed: 6c56b77557c5baaf1aa95f382a02bea20baa172f\n- Base / prior cycle SHA: merge base ef00635812e7cc33d8a035dae94c118c08a02f9a / none (first cycle)\n- PR: https://github.com/eltmon/overdeck/pull/8504\n\n## Blocking Findings\n\n### [requirements, correctness] A foreign peer's answer to a Deft question is given to the agent as the operator's — `src/dashboard/server/routes/agents/permissions.ts:170`\n\n- Severity: `!`\n- Classification / requirement scope: implementation defect; in_pr_scope (held-answers.ac2, PRD WI-4).\n- Trigger: the owner marks a machine or app as \"Somebody else\". It answers an open Deft escalation (`deft-escalation:<id>`) or Deft menu (`deft-menu:<hash>`) of a work agent with `POST /api/agents/:id/answer-question`. The owner approves the entry.\n- Changed-code connection:\n  1. `foreign-peer-fence.ts` holds the route, and `prepareAnswer` in `services/peer-door.ts` (line 118 on) takes the question from `pendingQuestionsOfSession`. That list includes Deft escalations and menus (`src/lib/agent-enrichment.ts`, about lines 625-629). Nothing excludes them.\n  2. At the yes, `routes/peer-door-layer.ts:118` calls `answerQuestionForOperator(..., { exactToolUseId: true, answeredBy })`.\n  3. `handlePostAgentAnswerQuestion` branches to `answerDeftEscalation(id, toolId, answers[0])` or `answerDeftMenu(...)` before it uses `who`. `answeredBy` is dropped.\n  4. `src/lib/deft/pending-answer.ts:42` writes `actor: 'operator:dashboard'`, and `src/lib/deft/escalations.ts:120` sends `Operator resolved Deft escalation …`.\n- Expected: \"When the owner approves, the agent reads that somebody else's machine or app answered and that the owner approved it, not that the operator answered.\" `configuration/to-approve.mdx:144` promises the same to users.\n- Observed (runtime probe, see Verification): a foreign token answered `Approve` to the repo's fixture escalation \"Run the database migration … DANGEROUS\". The request got 202 and waited. After the owner's yes (200), the only message to the agent was:\n  `Operator resolved Deft escalation esc-20261102120000-aaaaaa: approved`\n  and the escalation file holds `\"resolvedBy\": \"operator:dashboard\"`.\n- Impact: the agent takes another person's words as the operator's own instruction. An escalation that is not an approval carries free text in the same message. The durable Deft record also names the operator as the one who decided. The owner does see and approve the entry, so this is wrong attribution and not a bypass of the approval.\n- Evidence limits: the escalation is reproduced. The menu case is a static trace: `answerDeftMenu` sends the bare label with no writer, because Deft accepts only the exact label.\n- Why the tests miss it: `agent-answer-question-delivery.test.ts` mocks `isDeftPipelineIssue` to `false`, and the peer-door tests inject `answer`.\n- Fix, either one:\n  - Refuse Deft ids for foreign peers in `prepareAnswer`, before an entry is made. The teammate door already does so: `isDeftToolId` in `services/factory-queue.ts:449`, \"a Deft escalation or menu is host-operator-only\". Say it in the refusal text and in `configuration/to-approve.mdx`.\n  - Or carry `answeredBy` into `answerDeftEscalation` (the recorded actor and the message of `notifyEscalationResolved`), and still refuse menus, because their answer cannot name a writer.\n  - Add a test with a Deft escalation and one with a Deft menu that go through the peer's door.\n\n## Non-blocking Findings\n\n1. `~` **A bad `parentId` of a worker start is found only after the yes** — `src/dashboard/server/routes/peer-door-layer.ts`, `wrongWith`. Implementation gap, in_pr_scope. `handleWorkWorker` and `handleFleetWorker` check `PARENT_ID_RE`; the arrival check does not. The owner approves an entry that then fails with a reason, and nothing starts. The PRD's list of arrival parsers does not name this check, so I do not count it against held-starts.ac4. Fix: check it on arrival.\n2. `?` **Words with line breaks can imitate the card's field lines** — `services/peer-door.ts`, `startText`. The real fields are all still shown after them, so nothing is hidden. Indenting or quoting the words would remove the doubt.\n3. `?` **An issue-start target is trimmed for the pattern test only.** `%20PAN-12` passes on arrival and would fail after the yes. Nothing wrong starts.\n4. `?` **The lane's `briefHeader` is peer text that stands before the countdown line in the brief file.** It is one line and the card shows it. It would matter only if an agent had to read the countdown line first.\n\nCodeRabbit: skipped, no findings in the manifest. Semgrep: no results in the manifest. No author replies.\n\nThe manifest's stub-UI hint for `PeerOwnerControl.tsx:26` (`saving`) is a false positive: the state is set around the save and disables the select.\n\n## Coverage\n\n### Four dimensions\n\n- **Correctness:** traced each held act from the gate to its run, the stored grant that is asked again at the yes, the owner facts (directory proof, owner's word, unlink, new token of an OAuth app), the 202 answer in the frontend, in the CLI, in MCP tools and on the home side of a fleet start (`routes/lanes.ts`, `routes/fleet-work.ts`: every status other than the success one becomes a refusal with the peer's text). One defect: the blocker.\n- **Security:** the fence runs last in `remoteGateRejection`, after the scope check. The `@machine` proxy asks the same gate and cannot be used to go round it. `/mcp` tools call the HTTP API with the caller's own token. All `/ws/*` upgrades pass `authorizeDashboardUpgrade`. An unreadable owner gives 503 and no pass. `/api/peer-owners` takes only a person's credential. No bypass found.\n- **Performance:** one synchronous primary-key read for each peer request, as NFR-1 sets. None for the dashboard session, devices, phones or the internal token. No finding.\n- **Requirements and UX:** the matrix below. Loading, error, refused and confirm states of \"Belongs to\" exist and are tested.\n\n### Acceptance criteria\n\n| Criterion | Result | Evidence |\n| --- | --- | --- |\n| peer-fact.ac1 | met | `peer-owners.test.ts` (both frames, other key, ended link), `peer-owners-route.test.ts` |\n| peer-fact.ac2 | met | `peer-owners.test.ts`, `peer-owner-records.test.ts` |\n| peer-fact.ac3 | met | `PeerOwnerControl.test.tsx` (each kind of row; agent tokens have none) |\n| peer-fact.ac4 | met | `peer-owners-route.test.ts` (403 for four callers, close called), `peer-owners.test.ts` (only this peer's sockets and channels) |\n| peer-fact.ac5 | met | `peer-owner-records.test.ts` (restart), `peer-owners.test.ts` (new link, new OAuth token) |\n| peer-fence.ac1 | met | `foreign-peer-fence.test.ts`, `remote-request-gate.test.ts`, `ws-auth.test.ts`; code read |\n| peer-fence.ac2 | met | `ws-auth.test.ts`, `ws-rpc-auth.test.ts` |\n| peer-fence.ac3 | met | `foreign-peer-fence.test.ts`; open and held lists read against `ROUTE_SCOPES` |\n| peer-fence.ac4 | met | `foreign-peer-fence.test.ts` classifies each row |\n| peer-fence.ac5 | met | `foreign-peer-fence.test.ts`, `remote-request-gate.test.ts` |\n| held-messages.ac1 | met | `peer-door.test.ts`, `peer-door-layer.test.ts` (also MCP `send_message`) |\n| held-messages.ac2 | met | `peer-door-layer.test.ts`, `message-caller.test.ts` |\n| held-messages.ac3 | met | `peer-door.test.ts` |\n| held-messages.ac4 | met | `peer-door.test.ts`; `queue-grant.ts` read |\n| held-messages.ac5 | met | `delivery-no-loss-audit.test.ts`, `no-loss-matrix.ts` |\n| held-answers.ac1 | met | `peer-door.test.ts`; the probe also shows the wait for a Deft question |\n| held-answers.ac2 | **unmet** | Met for `AskUserQuestion` and read as met for `pan ask` questions. Fails for Deft questions: the blocker |\n| held-answers.ac3 | met | `agent-answer-question-delivery.test.ts` (`decision-closed`), `peer-door.test.ts` |\n| held-starts.ac1 | met | `peer-door.test.ts`, `peer-door-layer.test.ts` |\n| held-starts.ac2 | met | `peer-door.test.ts`; `startText` read |\n| held-starts.ac3 | met | `peer-door-layer.test.ts`; `handleConversationCreate` traced |\n| held-starts.ac4 | met | `peer-door.test.ts`, `peer-door-layer.test.ts`; see note 1 |\n| held-starts.ac5 | met | `configuration/to-approve.mdx` read; audit test passes |\n\n### Changed files (66)\n\n- **Server, reviewed:** `foreign-peer-fence.ts`, `remote-request-gate.ts`, `ws-auth.ts`, `ws-rpc-auth.ts`, `composer-command-authorization.ts`, `message-caller.ts`, `queue-grant.ts`, `server.ts`, `routes/agents/permissions.ts` (blocker), `routes/machines-work.ts`, `routes/peer-door-layer.ts` (note 1), `routes/peer-owners.ts`, `services/anywhere-boot.ts`, `services/approval-gate-facts.ts`, `services/approval-refusals.ts`, `services/peer-door.ts` (blocker, note 2), `services/peer-owners.ts`, `services/team-door.ts`.\n- **Library and contracts, reviewed:** `src/lib/overdeck/peer-owner-records.ts`, `src/lib/cloister/operator-decision.ts`, `src/lib/push/classify.ts`, `packages/contracts/src/{machines,managed-bot-messengers,telemetry}.ts`.\n- **Frontend, reviewed:** `Settings/anywhere/{PeerOwnerControl,AccessTokensPanel,BotsPanel,MachinesPanel,McpSignInsList}.tsx`, `Settings/anywhere/anywhereApi.ts`, `newConversation/newConversationApi.ts`, `toApprove/AutomaticApproval.tsx`, `lib/composerSend.ts`, `lib/toApprove.ts`.\n- **Tests, reviewed and run (19):** server `__tests__/{composer-command-authorization,foreign-peer-fence,message-caller,remote-request-gate,ws-auth,ws-rpc-auth}`, `routes/__tests__/{agent-answer-question-delivery,peer-door-layer,peer-owners-route}`, `services/__tests__/{approval-gate-facts,peer-door,peer-owners}`, `src/lib/fleet/__tests__/queue-drain`, `src/lib/overdeck/__tests__/peer-owner-records`, `tests/unit/lib/agents/delivery-no-loss-audit` with its data file `tests/unit/lib/overdeck/no-loss-matrix.ts`, frontend `PeerOwnerControl`, `newConversationApi`, `composerSend`.\n- **Docs, reviewed:** `changelog.d/pan-7886.md`, `configuration/{bots,linked-machines,mcp,to-approve}.mdx`, `docs/{ANYWHERE-ARCHITECTURE,DASHBOARD-ARCHITECTURE,DASHBOARD-AUTH,TELEMETRY}.md`, `.overdeck/context/codebase/architecture.md`.\n- **Plan artifacts:** `.pan/drafts/PAN-7886.md` reviewed as the requirement source. Of `.pan/specs/…PAN-7886….xbrief.json` only the items and criteria were read. `.pan/continues/PAN-7886.xbrief.json` is not applicable: session notes, no behavior.\n\n## Verification\n\nAll on HEAD 6c56b77557c with a clean tree.\n\n| Check | Result |\n| --- | --- |\n| Root Vitest, 16 changed or neighboring files in two runs | pass, 189 + 337 tests |\n| Frontend Vitest, 3 files | pass, 13 tests |\n| `npm run lint:effect-diagnostics` | pass, 207 known findings, none new |\n| `npm run lint:changed` | pass |\n| Probe of the blocker | defect reproduced |\n| `gh pr checks` | no failed job seen; build, test, e2e, browser and two lint jobs were pending, so they are unverified |\n| `npm run typecheck` | not run here; left to the verification gate and CI |\n| Live check in the workspace containers or a browser | not done; UI behavior rests on the component tests |\n\n**The probe** is a scratch test outside the repository, at `/home/eltmon/.overdeck/tmp/claude-1000/-home-eltmon-Projects-overdeck-workspaces-feature-pan-7886/5fe444a1-f51c-4236-9cb9-ee3087302980/scratchpad/probe/deft.probe.ts`, with a temporary `OVERDECK_HOME`. It uses the real fence, approval gate, peer door, `answerQuestionForOperator` and Deft code, and the repo's own escalation fixture. Replaced by stand-ins: the final delivery to the pane, the \"is this a Deft issue\" check, and the gate's facts about the target. The `answer` wiring is copied from `peer-door-layer.ts`.\n\nNo source, test, config, branch or tracker state was changed.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7886/.pan/review/agent-pan-7886-review-6c56b775/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7886 -m \"Fixed review issues\"`"
+    }
+  ]
+}

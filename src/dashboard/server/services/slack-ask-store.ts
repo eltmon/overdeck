@@ -17,7 +17,8 @@ export const SLACK_ASK_LOG_TAG = 'slack-ask';
 
 /** `installationId` is the Slack workspace (team id), and `person` a Slack user id. */
 export interface SlackAskRecord extends ChatAskRecord {
-  readonly thread: { readonly key: string; readonly channel: string; readonly threadTs: string };
+  /** `threadTs` is null for a question of a connected conversation that works on no message (PAN-8481). */
+  readonly thread: { readonly key: string; readonly channel: string; readonly threadTs: string | null };
   /** The direct message of the ask. */
   readonly dm: { readonly channel: string; readonly ts: string } | null;
 }
@@ -45,7 +46,7 @@ export class SlackAskStore extends ChatAskStore<SlackAskRecord> {
       read(shared, raw) {
         const { key, channel, threadTs } = fieldsOf(raw.thread);
         const dm = dmOf(raw.dm);
-        if (!isText(key) || !isText(channel) || !isText(threadTs) || dm === undefined) return null;
+        if (!isText(key) || !isText(channel) || !(threadTs === null || isText(threadTs)) || dm === undefined) return null;
         return { ...shared, thread: { key, channel, threadTs }, dm };
       },
     });

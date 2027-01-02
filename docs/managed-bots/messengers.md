@@ -80,6 +80,8 @@ Each message passes these checks:
 3. The person has a grant at the bot now (`routes-thread.ts`). It is asked again before the agent gets the message and before each post.
 4. What anybody but the owner wrote waits in "To approve" (`approval-gate.ts`), and no model reads it before that. The chat gets one line that it waits. When the message goes on, the line is deleted (`MessengerApi.remove`, one try; Telegram refuses after 48 hours, Feishu and Lark after the limit of the company), and nothing is posted in its place (PAN-8484). Messages has no such call, so the line stays there. Nothing says that a bot works on it. The checks of step 2 and 3 run again when the operator approves.
 
+**A step that waits for the operator** is said in a direct chat only, with one line when it waits and one when it is over. A Telegram group, a Discord channel or any other place that others read gets neither (PAN-8481).
+
 **A role never acts itself.** The operator names it like a person, so the role has a grant with `view`, `request` and `reply`. Whoever has it gets a grant of their own when they write, with `parent_id` set to the one of the
 role (`messengers-roles.ts`). It ends when Discord says that the role is gone, with the grant of the role, and by itself a day after the last look. Every 15 minutes the receiver looks again at those who have one. Somebody
 whom the operator also names keeps their access without the role.
