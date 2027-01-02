@@ -43,7 +43,7 @@ export function MadeTile({ thing, now }: { thing: MadeThing; now: number }) {
           <span className="font-medium [overflow-wrap:anywhere]">{name}</span>{' '}
           <span className="flex items-center gap-2 text-sm text-muted-foreground">{working && !question && <WorkingDot />}{line}</span>
         </span>{' '}
-        {button && <span className={`${SIMPLE_BUTTON} shrink-0 group-hover:bg-accent`}>{button}</span>}
+        {button && <span className={`${SIMPLE_BUTTON} inline-flex shrink-0 items-center group-hover:bg-accent`}>{button}</span>}
       </span>
     </a>
   );

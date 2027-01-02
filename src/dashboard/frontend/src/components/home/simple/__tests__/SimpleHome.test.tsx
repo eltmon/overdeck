@@ -8,6 +8,7 @@ import { applyDefaultConversationModel } from '../../../chat/defaultConversation
 import type { ComposerPromptEditorProps } from '../../../chat/ComposerPromptEditor';
 import { HOME_VIEW_QUERY_KEY } from '../../../../lib/homeView';
 import { WAITING_START_QUERY_KEY } from '../../../../lib/waitingStart';
+import { useLoopPopupHold } from '../../../../lib/loop/loopPopupHold';
 import { resetFirstMessages } from '../../../../lib/firstMessage';
 import { HomeComposer } from '../../HomeComposer';
 import { SimpleHome } from '../SimpleHome';
@@ -198,8 +199,11 @@ describe('once something was made', () => {
       await act(async () => {});
       expect(heading()).toBeUndefined();
       expect(screen.queryByRole('textbox')).toBeNull();
+      // No window of a question either: a tile may show it.
+      expect(useLoopPopupHold.getState().all).toBe(true);
       await answer(Response.json(list));
       await waitFor(() => expect(heading()).toBe(title));
+      expect(useLoopPopupHold.getState().all).toBe(false);
     });
 
   it('asks the question of the first day when the list cannot be read', async () => {

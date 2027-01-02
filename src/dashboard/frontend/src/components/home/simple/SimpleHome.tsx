@@ -11,6 +11,7 @@
  */
 import { useEffect, useState } from 'react';
 import { OverdeckMark } from '../../OverdeckMark';
+import { useHoldAllPopups } from '../../../lib/loop/loopPopupHold';
 import { HomeComposer } from '../HomeComposer';
 import { useHomeComposerSeed } from '../homeComposerSeed';
 import { usePrerequisitesReport } from '../usePrerequisitesReport';
@@ -57,6 +58,8 @@ export function SimpleHome() {
   const report = usePrerequisitesReport();
   const { waiting, sent, open } = useSavedMessage();
   const { made, readAt, missing } = useList();
+  // A tile may show the question, and a window that opens before would take the focus from the box.
+  useHoldAllPopups(missing);
 
   const everything = useShowEverything(open);
 

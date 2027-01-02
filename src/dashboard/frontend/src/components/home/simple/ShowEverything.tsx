@@ -17,7 +17,7 @@ export function ShowEverything({ show, isPending, isError, wayHome = false }: Re
   return (
     <div className="absolute right-5 top-[18px] z-[2] flex flex-col items-end max-[820px]:right-3.5 max-[820px]:top-3">
       <div className="flex items-center gap-4">
-        {wayHome && <a href="/" className={SIMPLE_LINK}>Make something else</a>}
+        {wayHome && <a href="/" className={`${SIMPLE_LINK} inline-flex items-center`}>Make something else</a>}
         <button type="button" className={SIMPLE_LINK} disabled={isPending} onClick={show}>Show everything</button>
       </div>
       {isError && <p role="alert" className="text-sm text-destructive">{HOME_VIEW_FAILED}</p>}
