@@ -6,15 +6,31 @@
  * message of the user:
  *   "ask me …"          an AskUserQuestion call
  *   "run a command …"   a Bash call that writes a file, which Claude Code asks about without the hook
+ *   "A small game …"    a call that writes `index.html` into `gameFolder`; "Make it slower" writes it again (PAN-8319)
  *   a refused question  the question as text, as a model does when the tool is denied
  *   the operator's answer to that question   `mock-reply:answered`
  *   everything else     `mock-reply:<text>`
  * Lines at the start that attach a file (`@<path>`) are not part of that text (PAN-8238).
  */
 import { createServer } from 'node:http';
+import { join } from 'node:path';
 
 export const QUESTION = 'Which color do you want?';
 const ASK = { questions: [{ question: QUESTION, header: 'Color', multiSelect: false, options: [{ label: 'Red', description: 'Like fire' }, { label: 'Blue', description: 'Like water' }] }] };
+
+/**
+ * A game for the trial: Enter starts it, and only its title says so. Overdeck reads the title again when the address
+ * changes, so the page changes its address too.
+ */
+const game = (title) => `<!doctype html>
+<meta charset="utf-8"><title>${title}</title>
+<h1>Press Enter to start</h1>
+<script>
+addEventListener('keydown', ({ key }) => {
+  if (key === 'Enter') { document.title = 'Playing'; location.hash = 'playing'; }
+});
+</script>
+`;
 
 const blocksOf = ({ content }) => (typeof content === 'string' ? [{ type: 'text', text: content }] : content ?? []);
 
@@ -22,7 +38,7 @@ const blocksOf = ({ content }) => (typeof content === 'string' ? [{ type: 'text'
 const isNote = (text) => /^\s*<(system-reminder|local-command|command-)/.test(text);
 
 /** The content blocks of the answer to a request body. */
-export function answerTo({ messages = [], tools = [] }) {
+export function answerTo({ messages = [], tools = [] }, gameFolder = '') {
   // The last message can have the role `system`: Claude Code adds one.
   const blocks = blocksOf(messages.findLast(({ role }) => role === 'user') ?? {});
   const text = (value) => [{ type: 'text', text: value }];
@@ -42,6 +58,8 @@ export function answerTo({ messages = [], tools = [] }) {
   if (said.includes('Operator answered the pending question')) return text('mock-reply:answered');
   if (said.startsWith('ask me')) return call('AskUserQuestion', ASK);
   if (said.startsWith('run a command')) return call('Bash', { command: 'echo mock-output > mock-output.txt && cat mock-output.txt', description: 'Write a word and print it' });
+  const title = said.startsWith('A small game') ? 'Space game' : said === 'Make it slower' ? 'Space game 2' : null;
+  if (gameFolder && title) return call('Write', { file_path: join(gameFolder, 'index.html'), content: game(title) });
   return text(`mock-reply:${said}`);
 }
 
@@ -58,7 +76,7 @@ function* events(message) {
   yield { type: 'message_stop' };
 }
 
-async function handle(request, response, received) {
+async function handle(request, response, received, gameFolder) {
   const send = (status, body) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
   const { pathname } = new URL(request.url, 'http://stand-in');
   let raw = '';
@@ -69,7 +87,7 @@ async function handle(request, response, received) {
 
   const body = JSON.parse(raw);
   received.push(...(body.messages ?? []).filter(({ role }) => role === 'user').flatMap(blocksOf));
-  const content = answerTo(body);
+  const content = answerTo(body, gameFolder);
   const message = {
     id: `msg_${Date.now()}`, type: 'message', role: 'assistant', model: body.model, content,
     stop_reason: content[0].type === 'tool_use' ? 'tool_use' : 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 },
@@ -82,12 +100,13 @@ async function handle(request, response, received) {
 
 /**
  * Listens on this computer only; port 0 takes a free one. `received` grows with the content
- * blocks of the user in every request, so it shows what the agent could read of a file.
+ * blocks of the user in every request, so it shows what the agent could read of a file. Without
+ * `gameFolder` it makes no game.
  */
-export async function startStandInApi(port = 0) {
+export async function startStandInApi(port = 0, gameFolder = '') {
   const received = [];
   const server = createServer((request, response) => {
-    handle(request, response, received).catch((error) => {
+    handle(request, response, received, gameFolder).catch((error) => {
       console.error(`stand-in API: ${error.stack}`);
       if (!response.headersSent) response.writeHead(500);
       response.end();

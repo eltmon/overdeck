@@ -11,6 +11,9 @@
  * Overdeck writes the `config.toml` of a conversation new at each launch. So the workflow names the
  * address of the stand-in in the system's own file, `C:\ProgramData\OpenAI\Codex\config.toml`.
  *
+ * PAN-8319: the app starts once here, and the first message comes from the first screen. So this trial also shows
+ * that the browser of Overdeck is missing until that message has gone out, and that its download starts then.
+ *
  * It does not prove that a real model asks with this tool, or that OpenAI accepts a sign-in.
  */
 import { spawnSync } from 'node:child_process';
@@ -48,6 +51,15 @@ const api = await startStandInOpenAi(PORT);
 const answered = (words) => api.requests.filter(({ item }) => item.content?.[0].text === `mock-reply:${words}`).length;
 const answeredOnce = (words) => {
   if (answered(words) !== 1) throw new Error(`"${words}" was answered ${answered(words)} times`);
+};
+/** PAN-8319: whether the browser of Overdeck is there, and what its download does. */
+const viewer = async () => {
+  const { engine, install } = JSON.parse(await request('GET', '/api/browser/status'));
+  return { missing: !engine.ok && engine.reason === 'engine_not_installed', ready: engine.ok, download: install?._tag };
+};
+const noDownloadYet = async () => {
+  const now = await viewer();
+  if (!now.missing || now.download !== 'Idle') throw new Error(JSON.stringify(now));
 };
 /** What waits for the user in this conversation, such as an approval. */
 const waiting = async () => {
@@ -134,7 +146,7 @@ await trial(async () => {
   });
 
   await step('a message without a project is kept, and asks for the sign-in', async () => {
-    followConversation(JSON.parse(await request('POST', '/api/conversations', { message: 'first message', harness: 'codex', model: MODEL })));
+    followConversation(JSON.parse(await request('POST', '/api/conversations', { message: 'first message', harness: 'codex', model: MODEL, homeView: 'simple' })));
     const said = await waitsFor(/signed in$/, 60_000);
     if (!said.includes('"kind":"sign-in","terminal":"codex"')) throw new Error(`no button for the sign-in: ${said}`);
     return `${name} ${said}`;
@@ -164,6 +176,8 @@ await trial(async () => {
 
   await step('the same login runs without a window, and ends when the page stops it', () => signInWithoutWindow('codex'));
 
+  await step('until then the browser of Overdeck is missing, and nothing downloads it', noDownloadYet);
+
   await step('after the sign-in the kept message is sent and answered once', async () => {
     mkdirSync(join(homedir(), '.codex'), { recursive: true });
     writeFileSync(nativeAuth, JSON.stringify(madeUpSignIn(), null, 2));
@@ -172,6 +186,11 @@ await trial(async () => {
     if (startWait || spawnError) throw new Error(`the row still says ${JSON.stringify({ startWait, spawnError })}`);
     answeredOnce('first message');
   });
+
+  await step('the start of that conversation begins the download of the browser', () => until('the download', 30_000, async () => {
+    const now = await viewer();
+    return (now.ready || now.download === 'Running') && JSON.stringify(now);
+  }));
 
   await step('it answers a second message', async () => {
     await say('second message');
@@ -241,6 +260,12 @@ await trial(async () => {
     }
     return thread;
   });
+
+  await step('the browser of Overdeck is there', () => until('the browser', 8 * 60_000, async () => {
+    const now = await viewer();
+    if (now.download === 'Failed') throw new Error(await request('GET', '/api/browser/status'));
+    return now.ready;
+  }));
 
   await step('no tool opened a window', async () => noToolWindow());
   await step('CLIProxy is not on the disk, and the settings of Windows are as before', async () => windowsAsBefore());

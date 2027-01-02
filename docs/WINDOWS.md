@@ -154,7 +154,17 @@ order:
    agent gets the answer. A second question is read and answered through the agent
    route.
 6. Stop ends the agent and keeps the picture. Resume continues the same transcript.
-7. No tool opened a window. The route behind **Show the files** lists the folder
+7. The view goes back to simple, and a wish for a small game starts a second
+   conversation in `Overdeck\A small game with a spaceship` (PAN-8319). While the
+   game is being made there is no result. Then the result has the title of the page.
+   The browser of Overdeck shows the page. Here its download began at the second start
+   of the app, because Home showed everything by then. The trial with Codex below shows
+   the order of the first hour.
+   Enter, sent through `/ws/browser`, starts the game. A change gives a new version
+   in the same tab. The route behind **Open** answers 204, and a browser of Windows
+   starts with the `file:///` address. `Jörg Test` has no desktop, so there the
+   request is only taken.
+8. No tool opened a window. The route behind **Show the files** lists the folder
    of the conversation, and its second route opens it. The user of the runner gets
    a window of Explorer at that folder, and the script closes it. `Jörg Test` has
    no desktop of its own and gets no window: there the request is only taken.
@@ -162,10 +172,10 @@ order:
    it. The registry has no key of Git for Windows, and `PATH` is as before. No
    page and no log says that something is missing, no log names a path below
    `/proc`, and the dashboard knows the free memory.
-8. The app ends. Herdr and the agent live on. The script closes every open
+9. The app ends. Herdr and the agent live on. The script closes every open
    dialog of the app and asks the window to close.
 
-In step 3 and step 8 the app has 10 s to end after the close request. A later end
+In step 3 and step 9 the app has 10 s to end after the close request. A later end
 fails the trial, and no close step kills the app.
 
 All steps passed for both users in
@@ -215,13 +225,16 @@ in `C:\ProgramData\OpenAI\Codex\config.toml`, which Codex reads too. The steps:
    Herdr by itself.
 2. One install request brings `codex.exe`, and `codex --version` answers. No Claude
    Code comes with it.
-3. A message without a project is kept, and the conversation asks for the sign-in. It
-   starts in the new folder `Overdeck\first message` (PAN-8318).
+3. A message from the first screen, without a project, is kept, and the conversation
+   asks for the sign-in. It starts in the new folder `Overdeck\first message`
+   (PAN-8318).
 4. The sign-in route opens a pane that shows an address at `auth.openai.com`. The
    script closes the pane. Then the same login runs without a window, asks nothing,
-   and a stop leaves no `codex.exe` of it (PAN-8317).
+   and a stop leaves no `codex.exe` of it (PAN-8317). Until now the browser of
+   Overdeck is missing, and nothing downloads it (PAN-8319).
 5. The script writes a made-up ChatGPT sign-in to `~/.codex/auth.json`. The kept
-   message is answered once, and then a second message. ChatGPT becomes the default of
+   message is answered once, and its start begins the download of the browser, which
+   is there at the end. Then a second message is answered. ChatGPT becomes the default of
    new conversations.
 6. A command writes a file into the folder of the conversation. Neither the user nor
    Codex's reviewer model is asked.

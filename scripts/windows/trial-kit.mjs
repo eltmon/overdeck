@@ -139,15 +139,19 @@ const visibleWindows = () => (existsSync(windowsLog) ? readFileSync(windowsLog, 
 const toolWindows = () => visibleWindows().filter(({ before: old, path, name }) => old === false &&
   ([tools, join(homedir(), '.local')].some((folder) => path?.toLowerCase().startsWith(folder.toLowerCase())) || /^(conhost|OpenConsole|WindowsTerminal)$/i.test(name ?? '')));
 
+/** What the window sends with each request. Without the second one the start counts as one by a script, and does not wait. */
+export const ownHeaders = () => ({
+  origin: ORIGIN, 'sec-fetch-site': 'same-origin',
+  'x-overdeck-internal-token': readFileSync(join(home, 'internal-token'), 'utf8').trim(),
+});
+
 /** The answer to a request; `body` is sent as JSON, or as it is when it is a form. */
 export async function ask(method, path, body, ms = 120_000) {
   const form = body instanceof FormData;
   const response = await fetch(`${ORIGIN}${path}`, {
     method,
     headers: {
-      // The window sends both. Without the second one the start counts as one by a script, and does not wait.
-      origin: ORIGIN, 'sec-fetch-site': 'same-origin', ...(form ? {} : { 'content-type': 'application/json' }),
-      'x-overdeck-internal-token': readFileSync(join(home, 'internal-token'), 'utf8').trim(),
+      ...ownHeaders(), ...(form ? {} : { 'content-type': 'application/json' }),
       // PowerShell blocks this script for seconds, and the server ends an idle connection after five.
       connection: 'close',
     },
