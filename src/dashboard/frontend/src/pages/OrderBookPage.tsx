@@ -126,7 +126,7 @@ export function OrderBookPage() {
   const addOpen = selected !== null && selected.phase !== 'archived' && addOpenFor === selectedKey;
 
   return (
-    <main className="flex h-full w-full flex-col overflow-hidden bg-background @container/orders" aria-label="Order books page">
+    <section className="flex h-full w-full flex-col overflow-hidden bg-background @container/orders" aria-label="Order books page">
       {/* `.page` is the container the narrow rules of the head ask. */}
       <div className={styles.page}>
         <BacklogHead part="orders" project={project ?? null}>
@@ -286,7 +286,7 @@ export function OrderBookPage() {
           </div>
         </div>
       </div>
-    </main>
+    </section>
   );
 }
 

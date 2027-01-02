@@ -136,6 +136,7 @@ export function FleetAgentsView({ onNavigateToIssues }: { onNavigateToIssues?: (
 
   return (
     <section data-component="fleet-agents-view" className="flex h-full w-full flex-col">
+      <h1 className="sr-only">Agents</h1>
       <TopBar
         breadcrumb="Eltmon / Agents"
         meta={meta || undefined}

@@ -205,7 +205,7 @@ for (const width of WIDTHS) {
       await page.goto(`${dashboard.baseUrl}/issues/PAN-1`, { waitUntil: 'domcontentloaded' });
       await expect(band(page)).toBeVisible({ timeout: 30_000 });
       await expect(page).toHaveURL(FULL_PAGE);
-      await expect(issuePage(page).getByRole('heading', { level: 1, name: TITLE })).toBeVisible();
+      await expect(issuePage(page).getByRole('heading', { level: 2, name: TITLE })).toBeVisible();
       await expect(page.getByTestId('issue-drawer')).toHaveCount(0);
       if (mode === 'simple') {
         await tab(page, 'Overview').click();
@@ -284,11 +284,11 @@ for (const width of WIDTHS) {
     await page.keyboard.type('Use the sidebar list');
 
     await goTo(page, '/issues/PAN-2');
-    await expect(issuePage(page).getByRole('heading', { level: 1, name: 'Show the size of a download' })).toBeVisible();
+    await expect(issuePage(page).getByRole('heading', { level: 2, name: 'Show the size of a download' })).toBeVisible();
     await tab(page, 'Overview').click();
     await expect(box).toHaveText('');
     await goTo(page, '/issues/PAN-1');
-    await expect(issuePage(page).getByRole('heading', { level: 1, name: TITLE })).toBeVisible();
+    await expect(issuePage(page).getByRole('heading', { level: 2, name: TITLE })).toBeVisible();
     await tab(page, 'Overview').click();
     await expect(box).toHaveText('Use the sidebar list');
 

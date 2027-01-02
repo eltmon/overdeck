@@ -11,6 +11,7 @@ import type { ChatMessage, ScheduledMessage } from '../chat-types';
 import { ChatMarkdown } from '../ChatMarkdown';
 import { scheduledSendLabel, useScheduledMessages } from '../scheduledMessages';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
+import { MessageSection } from '../headingLevels';
 import { MessageRoleIcon } from '../bookmarks/MessageRoleIcon';
 
 const LINK_BUTTON_STYLE = { border: 'none', background: 'transparent', padding: 0, color: 'inherit', textDecoration: 'underline', cursor: 'pointer' } as const;
@@ -49,7 +50,8 @@ export function ScheduledMessageRow({ message, scheduled, cwd, issueId }: {
   const dismissable = scheduled.status === 'failed' || scheduled.status === 'unknown';
 
   return (
-    <div className={styles.userMessageRow}>
+    <div className={`${styles.userMessageRow} relative`}>
+      <MessageSection speaker="You">
       <div className={`${styles.userMessageBubble} ${styles.waitingMessageBubble}`} title={scheduled.resetSource === 'start' ? 'Kept on the server: sent when the conversation starts.' : 'Queued on the server: sends when the usage limit resets.'}>
         {draft === null ? (
           <div className={styles.userMessageText}><ChatMarkdown text={message.text} cwd={cwd} issueId={issueId} /></div>
@@ -87,6 +89,7 @@ export function ScheduledMessageRow({ message, scheduled, cwd, issueId }: {
         </span>
       </div>
       <MessageRoleIcon message={message} role="user" bookmarkable={false} className="ml-2 mt-3 shrink-0 text-muted-foreground opacity-70" />
+      </MessageSection>
     </div>
   );
 }

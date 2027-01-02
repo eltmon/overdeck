@@ -34,12 +34,12 @@ export function GodViewSidebar({ agents, velocity, onIssueHover, onIssueSelect }
 
       {/* Pipeline velocity — real stage transitions in the last hour (PAN-3491) */}
       <div className="shrink-0">
-        <h3
+        <h2
           className="text-xs font-bold uppercase tracking-widest px-1 mb-1"
           style={{ color: 'var(--gv-text-secondary)' }}
         >
           Flow / hour
-        </h3>
+        </h2>
         <div className="flex items-baseline gap-2 px-1">
           <span className="text-lg font-bold" style={{ color: 'var(--gv-blue)' }}>
             {velocity ? velocity.transitionsPerHour.toFixed(1) : '—'}
@@ -54,12 +54,12 @@ export function GodViewSidebar({ agents, velocity, onIssueHover, onIssueSelect }
 
       {/* Agent distribution donut */}
       <div className="shrink-0">
-        <h3
+        <h2
           className="text-xs font-bold uppercase tracking-widest px-1 mb-2"
           style={{ color: 'var(--gv-text-secondary)' }}
         >
           Agents
-        </h3>
+        </h2>
         <CostDonut agents={agents} width={100} height={100} />
       </div>
 

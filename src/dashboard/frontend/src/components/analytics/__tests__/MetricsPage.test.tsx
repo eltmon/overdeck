@@ -106,7 +106,9 @@ const HERE = '/work/analytics?project=overdeck&q=drawer';
 describe('MetricsPage (PAN-7871)', () => {
   it('every card and row is a link to what it names', async () => {
     await renderPage();
-    expect(screen.getByRole('heading', { level: 1, name: 'Analytics' })).toBeInTheDocument();
+    // PAN-8432: the page's h1 is "Work".
+    expect(screen.getByRole('heading', { level: 2, name: 'Analytics' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
     expect(screen.getByRole('link', { name: /^Cost today/ })).toHaveAttribute('href', '/usage?metric=cost&period=today&hide=');
     expect(screen.getByRole('link', { name: /^Live agents/ })).toHaveAttribute('href', '/agents?show=live');
     expect(screen.getByRole('link', { name: /^Stuck agents/ })).toHaveAttribute('href', '/agents?show=stuck');

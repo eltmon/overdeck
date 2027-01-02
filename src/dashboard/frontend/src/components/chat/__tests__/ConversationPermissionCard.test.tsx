@@ -14,6 +14,8 @@ const feed = vi.hoisted(() => ({ rows: [] as unknown[] }));
 vi.mock('../../../lib/terminalPermissionAnswer', () => ({ respondToTerminalPermission }));
 vi.mock('../../../lib/useDecisions', () => ({ fetchConversationPendingInput: () => Promise.resolve(feed.rows) }));
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
+const announce = vi.hoisted(() => vi.fn());
+vi.mock('../../../lib/announcer', () => ({ announce }));
 
 import { toast } from 'sonner';
 import { ConversationPermissionCard } from '../ConversationPermissionCard';
@@ -81,6 +83,7 @@ beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   respondToTerminalPermission.mockReset();
   vi.mocked(toast.info).mockClear();
+  announce.mockClear();
 });
 
 describe('ConversationPermissionCard', () => {
@@ -242,5 +245,34 @@ describe('ConversationPermissionCard', () => {
     act(() => setFeed({ ...SHORT, since: new Date(Date.now() - 5.5 * 60_000).toISOString() }));
     await waitFor(() => expect(screen.getByTestId('permission-wait').textContent).toBe('Waiting for approval, 5 min'));
     expect(screen.queryByTestId('permission-late')).toBeNull();
+  });
+
+  it('describes each answer by the whole command and the reason (PAN-8432)', () => {
+    setFeed({ ...CARELESS_READ, options: SHORT.options });
+    renderCard();
+    expect(screen.getByRole('group', { name: 'Permission needed' })).toBeInTheDocument();
+    for (const name of ['Allow once', 'Allow always', 'Deny']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toHaveAccessibleDescription(expect.stringContaining('rm -f "$f"'));
+      expect(button).toHaveAccessibleDescription(expect.stringContaining(CARELESS_READ.reason!));
+    }
+  });
+
+  it('hands a prompt to the announcer once, over several polls (PAN-8432)', async () => {
+    setFeed(CARELESS_READ);
+    renderCard();
+    for (const header of ['second poll', 'third poll']) {
+      setFeed({ ...CARELESS_READ, toolName: null, header });
+      await screen.findByText(new RegExp(header));
+    }
+    const keys = new Set(announce.mock.calls.map(([, key]) => key));
+    expect(keys.size).toBe(1);
+    const [text, key] = announce.mock.calls[0]!;
+    expect(text).toMatch(/^Permission needed\. Subagent: Research Orca onboarding flow · Bash: while read/);
+    expect(text).toContain(CARELESS_READ.reason);
+    expect(key).toContain(CARELESS_READ.since);
+
+    setFeed({ ...CARELESS_READ, since: '2026-09-27T16:00:00.000Z' });
+    await waitFor(() => expect(announce.mock.lastCall?.[1]).toContain('2026-09-27T16:00:00.000Z'));
   });
 });

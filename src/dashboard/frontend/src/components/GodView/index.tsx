@@ -28,6 +28,7 @@ export function GodViewPage() {
 
   return (
     <div ref={rootRef} className="god-view flex flex-col flex-1 min-h-0">
+      <h1 className="sr-only">God View</h1>
       <GodViewTopBar
         data={data}
         onHelpToggle={() => setHelpOpen((open) => !open)}

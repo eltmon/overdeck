@@ -175,13 +175,13 @@ function RulePage({ ruleId, bots, here, onSaved }: { ruleId: string; bots: reado
   const close = () => goToBots(here);
   const isNew = ruleId === 'new';
   return (
-    <main data-testid="bot-rule-form" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
+    <div data-testid="bot-rule-form" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
       <button type="button" className={BUTTON} onClick={close}>Back to Rules</button>
       <h1 className="mt-4 text-xl font-medium text-foreground">{isNew ? 'New rule' : 'Edit the rule'}</h1>
       <p className="mt-1 text-sm text-muted-foreground">It is saved as a draft and does nothing until the operator switches it on.</p>
       {bots === null ? <p className="mt-4 text-sm text-muted-foreground">Loading…</p>
         : isNew ? <RuleForm rule={null} bots={bots} onSaved={onSaved} onClose={close} /> : <EditRule ruleId={ruleId} bots={bots} onSaved={onSaved} onClose={close} />}
-    </main>
+    </div>
   );
 }
 
@@ -242,7 +242,7 @@ export function HistoryManagedBotAutomation({ botId = null }: { botId?: string |
 
   const shown = (rules.data ?? []).filter((rule) => botId === null || rule.botId === botId).sort((a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) || a.name.localeCompare(b.name));
   return (
-    <main data-testid="bot-rules" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
+    <div data-testid="bot-rules" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
       <button type="button" className={BUTTON} onClick={() => goToBots({})}>Back to Bots</button>
       <h1 ref={headingRef} tabIndex={-1} className="mt-4 text-xl font-medium text-foreground">Rules</h1>
       <p className="mt-1 text-sm text-muted-foreground">What gives your bots work at a time, or when something happens. A rule gives a bot no permission.</p>
@@ -270,7 +270,7 @@ export function HistoryManagedBotAutomation({ botId = null }: { botId?: string |
           ))}
         </ul>
       )}
-    </main>
+    </div>
   );
 }
 

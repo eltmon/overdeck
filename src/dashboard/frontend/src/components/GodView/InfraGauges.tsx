@@ -90,12 +90,12 @@ export function InfraGauges() {
 
   return (
     <div className="flex flex-col gap-2">
-      <h3
+      <h2
         className="text-xs font-bold uppercase tracking-widest px-1"
         style={{ color: 'var(--gv-text-secondary)' }}
       >
         System
-      </h3>
+      </h2>
       <div className="flex justify-around gap-1">
         <Gauge label="CPU" value={systemHealth?.cpu ?? null} color="var(--gv-blue)" />
         <Gauge label="MEM" value={systemHealth?.memPercent ?? null} color="var(--gv-purple)" />

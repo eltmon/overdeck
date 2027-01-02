@@ -50,6 +50,14 @@ Two browser tests run axe-core on the built page and compare what it finds with 
 
 They leave out the theme specimens in Settings, which show other themes on purpose.
 
+A third test has no list, because it allows nothing:
+
+| Test | Pages | What it refuses |
+| --- | --- | --- |
+| `src/dashboard/frontend/tests/pan-8432-structure.spec.ts` | every desktop page: those of `fixtures/theme-pages.ts` and those of `fixtures/tab-pages.ts` | a page without exactly one main area and one visible level 1 heading, a skipped heading level, and a main area or a top bar inside another area |
+
+Its message names the page and the rule, for example `tab-health: heading-order`. A new path in `TAB_PATHS` is tested without a change here.
+
 What axe does not see: whether the keyboard gets everywhere, where the focus goes, whether a message is spoken, whether a name makes sense, and every page that is not in the table. The review in `docs/audits/` covers these.
 
 ### When the test fails
@@ -89,6 +97,18 @@ Measured in CI on 2027-01-01. The limits are 90 s for the first test and 20 s fo
 A job runs two tests at a time, so it gets longer by about half of the seconds. The other four jobs get nothing. When the tests are divided differently among the jobs, the same seconds move to another one.
 
 The first test opens four pages at a time. One after another they took 121 s, because a page needs up to 8 s until its connection sign stands still. If the test goes above 90 s again, leave out `conversations` first and then `issue-planned`: other pages show nearly the same.
+
+## Say something to a screen reader
+
+Call `announce(text, key?)` from `src/dashboard/frontend/src/lib/announcer.ts` for a message that nobody has to answer, such as "Message sent.". It writes the text into the one hidden live region of the page.
+
+- **Never use `role="status"` alone for a message that must be heard.** Orca gets it from the browser and does not speak it, as the control step of `tests/pan-7927-orca.spec.ts` shows. Visible text that changes can keep the role.
+- **Give a message that two places can announce a `key`.** The same key is spoken once.
+- **Do not announce every change.** An answer is spoken when it is finished, and only in the conversation that the person looks at.
+
+**Headings.** The page owns its one `h1`. If it shows no title, it has a hidden one (`className="sr-only"`). The title of a conversation or an issue is an `h2`, because a deck can show several; the phone shows a conversation as the page, so there it is the `h1`. `components/chat/headingLevels.tsx` holds the levels inside a conversation: each message is one below the title, and the headings in its text stand below that.
+
+**The terminal.** `components/terminal/TerminalTextAddon.ts` offers the visible rows as text in the group "Terminal text". `screenReaderMode` of xterm.js stays off, because of three faults measured with Orca 46.1: Shift+Tab leaves the terminal and also reaches the program, text without a key press (emoji, input method, dictation) is lost, and a line that redraws itself is spoken again and again.
 
 ## Review again
 

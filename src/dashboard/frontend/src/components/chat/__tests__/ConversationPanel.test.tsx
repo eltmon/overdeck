@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock';
+import { installAnnouncer, resetAnnouncerForTests } from '../../../lib/announcer';
 import { ConversationPanel } from '../ConversationPanel';
 import { DialogProvider } from '../../DialogProvider';
 import { MESSAGES_HTTP_FALLBACK_MS } from '../useMessagesHttpFallback';
@@ -1383,6 +1384,32 @@ describe('ConversationPanel first stream payload', () => {
     });
 
     expect(screen.getByText('How can I help you?')).toBeInTheDocument();
+  });
+
+  it('speaks the final answer of an agent session, and not its history (PAN-8432)', () => {
+    vi.useFakeTimers();
+    resetAnnouncerForTests();
+    installAnnouncer();
+    renderPanel(streamConversation, { agentId: streamConversation.name });
+    const at = '2026-01-01T00:00:00.000Z';
+    const show = (...texts: string[]) => act(() => {
+      streamTransportMock.listeners.get(streamConversation.name)?.({
+        kind: 'messages',
+        snapshot: true,
+        messages: texts.map((text, index) => ({ id: `m${index}`, role: 'assistant', text, createdAt: at, completedAt: at })),
+        workLog: [],
+        streaming: false,
+      });
+    });
+    const region = screen.getByTestId('announcer');
+    show('Old answer.');
+    act(() => { vi.advanceTimersByTime(2_000); });
+    expect(region.textContent).toBe('');
+    show('Old answer.', 'All items are built.');
+    act(() => { vi.advanceTimersByTime(2_000); });
+    expect(region.textContent).toMatch(/^Answer from .+: All items are built\.$/);
+    resetAnnouncerForTests();
+    vi.useRealTimers();
   });
 
   it('returns to the loading skeleton when switching conversations', () => {

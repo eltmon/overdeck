@@ -31,6 +31,7 @@ import {
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronDown, Search, X } from 'lucide-react';
 import { ChatMarkdownSettingsProvider } from '../ChatMarkdown';
+import { ConversationHeadingLevel, MarkdownHeadingBase } from '../headingLevels';
 import { FailedMessages } from '../FailedMessages';
 import {
   deriveTimelineEntries,
@@ -623,6 +624,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [searchOpen]);
 
+  const titleLevel = useContext(ConversationHeadingLevel);
   const dedupedVirtualItems = (() => {
     const seen = new Set<number>();
     return virtualItems.filter((item) => {
@@ -634,6 +636,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
 
   return (
     <ChatMarkdownSettingsProvider>
+    {/* PAN-8432: a plan or a summary between the messages stands below the title too; each message sets its own. */}
+    <MarkdownHeadingBase.Provider value={titleLevel}>
     <CitationTargetContext.Provider value={citationsEnabled && conversationName ? conversationName : null}>
       <div style={{ position: 'relative', flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       <div
@@ -902,6 +906,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     )}
       </div>
     </CitationTargetContext.Provider>
+    </MarkdownHeadingBase.Provider>
     </ChatMarkdownSettingsProvider>
   );
 });

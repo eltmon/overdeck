@@ -162,7 +162,7 @@ async function fillSections(page: Page): Promise<void> {
   ]);
 }
 
-const column = (page: Page) => page.locator('main main > div');
+const column = (page: Page) => page.locator('[data-testid="settings-scroll"] > div');
 
 /** The filled Settings page at 1656 px of page width, both side panels closed. */
 async function openSettings(page: Page): Promise<void> {

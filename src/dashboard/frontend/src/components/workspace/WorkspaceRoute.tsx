@@ -29,7 +29,7 @@ export function WorkspaceRoute({ workspaceId, onBack }: WorkspaceRouteProps) {
   }, [issueId, workspaceId]);
 
   if ((!workspace && !failed) || issueId) {
-    return <div className="p-6 text-sm text-muted-foreground" data-testid="workspace-view-loading">Loading workspace…</div>;
+    return <div className="p-6 text-sm text-muted-foreground" data-testid="workspace-view-loading"><h1 className="sr-only">Workspace</h1>Loading workspace…</div>;
   }
   return <WorkspaceView workspaceId={workspaceId} onBack={onBack} />;
 }

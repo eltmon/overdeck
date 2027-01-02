@@ -140,7 +140,7 @@ export function KnowledgePage({ projectKey }: KnowledgePageProps) {
   const embedBlocked = status?.running && (status.embeddable === false || !status.proxyUrl || embedState === 'blocked');
 
   return (
-    <main className="h-full overflow-y-auto bg-background p-6" data-testid="knowledge-page">
+    <div className="h-full overflow-y-auto bg-background p-6" data-testid="knowledge-page">
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
         <header>
           <div className="flex items-center gap-3">
@@ -290,7 +290,7 @@ export function KnowledgePage({ projectKey }: KnowledgePageProps) {
         <MemoryActivitySection />
         <FeatureRegistrySection />
       </div>
-    </main>
+    </div>
   );
 }
 

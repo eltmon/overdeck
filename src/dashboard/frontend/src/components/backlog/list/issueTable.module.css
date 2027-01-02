@@ -338,13 +338,13 @@
   border-bottom: 1px solid var(--border);
 }
 
-.bar h3 {
+.bar h2 {
   margin-right: 8px;
   font-size: 14px;
   font-weight: 600;
 }
 
-.bar h3 span {
+.bar h2 span {
   font-weight: 400;
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;

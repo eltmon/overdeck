@@ -19,11 +19,11 @@ export function SettingsLayout({ sidebar, children, header }: SettingsLayoutProp
         <aside className="w-48 shrink-0 border-r border-border overflow-y-auto py-4 px-2 hidden @[630px]/shell:block">
           {sidebar}
         </aside>
-        <main className="flex-1 overflow-y-auto">
+        <div data-testid="settings-scroll" className="flex-1 overflow-y-auto">
           <div className={`${styles.column} max-w-[1200px] mx-auto px-3 @md/shell:px-6 @2xl/shell:px-10 py-6 @container`}>
             {children}
           </div>
-        </main>
+        </div>
       </div>
     </div>
   );
