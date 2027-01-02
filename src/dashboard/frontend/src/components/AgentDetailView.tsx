@@ -227,6 +227,7 @@ export function AgentDetailView({ agentId, onClose }: AgentDetailViewProps) {
                   <BarChart3 className="w-4 h-4" />
                 </button>
                 <select
+                  aria-label="Time range of the history"
                   value={historyHours}
                   onChange={(e) => setHistoryHours(Number(e.target.value))}
                   className="text-sm bg-card text-foreground rounded px-2 py-1 border border-border"

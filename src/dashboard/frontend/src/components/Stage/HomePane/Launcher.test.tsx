@@ -117,7 +117,7 @@ describe('Launcher', () => {
     const ref = { current: null as HTMLInputElement | null }
     render(<Launcher inputRef={ref} inputTestId="home-composer-input" />)
     const input = screen.getByTestId('home-composer-input')
-    expect(input).toBe(screen.getByRole('textbox'))
+    expect(input).toBe(screen.getByRole('textbox', { name: 'Quick actions' }))
     expect(ref.current).toBe(input)
   })
 

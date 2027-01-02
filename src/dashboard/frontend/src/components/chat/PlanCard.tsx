@@ -131,6 +131,7 @@ export function PlanCard({ plan, conversationName }: PlanCardProps) {
                 className={styles.planCardTextarea}
                 value={feedback}
                 onChange={(e) => setFeedback(e.target.value)}
+                aria-label="What should change?"
                 placeholder="Describe what to change..."
                 rows={3}
                 disabled={sending}

@@ -251,7 +251,7 @@ describe('ConversationsPage endpoint selection', () => {
   it('calls the sessions feed RPC with a query when keyword search is typed', async () => {
     renderPage(makeClient());
 
-    const input = screen.getByPlaceholderText('Search sessions…');
+    const input = screen.getByRole('textbox', { name: 'Search sessions' });
     fireEvent.change(input, { target: { value: 'auth bug' } });
 
     await waitFor(() => expect(rpcMocks.listFeed).toHaveBeenLastCalledWith({

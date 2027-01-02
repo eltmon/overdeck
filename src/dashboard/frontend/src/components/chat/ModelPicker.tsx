@@ -796,6 +796,7 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
                 ref={searchRef}
                 type="text"
                 className={styles.pickerSearchInput}
+                aria-label="Search models"
                 placeholder="Search models…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}

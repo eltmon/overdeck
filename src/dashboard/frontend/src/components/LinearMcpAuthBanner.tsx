@@ -158,6 +158,7 @@ export function LinearMcpAuthBanner() {
               type="text"
               value={callbackUrl}
               onChange={(event) => setCallbackUrl(event.target.value)}
+              aria-label="Callback URL"
               placeholder="Paste the localhost callback URL here"
               className="min-w-0 flex-1 max-w-xl px-2 py-1.5 text-sm rounded-md bg-background border border-warning/40 text-foreground placeholder:text-muted-foreground"
             />

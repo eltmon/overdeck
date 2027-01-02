@@ -980,7 +980,7 @@ describe('chat ModelPicker dropdown portal (PAN-4266)', () => {
     render(<ModelPicker value="claude-sonnet-4-6" onChange={vi.fn()} />);
     await user.click(await screen.findByRole('button', { name: /Claude Sonnet 4\.6/i }));
 
-    const search = await screen.findByPlaceholderText('Search models…');
+    const search = await screen.findByRole('textbox', { name: 'Search models' });
     expect(search).not.toHaveAttribute('autofocus');
 
     await waitFor(() => {

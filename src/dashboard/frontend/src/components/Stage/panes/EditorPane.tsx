@@ -214,6 +214,7 @@ export function EditorPane({ pane }: PaneWrapperProps) {
       <div className={styles.subBody} ref={previewRootRef}>
         {activeTab === 'edit' ? (
           <textarea
+            aria-label={`Text of ${filePath?.split(/[\\/]/).pop() ?? 'the file'}`}
             data-testid="editor-pane-textarea"
             style={TEXTAREA_STYLE}
             value={draft}

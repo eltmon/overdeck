@@ -428,6 +428,7 @@ export function WorkspaceActionBand({
           <input
             type="text"
             className="font-mono text-xs bg-muted border border-border rounded-sm px-1.5 py-1 text-foreground"
+            aria-label="Run command"
             data-testid="workspace-band-run-input"
             value={editingCommand}
             placeholder={runCommandDefault ?? 'npm run dev'}

@@ -1,6 +1,6 @@
 /**
  * PAN-8432: a screen reader jumps by area and by heading, so every desktop page has one main area, one
- * main heading and no skipped heading level. See docs/ACCESSIBILITY.md. `npm run build` first.
+ * main heading and no skipped heading level. PAN-8428: it says the name of a field, so each has one. See docs/ACCESSIBILITY.md. `npm run build` first.
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { runAxe } from './fixtures/axe.js';
@@ -8,7 +8,10 @@ import type { IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { tabPage, TABS } from './fixtures/tab-pages.js';
 import { SIMPLE_PAGES, startLookDashboard, THEME_PAGES, withLookPage, type ThemePage } from './fixtures/theme-pages.js';
 
-const RULES = ['heading-order', 'landmark-one-main', 'landmark-main-is-top-level', 'landmark-no-duplicate-main', 'landmark-banner-is-top-level'];
+const RULES = [
+  'heading-order', 'landmark-one-main', 'landmark-main-is-top-level', 'landmark-no-duplicate-main', 'landmark-banner-is-top-level',
+  'label', 'select-name', 'aria-input-field-name', 'aria-toggle-field-name',
+];
 
 const PAGES: ThemePage[] = [
   // The phone pages have another layout and their own ticket (PAN-8435).
@@ -44,7 +47,7 @@ async function check(browser: Browser, page: ThemePage): Promise<string[]> {
   return found;
 }
 
-test('every desktop page has one main area, one main heading and no skipped level', async ({ browser }) => {
+test('every desktop page has one main area, one main heading, no skipped level and a name for every field', async ({ browser }) => {
   test.setTimeout(90_000);
   const waiting = [...PAGES];
   const found: string[] = [];
@@ -54,10 +57,11 @@ test('every desktop page has one main area, one main heading and no skipped leve
   expect(found.join('\n')).toBe('');
 });
 
-test('a second main area and a skipped level are reported with the page and the rule', async ({ page }) => {
-  await page.setContent('<html lang="en"><title>x</title><main><h1>Probe</h1><h3>Skipped</h3></main><main>Second</main></html>');
+test('a second main area, a skipped level and a list without a name are reported with the page and the rule', async ({ page }) => {
+  await page.setContent('<html lang="en"><title>x</title><main><h1>Probe</h1><h3>Skipped</h3><select><option>One</option></select></main><main>Second</main></html>');
   const found = (await problemsOf('probe', page)).join('\n');
   expect(found).toContain('probe: 2 main areas, not 1');
   expect(found).toContain('probe: landmark-no-duplicate-main');
   expect(found).toContain('probe: heading-order');
+  expect(found).toContain('probe: select-name');
 });
