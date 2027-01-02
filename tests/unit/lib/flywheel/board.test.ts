@@ -67,7 +67,7 @@ describe('activity labels (FR-5)', () => {
       'review.stalled', 'review.stall-escalated', 'review.dispatch-failed', 'review.resume-declined', 'review.budget-refused',
       'review.approval-carried', 'review.stale-approval-rerequested', 'review.skipped-merged',
       'uat.verdict', 'feedback.delivered', 'feedback.skipped', 'feedback.held',
-      'feedback.undelivered', 'feedback.followup_filed', 'feedback.followup_failed', 'feedback.followup_settled',
+      'feedback.undelivered', 'feedback.waiting', 'feedback.followup_filed', 'feedback.followup_failed', 'feedback.followup_settled',
       'merge.attempted', 'merge.completed', 'merge.failed',
       'merge.retrying', 'merge.repair-requested', 'merge.refusal-escalated',
       'strike.landed',
@@ -388,6 +388,11 @@ describe('deriveBlocker (D11)', () => {
       .toBe('CodeRabbit feedback not delivered');
     expect(deriveBlocker(facts({ journal: [entry('feedback.undelivered', 'x', { kind: 'coderabbit', stage: 'approved' })], panes: liveWork }))?.kind)
       .not.toBe('feedback-undelivered');
+  });
+
+  it('says that feedback waits for memory, as a wait and not as stuck (PAN-8472)', () => {
+    expect(deriveBlocker(facts({ journal: [entry('feedback.waiting', 'x', { kind: 'review' })], panes: liveWork })))
+      .toEqual({ kind: 'feedback-waiting', severity: 'waiting', text: 'feedback waits until memory is free' });
   });
 
   it('rule 9: a failed merge with its reason', () => {

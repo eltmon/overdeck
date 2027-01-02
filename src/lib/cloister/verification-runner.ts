@@ -256,7 +256,7 @@ export async function runVerificationForIssueInProcess(
     deliverVerificationFeedback(issueId, message, details, logPrefix, async (_issueId, reason) => {
       undeliveredReason = reason;
       console.warn(`[${logPrefix}] ${issueId} needs you: ${reason}`);
-    });
+    }, workspacePath);
 
   // PAN-6944: per-member results of a spanning issue, journaled with the verdict.
   let memberEvidence: MemberVerificationEvidence[] | undefined;

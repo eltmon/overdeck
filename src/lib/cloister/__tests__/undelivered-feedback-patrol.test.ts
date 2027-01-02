@@ -242,6 +242,14 @@ describe('what settles a case', () => {
     expect(settled).toHaveLength(1);
   });
 
+  it('a message of the same kind that now waits for memory settles the case (PAN-8472)', () => {
+    const lines = [...PAN_7255, { at: '2026-12-24T09:40:00.000Z', type: 'feedback.waiting', data: { kind: 'review' } }]
+      .map((line) => ({ issueId: 'PAN-7255', source: 'test', ...line })) as never;
+    const { open, settled } = undeliveredCases('PAN-7255', lines, clock);
+    expect(open).toEqual([]);
+    expect(settled).toHaveLength(1);
+  });
+
   it('an approval does not settle red CI on the same commit', () => {
     const lines = [
       { at: '2026-12-24T09:00:00.000Z', type: 'verification.failed', data: { via: 'ci', head: '5ca50bd5' } },

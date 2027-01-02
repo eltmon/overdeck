@@ -21,7 +21,8 @@ const ASKED_FOR: ReadonlySet<string> = new Set<RequestReviewSource>(['pan-review
 const AUTOMATIC_SOURCES: ReadonlySet<string> = new Set<RequestReviewSource>(['webhook', 'deacon-lite', 'conflict-repair', 'merge-train', 'stale-approval']);
 
 const isReviewFeedback = (entry: PipelineJournalEntry): boolean =>
-  (entry.type === 'feedback.delivered' || entry.type === 'feedback.undelivered') && entry.data?.['kind'] === 'review';
+  (entry.type === 'feedback.delivered' || entry.type === 'feedback.undelivered' || entry.type === 'feedback.waiting')
+  && entry.data?.['kind'] === 'review';
 
 /** The headings of the blockers that came back, from the entry of a verdict's delivery. */
 export function repeatedBlockersOf(entry: PipelineJournalEntry | undefined): string[] {

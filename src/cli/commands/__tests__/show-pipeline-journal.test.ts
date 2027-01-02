@@ -34,6 +34,11 @@ describe('summarizePipelineEntry', () => {
       .toBe('coderabbit follow-up not filed — no App');
   });
 
+  it('says feedback waits until memory is free (PAN-8472)', () => {
+    expect(summarizePipelineEntry(entry('feedback.waiting', { kind: 'review', reason: 'too little memory' })))
+      .toBe('review feedback waits until memory is free');
+  });
+
   it('says feedback is held until the review ends (PAN-6464)', () => {
     expect(summarizePipelineEntry(entry('feedback.held', { kind: 'coderabbit' })))
       .toBe('coderabbit feedback held until the review ends');

@@ -157,6 +157,15 @@ describe('advisoryCandidates', () => {
     expect(advisoryCandidates([held, delivery])).toEqual([delivery]);
   });
 
+  it('takes a waiting review for the held one, and a later change of its file settles nothing (PAN-8472)', () => {
+    const data = delivered(5, [thread(11, 'src/a.ts')]).data!;
+    const held = entry('feedback.held', BEFORE, data);
+    const waiting = entry('feedback.waiting', T0, data);
+    expect(advisoryCandidates([held, waiting])).toEqual([waiting]);
+    const changed = { commits: [{ sha: 'a', authoredAt: AFTER, files: ['src/a.ts'] }], repliedThreadIds: [] };
+    expect(threadIds(settleAdvisoryDelivery(waiting, [held, waiting], changed))).toEqual([11]);
+  });
+
   it('keeps the latest entry per key and ignores non-advisory kinds', () => {
     const first = entry('feedback.undelivered', T0, { kind: 'coderabbit', dedupKey: 'k1', reason: 'no agent', threads: [] });
     const second = entry('feedback.delivered', AFTER, { kind: 'coderabbit', dedupKey: 'k1', threads: [] });

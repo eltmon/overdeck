@@ -2,7 +2,8 @@
  * PAN-4773: CodeRabbit findings reach the work agent through the feedback
  * door, once per review, and nothing happens when CodeRabbit posted none.
  */
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,7 +23,7 @@ import {
   type CodeRabbitThread,
 } from '../../../../src/lib/cloister/coderabbit-ingestion.js';
 
-import type { PipelineJournalEntry } from '../../../../src/lib/cloister/pipeline-journal.js';
+import { readPipelineJournal, type PipelineJournalEntry } from '../../../../src/lib/cloister/pipeline-journal.js';
 import { messageAgent } from '../../../../src/lib/agents/messaging.js';
 import { resolveIssueFeedbackTarget } from '../../../../src/lib/cloister/feedback-target.js';
 import { privateTicketRepo } from '../../../helpers/private-ticket-repo.js';
@@ -70,6 +71,29 @@ afterEach(() => vi.clearAllMocks());
 
 describe('relayCodeRabbitReview', () => {
   const passed: PipelineJournalEntry = { issueId: EVENT.issueId, at: new Date().toISOString(), type: 'verification.passed' };
+
+  it('journals the message with its threads while the agent waits for memory (PAN-8472)', async () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'coderabbit-waits-'));
+    const deps = makeDeps({
+      workspacePathFor: vi.fn(() => workspace),
+      resolveTarget: vi.fn(async () => ({ waitsForMemory: true as const, reason: 'too little memory' })),
+    });
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await expect(relayCodeRabbitReview(EVENT, deps)).resolves.toMatchObject({ kind: 'waiting', threads: 2 });
+
+    expect(deps.deliver).not.toHaveBeenCalled();
+    expect(deps.recordUndelivered).not.toHaveBeenCalled();
+    expect(deps.surfaceNeedsYou).not.toHaveBeenCalled();
+    expect(readPipelineJournal(workspace)).toEqual([expect.objectContaining({
+      type: 'feedback.waiting',
+      data: expect.objectContaining({
+        ...DETAILS, stage: 'rework', kind: 'coderabbit', dedupKey: codeRabbitDedupKey('PAN-1', 900),
+        message: expect.stringContaining('CODERABBIT FINDINGS for PAN-1'),
+      }),
+    })]);
+    rmSync(workspace, { recursive: true, force: true });
+  });
 
   it('holds one complete record per review during a run without contacting an agent', async () => {
     const journal = [passed];

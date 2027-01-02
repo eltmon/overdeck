@@ -252,6 +252,7 @@ export const FlywheelBlockerKind = Schema.Literals([
   "verification-deferred",
   "ci-failed",
   "feedback-undelivered",
+  "feedback-waiting",
   "merge-failed",
   "auto-merge-scheduled",
   "auto-merge-blocked",

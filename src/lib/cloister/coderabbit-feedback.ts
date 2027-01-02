@@ -26,7 +26,7 @@ import { resolveProjectFromIssueSync } from '../projects.js';
 import { splitProjectOf } from '../projects/issues-repo.js';
 import { advisoryCandidates, advisoryDeliveryData } from './advisory-followup-settlement.js';
 import { COMMENTS_MAX_BUFFER, fetchCodeRabbitReviewThreads, type CodeRabbitThread, type GhRunner } from './coderabbit-ingestion.js';
-import { feedbackAlreadyDelivered, recordFeedbackDelivered, recordFeedbackUndelivered } from './feedback-delivery-record.js';
+import { feedbackAlreadyDelivered, recordFeedbackDelivered, recordFeedbackUndelivered, recordFeedbackWaiting } from './feedback-delivery-record.js';
 import {
   resolveIssueFeedbackTarget,
   surfaceIssueFeedbackNeedsYou,
@@ -56,6 +56,7 @@ export type CodeRabbitRelayOutcome =
   | { kind: 'no-findings' }
   | { kind: 'held'; threads: number }
   | { kind: 'undelivered'; reason: string; threads: number }
+  | { kind: 'waiting'; reason: string; threads: number; feedbackPath: string }
   | { kind: 'already-delivered' }
   | { kind: 'delivered'; agentId: string; threads: number; feedbackPath: string }
   | { kind: 'needs-you'; reason: string; threads: number; feedbackPath?: string };
@@ -337,9 +338,6 @@ export async function deliverCodeRabbitThreads(
     ? await deps.resolveTarget(issueId, stage)
     : await resolveIssueFeedbackTarget(issueId, stage === 'approved' ? { revivePipelinePausedAgent: async () => false } : undefined);
   if (reworkChanged()) return holdReview(event, threads, dedupKey, workspacePath, deps, 'pipeline changed during target selection');
-  if (!('agentId' in target)) {
-    return undelivered(`CodeRabbit posted ${threads.length} finding(s) on PR #${event.prNumber}, and no work agent can take them: ${target.reason}`, file.filePath);
-  }
 
   const header = `CODERABBIT FINDINGS for ${issueId}: ${threads.length} inline finding(s) on PR #${event.prNumber}`;
   const fileNotice = `\n\nMUST READ: ${file.filePath}\n\n`;
@@ -350,6 +348,14 @@ export async function deliverCodeRabbitThreads(
       + `Fix each finding you agree with. For each one you reject, ${splitProjectOf(issueId) ? 'tell the operator' : 'reply on its PR thread with'} your reason (the file has the command). `
       + `If you changed code, commit, push, and run pan review request ${issueId} -m "CodeRabbit <thread ids>: <what you changed>". `
       + 'Do not push while verification or review is running.';
+  if ('waitsForMemory' in target && recordFeedbackWaiting(workspacePath, {
+    issueId, kind: 'coderabbit', dedupKey, message, reason: target.reason, source: SOURCE, details: { ...details, feedbackPath: file.filePath },
+  })) {
+    return { kind: 'waiting', reason: target.reason, threads: threads.length, feedbackPath: file.filePath };
+  }
+  if (!('agentId' in target)) {
+    return undelivered(`CodeRabbit posted ${threads.length} finding(s) on PR #${event.prNumber}, and no work agent can take them: ${target.reason}`, file.filePath);
+  }
   let outcome: MessageDeliveryOutcome;
   try {
     outcome = await (deps.deliver ?? defaultDeliver)(target.agentId, message, dedupKey, stage);

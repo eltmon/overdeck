@@ -664,7 +664,7 @@ async function recordVerdict(
     // session, so a hung delivery leaves that agent waiting forever. Bound it.
     try {
       const { deliverReviewVerdictFeedback } = await import('../../../lib/cloister/review-verdict-feedback.js');
-      await withFeedbackDeadline(deliverReviewVerdictFeedback({
+      const delivery = await withFeedbackDeadline(deliverReviewVerdictFeedback({
         issueId: normalizedIssueId,
         verdict: options.status,
         // PAN-7003: the report, the feedback file and the journal are in the reviewed folder.
@@ -673,6 +673,7 @@ async function recordVerdict(
         prUrl: artifact.url,
         ...(options.runId ? { runId: options.runId } : {}),
       }));
+      if (delivery?.waitingReason) console.log(chalk.yellow(`The review feedback waits and is delivered later: ${delivery.waitingReason}`));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       // PAN-7274: the entry is what raises Needs-you, once nobody has reacted.
@@ -718,12 +719,13 @@ async function recordVerdict(
     const uatNotes = role === 'test' ? options.uatNotes : options.notes;
     try {
       const { relayUatFailureFeedback } = await import('../../../lib/cloister/uat-failure-feedback.js');
-      await withFeedbackDeadline(relayUatFailureFeedback({
+      const delivery = await withFeedbackDeadline(relayUatFailureFeedback({
         issueId: normalizedIssueId,
         uatNotes,
         workspacePath,
         ...(uatAnchor ? { anchor: uatAnchor } : {}),
       }));
+      if (delivery?.waitingReason) console.log(chalk.yellow(`The UAT feedback waits and is delivered later: ${delivery.waitingReason}`));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const { reportUndeliveredFeedback } = await import('../../../lib/cloister/undelivered-feedback.js');
