@@ -12,7 +12,6 @@ import type { ReactNode } from 'react';
 const transport = vi.hoisted(() => ({ request: vi.fn(async () => ({ exists: true, kind: 'file' })) }));
 vi.mock('../wsTransport', () => ({ getTransport: () => transport }));
 
-import { ChatMarkdownSettingsProvider } from '../../components/chat/ChatMarkdown';
 import { DiffPanel } from '../../components/DiffPanel';
 import { ConversationBookmarksProvider } from '../../components/chat/bookmarks/ConversationBookmarks';
 import { MessageRoleIcon } from '../../components/chat/bookmarks/MessageRoleIcon';
@@ -57,16 +56,6 @@ describe.each([
 ])('transcript reads %s (PAN-4837)', (_label, isNative) => {
   beforeEach(() => {
     if (isNative) native.__OVERDECK_NATIVE__ = true;
-  });
-
-  it(isNative ? 'skips the settings read for rendered markdown' : 'reads settings for rendered markdown', async () => {
-    render(<ChatMarkdownSettingsProvider><p>message</p></ChatMarkdownSettingsProvider>, { wrapper });
-    if (isNative) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(fetched()).not.toContain('/api/settings');
-    } else {
-      await waitFor(() => expect(fetched()).toContain('/api/settings'));
-    }
   });
 
   it(isNative ? 'resolves file paths without an RPC' : 'resolves file paths over RPC', async () => {

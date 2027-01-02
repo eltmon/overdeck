@@ -36,7 +36,7 @@ with Playwright in its own headless Chromium profile.
 
 ### Harness picker — `verification/pan-3668/harness-picker.png`
 
-The new-conversation model picker with "Show all harness/model permutations" on.
+The new-conversation model picker with "Show all harness/model permutations" on. (PAN-8474 later removed this setting and the list it showed.)
 The Harness section lists **Prime Agent — Prime Intellect coding agent (RPC)**.
 The selected model is a Claude model and the throwaway home has Anthropic on
 subscription auth, so the row shows the Prime Agent Terms-of-Service block

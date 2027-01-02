@@ -372,7 +372,7 @@ test.describe('PAN-4497 timeline rows never overlap', () => {
       await settle(page);
       await assertNoOverlap(page);
     }
-    // Implementation checkpoint (PRD WI-3 step 9): if Streamdown never
+    // Implementation checkpoint (PRD WI-3 step 9): if the markdown renderer never
     // renders an <img> for this fixture markdown (sanitizer or URL
     // transform), the image growth case is skipped above without failing
     // the spec — the other growth cases still run and assert.

@@ -2182,7 +2182,7 @@ module scope (`import '@excalidraw/excalidraw/index.css'`) ships in the
 know the two are only ever used together. The fix is importing the
 stylesheet inside the `lazy()` factory itself, alongside the JS, via
 `Promise.all`: `AutoPresoView.tsx`'s Excalidraw loader is the canonical
-example, following `ChatMarkdown.tsx`'s `StreamdownRenderer` precedent.
+example.
 
 **The shell-leak rule.** A component that is itself small and used rarely
 can still drag a heavy library into the eager bundle if it imports that

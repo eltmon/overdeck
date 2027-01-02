@@ -28,8 +28,6 @@ const PAN_3290_MESSAGE = [
 
 function renderRow(message: ChatMessage) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  // No ChatMarkdownSettingsProvider: StreamdownRendererContext stays false,
-  // so the row takes the synchronous ReactMarkdown path (ChatMarkdown.tsx).
   return render(
     <QueryClientProvider client={client}>
       <AssistantMessageRow message={message} durationStart={message.createdAt} isStreaming={false} />

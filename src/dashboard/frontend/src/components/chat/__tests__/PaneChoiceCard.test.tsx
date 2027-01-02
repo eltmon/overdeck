@@ -20,7 +20,6 @@ vi.mock('../../../lib/paneChoice', async (importOriginal) => {
 });
 
 vi.mock('../ChatMarkdown', () => ({
-  ChatMarkdownSettingsProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   ChatMarkdown: ({ text }: { text: string }) => <div data-testid="chat-markdown">{text}</div>,
 }));
 

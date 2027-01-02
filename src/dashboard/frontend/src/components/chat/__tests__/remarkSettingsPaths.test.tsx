@@ -1,6 +1,6 @@
-/** PAN-7826 WI-3: a settings path in an answer is a link per step, in both markdown renderers. */
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+/** PAN-7826 WI-3: a settings path in an answer is a link per step. */
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../../../lib/wsTransport', () => ({ getTransport: () => ({ request: vi.fn(), resolveFilePathExists: vi.fn() }) }));
@@ -16,17 +16,11 @@ const JIRA = [
 
 afterEach(cleanup);
 
-describe.each([false, true])('settings paths in ChatMarkdown (PAN-7826, useStreamdown=%s)', (useStreamdown) => {
-  beforeAll(async () => {
-    if (useStreamdown) await import('streamdown');
-  });
-
+describe('settings paths in ChatMarkdown (PAN-7826)', () => {
   /** The links of the rendered text, as `[text, href]`. */
   async function linksOf(text: string, props: Partial<Parameters<typeof ChatMarkdown>[0]> = {}) {
     cleanup();
-    const { container } = render(<ChatMarkdown text={`${text}\n\n**end of text**`} useStreamdown={useStreamdown} {...props} />);
-    // Streamdown marks bold text, so this shows which renderer ran.
-    await waitFor(() => expect(container.querySelector('[data-streamdown="strong"]') !== null).toBe(useStreamdown));
+    const { container } = render(<ChatMarkdown text={`${text}\n\n**end of text**`} {...props} />);
     expect(screen.getByText('end of text')).toBeInTheDocument();
     return [...container.querySelectorAll('a')].map((link) => [link.textContent, link.getAttribute('href')]);
   }
