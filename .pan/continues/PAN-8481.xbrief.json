@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8481",
   "created": "2027-01-02T02:44:39.559Z",
-  "updated": "2027-01-02T03:02:47.765Z",
+  "updated": "2027-01-02T03:02:48.433Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "quiet-trackers.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T03:02:47.765Z"
+    },
+    "questions-switch": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8481",
+      "claimedAt": "2027-01-02T03:02:48.433Z"
     }
   }
 }
