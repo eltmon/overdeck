@@ -27,6 +27,7 @@ import { credentialNow, grantOf } from '../queue-grant.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
 import { approvalGate, isPassed, type ApprovalGate, type ApprovedMessage, type GateDoor, type RunResult, type WrittenMessage } from './approval-gate.js';
 import { approvedWriter, safeWriterName } from './approved-writer.js';
+import { isDeftToolId } from './factory-queue.js';
 import { livePeers } from './peer-owners.js';
 import { answerText, type DoorAnswer, errorOf, giveApproved, questionsOf, teamAdmissionAnswer, type TeamAnswer } from './team-door.js';
 
@@ -81,10 +82,15 @@ const isAnswer = (value: Prepared | DoorAnswer): value is DoorAnswer => 'status'
 const isCommand = (text: string): boolean => text.trim().startsWith('/');
 const NO_COMMAND = "The words of another person's machine or app cannot start with /.";
 
-/** After a press the agent gets exactly the text that the owner saw. After a countdown nobody may have read it. */
-function wordsFor(peer: string, { text, writer }: Pick<ApprovedMessage, 'text' | 'writer'>): string {
+/** After a countdown nobody may have read the words, so the agent hears that first. Null after a press: then it gets exactly what the owner saw. */
+function noticeOf(peer: string, writer: ApprovedMessage['writer']): string | null {
   const what = serviceOf(peer) === 'machine' ? 'a machine' : 'an app';
-  return writer.automatic ? `This message is from ${what} of somebody else: ${approvedWriter('Overdeck', writer)}.\n\n${text}` : text;
+  return writer.automatic ? `This message is from ${what} of somebody else: ${approvedWriter('Overdeck', writer)}.` : null;
+}
+
+function wordsFor(peer: string, { text, writer }: Pick<ApprovedMessage, 'text' | 'writer'>): string {
+  const notice = noticeOf(peer, writer);
+  return notice === null ? text : `${notice}\n\n${text}`;
 }
 
 /** Stands before "answered the pending question". */
@@ -126,6 +132,8 @@ async function prepareAnswer(request: HeldRequest, sent: Record<string, unknown>
   if (sent['toolUseId'] === undefined && open.length > 1) return refused(400, 'This agent has several open questions. Name one with toolUseId.');
   const asked = sent['toolUseId'] === undefined ? open[0] : open.find(({ toolId }) => toolId === sent['toolUseId']);
   if (asked === undefined) return refused(409, 'This question was already answered or withdrawn.', 'decision-closed');
+  // Deft records the operator as the one who decided, and a menu takes a bare label, so neither could name this peer.
+  if (isDeftToolId(asked.toolId)) return refused(403, 'Only the owner of this Overdeck can answer a question of Deft.', 'owner-only');
   // The agent would not get the answers that are too many, and the owner would approve them.
   if (answers.length > asked.questions.length) return refused(400, `This question takes at most ${asked.questions.length} answers.`);
   const questions = asked.questions.map(({ question, context }) => ({ question, ...(context === undefined ? {} : { context }) }));
@@ -156,14 +164,21 @@ const textIn = (body: Record<string, unknown>, field: string | null): string | n
 const issueOf = ({ act, target, body }: Pick<PeerStart, 'act' | 'target' | 'body'>): string | null =>
   (act === 'issue-start' ? target : textIn(body, 'issueId'))?.toUpperCase() ?? null;
 
-/** The whole request for the owner to read. Every field is there, also one that Overdeck does not know. */
+/** So that no name and no value looks like a second field. */
+const inOneLine = (text: string): string => (/[\r\n]/.test(text) ? JSON.stringify(text) : text);
+
+/**
+ * The whole request for the owner to read. Every field is there, also one that Overdeck does not know. The words are
+ * quoted, so they cannot pass for a field.
+ */
 export function startText(start: Pick<PeerStart, 'target' | 'body'> & { readonly act: StartAct }): string {
   const { sentence, words } = STARTS[start.act];
   const others = Object.entries(start.body)
     .filter(([key, value]) => key !== words && value !== null && value !== undefined)
     .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`);
-  return [sentence(issueOf(start)), textIn(start.body, words)?.trim() ?? '', others.length === 0 ? '' : ['With:', ...others].join('\n')].filter((part) => part !== '').join('\n\n');
+    .map(([key, value]) => `${inOneLine(key)}: ${typeof value === 'string' ? inOneLine(value) : JSON.stringify(value)}`);
+  const quoted = textIn(start.body, words)?.trim().replace(/^/gm, '> ') ?? '';
+  return [sentence(issueOf(start)), quoted === '> ' ? '' : quoted, others.length === 0 ? '' : ['With:', ...others].join('\n')].filter((part) => part !== '').join('\n\n');
 }
 
 function prepareStart({ act, path, target }: HeldRequest & { readonly act: StartAct }, body: Record<string, unknown>, deps: PeerDoorDeps): Prepared | DoorAnswer {
@@ -183,7 +198,14 @@ async function runStart(request: PeerRequest & { readonly act: StartAct }, as: A
   if (as.text !== startText(request)) return { ok: false, reason: 'A start cannot be edited here. Approve it unchanged, or decline it.' };
   const { words } = STARTS[act];
   const text = textIn(body, words);
-  const told = words === null || text === null ? body : { ...body, [words]: wordsFor(peer, { text, writer: as.writer }) };
+  const notice = noticeOf(peer, as.writer);
+  // The header of a lane stands above its brief in the same file.
+  const header = act === 'lane' ? textIn(body, 'briefHeader') : null;
+  const told = {
+    ...body,
+    ...(words === null || text === null ? {} : { [words]: wordsFor(peer, { text, writer: as.writer }) }),
+    ...(header === null || notice === null ? {} : { briefHeader: `${notice} ${header}` }),
+  };
   const answer = await deps.start({ act, path, target, body: told }, credential);
   return answer.status < 400 ? { ok: true } : { ok: false, reason: errorOf(answer) };
 }

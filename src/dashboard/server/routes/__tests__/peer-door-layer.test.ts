@@ -2,7 +2,7 @@
  * PAN-7886: requests of other people's apps through the real request gate, the real door and the real approval gate, with
  * stubbed deliveries; and the MCP tool `send_message` of an app that signed in.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Effect, Layer, Option, type Scope } from 'effect';
@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   fleetConversation: vi.fn(), fleetWorker: vi.fn(), fleetIssue: vi.fn(), worker: vi.fn(), lane: vi.fn(),
 }));
 vi.mock('../../../../lib/overdeck/conversation-runtime.js', async (original) => ({ ...(await original<object>()), handleConversationCreate: mocks.conversation }));
+vi.mock('../../../../lib/deft/issue-pipeline.js', async (original) => ({ ...(await original<object>()), isDeftPipelineIssue: async () => true }));
 vi.mock('../machines-work.js', async (original) => ({ ...(await original<object>()), handleWorkConversation: mocks.workConversation, handleWorkWorker: mocks.workWorker, handleWorkIssueStart: mocks.workIssue }));
 vi.mock('../machines-work-lanes.js', async (original) => ({ ...(await original<object>()), handleWorkLaneLaunch: mocks.workLane }));
 vi.mock('../fleet-work.js', async (original) => ({ ...(await original<object>()), handleFleetConversation: mocks.fleetConversation, handleFleetWorker: mocks.fleetWorker, handleFleetIssueStart: mocks.fleetIssue }));
@@ -143,6 +144,22 @@ describe('a message through the request gate', () => {
     });
   });
 
+  it('held-answers.ac2: does not resolve an open Deft escalation, which would name the operator', async () => {
+    const fixtures = new URL('../../../../lib/deft/__tests__/fixtures/directive/.deft/escalations/', import.meta.url).pathname;
+    const open = join(home, '.deft', 'escalations');
+    cpSync(fixtures, open, { recursive: true });
+    const before = readdirSync(open).map((file) => readFileSync(join(open, file), 'utf8'));
+    const { pendingQuestionsOfSession } = await import('../agents/permissions.js');
+    const asked = (await pendingQuestionsOfSession('agent-pan-1')).find(({ toolId }) => toolId.startsWith('deft-escalation:'));
+    expect(asked).toBeDefined();
+    const { token } = await foreignApp();
+    await withServer(async (send) => {
+      expect(await send('/api/agents/agent-pan-1/answer-question', token, { answers: ['Approve'], toolUseId: asked!.toolId })).toEqual({ status: 403, json: expect.objectContaining({ code: 'owner-only' }) });
+      expect(await entries()).toEqual([]);
+    });
+    expect(readdirSync(open).map((file) => readFileSync(join(open, file), 'utf8'))).toEqual(before);
+  });
+
   it('ac4: ends with the last credential of the app', async () => {
     const { id, token } = await foreignApp();
     await withServer(async (send) => {
@@ -231,6 +248,8 @@ describe('a start through the request gate', () => {
     ['tags that are none', '/api/fleet/issues/PAN-12/start', { needs: 7 }],
     ['no issue', '/api/fleet/issues/twelve/start', {}],
     ['a worker without words', '/api/workers', { issueId: 'PAN-12' }],
+    ['a parent that is none', '/api/fleet/workers', { ...WORKER, parentId: 'a b' }],
+    ['a space before the issue', '/api/fleet/issues/%20PAN-12/start', {}],
     ['a lane without a role', '/api/lanes', { ...LANE, role: undefined }],
   ])('ac4: with %s gets 400 at once and makes no entry', async (_case, path, body) => {
     const { token } = await foreignApp();

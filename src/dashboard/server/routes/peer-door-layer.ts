@@ -9,7 +9,7 @@
 import { Effect, Layer } from 'effect';
 
 import { onAccessTokensRevoked } from '../../../lib/access-tokens.js';
-import { startWorker } from '../../../lib/agents/worker/start.js';
+import { PARENT_ID_RE, startWorker } from '../../../lib/agents/worker/start.js';
 import { hostsMachineLinks } from '../../../lib/boot-gates.js';
 import { RALLY_ID } from '../../../lib/issue-id-pattern.js';
 import { generateAiTitle } from '../../../lib/overdeck/conversation-reads.js';
@@ -49,7 +49,7 @@ const STARTED_BY_A_PEER = { startedBy: 'unknown' } as const;
 function wrongWith({ act, path, target, body }: PeerStart): string | null {
   if (asksForMatch(body)) return ONLY_HERE;
   const issueId = act === 'issue-start' ? target : body['issueId'] ?? null;
-  if (issueId !== null && (typeof issueId !== 'string' || !ISSUE_ID.test(issueId.trim()))) return 'issueId must be the id of an issue, for example ABC-12';
+  if (issueId !== null && (typeof issueId !== 'string' || !ISSUE_ID.test(issueId))) return 'issueId must be the id of an issue, for example ABC-12';
   const needs = parseNeeds(body['needs']);
   if (typeof needs === 'string') return needs;
   const ofMachine = path.startsWith('/api/machines/work/');
@@ -59,6 +59,8 @@ function wrongWith({ act, path, target, body }: PeerStart): string | null {
   }
   if (ofMachine && parseGitOrigin(body) === undefined) return 'gitOrigin must be a repository slug or null';
   if (act === 'worker') {
+    const parentId = body['parentId'] ?? null;
+    if (parentId !== null && (typeof parentId !== 'string' || !PARENT_ID_RE.test(parentId))) return 'parentId must be an agent id or conversation';
     const parsed = parseStartWorkerBody(body);
     return parsed.ok ? null : parsed.error;
   }

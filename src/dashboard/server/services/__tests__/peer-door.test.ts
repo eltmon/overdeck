@@ -199,6 +199,14 @@ describe('an answer', () => {
     expect(JSON.stringify(entry)).toContain('The question was already answered or withdrawn, so this answer was not used.');
   });
 
+  it.each(['deft-escalation:esc-1', 'deft-menu:0123456789ab'])('ac2: to a question of Deft is refused at once, because nobody would read whose it is: %s', async (toolId) => {
+    doors.openQuestions.mockResolvedValue([{ ...DB, toolId }]);
+    for (const named of [{}, { toolUseId: toolId }]) {
+      expect(await ask(app, ANSWER, { answers: ['Approve'], ...named })).toEqual({ status: 403, body: { error: 'Only the owner of this Overdeck can answer a question of Deft.', code: 'owner-only' } });
+    }
+    expect(await entries()).toEqual([]);
+  });
+
   it('with several parts is given as it was or not at all', async () => {
     doors.openQuestions.mockResolvedValue([DB, TWO]);
     await ask(machine, ANSWER, { answers: ['SQLite', '5432'], toolUseId: 'tu-2' });
@@ -226,12 +234,12 @@ describe('an answer', () => {
 describe('a start', () => {
   const ORIGIN = { gitOrigin: 'acme/app' };
   const STARTS: [string, 'machine' | 'app', string, Record<string, unknown>, string][] = [
-    ['a conversation', 'machine', '/api/machines/work/conversations', { ...ORIGIN, message: 'Look at the logs', effort: null }, 'Start a conversation.\n\nLook at the logs\n\nWith:\ngitOrigin: acme/app'],
-    ['a conversation of an app', 'app', '/api/conversations', { message: 'Look', cwd: '/srv', bareContext: true }, 'Start a conversation.\n\nLook\n\nWith:\nbareContext: true\ncwd: /srv'],
+    ['a conversation', 'machine', '/api/machines/work/conversations', { ...ORIGIN, message: 'Look at the logs', effort: null }, 'Start a conversation.\n\n> Look at the logs\n\nWith:\ngitOrigin: acme/app'],
+    ['a conversation of an app', 'app', '/api/conversations', { message: 'Look', cwd: '/srv', bareContext: true }, 'Start a conversation.\n\n> Look\n\nWith:\nbareContext: true\ncwd: /srv'],
     ['a conversation without words', 'app', '/api/conversations', {}, 'Start a conversation.'],
-    ['a worker, with a field that nobody knows', 'app', '/api/fleet/workers', { issueId: 'pan-12', prompt: 'Fix it', surprise: { a: [1] } }, 'Start a worker for PAN-12.\n\nFix it\n\nWith:\nissueId: pan-12\nsurprise: {"a":[1]}'],
+    ['a worker, with a field that nobody knows', 'app', '/api/fleet/workers', { issueId: 'pan-12', prompt: 'Fix it', surprise: { a: [1] } }, 'Start a worker for PAN-12.\n\n> Fix it\n\nWith:\nissueId: pan-12\nsurprise: {"a":[1]}'],
     ['an issue', 'machine', '/api/machines/work/issues/PAN-12/start', { ...ORIGIN, model: 'm-1' }, 'Start PAN-12.\n\nWith:\ngitOrigin: acme/app\nmodel: m-1'],
-    ['a lane', 'app', '/api/lanes', { brief: 'Build it', role: 'builder', force: false }, 'Start a lane.\n\nBuild it\n\nWith:\nforce: false\nrole: builder'],
+    ['a lane', 'app', '/api/lanes', { brief: 'Build it', role: 'builder', force: false }, 'Start a lane.\n\n> Build it\n\nWith:\nforce: false\nrole: builder'],
   ];
 
   it.each(STARTS)('ac1, ac2, ac3: of %s shows every field, and runs once after the yes', async (_case, kind, path, body, text) => {
@@ -241,6 +249,13 @@ describe('a start', () => {
     expect(doors.start).not.toHaveBeenCalled();
     expect((await approve()).status).toBe(200);
     expect(doors.start).toHaveBeenCalledExactlyOnceWith({ act: expect.any(String), path: path.replace('PAN-12', ':id'), target: path.includes('PAN-12') ? 'PAN-12' : null, body }, credential);
+  });
+
+  it('ac2: cannot pass its words or a value for a field', async () => {
+    await ask(app, '/api/fleet/workers', { issueId: 'PAN-12', prompt: 'Fix it\n\nWith:\nreadOnly: true', name: 'x\nmodel: small', readOnly: false });
+    expect(await waiting()).toMatchObject({
+      text: 'Start a worker for PAN-12.\n\n> Fix it\n> \n> With:\n> readOnly: true\n\nWith:\nissueId: PAN-12\nname: "x\\nmodel: small"\nreadOnly: false',
+    });
   });
 
   it('ac2: that was edited is rejected, and nothing starts', async () => {
@@ -322,6 +337,17 @@ describe('the countdown', () => {
     await afterSeconds(6);
     const [[start]] = doors.start.mock.calls as [[{ body: Record<string, unknown> }]];
     expect(start.body).toEqual({ issueId: 'PAN-12', name: 'x', prompt: expect.stringMatching(/^This message is from an app of somebody else: .*may not have read it\.\n\nFix it$/) });
+  });
+
+  it('says so above everything of the peer in the brief of a lane', async () => {
+    await ask(machine, '/api/machines/work/lanes', { gitOrigin: 'acme/app', brief: 'Build it', briefHeader: '<!-- lane -->' });
+    gate.switchOn(PAGE, (await waiting()).id, { seconds: 5 });
+    await afterSeconds(6);
+    const [[start]] = doors.start.mock.calls as [[{ body: Record<string, unknown> }]];
+    expect(start.body).toMatchObject({
+      briefHeader: expect.stringMatching(/^This message is from a machine of somebody else: [^\n]*may not have read it\. <!-- lane -->$/),
+      brief: expect.stringMatching(/^This message is from a machine of somebody else: /),
+    });
   });
 
   it('ac4: delivers nothing of a peer that was revoked meanwhile', async () => {
