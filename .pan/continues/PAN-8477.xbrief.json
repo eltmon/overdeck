@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8477",
+  "created": "2027-01-02T05:48:46.286Z",
+  "updated": "2027-01-02T05:48:46.286Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "work-grant": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8477",
+      "claimedAt": "2027-01-02T05:48:46.286Z"
+    }
+  }
+}
