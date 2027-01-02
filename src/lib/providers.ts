@@ -260,7 +260,7 @@ export const PROVIDERS: Record<ProviderName, ProviderConfig> = {
     defaultHarness: 'pi',
     baseUrl: 'https://api.x.ai/v1',
     authType: 'static',
-    models: ['grok-4.7', 'grok-4.6', 'grok-4.5', 'grok-4.3'] as GrokModel[],
+    models: ['grok-5-beta', 'grok-4.7', 'grok-4.6', 'grok-4.5', 'grok-4.3'] as GrokModel[],
     tierModels: { opus: 'grok-4.7', sonnet: 'grok-4.7', haiku: 'grok-4.7' },
     tested: false,
     description: 'Route directly to xAI Anthropic-compatible endpoint using XAI_API_KEY. Default model: grok-4.7 (500K context, $2/M in, $6/M out).',
@@ -518,7 +518,7 @@ export function getProviderForModel(modelId: ModelId | string): ProviderConfig {
   }
 
   // Check xAI models
-  if (['grok-build-0.1', 'grok-4.7', 'grok-4.6', 'grok-4.5', 'grok-4.3'].includes(modelId)) {
+  if (['grok-build-0.1', 'grok-5-beta', 'grok-4.7', 'grok-4.6', 'grok-4.5', 'grok-4.3'].includes(modelId)) {
     return PROVIDERS.xai;
   }
 

@@ -146,6 +146,7 @@ const MODEL_PROVIDERS: Record<ModelId, ModelProvider> = {
 
   // xAI models
   'grok-build-0.1': 'xai',
+  'grok-5-beta': 'xai',
   'grok-4.7': 'xai',
   'grok-4.6': 'xai',
   'grok-4.5': 'xai',
@@ -291,6 +292,7 @@ const FALLBACK_MAP: Record<string, AnthropicModel> = {
 
   // xAI → Anthropic
   'grok-build-0.1': 'claude-sonnet-5-5', // Coding flagship → Sonnet
+  'grok-5-beta': 'claude-sonnet-5-5',
   'grok-4.7': 'claude-sonnet-5-5',
   'grok-4.6': 'claude-sonnet-5-5',
   'grok-4.5': 'claude-sonnet-5-5',

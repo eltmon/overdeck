@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { findPiCatalogDataDir, provisionPiProviderForModel } from '../pi-models.js'
 import { qualifyPiModel } from '../providers.js'
 
-const XAI = ['grok-4.7', 'grok-4.6', 'grok-4.5', 'grok-4.3']
+const XAI = ['grok-5-beta', 'grok-4.7', 'grok-4.6', 'grok-4.5', 'grok-4.3']
 
 let dir: string
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'pan-pi-models-')) })
@@ -33,9 +33,19 @@ describe('provisionPiProviderForModel', () => {
     provisionPiProviderForModel('grok-4.7', { agentDir: dir, catalogDir: null })
     const xai = read().providers.xai
     expect(ids(xai)).toEqual(XAI)
-    expect(xai.models[0]).toMatchObject({ api: 'openai-responses', reasoning: true, contextWindow: 500000 })
+    expect(xai.models[1]).toMatchObject({ api: 'openai-responses', reasoning: true, contextWindow: 500000 })
     expect(xai).not.toHaveProperty('baseUrl')
     expect(xai).not.toHaveProperty('apiKey')
+  })
+
+  it('provisions grok-5-beta with its context and the thinking levels it takes (PAN-8565)', () => {
+    provisionPiProviderForModel('grok-5-beta', { agentDir: dir, catalogDir: null })
+    const grok5 = read().providers.xai.models.find((m: { id: string }) => m.id === 'grok-5-beta')
+    expect(grok5).toMatchObject({
+      contextWindow: 576000,
+      input: ['text', 'image'],
+      thinkingLevelMap: { off: null, low: 'low', medium: 'medium', high: 'high', xhigh: null, max: 'max' },
+    })
   })
 
   it('provisions grok-4.3 with its 1M context window (PAN-6367)', () => {

@@ -20,6 +20,8 @@ export interface ModelDef {
    * Set only for audited models (e.g. glm-5.3); full audit in PAN-1685.
    */
   supportsImages?: boolean;
+  /** Said wherever the model is offered, when not every account can run it (PAN-8565). */
+  accessNote?: string;
 }
 
 interface ProviderDef {
@@ -165,6 +167,7 @@ export const MODELS_BY_PROVIDER: Record<string, ProviderDef> = {
   xai: {
     name: 'xAI (Grok)',
     models: [
+      { id: 'grok-5-beta' as ModelId, name: 'Grok 5 (beta)', icon: Layers, tier: 'premium', costPer1MTokens: 2, capabilities: ['reasoning', 'code', 'large-context'], supportsImages: true, accessNote: 'Needs beta access from xAI', description: 'Needs beta access from xAI. 576K context, $1/M in, $3/M out during the beta; a prompt of 256K+ tokens bills the whole request at double.' },
       { id: 'grok-4.7' as ModelId, name: 'Grok 4.7 (500K context)', icon: Layers, tier: 'premium', costPer1MTokens: 4, capabilities: ['reasoning', 'code', 'large-context'], description: 'xAI flagship. 500K context, $2/M in, $6/M out; a prompt of 200K+ tokens bills the whole request at double.' },
       { id: 'grok-4.6' as ModelId, name: 'Grok 4.6 (500K context)', icon: Layers, tier: 'premium', costPer1MTokens: 4, capabilities: ['reasoning', 'code', 'large-context'], supportsImages: true, description: '500K context, $2/M in, $6/M out; a prompt of 200K+ tokens bills the whole request at double.' },
       { id: 'grok-4.5' as ModelId, name: 'Grok 4.5 (500K context)', icon: Layers, tier: 'premium', costPer1MTokens: 4, capabilities: ['reasoning', 'code', 'large-context'], supportsImages: true, description: '500K context, $2/M in, $6/M out; a prompt of 200K+ tokens bills the whole request at double.' },

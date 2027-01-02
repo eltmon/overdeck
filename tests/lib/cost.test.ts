@@ -865,3 +865,19 @@ describe('Grok Build CLI pricing (PAN-5078)', () => {
     expect(getPricing('custom', 'grok-4.5')).toMatchObject({ inputPer1k: 0.002, outputPer1k: 0.006, cacheReadPer1k: 0.0005 });
   });
 });
+
+describe('Grok 5 beta pricing (PAN-8565)', () => {
+  const pricing = () => getPricing('custom', 'grok-5-beta')!;
+  /** One call with this many prompt tokens, a quarter of them cached, and 1M output tokens. */
+  const call = (prompt: number) => calculateCost({ inputTokens: prompt - 64_000, cacheReadTokens: 64_000, outputTokens: 1_000_000 }, pricing());
+
+  it('charges the beta rates below 256,000 prompt tokens', () => {
+    // 191,999 at $1/M + 64,000 at $0.10/M + 1M out at $3/M.
+    expect(call(255_999)).toBeCloseTo(0.191999 + 0.0064 + 3, 6);
+  });
+
+  it('charges every component at twice the rate from 256,000 prompt tokens on', () => {
+    // 192,000 at $2/M + 64,000 at $0.20/M + 1M out at $6/M.
+    expect(call(256_000)).toBeCloseTo(0.384 + 0.0128 + 6, 6);
+  });
+});

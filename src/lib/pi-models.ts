@@ -56,7 +56,11 @@ interface PiModelDef {
   contextWindow: number;
   maxTokens: number;
   cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  /** Which pi thinking levels the model takes; null = not offered. Absent = pi's default set. */
+  thinkingLevelMap?: PiThinkingLevelMap;
 }
+
+type PiThinkingLevelMap = Partial<Record<'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max', string | null>>;
 
 interface PiProviderEntry {
   baseUrl?: string;
@@ -70,7 +74,7 @@ interface ProvisionPlan {
   /** Full provider entry for a provider pi does not ship; undefined for built-in providers. */
   provider?: { baseUrl: string; api: PiApi; apiKey: string; compat?: Record<string, boolean> };
   api: PiApi;
-  models: Array<{ id: string; name: string }>;
+  models: Array<{ id: string; name: string; thinkingLevelMap?: PiThinkingLevelMap }>;
 }
 
 /**
@@ -122,6 +126,7 @@ function provisionPlan(piProvider: string): ProvisionPlan | undefined {
       return {
         api: 'openai-responses',
         models: [
+          { id: 'grok-5-beta', name: 'Grok 5 (beta)', thinkingLevelMap: { off: null, minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: null, max: 'max' } },
           { id: 'grok-4.7', name: 'Grok 4.7' },
           { id: 'grok-4.6', name: 'Grok 4.6' },
           { id: 'grok-4.5', name: 'Grok 4.5' },
@@ -172,7 +177,7 @@ function provisionPlan(piProvider: string): ProvisionPlan | undefined {
   }
 }
 
-function modelDef(id: string, name: string, api: PiApi): PiModelDef {
+function modelDef({ id, name, thinkingLevelMap }: ProvisionPlan['models'][number], api: PiApi): PiModelDef {
   const capability = hasModelCapability(id) ? getModelCapability(id as Parameters<typeof getModelCapability>[0]) : undefined;
   return {
     id,
@@ -183,6 +188,7 @@ function modelDef(id: string, name: string, api: PiApi): PiModelDef {
     contextWindow: capability?.contextWindow ?? 128_000,
     maxTokens: 65_536,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    ...(thinkingLevelMap ? { thinkingLevelMap } : {}),
   };
 }
 
@@ -263,7 +269,7 @@ export function provisionPiProviderForModel(modelId: string, options: ProvisionP
   if (!piProvider || !plan) return;
 
   const shipped = catalogIds(options.catalogDir === undefined ? findPiCatalogDataDir() : options.catalogDir, piProvider);
-  const defs = plan.models.map((m) => modelDef(m.id, m.name, plan.api));
+  const defs = plan.models.map((m) => modelDef(m, plan.api));
   const wanted = defs.filter((def) => !shipped?.has(def.id));
   const nowShipped = defs.filter((def) => shipped?.has(def.id));
 

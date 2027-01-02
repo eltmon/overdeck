@@ -27,6 +27,7 @@ const FRIENDLY_MODEL_NAMES: Readonly<Record<string, string>> = {
   'mistral-5-flash': 'Mistral 5 Flash',
   'mistral-5-nano': 'Mistral 5 Nano',
   'muse-ember-1.1': 'Muse Ember 1.1',
+  'grok-5-beta': 'Grok 5 (beta)',
   'grok-4.6': 'Grok 4.6',
   'grok-4.5': 'Grok 4.5',
   'qwen3.8-27b': 'Qwen3.8 27B',
