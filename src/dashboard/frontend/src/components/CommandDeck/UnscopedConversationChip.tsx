@@ -59,7 +59,7 @@ export function UnscopedConversationChip({ conversation }: UnscopedConversationC
         ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="text-xs text-muted-foreground outline-none hover:text-foreground"
+        className="text-xs text-muted-foreground hover:text-foreground"
         aria-haspopup="menu"
         aria-expanded={open}
       >

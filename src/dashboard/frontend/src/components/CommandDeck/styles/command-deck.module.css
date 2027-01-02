@@ -105,7 +105,7 @@
   gap: 8px;
   margin: 8px;
   padding: 10px;
-  color: var(--destructive);
+  color: var(--destructive-foreground);
   background: color-mix(in srgb, var(--destructive) 8%, transparent);
   border: 1px solid color-mix(in srgb, var(--destructive) 24%, transparent);
   border-radius: 6px;
@@ -133,7 +133,7 @@
   padding: 3px 7px;
   border: 1px solid color-mix(in srgb, var(--destructive) 32%, transparent);
   border-radius: 4px;
-  color: var(--destructive);
+  color: var(--destructive-foreground);
   background: transparent;
   font: inherit;
   font-weight: 600;
@@ -141,7 +141,7 @@
 }
 
 .membershipErrorRetry:hover {
-  background: color-mix(in srgb, var(--destructive) 10%, transparent);
+  background: color-mix(in srgb, var(--destructive) 4%, transparent);
 }
 
 /* Project Node */
@@ -350,7 +350,7 @@
 .sessionPausedReason {
   padding: 0 8px 4px 56px;
   font-size: 10.5px;
-  color: color-mix(in srgb, var(--warning) 60%, var(--muted-foreground));
+  color: var(--warning-foreground);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -372,7 +372,7 @@
 /* Muted text is too faint on a theme's selection fill (PAN-7134). */
 .featureItemWrapperSelected .sessionModel,
 .sessionNodeSelected .sessionModel {
-  color: var(--selection-foreground, color-mix(in srgb, var(--muted-foreground) 70%, transparent));
+  color: var(--muted-foreground);
 }
 
 .featureItemRow {
@@ -441,7 +441,7 @@
 .issueHeaderId {
   font-size: 12px;
   font-family: var(--font-mono), "SF Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  color: var(--primary);
+  color: var(--primary-ink);
   text-decoration: none;
   flex-shrink: 0;
   display: inline-flex;
@@ -523,7 +523,7 @@
 
 .issueHeaderBtn:hover {
   border-color: var(--primary);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .issueHeaderBtnDisabled {
@@ -879,7 +879,7 @@
 }
 
 .sessionIconRunning {
-  color: var(--info);
+  color: var(--info-foreground);
   background: color-mix(in srgb, var(--info) 10%, transparent);
 }
 
@@ -901,7 +901,7 @@
 .sessionModel {
   font-family: var(--font-mono), "SF Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   font-size: 10.5px;
-  color: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
+  color: var(--muted-foreground);
   flex-shrink: 0;
   white-space: nowrap;
 }
@@ -947,7 +947,7 @@
 
 .sessionStatus_running {
   /* v1.2 signal law: machine activity = blue */
-  color: var(--info);
+  color: var(--info-foreground);
   background: color-mix(in srgb, var(--info) 12%, transparent);
 }
 
@@ -957,12 +957,12 @@
 }
 
 .sessionStatus_error {
-  color: var(--destructive);
+  color: var(--destructive-foreground);
   background: color-mix(in srgb, var(--destructive) 12%, transparent);
 }
 
 .sessionStatus_starting {
-  color: var(--warning);
+  color: var(--warning-foreground);
   background: color-mix(in srgb, var(--warning) 12%, transparent);
 }
 
@@ -974,12 +974,12 @@
 }
 
 .sessionStatus_working {
-  color: var(--info);
+  color: var(--info-foreground);
   background: color-mix(in srgb, var(--info) 12%, transparent);
 }
 
 .sessionStatus_thinking {
-  color: var(--info);
+  color: var(--info-foreground);
   background: color-mix(in srgb, var(--info) 12%, transparent);
 }
 
@@ -1156,7 +1156,7 @@
 
 .badge:hover {
   border-color: var(--primary);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .badgeDisabled {
@@ -1272,7 +1272,7 @@
 
 .sectionCost {
   font-size: 12px;
-  color: var(--success);
+  color: var(--success-foreground);
   font-weight: 500;
   padding: 0 4px;
 }
@@ -1436,7 +1436,7 @@
 .uploadZoneActive {
   border-color: var(--primary);
   background: rgba(37, 99, 235, 0.04);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .uploadIcon {
@@ -1505,7 +1505,7 @@
 
 .syncButton:hover {
   border-color: var(--primary);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .syncButton:disabled {
@@ -1710,7 +1710,7 @@
 
 .deaconSpecFailures {
   font-size: 10px;
-  color: var(--destructive);
+  color: var(--destructive-foreground);
   font-weight: 600;
 }
 
@@ -1852,7 +1852,7 @@
 
 .conversationAddBtn:hover {
   background: var(--accent);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 /* Pipeline retrospective window menu (PAN-3841) */
@@ -2040,7 +2040,7 @@
 
 .conversationError {
   font-size: 12px;
-  color: var(--destructive);
+  color: var(--destructive-foreground);
   margin-top: 4px;
 }
 
@@ -2556,14 +2556,14 @@
 .spinnerIcon {
   animation: spin 1s linear infinite;
   flex-shrink: 0;
-  color: var(--activity);
+  color: var(--state-live-foreground);
 }
 
 /* Tool-call waiting state — pulse instead of spin */
 .pulseIcon {
   animation: pulse 1.5s ease-in-out infinite;
   flex-shrink: 0;
-  color: var(--activity);
+  color: var(--state-live-foreground);
 }
 
 .conversationTerminalStatus {
@@ -2760,7 +2760,7 @@
 .conversationAboutToggleActive {
   border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
   background: color-mix(in srgb, var(--primary) 12%, var(--background));
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 /* ⋮ overflow menu */
@@ -2932,7 +2932,7 @@
   border-radius: 3px;
   cursor: pointer;
   background: transparent;
-  color: var(--muted-foreground);
+  color: var(--body-foreground);
   transition: background 0.1s, color 0.1s;
 }
 
@@ -3116,7 +3116,7 @@
   background: none;
   border: none;
   cursor: pointer;
-  color: var(--primary);
+  color: var(--primary-ink);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.03em;
@@ -3194,7 +3194,7 @@
 .assistantMessageAvatar {
   flex-shrink: 0;
   margin-top: 3px; /* align with first line of text */
-  color: var(--primary);
+  color: var(--primary-ink);
   opacity: 0.7;
 }
 
@@ -3206,7 +3206,7 @@
 /* Message timestamp (T3Code: text-[10px] text-muted-foreground/30) */
 .messageTimestamp {
   font-size: 10px;
-  color: color-mix(in srgb, var(--muted-foreground) 30%, transparent);
+  color: var(--muted-foreground);
 }
 
 /* Metadata line below assistant messages (timestamp + duration) */
@@ -3220,7 +3220,7 @@
 
 .messageSeparator {
   font-size: 10px;
-  color: color-mix(in srgb, var(--muted-foreground) 30%, transparent);
+  color: var(--muted-foreground);
 }
 
 /* Work log group */
@@ -3313,7 +3313,7 @@
   background: none;
   border: none;
   cursor: pointer;
-  color: var(--primary);
+  color: var(--primary-ink);
   font-size: 12px;
   display: flex;
   align-items: center;
@@ -3342,7 +3342,7 @@
   gap: 6px;
   font-size: 12px;
   font-weight: 500;
-  color: var(--destructive);
+  color: var(--destructive-foreground);
   margin-bottom: 4px;
 }
 
@@ -3553,7 +3553,7 @@
 }
 
 .mdLink {
-  color: var(--primary);
+  color: var(--primary-ink);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -3580,7 +3580,7 @@
 .composerBox {
   max-width: 760px;
   margin: 0 auto;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: 12px;
   background: var(--background);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
@@ -3769,7 +3769,7 @@
   padding: 1px 6px;
   border-radius: 4px;
   background: color-mix(in srgb, var(--warning) 16%, transparent);
-  color: var(--warning);
+  color: var(--warning-foreground);
   flex-shrink: 0;
   cursor: help;
   max-width: 240px;
@@ -3825,7 +3825,7 @@
 
 .voiceToolbarButtonActive {
   background: color-mix(in srgb, var(--primary) 16%, transparent);
-  color: var(--primary);
+  color: var(--primary-ink);
   border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
 }
 
@@ -4051,7 +4051,7 @@
 
 .composerImageError {
   font-size: 10px;
-  color: var(--destructive);
+  color: var(--destructive-foreground);
   overflow-wrap: anywhere;
 }
 
@@ -4214,7 +4214,7 @@
   align-items: flex-end;
   gap: 8px;
   padding: 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: 10px;
   background: var(--muted);
 }
@@ -4362,7 +4362,7 @@
 
 .pickerProviderBtnActive {
   background: color-mix(in srgb, var(--primary) 14%, transparent);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .pickerProviderBtnActive::after {
@@ -4414,7 +4414,7 @@
   align-items: center;
   gap: 6px;
   padding: 7px 10px 6px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--field-border);
   flex-shrink: 0;
 }
 
@@ -4572,7 +4572,7 @@
   padding: 1px 4px;
   border-radius: 3px;
   background: color-mix(in srgb, var(--color-warning, #f59e0b) 12%, transparent);
-  color: var(--color-warning, #f59e0b);
+  color: var(--warning-foreground);
   border: 1px solid color-mix(in srgb, var(--color-warning, #f59e0b) 22%, transparent);
 }
 
@@ -4590,7 +4590,7 @@
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.03em;
-  color: var(--primary);
+  color: var(--primary-ink);
   background: color-mix(in srgb, var(--primary) 15%, transparent);
   border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
   padding: 1px 5px;
@@ -4640,7 +4640,7 @@
   white-space: nowrap;
   flex-shrink: 0;
   background: color-mix(in srgb, var(--color-primary, #6366f1) 18%, transparent);
-  color: var(--color-primary, #6366f1);
+  color: var(--primary-ink);
   border: 1px solid color-mix(in srgb, var(--color-primary, #6366f1) 30%, transparent);
 }
 
@@ -4652,7 +4652,7 @@
   white-space: nowrap;
   flex-shrink: 0;
   background: color-mix(in srgb, var(--color-warning, #f59e0b) 15%, transparent);
-  color: var(--color-warning, #f59e0b);
+  color: var(--warning-foreground);
   border: 1px solid color-mix(in srgb, var(--color-warning, #f59e0b) 25%, transparent);
 }
 
@@ -4755,7 +4755,7 @@
 }
 
 .restartPopoverError {
-  color: var(--destructive);
+  color: var(--destructive-foreground);
   font-size: 12px;
   padding: 4px;
   margin-top: 2px;
@@ -4828,12 +4828,12 @@
 }
 
 .terminalBranchBarDrift {
-  color: var(--warning);
+  color: var(--warning-foreground);
   background: color-mix(in srgb, var(--warning) 15%, transparent);
 }
 
 .terminalBranchBarMissing {
-  color: var(--destructive);
+  color: var(--destructive-foreground);
   background: color-mix(in srgb, var(--destructive) 15%, transparent);
 }
 
@@ -4866,7 +4866,7 @@
 }
 
 .forkProgressIcon {
-  color: var(--primary);
+  color: var(--primary-ink);
   flex-shrink: 0;
   margin-top: 2px;
 }
@@ -4959,7 +4959,7 @@
 }
 
 .forkProgressStep--active {
-  color: var(--activity);
+  color: var(--state-live-foreground);
 }
 
 .forkProgressStep--active .forkProgressStepLabel {
@@ -4975,11 +4975,11 @@
 }
 
 .forkProgressStep--failed {
-  color: var(--destructive);
+  color: var(--destructive-foreground);
 }
 
 .forkProgressStep--failed .forkProgressStepLabel {
-  color: var(--destructive);
+  color: var(--destructive-foreground);
 }
 
 @keyframes forkSpin {
@@ -4996,7 +4996,7 @@
   align-items: flex-start;
   gap: 8px;
   font-size: 12px;
-  color: var(--destructive);
+  color: var(--destructive-foreground);
   padding: 12px;
   background: color-mix(in srgb, var(--destructive) 8%, transparent);
   border-radius: 8px;
@@ -5033,7 +5033,7 @@
   border-radius: 6px;
   padding: 8px 10px;
   font-size: 12px;
-  color: #d4a017;
+  color: var(--warning-foreground);
   line-height: 1.4;
   margin-top: 4px;
 }
@@ -5079,7 +5079,7 @@
 }
 
 .failedMessageLabel {
-  color: var(--destructive);
+  color: var(--destructive-foreground);
   font-size: 11px;
   font-weight: 500;
 }
@@ -5163,17 +5163,17 @@
 
 .planCardBadge {
   background: color-mix(in srgb, var(--primary) 15%, transparent);
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .planCardBadgeApproved {
-  background: color-mix(in srgb, #22c55e 15%, transparent);
-  color: #22c55e;
+  background: color-mix(in srgb, var(--success) 15%, transparent);
+  color: var(--success-foreground);
 }
 
 .planCardBadgeRejected {
-  background: color-mix(in srgb, #f59e0b 15%, transparent);
-  color: #f59e0b;
+  background: color-mix(in srgb, var(--warning) 15%, transparent);
+  color: var(--warning-foreground);
 }
 
 .planCardResolved {
@@ -5386,7 +5386,7 @@
 
 .sessionPermissionsIcon {
   flex-shrink: 0;
-  color: var(--primary);
+  color: var(--primary-ink);
   opacity: 0.6;
 }
 
@@ -5677,5 +5677,5 @@
 }
 
 .previewError {
-  color: var(--destructive);
+  color: var(--destructive-foreground);
 }

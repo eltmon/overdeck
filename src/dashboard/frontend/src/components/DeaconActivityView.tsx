@@ -74,7 +74,7 @@ function formatLogTime(iso: string): string {
 const LEVEL_STYLES: Record<DeaconLogEntry['level'], { label: string; cls: string }> = {
   info: { label: 'INF', cls: 'text-muted-foreground bg-muted' },
   action: { label: 'ACT', cls: 'text-primary bg-primary/10' },
-  warn: { label: 'WRN', cls: 'text-amber-500 bg-amber-500/10' },
+  warn: { label: 'WRN', cls: 'text-warning bg-amber-500/10' },
   error: { label: 'ERR', cls: 'text-destructive bg-destructive/10' },
 };
 
@@ -138,7 +138,7 @@ export function DeaconActivityView() {
         {/* Header */}
         <div className="flex items-center gap-3 mb-6">
           <Shield
-            className={`w-6 h-6 ${status?.isRunning ? 'text-emerald-500' : 'text-muted-foreground'}`}
+            className={`w-6 h-6 ${status?.isRunning ? 'text-success' : 'text-muted-foreground'}`}
           />
           <div className="flex-1 min-w-0">
             <h1 className="text-lg font-semibold">Deacon</h1>
@@ -161,7 +161,7 @@ export function DeaconActivityView() {
         {/* Status strip */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
           <Stat label="Status" value={status ? (status.isRunning ? 'Running' : 'Stopped') : '—'}
-            valueClass={status?.isRunning ? 'text-emerald-500' : 'text-muted-foreground'} />
+            valueClass={status?.isRunning ? 'text-success' : 'text-muted-foreground'} />
           <Stat label="Loop" value={status ? (status.deaconLite.running ? 'Patrolling' : 'Idle') : '—'} />
           <Stat label="Last patrol" value={timeAgo(status?.deaconLite.lastRunAt ?? undefined)} />
           <Stat label="Interval" value={intervalSec != null ? `${intervalSec}s` : '—'} />

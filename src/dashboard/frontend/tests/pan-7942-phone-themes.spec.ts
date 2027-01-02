@@ -17,7 +17,9 @@ import { DESIGN_LANGUAGE_IDS } from '@overdeck/contracts';
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 
 import { checkBaseline, runAxe } from './fixtures/axe';
+import { faintEdges, installPainter } from './fixtures/paint';
 import { newPhone, open, servePhoneScreens, stopPhoneScreens } from './fixtures/phone-screens';
+import { setLook } from './fixtures/theme-pages';
 
 const REPORT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/pan-7942');
 const MINIMUM = 4.5;
@@ -163,7 +165,7 @@ test('every catalog theme has a light and a dark style sheet of its own', async 
 });
 
 for (const [group, screens] of [['shell', SHELL_SCREENS], ['web', WEB_SCREENS]] as const) {
-  test(`text is readable in all themes: ${group} screens`, async ({ browser }) => {
+  test(`text is readable and fields have an edge in all themes: ${group} screens`, async ({ browser }) => {
     test.setTimeout(180_000);
     const { context, page, cdp } = await newPhone(browser);
     const lowest = new Map<string, Low & { screen: string; state: string }>();
@@ -185,11 +187,16 @@ for (const [group, screens] of [['shell', SHELL_SCREENS], ['web', WEB_SCREENS]] 
           }
         }
         await force(cdp, []);
+        // PAN-8430: the edge of a field needs 3 to 1.
+        await installPainter(page);
+        for (const theme of DESIGN_LANGUAGE_IDS) {
+          for (const mode of ['light', 'dark']) {
+            await setLook(page, theme, mode === 'dark');
+            for (const edge of await faintEdges(page)) failures.add(`${theme} ${mode} ${screen}: ${edge}`);
+          }
+        }
         for (const [theme, mode] of [['broadsheet', 'light'], ['ledger', 'dark'], ['blueprint', 'light']] as const) {
-          await page.evaluate(([id, dark]) => {
-            document.documentElement.dataset.theme = id;
-            document.documentElement.classList.toggle('dark', dark);
-          }, [theme, mode === 'dark'] as const);
+          await setLook(page, theme, mode === 'dark');
           await page.screenshot({ path: path.join(REPORT, `${theme}-${mode}${screen.replace(/\W+/g, '-')}.png`) });
         }
       }

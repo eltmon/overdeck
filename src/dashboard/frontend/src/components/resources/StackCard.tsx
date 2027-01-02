@@ -101,7 +101,7 @@ export function StackCard({
         <Meter label="RAM" value={stackMemoryPercent(stack)} suffix="%" detail={formatBytes(stack.aggregates.memoryBytes)} />
       </div>
       {idleHint && (
-        <div className="mx-4 mb-3 flex items-center justify-between border border-amber-500/60 bg-amber-500/10 px-3 py-2 text-sm text-amber-700">
+        <div className="mx-4 mb-3 flex items-center justify-between border border-amber-500/60 bg-amber-500/10 px-3 py-2 text-sm text-warning">
           <span>Idle stack holding {formatBytes(stack.aggregates.memoryBytes)}</span>
           <ActionButton label="Pause" busy={busyKeys.has(stackBusyKey(stack, 'pause'))} onClick={() => onStackAction?.(stack, 'pause')} />
         </div>
@@ -176,7 +176,7 @@ function ServiceLimit({ service }: { service: ResourceStack['services'][number] 
   const className = level === 'red'
     ? 'bg-destructive text-destructive-foreground'
     : level === 'amber'
-      ? 'bg-amber-500/14 text-amber-700'
+      ? 'bg-amber-500/14 text-warning'
       : 'bg-muted text-muted-foreground';
   return (
     <span className={`justify-self-end px-2 py-1 font-mono-ui text-xs ${className}`} data-limit-level={level}>

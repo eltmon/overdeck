@@ -33,8 +33,8 @@ describe('conversationMachineState (PAN-4650 WI-12)', () => {
     expect(conversationHeaderStatus(waiting, FLAGS, Date.parse('2026-12-22T13:27:20Z'))).toMatchObject({ label: 'waiting for approval, 22 h', color: 'var(--state-needs-you)' });
     expect(conversationHeaderStatus({ releasedTo: 'env-laptop', sessionAlive: false }, FLAGS)).toEqual({ color: 'var(--muted-foreground)', label: 'released', hollow: true });
     expect(conversationHeaderStatus({ origin: 'linked', machineState: 'offline', sessionAlive: true }, FLAGS)).toMatchObject({ label: 'offline', hollow: true });
-    expect(conversationHeaderStatus({ origin: 'linked', machineState: 'online', sessionAlive: true }, FLAGS)).toEqual({ color: 'var(--info)', label: 'active', hollow: false });
-    expect(conversationHeaderStatus({ sessionAlive: false }, { ...FLAGS, failed: true })).toMatchObject({ color: 'var(--destructive)', label: 'failed' });
+    expect(conversationHeaderStatus({ origin: 'linked', machineState: 'online', sessionAlive: true }, FLAGS)).toEqual({ color: 'var(--info-foreground)', label: 'active', hollow: false });
+    expect(conversationHeaderStatus({ sessionAlive: false }, { ...FLAGS, failed: true })).toMatchObject({ color: 'var(--destructive-foreground)', label: 'failed' });
     expect(conversationHeaderStatus({ sessionAlive: false }, FLAGS)).toMatchObject({ label: 'ended', hollow: false });
   });
 

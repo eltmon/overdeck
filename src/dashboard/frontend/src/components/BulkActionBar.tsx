@@ -34,14 +34,14 @@ export function BulkActionBar({ count, onCloseOut, onCancel }: BulkActionBarProp
             capture('bulk_close_out_initiated', { issue_count: bucketCount(count) });
             onCloseOut();
           }}
-          className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-destructive px-3 text-sm font-medium text-destructive-foreground transition-shadow duration-200 hover:shadow-xs/5 focus-visible:ring-[3px] focus-visible:ring-ring/24 focus-visible:ring-offset-1"
+          className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-destructive px-3 text-sm font-medium text-destructive-foreground transition-shadow duration-200 hover:shadow-xs/5 focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-offset-1"
         >
           <Trash2 className="w-[18px] h-[18px] -mx-0.5" />
           Close Out
         </button>
         <button
           onClick={onCancel}
-          className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-transparent px-3 text-sm font-medium text-foreground transition-colors duration-200 hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/24 focus-visible:ring-offset-1"
+          className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-transparent px-3 text-sm font-medium text-foreground transition-colors duration-200 hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-offset-1"
         >
           <X className="w-[18px] h-[18px] -mx-0.5" />
           Cancel

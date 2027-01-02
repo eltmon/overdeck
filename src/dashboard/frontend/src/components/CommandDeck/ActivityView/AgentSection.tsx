@@ -223,7 +223,7 @@ export function AgentSection({ section, isUnread, onClick, cost, defaultExpanded
         </span>
 
         {section.status === 'running' ? (
-          <Loader2 size={12} className={styles.spinning} style={{ color: 'var(--success)', flexShrink: 0 }} />
+          <Loader2 size={12} className={styles.spinning} style={{ color: 'var(--success-foreground)', flexShrink: 0 }} />
         ) : (
           <div className={`${styles.sectionStatus} ${STATUS_STYLES[section.status] || styles.statusCompleted}`} />
         )}

@@ -142,7 +142,7 @@ export function DiffCompareBar({ repoPath, base, head, mode, error, onApply }: D
           <option key={`commit:${commit.sha}`} value={commit.shortSha}>{commit.subject}</option>
         ))}
       </datalist>
-      {message && <p className="mt-1 px-1 text-[11px] text-red-400">{message}</p>}
+      {message && <p className="mt-1 px-1 text-[11px] text-destructive">{message}</p>}
     </div>
   )
 }

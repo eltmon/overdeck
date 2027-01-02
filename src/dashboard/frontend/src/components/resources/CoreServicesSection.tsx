@@ -20,7 +20,7 @@ export function CoreServicesSection({ services, filter, onFocusRow }: CoreServic
           <div key={service.id}>
             <button
               type="button"
-              className="grid w-full grid-cols-[1fr_140px_140px_120px_140px] items-center gap-3 bg-background px-4 py-3 text-left text-sm hover:bg-muted/40 focus:bg-muted focus:outline-none"
+              className="grid w-full grid-cols-[1fr_140px_140px_120px_140px] items-center gap-3 bg-background px-4 py-3 text-left text-sm hover:bg-muted/40 focus:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               onClick={() => service.id === 'support-fleet' && setExpanded((value) => !value)}
               onFocus={() => onFocusRow(`core:${service.id}`)}
             >

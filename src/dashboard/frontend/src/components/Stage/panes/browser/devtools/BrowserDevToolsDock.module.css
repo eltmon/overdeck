@@ -20,7 +20,10 @@
 .divider:hover,
 .divider:focus-visible {
   background: var(--muted-foreground);
-  outline: none;
+}
+
+.divider:focus-visible {
+  outline: 2px solid var(--ring);
 }
 
 /* Over the stream and the frame while the divider drags, so neither swallows the pointer. */

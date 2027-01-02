@@ -59,7 +59,7 @@ function NeedsYouRowSubline({ item }: { item: NeedsYouItem }) {
 }
 
 const ROW_BUTTON_CLASS =
-  'rounded px-3 py-1.5 text-left text-xs outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground';
+  'rounded px-3 py-1.5 text-left text-xs focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground';
 
 function PanelRow({ item, open, onToggle, onClose }: { item: NeedsYouItem; open: boolean; onToggle: () => void; onClose: () => void }) {
   const opened = issueOpenedBy(item);

@@ -9,7 +9,7 @@
   flex-direction: column;
   min-height: 132px;
   margin-top: 18px;
-  border: 1px solid var(--border-overlay);
+  border: 1px solid var(--field-border);
   border-radius: 12px;
   background: var(--surface-overlay);
   transition: border-color 150ms;

@@ -467,7 +467,7 @@ function OverflowItem({
         background: 'none',
         textAlign: 'left',
         cursor: 'pointer',
-        color: variant === 'danger' ? 'var(--destructive)' : 'var(--foreground)',
+        color: variant === 'danger' ? 'var(--destructive-foreground)' : 'var(--foreground)',
         fontSize: 12,
       }}
       onMouseEnter={(e) => {

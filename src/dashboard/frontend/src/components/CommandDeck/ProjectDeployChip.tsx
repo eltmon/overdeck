@@ -5,10 +5,10 @@ import styles from './styles/command-deck.module.css';
 
 // Style guide: in-flight work is info blue; operator-needed is warning.
 const PHASE_COLOR: Record<ProjectDeployPhase, string> = {
-  building: 'var(--info)',
-  'awaiting-approval': 'var(--warning)',
-  restarting: 'var(--info)',
-  failed: 'var(--destructive)',
+  building: 'var(--info-foreground)',
+  'awaiting-approval': 'var(--warning-foreground)',
+  restarting: 'var(--info-foreground)',
+  failed: 'var(--destructive-foreground)',
 };
 
 function elapsed(startIso: string, now: Date): string {

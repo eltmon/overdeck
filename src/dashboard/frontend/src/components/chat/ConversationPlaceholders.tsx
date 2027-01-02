@@ -10,7 +10,7 @@ import styles from '../CommandDeck/styles/command-deck.module.css';
 export function HistoryFetchFailedView({ onRetry }: { onRetry: () => void }) {
   return (
     <div className={styles.conversationEmptyState}>
-      <p className={styles.conversationEmptyStateTitle} style={{ color: 'var(--warning)' }}>
+      <p className={styles.conversationEmptyStateTitle} style={{ color: 'var(--warning-foreground)' }}>
         ⚠ Couldn&apos;t load history
       </p>
       <p className={styles.conversationEmptyStateSubtitle}>

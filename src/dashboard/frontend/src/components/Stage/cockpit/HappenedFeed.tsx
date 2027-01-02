@@ -119,7 +119,7 @@ export function HappenedFeed({ issueId }: { issueId: string }) {
         {recent.map((line, index) => (
           <div key={`${line.atMs}-${index}`} className="flex gap-2.5 border-b border-border py-2 text-[12.5px] last:border-b-0">
             <span className="w-[52px] shrink-0 font-mono-ui text-[11px] text-muted-foreground/70">{line.at}</span>
-            <span className={line.tone === 'ok' ? 'text-foreground' : line.tone === 'bad' ? 'text-red-500' : 'text-muted-foreground'}>
+            <span className={line.tone === 'ok' ? 'text-foreground' : line.tone === 'bad' ? 'text-destructive' : 'text-muted-foreground'}>
               {line.text}
             </span>
           </div>

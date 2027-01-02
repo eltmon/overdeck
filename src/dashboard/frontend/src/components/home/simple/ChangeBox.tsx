@@ -32,7 +32,7 @@ export function ChangeBox({ boxRef, ideas, disabled, onSend }: ChangeBoxProps) {
         </div>
       )}
       <form
-        className="flex items-end gap-2 rounded-[10px] border border-border bg-muted p-2.5 focus-within:border-primary"
+        className="field-frame flex items-end gap-2 rounded-[10px] border border-field-border bg-muted p-2.5 focus-within:border-primary"
         onSubmit={(event) => { event.preventDefault(); send(); }}
       >
         <textarea

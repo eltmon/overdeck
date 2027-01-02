@@ -81,7 +81,7 @@ export function TestRemovalWaiverControl({ issueId }: { issueId: string }) {
           ? <div data-testid="waiver-head" style={{ fontSize: 11, color: 'var(--muted-foreground)', marginBottom: 6 }}>
               Pins to {headShort}
             </div>
-          : <div style={{ fontSize: 11, color: 'var(--destructive)', marginBottom: 6 }}>
+          : <div style={{ fontSize: 11, color: 'var(--destructive-foreground)', marginBottom: 6 }}>
               Head unavailable — cannot grant
             </div>}
       <textarea
@@ -124,7 +124,7 @@ export function TestRemovalWaiverControl({ issueId }: { issueId: string }) {
         </button>
       </div>
       {error && (
-        <div style={{ fontSize: 11, color: 'var(--destructive)', marginTop: 6 }}>{error}</div>
+        <div style={{ fontSize: 11, color: 'var(--destructive-foreground)', marginTop: 6 }}>{error}</div>
       )}
       {active && waiver && (
         <div style={{ fontSize: 11, color: 'var(--muted-foreground)', marginTop: 8 }}>

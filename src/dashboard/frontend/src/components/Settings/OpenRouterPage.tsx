@@ -180,7 +180,7 @@ export function OpenRouterPage({
           title={enabled ? 'Disable OpenRouter' : 'Enable OpenRouter'}
           aria-label={enabled ? 'Disable OpenRouter' : 'Enable OpenRouter'}
           className={cn(
-            'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none',
+            'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
             enabled ? 'bg-primary' : 'bg-card'
           )}
         >

@@ -9,7 +9,7 @@
  * The baseline is a recording of the code without the PAN-7134 style changes: first before the first
  * of them, and again from main when PAN-7212 put the connection sign in the health dot's place. PAN-7945
  * moved the recorded phone header, as it was, from Needs you to Home. A later change that alters one
- * of these elements on purpose records it again and commits the JSON:
+ * of these elements on purpose records it again and commits the JSON, as PAN-8430 did for its contrast:
  *
  *   PAN_7134_WRITE=1 npx playwright test tests/pan-7134-theme-parity.spec.ts
  */
@@ -119,9 +119,9 @@ const IDENTITY: Record<string, string | null> = {
   '--chrome-control': '--card', '--chrome-hover': '--accent', '--chrome-muted': '--muted', '--chrome-ring': '--ring',
   '--chrome-mark': '--primary', '--chrome-live': '--state-live', '--chrome-live-foreground': '--state-live-foreground', '--chrome-waiting-foreground': '--state-waiting-foreground', '--chrome-needs-you': '--state-needs-you',
   '--chrome-success': '--success', '--chrome-warning': '--warning', '--chrome-warning-foreground': '--warning-foreground',
-  '--chrome-destructive': '--destructive', '--chrome-warning-ink': null, '--chrome-lockup': null, '--chrome-lockup-mark': null, '--selection': null,
-  '--selection-foreground': null, '--selection-rail': null, '--selection-rail-width': null, '--bubble-user': null, '--success-ink': null,
-  '--destructive-ink': null, '--warning-ink': null, '--info-ink': null, '--step-done': null, '--extension-badge-ink': null, '--viewer-done': null, '--viewer-live': null, '--viewer-warning': null, '--viewer-broken': null,
+  '--chrome-destructive': '--destructive', '--chrome-primary-ink': '--primary-ink', '--chrome-success-foreground': '--success-foreground', '--chrome-destructive-foreground': '--destructive-foreground', '--chrome-lockup': null, '--chrome-lockup-mark': null, '--selection': null,
+  '--selection-foreground': null, '--selection-rail': null, '--selection-rail-width': null, '--bubble-user': null,
+  '--step-done': null, '--extension-badge-ink': null, '--viewer-done': null, '--viewer-live': null, '--viewer-warning': null, '--viewer-broken': null,
   '--viewer-head': null, '--viewer-export': null,
 };
 

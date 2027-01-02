@@ -131,7 +131,7 @@ export function GeneralSection({ selectedConversation, onSelectConversation }: G
             >
               <span className={styles.featureStatus}>
                 {convo.status === 'running' ? (
-                  <MessageSquare size={14} style={{ color: 'var(--success)' }} />
+                  <MessageSquare size={14} style={{ color: 'var(--success-foreground)' }} />
                 ) : (
                   <MessageSquare size={14} style={{ color: 'var(--muted-foreground)' }} />
                 )}

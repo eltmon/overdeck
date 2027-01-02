@@ -34,7 +34,7 @@ export function MachineRoomTopbar({
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span>Auto-refresh</span>
           {stale && (
-            <span className="rounded bg-amber-500/15 px-2 py-0.5 font-medium text-amber-600">
+            <span className="rounded bg-amber-500/15 px-2 py-0.5 font-medium text-warning">
               stale
             </span>
           )}

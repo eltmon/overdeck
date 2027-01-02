@@ -254,7 +254,7 @@
 }
 
 .wsLink {
-  color: var(--primary);
+  color: var(--primary-ink);
   border: none;
   background: transparent;
   padding: 0;
@@ -284,11 +284,11 @@
 }
 
 .chipAdd {
-  color: var(--success);
+  color: var(--success-foreground);
 }
 
 .chipDel {
-  color: var(--destructive);
+  color: var(--destructive-foreground);
 }
 
 /* Launcher */
@@ -301,7 +301,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  border: 1.5px solid var(--primary);
+  border: 1.5px solid var(--ring);
   border-radius: 12px;
   padding: 11px 14px;
   background: var(--card);
@@ -319,7 +319,7 @@
 
 .launchError {
   margin-top: 6px;
-  color: var(--destructive);
+  color: var(--destructive-foreground);
   font-size: 12px;
 }
 

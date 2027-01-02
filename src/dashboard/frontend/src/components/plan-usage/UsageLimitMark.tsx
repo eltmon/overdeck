@@ -20,7 +20,7 @@ export function UsageLimitMark({ entry, size }: { entry: UsageLimitHoldEntry; si
   const title = usageLimitMarkTitle(entry, useNow());
   return (
     <span title={title} data-testid="usage-limit-mark" style={{ display: 'inline-flex', flex: 'none' }}>
-      <Gauge size={size} style={{ color: 'var(--warning)' }} aria-label={title} />
+      <Gauge size={size} style={{ color: 'var(--warning-foreground)' }} aria-label={title} />
     </span>
   );
 }

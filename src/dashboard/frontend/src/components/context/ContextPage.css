@@ -13,7 +13,7 @@
   min-height: 26rem;
 }
 .context-page :is(button, input, select, summary):focus-visible {
-  outline: 2px solid hsl(var(--ring));
+  outline: 2px solid var(--ring);
   outline-offset: 3px;
 }
 @container context (max-width: 680px) {

@@ -12,8 +12,8 @@ The bar is 48 px high, the mockup 52 px, and it has the controls the product has
 | home | dark | 1440 | Name, facts, cards and table match. The spend figure is cyan, because cyan marks money; the mockup left it plain. The header of the page sits on a card surface. | Accepted | [picture](home-1440-dark.webp) |
 | home | light | 390 | As at 1440 px. The project name and the two buttons stack as the product stacks them. | Accepted | [picture](home-390-light.webp) |
 | home | dark | 390 | As at 1440 px. The project name and the two buttons stack as the product stacks them. | Accepted |  |
-| conversation | light | 1440 | Bubble, links, code and selected row match. Tool rows have the accent fill, the mockup the navigation fill. Shiki colors the code blocks. Times are faint (see below). | Accepted | [picture](conversation-1440-light.webp) |
-| conversation | dark | 1440 | Bubble, links, code and selected row match. Tool rows have the accent fill, the mockup the navigation fill. Shiki colors the code blocks. Times are faint (see below). | Accepted | [picture](conversation-1440-dark.webp) |
+| conversation | light | 1440 | Bubble, links, code and selected row match. Tool rows have the accent fill, the mockup the navigation fill. Shiki colors the code blocks. | Accepted | [picture](conversation-1440-light.webp) |
+| conversation | dark | 1440 | Bubble, links, code and selected row match. Tool rows have the accent fill, the mockup the navigation fill. Shiki colors the code blocks. | Accepted | [picture](conversation-1440-dark.webp) |
 | conversation | light | 390 | As at 1440 px. The agents rail is folded to a strip, which the mockup does not have. | Accepted |  |
 | conversation | dark | 390 | As at 1440 px. The agents rail is folded to a strip, which the mockup does not have. | Accepted | [picture](conversation-390-dark.webp) |
 | issue | light | 1440 | Working is blue, done is leaf green, the tab underline is teal. The product draws a list of tabs and steps, the mockup a timeline. The selected issue in the left column has the mint fill without a rail. The working task has a bright border in dark mode (see below). | Accepted | [picture](issue-1440-light.webp) |
@@ -52,8 +52,8 @@ The bar is 48 px high, the mockup 52 px, and it has the controls the product has
 
 ### Accepted, the same in every theme
 
-- **Faint text.** Message times and their separators are drawn at 30% of the muted color, and the "Just now" label in the left column has a literal green. All are below 4.5 to 1 in Broadsheet too, which `tests/pan-7134-blueprint.spec.ts` checks.
-- **Cost estimates in Settings, Tiered Execution** use Tailwind's cyan, 3.7 to 1 on white. That section is not part of the automated sweep, because its content depends on the machine.
+- **Faint text: repaired** by PAN-8430. Message times and their separators were drawn at 30% of the muted color, and the "Just now" label in the left column had a literal green. `tests/pan-8430-contrast.spec.ts` now checks every text.
+- **Cost estimates in Settings, Tiered Execution: repaired** by PAN-8430. They used Tailwind's cyan, 3.7 to 1 on white. That section is not part of the automated sweep, because its content depends on the machine.
 - **A bright border in dark mode** around the working task and the Retry button. Tailwind drops an opacity such as `/40` on a token color, so the default border color shows. The recorded look of Ledger and Broadsheet has it as well.
 - **The black frame around the terminal** is the terminal library's own background in the padding. It shows with the built-in palettes too.
 - **Button hover.** The product fades a button under the pointer; the mockup darkens it.

@@ -88,7 +88,7 @@ export function MobileBrowserNewTab({ owner, onClose, onOpened }: MobileBrowserN
           placeholder="Search or type a URL"
           value={address}
           onChange={(event) => setAddress(event.target.value)}
-          className="min-h-touch min-w-0 flex-1 rounded-md bg-muted px-3 font-mono-ui text-sm text-foreground outline-none"
+          className="min-h-touch min-w-0 flex-1 rounded-md border border-border bg-muted px-3 font-mono-ui text-sm text-foreground outline-none"
         />
         <button type="submit" disabled={open.isPending} className="min-h-touch shrink-0 rounded-md border border-border px-4 text-sm font-medium text-foreground">
           Go
@@ -101,7 +101,7 @@ export function MobileBrowserNewTab({ owner, onClose, onOpened }: MobileBrowserN
             aria-label="Profile"
             value={chosenProfile ?? ''}
             onChange={(event) => setProfileId(event.target.value)}
-            className="min-h-touch rounded-md bg-muted px-2 text-sm"
+            className="min-h-touch rounded-md border border-border bg-muted px-2 text-sm"
           >
             {profiles.data.profiles.map((profile) => (
               <option key={profile.id} value={profile.id}>
