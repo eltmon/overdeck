@@ -1,8 +1,9 @@
 /**
  * The one status line of a question in a chat (PAN-8249): "waits for approval", later "waits for its operator", and at the
  * end "the answer waits". It stands only while somebody has to act, and it is deleted when the question goes on
- * (PAN-8484). What goes its normal way has no line. The runner of the tied places (`chat-tie-runner.ts`) shows and clears
- * the second one, and the approval gate the others.
+ * (PAN-8484). What goes its normal way has no line. The approval gate shows and clears the first
+ * and the last one. Nobody shows the second one any more (PAN-8481): the runner of the tied places (`chat-tie-runner.ts`)
+ * only deletes one from before that.
  *
  * A question is the message that asked: `provider|installationId|eventId`. The file keeps the status of its last line,
  * what `remove` needs to find that line, and no text and no name.

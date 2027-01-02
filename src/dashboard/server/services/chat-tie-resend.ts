@@ -25,18 +25,20 @@ export interface TieAnswerRow {
 
 /**
  * The last text of each turn, newest first; a turn is what stands between two user messages, oldest first in
- * `messages`. The newest turn has no answer yet while the conversation is `working`.
+ * `messages`. The newest turn has no answer yet while the conversation is `working`. A turn whose last text is an
+ * aside to the operator has none (PAN-8481).
  */
-export function answersOf(messages: readonly Pick<ChatMessage, 'id' | 'role' | 'text' | 'createdAt'>[], working: boolean): readonly TieAnswerRow[] {
+export function answersOf(messages: readonly Pick<ChatMessage, 'id' | 'role' | 'text' | 'createdAt' | 'aside'>[], working: boolean): readonly TieAnswerRow[] {
   const answers: TieAnswerRow[] = [];
   let isOpen = working;
   let isTaken = false;
-  for (const { id, role, text, createdAt } of messages.toReversed()) {
+  for (const { id, role, text, createdAt, aside } of messages.toReversed()) {
     if (role === 'user') {
       isOpen = false;
       isTaken = false;
     } else if (role === 'assistant' && !isOpen && !isTaken && text.trim() !== '') {
       isTaken = true;
+      if (aside) continue;
       answers.push({ id, at: createdAt, text: safeGoogleChatText(cutAnswer(text)) });
       if (answers.length === RESEND_ANSWERS_MAX) break;
     }

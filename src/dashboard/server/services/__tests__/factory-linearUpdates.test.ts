@@ -37,6 +37,7 @@ import {
 import { emptyMirrorEntry, LinearMirrorLedger, type MirrorEntry, withKey } from '../linear-mirror-ledger.js';
 import { EVENT_DEBOUNCE_MS, type LinearMirror, startLinearMirror, TICK_MS } from '../linear-mirror-service.js';
 import { LinearSessionStore } from '../linear-sessions.js';
+import { QUESTION_OVERDUE_MS, WAITS_FOR_OPERATOR } from '../question-places.js';
 import { NetworkPausedError } from '../../../../lib/network/network-call.js';
 
 const NOW = Date.UTC(2026, 11, 14, 12, 0, 0);
@@ -70,13 +71,13 @@ function entry(overrides: Partial<MirrorEntry> = {}): MirrorEntry {
   return { ...emptyMirrorEntry('sess-1', NOW - 1000), lastPostAt: NOW - 1000, ...overrides };
 }
 
-function run(input: { facts?: Partial<MirrorFacts>; entry?: Partial<MirrorEntry>; progress?: ProgressMemo; planDisabled?: boolean }): MirrorOp[] {
+function run(input: { facts?: Partial<MirrorFacts>; entry?: Partial<MirrorEntry>; progress?: ProgressMemo; planDisabled?: boolean; now?: number }): MirrorOp[] {
   return mirrorLinear({
     facts: facts(input.facts),
     entry: entry(input.entry),
     progress: input.progress ?? NO_PROGRESS,
     planDisabled: input.planDisabled ?? false,
-    now: NOW,
+    now: input.now ?? NOW,
   });
 }
 
@@ -168,15 +169,18 @@ describe('mirrorLinear', () => {
     expect(questionsFromEnrichment({ agentId: 'agent-eng-42' } as AgentEnrichmentChangedEvent['payload'])).toEqual([]);
   });
 
-  it("shows one line instead of the question of a writer's run", () => {
+  it('shows nothing of a hidden question for 4 hours, and then one line for the set (PAN-8481)', () => {
     const questions = questionsFromEnrichment(
       enrichment('toolu_1', [{ question: 'Which key?', options: [{ label: 'The live one' }] }, { question: 'And then?', options: [] }]),
     );
     const input = { questions, showQuestions: false, derived: derived('working'), activity: { activity: 'working', tool: 'Bash', description: 'Run', at: NOW } } as const;
-    const ops = run({ facts: input, entry: { lastState: 'working', lastPostAt: null } });
-    expect(ops).toEqual([{ kind: 'question', key: 'decision:toolu_1', activity: { type: 'thought', body: 'A decision is waiting in Overdeck.' } }]);
-    // The question is still open, so nothing else is posted, and the line is not repeated.
-    expect(run({ facts: input, entry: { lastState: 'working', lastPostAt: null, keys: ['decision:toolu_1'] } })).toEqual([]);
+    const at = (now: number, keys: string[] = []) => run({ facts: input, entry: { lastState: 'working', lastPostAt: null, keys }, now });
+    // The question is open, so nothing else is posted either.
+    expect(at(NOW + QUESTION_OVERDUE_MS - 1)).toEqual([]);
+    expect(at(NOW + QUESTION_OVERDUE_MS)).toEqual([{ kind: 'question', key: 'decision:toolu_1', activity: { type: 'thought', body: WAITS_FOR_OPERATOR } }]);
+    expect(at(NOW + QUESTION_OVERDUE_MS, ['decision:toolu_1'])).toEqual([]);
+    // Posted before the update: it waits there for its answer.
+    expect(at(NOW + QUESTION_OVERDUE_MS, ['q:toolu_1:0', 'q:toolu_1:1'])).toEqual([]);
   });
 
   it('withholds the description of a non-allowlisted tool and posts no progress while a question is open', () => {
@@ -419,6 +423,7 @@ describe('linear mirror service (PAN-6148)', () => {
     derived?: Map<string, DerivedIssueState>;
     plan?: () => LinearPlanStep[] | null;
     ledgerAt?: string;
+    showsQuestions?: () => boolean;
   } = {}) {
     const store = fakeStore();
     const api = options.api ?? new FakeLinearApi();
@@ -433,6 +438,7 @@ describe('linear mirror service (PAN-6148)', () => {
       api: () => api,
       ledger: new LinearMirrorLedger(() => options.ledgerAt ?? ledgerPath),
       enabled: async () => (options.enabled ? options.enabled() : true),
+      showsQuestions: options.showsQuestions ?? (() => true),
       derivedState: (issueId) => derivedMap.get(issueId) ?? null,
       readPlan: () => {
         planReads += 1;
@@ -448,6 +454,25 @@ describe('linear mirror service (PAN-6148)', () => {
     }
     return { store, api, derived: derivedMap, mirror, advance, planReads: () => planReads, lines };
   }
+
+  it('shows nothing of a question for 4 hours unless the setting is on, also in a run of the owner (PAN-8481)', async () => {
+    const sessions = new LinearSessionStore(() => sessionsPath);
+    await sessions.startInRun(sessionBase('S1', 'ENG-42'), Date.now(), true);
+    let shows = false;
+    const h = setup({ sessions, showsQuestions: () => shows });
+    h.store.emit('agent.enrichment_changed', pendingQuestion('agent-eng-42', 'ENG-42', 'toolu_1', ['Use Postgres?']));
+    await h.advance(EVENT_DEBOUNCE_MS);
+    vi.setSystemTime(NOW + QUESTION_OVERDUE_MS - 60_000);
+    await h.mirror.reconcileNow();
+    expect(h.api.posted()).toEqual([]);
+    vi.setSystemTime(NOW + QUESTION_OVERDUE_MS);
+    await h.mirror.reconcileNow();
+    await h.mirror.reconcileNow();
+    expect(h.api.posted().map(({ activity }) => activity)).toEqual([{ type: 'thought', body: WAITS_FOR_OPERATOR }]);
+    shows = true;
+    await h.mirror.reconcileNow();
+    expect(h.api.posted().at(-1)?.activity).toMatchObject({ type: 'elicitation', body: `Use Postgres?\n\n${ANSWER_HINT}` });
+  });
 
   it('linearUpdates applies the configured behavior', async () => {
     const sessions = new LinearSessionStore(() => sessionsPath);

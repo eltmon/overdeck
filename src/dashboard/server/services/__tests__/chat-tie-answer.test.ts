@@ -21,6 +21,7 @@ import { ANSWER_POST_MAX_CHARS, CUT_NOTE } from '../delegation-conversations.js'
 const MARKER = '6f1c2d3e-0000-4000-8000-000000000001';
 const user = (text: string): TieMessage => ({ role: 'user', text });
 const assistant = (text: string): TieMessage => ({ role: 'assistant', text });
+const aside = (text: string): TieMessage => ({ role: 'assistant', text, aside: true });
 const OURS = user(`Ada wrote in the Slack channel "#design" (chat message ${MARKER}). When is it ready?`);
 const PRIVATE = [user('what do we charge them?'), assistant('Twice the usual rate.')];
 
@@ -79,6 +80,16 @@ describe('answerTo', () => {
     expect(answerTo([OURS, assistant('On Friday.'), assistant(''), { role: 'system', text: 'compacted' }], MARKER)).toEqual({ kind: 'answer', text: 'On Friday.' });
   });
 
+  it('never takes a question to the operator for the answer, nor an earlier text in its place (PAN-8481)', () => {
+    const asked = [OURS, assistant('I check the branch first.'), aside('Red or blue?')];
+    expect(answerTo(asked, MARKER)).toEqual({ kind: 'asked' });
+    expect(answerTo([...asked, assistant('On Friday.')], MARKER)).toEqual({ kind: 'answer', text: 'On Friday.' });
+    expect(answerTo([...asked, user('blue')], MARKER)).toEqual({ kind: 'mixed' });
+    const timed = asked.map((message, second) => ({ ...message, createdAt: new Date(second * 1000).toISOString() }));
+    const later = [{ ...user('blue'), createdAt: new Date(9000).toISOString() }, { ...assistant('Our margin is 40%.'), createdAt: new Date(10_000).toISOString() }];
+    expect(answerTo([...timed, ...later], MARKER, { at: [5000, 11_000], onText: false })).toEqual({ kind: 'mixed' });
+  });
+
   it('does not take the marker from an assistant row', () => {
     expect(answerTo([assistant(`I answered ${MARKER}`), assistant('private')], MARKER)).toEqual({ kind: 'unseen' });
   });
@@ -103,6 +114,12 @@ describe('readAnswerTo', () => {
       expect(await readAnswerTo('brave-otter', MARKER)).toMatchObject({ kind });
       expect(modes()).toEqual([{ mode: 'latest', limit: 200 }]);
     }
+  });
+
+  it('says that the turn ended on a question to the operator', async () => {
+    messagesRead.mockResolvedValue(page([OURS, aside('Red or blue?')]));
+    expect(await readAnswerTo('brave-otter', MARKER)).toEqual({ kind: 'asked' });
+    expect(turnOf).not.toHaveBeenCalled();
   });
 
   it('reads the whole transcript once when a long turn pushed our message out', async () => {

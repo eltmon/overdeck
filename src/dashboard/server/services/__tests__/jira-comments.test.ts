@@ -17,6 +17,7 @@ import {
   renderStatus,
 } from '../jira-comments.js';
 import type { JiraDelegationRecord, JiraNote, JiraRunState } from '../jira-delegations.js';
+import { WAITS_FOR_OPERATOR } from '../question-places.js';
 import { markdownToAdf, markdownToWiki } from '../../../../lib/tracker/jira-text.js';
 import { ADDRESS, HEADING_AND_TEXT } from './fixtures/line-break-answers.js';
 
@@ -47,6 +48,9 @@ function run(overrides: Partial<JiraDelegationRecord> = {}): JiraDelegationRecor
     ...overrides,
   };
 }
+
+/** 4 hours after each question here was asked. */
+const OVERDUE = Date.parse('2026-12-15T14:00:00.000Z');
 
 function question(toolId: string, texts: string[] = ['Which database?'], options = ['Postgres', 'SQLite']): PendingQuestion {
   return {
@@ -104,11 +108,11 @@ describe('parseJiraCommand (PAN-6508 D-5)', () => {
     for (const state of RUN_STATES) {
       for (const note of [null, ...NOTES]) {
         for (const facts of [
-          { derived: null, planning: false, questions: [], notice: null },
-          { derived: derived('in-review', PR, 'stuck'), planning: false, questions, notice: null },
-          { derived: derived('working', null), planning: true, questions: [], notice: null },
+          { derived: null, planning: false, questions: [], showsQuestions: true, now: OVERDUE, notice: null },
+          { derived: derived('in-review', PR, 'stuck'), planning: false, questions, showsQuestions: true, now: OVERDUE, notice: null },
+          { derived: derived('working', null), planning: true, questions: [], showsQuestions: true, now: OVERDUE, notice: null },
           ...(['starting', 'waiting', 'held', 'not-started'] as const).map((notice) => (
-            { derived: derived('working', null), planning: false, questions: [], notice }
+            { derived: derived('working', null), planning: false, questions: [], showsQuestions: true, now: OVERDUE, notice }
           )),
         ]) {
           texts.push(renderStatus(run({ state, note }), facts, LINK));
@@ -126,7 +130,7 @@ describe('parseJiraCommand (PAN-6508 D-5)', () => {
 
 describe('Jira comment templates (PAN-6508 WI-5)', () => {
   it('renders the status of a running issue with its pull request, last request, link and marker', () => {
-    const text = renderStatus(run({ note: 'message_saved' }), { derived: derived('in-review'), planning: false, questions: [], notice: null }, LINK);
+    const text = renderStatus(run({ note: 'message_saved' }), { derived: derived('in-review'), planning: false, questions: [], showsQuestions: true, now: OVERDUE, notice: null }, LINK);
 
     expect(text).toBe([
       '**[Overdeck]** is working on ACME-12: in review.',
@@ -141,9 +145,9 @@ describe('Jira comment templates (PAN-6508 WI-5)', () => {
   });
 
   it('shows only the note sentence and the link for a run that is not started', () => {
-    expect(renderStatus(run({ state: 'refused', note: 'no_home' }), { derived: null, planning: false, questions: [], notice: null }, LINK))
+    expect(renderStatus(run({ state: 'refused', note: 'no_home' }), { derived: null, planning: false, questions: [], showsQuestions: true, now: OVERDUE, notice: null }, LINK))
       .toContain('ACME-12 has no home project in Overdeck yet, so nothing ran. Choose one in Overdeck, then try again.');
-    const text = renderStatus(run({ state: 'refused', note: 'not_allowed', requestedBy: { id: 'acc-lee', name: 'Lee Park' } }), { derived: derived('working'), planning: false, questions: [], notice: null }, LINK);
+    const text = renderStatus(run({ state: 'refused', note: 'not_allowed', requestedBy: { id: 'acc-lee', name: 'Lee Park' } }), { derived: derived('working'), planning: false, questions: [], showsQuestions: true, now: OVERDUE, notice: null }, LINK);
 
     expect(text.split('\n')[0]).toBe('**[Overdeck]** ACME-12: Lee Park is not on the list of Jira users who may act on this project, so nothing ran.');
     expect(text).not.toContain('Pull request');
@@ -151,10 +155,23 @@ describe('Jira comment templates (PAN-6508 WI-5)', () => {
   });
 
   it('says whether a question can be answered in Jira or waits in Overdeck', () => {
-    const facts = { derived: derived('working', null), planning: false, questions: [question('toolu_1'), question('operator-decision:abc')] };
+    const facts = { derived: derived('working', null), planning: false, questions: [question('toolu_1'), question('operator-decision:abc')], notice: null, showsQuestions: true, now: OVERDUE };
     const text = renderStatus(run(), facts, LINK);
     expect(text).toContain('- Waiting for an answer to the question below.');
-    expect(text).toContain('- A decision is waiting in Overdeck.');
+    expect(text).toContain(`- ${WAITS_FOR_OPERATOR}`);
+  });
+
+  it('says nothing of a question that is not shown until it is 4 hours old (PAN-8481)', () => {
+    const facts = { derived: derived('working', null), planning: false, questions: [question('toolu_1')], notice: null };
+    const at = (now: number, showsQuestions: boolean, more: Partial<JiraDelegationRecord> = {}): string => renderStatus(run(more), { ...facts, showsQuestions, now }, LINK);
+    const quiet = renderStatus(run(), { ...facts, questions: [], showsQuestions: false, now: OVERDUE }, LINK);
+    expect(at(OVERDUE - 1, false)).toBe(quiet);
+    expect(at(OVERDUE, false)).toContain(`\n- ${WAITS_FOR_OPERATOR}\n`);
+    // The run of somebody else, with the setting on.
+    expect(at(OVERDUE - 1, true, { startedByOwner: false })).toBe(quiet);
+    expect(at(OVERDUE, true, { startedByOwner: false })).toContain(WAITS_FOR_OPERATOR);
+    // One that was posted before the update.
+    expect(at(OVERDUE, false, { postedKeys: ['q:toolu_1'] })).toContain('- Waiting for an answer to the question below.');
   });
 
   it('numbers the options, ends with the question marker and redacts secrets in the question', () => {
@@ -220,7 +237,7 @@ describe('answerableFromTracker (PAN-6508 D-16)', () => {
 
 describe('Jira status of a run whose agent does not run (PAN-7729)', () => {
   const facts = (notice: 'starting' | 'waiting' | 'held' | 'not-started') => (
-    { derived: derived('working', null), planning: false, questions: [], notice }
+    { derived: derived('working', null), planning: false, questions: [], showsQuestions: true, now: OVERDUE, notice }
   );
   const footer = [
     '',

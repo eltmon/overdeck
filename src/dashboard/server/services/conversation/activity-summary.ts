@@ -151,10 +151,13 @@ function activityEntryFromParse(
   // PAN-5690 review: a rendered built-in/local command (e.g. `/effort high`) is a
   // completed turn on its own — it starts no model turn — so it must not read as
   // an open prompt the way a real sent message does.
+  //
+  // PAN-8481: an aside stands in the middle of a turn; only the event of the turn's end closes that.
   const openTurn = streaming
     || pendingToolUse.size > 0
     || messages.length === 0
     || (lastMsg?.role === 'user' && !lastMsg.localCommand)
+    || lastMsg?.aside === true
     || (lastMsg?.role === 'assistant' && !lastMsg.completedAt);
   // Codex-style gap signal (PAN-3770): harnesses that append COMPLETE messages
   // mid-turn narrate ("Checking the branch first.") before running tools, so a
@@ -256,7 +259,7 @@ export async function summarizeConversationActivity(
     const lastWorkTs = tail.lastWorkCreatedAt ? Date.parse(tail.lastWorkCreatedAt) : NaN;
     const lastMsgTs = tail.lastMessageCreatedAt ? Date.parse(tail.lastMessageCreatedAt) : NaN;
     // D8: Codex never streams and never fills pendingToolUse, so these are its only open-turn signals.
-    const openTurn = tail.messageCount === 0 || tail.lastMessageRole === 'user';
+    const openTurn = tail.messageCount === 0 || tail.lastMessageRole === 'user' || tail.lastMessageAside;
     const workAfterLastMessage = tail.lastWorkSequence !== undefined && tail.lastMessageSequence !== undefined
       ? tail.lastWorkSequence > tail.lastMessageSequence
       : !Number.isNaN(lastWorkTs) && (Number.isNaN(lastMsgTs) || lastWorkTs >= lastMsgTs);

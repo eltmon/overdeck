@@ -35,6 +35,7 @@ import { chatFileRef, chatFileWhyText, type ChatFileFacts, type ChatFileRef, typ
 
 import { answerWithFilesKey, getForeignMessageByEvent } from '../../../lib/overdeck/foreign-message-records.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
+import { resolveTiedConversation, type TiedConversation } from '../../../lib/overdeck/conversation-successor.js';
 import type { Passed } from './approval-gate.js';
 import { chatFileKey, type ChatFiles, type LeftChatFile } from './chat-files.js';
 import { REQUEST_MAX_CHARS } from './chat-request.js';
@@ -133,6 +134,19 @@ export interface TiedMessage extends ChatFileFacts {
   readonly closing: TieLine | null;
   /** Its conversation named files for the answer (`chat-answer-files.ts`), also when all of them were refused. */
   readonly attached?: true;
+}
+
+/** A conversation that a place is tied to now, and the message of the place that it works on (PAN-8481). */
+export interface TiedWork {
+  /** The name it has now, after `/clear` and handoffs. */
+  readonly conversation: string;
+  readonly installationId: string;
+  readonly place: string;
+  readonly tieId: string;
+  /** Null while it works on no message of the place. */
+  readonly messageId: string | null;
+  /** The thread of that message. */
+  readonly thread: string | null;
 }
 
 /** What a person wrote in a tied place. */
@@ -531,6 +545,18 @@ export class ChatTies {
     return messages.flatMap((message) => {
       const tie = ties.find(({ id }) => id === message.tieId);
       return tie === undefined ? [] : [{ message, tie }];
+    });
+  }
+
+  /** What the questions of the tied conversations need: one entry for each tie whose conversation is still there. */
+  async tiedWork(provider: ChatTieProvider, resolve: (name: string) => TiedConversation = resolveTiedConversation): Promise<readonly TiedWork[]> {
+    const { ties, messages } = await this.deps.store.read();
+    return ties.filter((tie) => tie.provider === provider).flatMap(({ id: tieId, installationId, place, conversation: name }) => {
+      const resolved = resolve(name);
+      if (resolved.kind !== 'ok') return [];
+      const conversation = resolved.conversation.name;
+      const message = messages.find((candidate) => candidate.tieId === tieId && candidate.state === 'sent' && candidate.conversation === conversation);
+      return [{ conversation, installationId, place, tieId, messageId: message?.id ?? null, thread: message?.thread ?? null }];
     });
   }
 

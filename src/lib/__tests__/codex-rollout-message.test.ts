@@ -48,6 +48,14 @@ describe('readCodexRolloutMessage', () => {
       expect(readCodexRolloutMessage(entry)?.text).toBe('Checking first.');
     });
 
+    it('marks a message that the model wrote to its operator in the middle of a turn, and no other (PAN-8481)', () => {
+      const read = (item: object) => readCodexRolloutMessage({ type: 'event_msg', payload: { type: 'item_completed', item: { content: [{ type: 'Text', text: 'Red or blue?' }], phase: 'final_answer', ...item } } });
+      const questions = [{ title: 'Red or blue?', options: ['red', 'blue'] }];
+      expect(read({ type: 'AgentMessage', delivery: 'async', questions })).toEqual({ role: 'assistant', text: 'Red or blue?', phase: 'final_answer', aside: true });
+      expect(read({ type: 'AgentMessage', delivery: 'async' })?.aside).toBe(true);
+      for (const item of [{ type: 'AgentMessage' }, { type: 'AgentMessage', delivery: null }, { type: 'UserMessage', delivery: 'async' }]) expect(read(item)).not.toHaveProperty('aside');
+    });
+
     it('joins multiple text parts and drops non-text parts such as an attached image', () => {
       const entry = {
         type: 'event_msg',

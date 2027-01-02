@@ -56,8 +56,8 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   machine (`rally-delegations.ts` stores runs). Slack enters through the connect Worker
   (`services/connect/src/integrations/slack-*.ts`, contract reader `readSlackEvent`) and the same intake; its handler
   (PAN-6601) is `services/factory-slack.ts` with `slack-{request,threads,web-api}.ts`, and `slack-thread-relay.ts` posts
-  answers, pull requests and results in the thread. Questions and permission requests go to the person who started the
-  work by direct message (PAN-6602): `chat-ask-watch.ts` sends and closes them, `chat-ask-sources.ts` reads what waits
+  answers, pull requests and results in the thread. Questions and permission requests go to the owner, who
+  installed the app, by direct message, whoever started the work (PAN-6602, PAN-7881): `chat-ask-watch.ts` sends and closes them, `chat-ask-sources.ts` reads what waits
   and calls its door, `chat-asks.ts` takes the click or reply, `chat-ask-message.ts` says what there is to show, and
   `chat-ask-store.ts` keeps the records. These know no provider (PAN-7719); `slack-ask*.ts` adapt them to Slack.
   `src/lib/integrations/slack-settings.ts` (PAN-6603) is the only writer of its two config keys,

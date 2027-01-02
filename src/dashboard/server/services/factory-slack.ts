@@ -359,7 +359,7 @@ export function startSlackDelegation({ tokens, handlers, installs, chatTies }: {
   const asks = new SlackAsks(shared);
   const handler = createSlackHandler({ store, api, asks, ties: chatTies?.ties, places: { offer: offerPlace, everybodyAllowed } });
   const unregister = handlers.register(handler);
-  const relay = startSlackThreadRelay({ store, api, isStarting: handler.isStarting, asks: new SlackAskWatch({ ...shared, asks, newId: randomUUID }) });
+  const relay = startSlackThreadRelay({ store, api, isStarting: handler.isStarting, asks: new SlackAskWatch({ ...shared, asks, tied: async () => (await chatTies?.ties.tiedWork('slack')) ?? [], newId: randomUUID }) });
   const untie = chatTies?.register('slack', slackTiePort(api));
   const closeReactions = chatReactions.register('slack', slackReactionPort(api));
   const closeRooms = registerChatRooms('slack', slackChatRooms({ api, store, installs }));
