@@ -4617,9 +4617,8 @@
 .pickerOptionLabel {
   flex: 1;
   text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* On a phone a long name wraps: its end tells two rows apart (PAN-8474). */
+  overflow-wrap: anywhere;
   min-width: 0;
 }
 
