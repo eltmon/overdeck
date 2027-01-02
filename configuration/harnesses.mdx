@@ -1121,6 +1121,23 @@ verified against `grok 1.0.77`. Install the CLI with
 `~/.grok/bin`, which Overdeck searches), and update it with `grok update`.
 `pan doctor` reports it as not installed, signed out, or `<version>, signed in`.
 
+**CLI 2.x.** xAI publishes CLI 2.x on its own release channel, `unified`.
+`grok update` keeps a 1.x CLI on 1.x. To move to 2.x, run
+`grok update --channel unified`, or install it with
+`curl -fsSL https://x.ai/cli/unified/install.sh | bash`.
+`grok update --legacy-stable` goes back to 1.x. `pan doctor` and Settings →
+Providers name the command.
+
+CLI 2.x needs its own sign-in: it does not use the sign-in of CLI 1.x, so run
+`grok login` again after the update. Until then Overdeck treats the CLI as
+signed out, `pan doctor` says why, and a launch stops with
+`Grok sign-in is required. Run grok login, then retry.`
+
+**What is tested with 2.x** (2.0.31, without a sign-in): the version check, the
+ACP start and `initialize`, and that signed-out error. A signed-in 2.x turn is
+not tested yet: model and effort selection, usage, cost and resume.
+See [xAI's release notes](https://docs.grok.com/build/whats-new).
+
 **Sign-in.** Run `grok login` on the host. Grok Build saves the sign-in in
 `~/.grok/auth.json`, and Overdeck reuses it: the ACP host authenticates with
 the `cached_token` method. If you are signed out, the launch fails with
@@ -1128,12 +1145,19 @@ the `cached_token` method. If you are signed out, the launch fails with
 API key over the sign-in, so Overdeck removes `XAI_API_KEY` from a Grok agent's
 environment; the turn is billed to your Grok Build sign-in, never to an API key.
 
-**Models.** The `grok` provider has four fixed model IDs:
+**Models.** Overdeck knows four model IDs of the `grok` provider:
 `grok/grok-4.7`, `grok/grok-4.7-build-fast`, `grok/grok-4.6` and
-`grok/grok-4.5`. They run only on the `grok` harness, and the `grok` harness
-runs only these IDs; any other combination fails before launch. The bare
+`grok/grok-4.5`. The pickers also list every other model that your signed-in
+CLI reports, as `grok/<the CLI's id>` under the CLI's own name, without a price
+(the cost of a turn comes from Grok). All `grok/` models run only on the `grok`
+harness, and the `grok` harness runs only `grok/` models; any other combination
+fails before launch.
+
+**Grok 5 (beta).** On 2027-01-02, CLI 1.0.122 offers no Grok 5 model, and the
+2.x release notes up to 2.0.31 do not name one. When your CLI offers it, it
+appears in the pickers by itself. The bare
 `grok-4.7` ID still belongs to the `xai` provider (an xAI API key; it launches
-on pi by default; see [Grok through the xAI API](#grok-through-the-xai-api)). The pickers list the four models only when the CLI is installed
+on pi by default; see [Grok through the xAI API](#grok-through-the-xai-api)). The pickers list Grok Build models only when the CLI is installed
 and signed in. Every Grok launch needs an explicit model; there is no fallback.
 
 ```yaml
@@ -1144,10 +1168,11 @@ models:
       harness: grok
 ```
 
-**Effort.** Grok Build offers `low`, `medium`, `high` and `xhigh`. Overdeck sets
-the ACP `reasoning_effort` option right after the model, defaults to `high`, and
-clamps `max` to `xhigh`. A dashboard effort change on a live Grok conversation
-applies to subsequent turns.
+**Effort.** The levels depend on the model: Grok 4.7 and 4.6 stop at `xhigh`,
+Grok 4.5 stops at `high`. Overdeck sets the ACP `reasoning_effort` option right
+after the model and defaults to `high`. A level that the model does not offer
+becomes the next lower one it offers. A dashboard effort change on a live Grok
+conversation applies to subsequent turns.
 
 **Launch.** Overdeck runs one persistent
 `grok agent --always-approve --no-leader stdio` process per agent behind its ACP
@@ -1191,10 +1216,21 @@ also works when the file holds no key.
 
 Run a job with `pan worker run --issue <id> --model grok-4.7 --prompt "<brief>"`,
 or from an agent with `delegate_task` and `model: "grok-4.7"`. The xAI models are
-`grok-4.7` (the default), `grok-4.6`, `grok-4.5` and `grok-4.3`; they run on pi by
+`grok-4.7` (the default), `grok-4.6`, `grok-4.5`, `grok-4.3` and
+`grok-5-beta`; they run on pi by
 default, and pi is the only harness Settings offers for them. xAI switched off
 `grok-build-0.1` on 2026-11-19; it runs as `grok-4.7`. Settings → Providers → xAI API (Grok)
 → Test checks the key by listing your models, without sending a prompt.
+
+**Grok 5 (beta)** (`grok-5-beta`) needs beta access from xAI. xAI gives it to
+selected teams only, and a key without access does not list it. Settings then
+shows it as not available for this key, and a start with it stops with that
+reason. No other model starts in its place. It has 576,000 tokens of context
+(input and output together), reads text and images, and takes the effort levels
+`low`, `medium`, `high` and `max`. During the beta it costs &#36;1 per million
+input tokens, &#36;0.10 cached and &#36;3 output. A request with 256,000 prompt
+tokens or more costs &#36;2, &#36;0.20 and &#36;6, for all its tokens. No
+default, preset or role uses it.
 
 This is Grok the model with the tools Overdeck gives it: pi's tools and the
 `pan` CLI (pi has no MCP client). It does not have your grok.com connections,
@@ -2287,7 +2323,7 @@ Subscription usage allowances are not API token prices. A larger window can cons
 | Codex (TUI) | `model_reasoning_effort` in the agent's `CODEX_HOME/config.toml` | low | medium | high | xhigh | max on models that advertise it |
 | Codex (app-server) | host `--effort` at launch, per-turn `effort`, live `set-effort` | same as Codex TUI | | | | |
 | OpenCode | ACP `setConfigOption("effort", …)`; model variants pass through | low | medium | high | xhigh | max (only levels/variants the model exposes) |
-| Grok Build | ACP `setConfigOption("reasoning_effort", …)`; live `set-effort` | low | medium | high | xhigh | xhigh |
+| Grok Build | ACP `setConfigOption("reasoning_effort", …)`; live `set-effort` | low | medium | high | xhigh | max, lowered to what the model offers |
 | Kimi K3 / K3.1 / K2.8 Preview (ACP) | ACP `thinking` option | low | high | high | max | max |
 | Kimi K3 / K3.1 / K2.8 Preview (native) | `KIMI_MODEL_THINKING_EFFORT` env per process | low | high | high | max | max |
 | Pi (`pi`), oh-my-pi (`omp`) | `--thinking <level>`; live `set_thinking_level` | low | medium | high | xhigh | xhigh |

@@ -116,7 +116,7 @@ compatibility as automatic support.
 | **Kimi Code CLI** | **Wired now** through `kimi acp` | None for version one; run interactive `/login` once before use. |
 | **OpenCode** | **Wired now** through `opencode acp` | Go and Zen; sign in with `opencode auth login`. |
 | **Cursor CLI** | ACP-reachable next | Register its executable, launch arguments, and authentication mapping. |
-| **Grok Build CLI** | **Wired now** through `grok agent stdio` | Four `grok/*` models; sign in with `grok login`. |
+| **Grok Build CLI** | **Wired now** through `grok agent stdio` | `grok/*` models that your CLI offers; sign in with `grok login`. |
 | **Antigravity CLI** (Google) | **Wired now** through `agy acp` | Gemini models, plus Claude Opus 5.5 and Claude Sonnet 5.5 under the Google sign-in plan; Google sign-in (plan quota), Gemini API key or Agent Platform. |
 
 Kimi K3 and K3.1 Pro (`k3.1-pro`, `k3.1-pro-highspeed`) support Low, High, and
@@ -463,14 +463,17 @@ model discovery, resume behavior, and current transport limitations.
 ### Grok Build: Supported through ACP
 
 Overdeck supports xAI's Grok Build CLI as the `grok` harness, with persistent
-ACP sessions on the operator's Grok Build sign-in. Verified version: 1.0.77.
+ACP sessions on the operator's Grok Build sign-in. Verified versions: 1.0.77,
+and one turn with 1.0.122. A signed-in turn with CLI 2.x is not tested yet.
 See [Grok Build CLI setup](/configuration/harnesses#grok-build-cli) for sign-in,
 models, effort, cost and known behavior.
 
 - **Vendor / model:** xAI. Grok models only: `grok/grok-4.7`,
-  `grok/grok-4.7-build-fast`, `grok/grok-4.6` and `grok/grok-4.5`.
+  `grok/grok-4.7-build-fast`, `grok/grok-4.6`, `grok/grok-4.5`, and any other
+  model the signed-in CLI reports.
 - **Distribution:** `curl -fsSL https://x.ai/cli/install.sh | bash`, or the npm
-  package `@xai-official/grok`; `grok update` updates it.
+  package `@xai-official/grok`; `grok update` updates it. CLI 2.x is the
+  `unified` channel: `grok update --channel unified`.
 - **Auth:** the sign-in `grok login` saves in `~/.grok/auth.json` (SuperGrok).
   An `XAI_API_KEY` would take precedence, so Overdeck removes it from the agent
   environment.

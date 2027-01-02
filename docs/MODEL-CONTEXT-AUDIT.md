@@ -26,6 +26,7 @@ Picker context labels describe the configured session budget. They are not a cla
 | Grok 4.3, Mistral Large 4 | 1,000,000 | Official xAI and Mistral model pages (PAN-4825). |
 | Mistral 5 Flash / Nano | 1,048,576 | Mistral model pages; 256K max output; Public Preview (PAN-8044). |
 | Grok 4.7, 4.6, 4.5 | 500,000 | Official xAI models page (PAN-4825, PAN-8044). |
+| Grok 5 (beta) | 576,000 | [Model page](https://docs.grok.com/docs/models/grok-5-beta), input and output together (PAN-8565, 2027-01-02). |
 | GPT OSS 120B / 20B (Groq), GPT OSS 120B (Cerebras) | 131,072 | Groq models page; Cerebras paid tier (65K on its free tier) (PAN-4825). |
 | Qwen3.8 27B (Groq), Qwen 3.8 27B (Cerebras) | 131,072 | Groq: 16,384 max completion. Cerebras: 40,960 max output (PAN-8044). |
 | Inkling 2 Small (Cerebras) | 262,144 | Limited preview; 40,960 max output (PAN-8044). |
@@ -206,6 +207,37 @@ All of them read pictures. Capability scores without a predecessor in the same f
 **CP-2, does the Claude Code route serve K3.2 Flash? Not decided by a request.** One request each for `k3.1-pro`, `k3.2-flash` and a made-up id to `https://api.kimi.com/coding/v1/messages` got the same answer: 403, "Your current subscription does not have access to Kimi Code right now". The refusal concerns the account and says nothing about the model. Kimi's page documents Claude Code with `k3.2-flash[1m]`, so the small tier is `k3.2-flash`, as for a machine without a key.
 
 **Not changed (unverified):** `mistral-small-latest` is `mistral-small-4-0-26-03` on Mistral's page. `grok-build-0.1`, `codestral-latest`, `mistral-large-latest` and `mistral-small-latest` have no price row, because a first row would reprice their stored usage. The K3.1 Pro and K3 prices did not render on Kimi's page and stay as they are.
+
+## Grok 5 beta (PAN-8565)
+
+Read on 2027-01-02 from xAI's [model page](https://docs.grok.com/docs/models/grok-5-beta).
+`grok-5-beta` is a closed beta of the xAI API: 576,000 tokens of context, text
+and image input, effort `low`, `medium`, `high` and `max`. The beta price is
+half the list price: $1.00 / $0.10 cached / $3.00 per 1M tokens, and $2.00 /
+$0.20 / $6.00 for every token once a prompt reaches 256,000. Grok 4.x has its
+threshold at 200,000.
+
+Grok Build names no Grok 5 model yet. Overdeck invents no CLI id: it lists what
+the signed-in CLI reports. No turn with Grok 5 ran during this change, because
+there is no beta access.
+
+CLI 2.0.31 keeps its sign-in under the `auth.json` scope `cursor::session` and
+reads no 1.x scope, so `readGrokSignIn` follows the installed version. A
+signed-in 2.x turn is not tested.
+
+**When the beta ends,** check these on xAI's pages and change them:
+
+- **ID.** `grok-5` is expected and `grok-5-beta` may go. Add `grok-5` beside it
+  in every list, and retire `grok-5-beta` in `src/lib/model-retirements.ts` once
+  xAI switches it off. Drop the access note (`src/lib/xai-model-access.ts` and
+  `accessNote` in `modelCatalog.ts`) when every key gets the model.
+- **Price.** The announced list price is $2.00 / $0.20 / $6.00, and $4.00 /
+  $0.40 / $12.00 from 256,000 prompt tokens on. Give `grok-5` its own row in
+  `src/lib/cost.ts` and its tier in `calculateCost`. The `grok-5-beta` row keeps
+  the beta price for stored usage.
+- **Context.** xAI announced a 1M context after the beta, at three times the
+  price. Change the context window and add that tier only when the page gives
+  its ID and threshold.
 
 ### Defaults changed on 2026-12-30
 
