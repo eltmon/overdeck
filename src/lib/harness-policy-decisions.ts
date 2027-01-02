@@ -77,14 +77,14 @@ export async function buildHarnessPolicyDecisions(
     const providerName = getProviderForModel(model).name;
     // PAN-8474: OpenAI serves some models with one kind of sign-in only, and those can get another answer.
     const cacheKey = `${providerName}:${API_KEY_ONLY_OPENAI_MODELS.has(model)}:${SUBSCRIPTION_ONLY_OPENAI_MODELS.has(model)}`;
-    let authMode = authModes.get(cacheKey);
-    if (!authModes.has(cacheKey)) {
-      authMode = await resolveAuthMode(model);
-      authModes.set(cacheKey, authMode);
-    }
+    const cached = async (key: string, resolve: () => Promise<AuthMode | undefined>) => {
+      if (!authModes.has(key)) authModes.set(key, await resolve());
+      return authModes.get(key);
+    };
+    const authMode = await cached(cacheKey, () => resolveAuthMode(model));
     // PAN-8535: a tool with a ChatGPT login of its own can hold the subscription that Codex has not.
     const ownAuthMode = async (harness: RuntimeName) =>
-      SUBSCRIPTION_ONLY_OPENAI_MODELS.has(model) ? resolveAuthMode(model, harness) : authMode;
+      SUBSCRIPTION_ONLY_OPENAI_MODELS.has(model) ? cached(`${cacheKey}:${harness}`, () => resolveAuthMode(model, harness)) : authMode;
     decisions[model] = {
       'claude-code': canUseHarness('claude-code', model, authMode),
       pi: canUseHarness('pi', model, await ownAuthMode('pi')),

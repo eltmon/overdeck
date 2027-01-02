@@ -44,13 +44,20 @@ async function findOpenAiKey(): Promise<string | null> {
     || await readCodexAuthApiKey();
 }
 
-/** Without a model the answer is the one for a model that both sign-ins serve. */
-export async function openAiRoute(model: string | undefined, harness?: RuntimeName): Promise<OpenAiRoute> {
+/**
+ * Without a model the answer is the one for a model that both sign-ins serve. A caller that also needs
+ * the status of the tool's own login passes `readOwnLogin`, so the login is read, and renewed, once.
+ */
+export async function openAiRoute(
+  model: string | undefined,
+  harness?: RuntimeName,
+  readOwnLogin = harness && OWN_CHATGPT_LOGIN[harness],
+): Promise<OpenAiRoute> {
   const { loggedIn, accessTokenExpiresAt } = await getOpenAIAuthStatus();
   const signedIn: OpenAiRoute = loggedIn ? { kind: 'chatgpt' } : { kind: 'none' };
   const needsKey = model !== undefined && API_KEY_ONLY_OPENAI_MODELS.has(model);
   if (loggedIn && !needsKey) return signedIn;
-  const ownLogin = needsKey ? undefined : harness && OWN_CHATGPT_LOGIN[harness];
+  const ownLogin = needsKey ? undefined : readOwnLogin;
   const own = ownLogin ? (await ownLogin()).status : 'missing';
   if (own === 'ok') return { kind: 'own-login' };
   if (model && SUBSCRIPTION_ONLY_OPENAI_MODELS.has(model)) return signedIn;

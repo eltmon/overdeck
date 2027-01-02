@@ -1553,7 +1553,9 @@ ChatGPT sign-in. With an `openai-codex` sign-in in Prime's `auth.json`, Prime
 Agent runs on it, also when you are not signed in to ChatGPT in Codex. When the
 ChatGPT sign-in of Codex has lapsed and Prime has none, the launch fails and says
 to run `prime-agent`, then `/login`, and choose `openai-codex`. A key in any of
-the three sources is not used then. GPT-5.6 Sol and Terra still run on the key.
+the three sources is not used then. GPT-5.6 Sol and Terra still need a key. While
+you are signed in to ChatGPT, set it in Settings or in `OPENAI_API_KEY`: a key
+that is only in Prime's `auth.json` is not found then.
 
 #### One private daemon per agent
 
