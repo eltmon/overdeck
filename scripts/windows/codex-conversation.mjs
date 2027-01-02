@@ -19,7 +19,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import {
-  app, closeApp, conversation, DIALOG, followConversation, herdr, home, messages, name, nothingMissing, noToolWindow,
+  app, appLog, closeApp, conversation, DIALOG, followConversation, herdr, home, messages, name, nothingMissing, noToolWindow,
   ORIGIN, pidsOf, readHerdrPaneText, reply, request, row, say, signInWithoutWindow, startApp, step, toolsArrive, trial,
   until, waitsFor, watchWindows, windowsAsBefore, windowsOfApp, withoutPrograms,
 } from './trial-kit.mjs';
@@ -279,8 +279,8 @@ await trial(async () => {
     return startWait.line;
   });
 
-  await step('no clean-up asked for a program that Windows does not have', async () => {
-    const line = readFileSync(appLog, 'utf8').split('\n').find((text) => text.includes('spawn ps ENOENT'));
+  await step('each clean-up of leftover programs worked', async () => {
+    const line = readFileSync(appLog, 'utf8').split('\n').find((text) => text.includes('failed to cleanup runtime processes'));
     if (line) throw new Error(line);
   });
 
