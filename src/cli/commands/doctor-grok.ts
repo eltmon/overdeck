@@ -43,9 +43,11 @@ export async function checkGrok(
     }];
   }
 
+  // PAN-8565: `grok update` alone keeps a 1.x CLI on 1.x; 2.x is another release channel.
+  const update = grok.version?.startsWith('grok 1.') ? '. For CLI 2.x run: grok update --channel unified' : '';
   return [{
     name: grok.name,
     status: 'ok',
-    message: `${grok.version ?? 'Installed (version unknown)'}, signed in`,
+    message: `${grok.version ?? 'Installed (version unknown)'}, signed in${update}`,
   }];
 }
