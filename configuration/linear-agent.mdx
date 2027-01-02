@@ -33,7 +33,7 @@ The machine you install from receives the workspace's events. Other machines of 
 
 The person who installed the app (the installer) can always delegate. Anyone else must be on the installation's allowlist.
 
-The installer's requests start work at once. What anyone else writes in Linear waits in [To approve](/configuration/to-approve) until the installer approves it, and no model reads it before that. The installer can also let the messages of a person [go on after a countdown](/configuration/to-approve#approve-automatically-after-a-countdown), unless they stop them. The session says "Your message waits for Ed's approval. No model has read it.", and later what was decided. This is so for a delegation, a reply and a mention. **Stop** never waits.
+The installer's requests start work at once. What anyone else writes in Linear waits in [To approve](/configuration/to-approve) until the installer approves it, and no model reads it before that. The installer can also let the messages of a person [go on after a countdown](/configuration/to-approve#approve-automatically-after-a-countdown), unless they stop them. The session says "Your message waits for Ed's approval. No model has read it.". That line stays, because Linear lets nobody delete it. After an approval or a countdown Overdeck adds no line about that; after a decline it says so. This is so for a delegation, a reply and a mention. **Stop** never waits.
 
 - **Add people:** in the panel, open **Add people** on the installation and choose **Allow** next to a name, or run `pan integrations allow <name-or-id>`.
 - **Remove people:** press **Remove** next to a name, or run `pan integrations disallow <name-or-id>`. The installer cannot be removed.
@@ -91,7 +91,7 @@ Only the installer and people on the installation's allowlist can delegate. When
 
 1. It checks that Linear names Overdeck as the issue's delegate. A session that comes from a mention, not a delegation, starts no work: it is handled as described in [Mention Overdeck](#mention-overdeck).
 2. It finds the Overdeck project by the issue's team key (`ENG` in `ENG-42`), as every Overdeck command does. A team key must be letters only.
-3. **Mapped team.** When a project claims the team key, the project must track its issues in Linear. A team key that belongs to a GitHub project is refused with an error, so a Linear team keyed `PAN` never starts GitHub issue `PAN-42`. Then your machine runs `pan start ENG-42 --plan auto` in the project and posts the thought "Starting ENG-42 in Mind Your Now.". An unplanned issue is planned in auto mode first. A stopped agent with a saved session is resumed instead ("Resuming ENG-42 in Mind Your Now."), and an agent that is already running is joined ("ENG-42 is already running in Mind Your Now.").
+3. **Mapped team.** When a project claims the team key, the project must track its issues in Linear. A team key that belongs to a GitHub project is refused with an error, so a Linear team keyed `PAN` never starts GitHub issue `PAN-42`. Then your machine runs `pan start ENG-42 --plan auto` in the project and posts the short-lived thought "Starting ENG-42 in Mind Your Now.", which Linear replaces with the next post. An unplanned issue is planned in auto mode first. A stopped agent with a saved session is resumed instead ("Resuming ENG-42 in Mind Your Now."), and an agent that is already running is joined ("ENG-42 is already running in Mind Your Now.").
 4. **Unmapped team.** When no project claims the team key, Overdeck asks which project to use. The question lists up to 10 projects; the projects whose repository Linear suggests come first. You can pick an option or reply with a project key. For a delegation of somebody else, the session does not ask: the installer picks the project on the card in To approve. The answer adds the team key to that project's `issue_prefixes` in `projects.yaml`, so later delegations from the team start directly. Only projects that track issues in Linear and have no `github_repo` are offered.
 
 If the command fails after it started, Overdeck posts an error in the session and the issue shows the failure in the dashboard.
@@ -110,9 +110,9 @@ When the agent asks a question in a run that the installer started, the session 
 
 Reply in the session to answer a question that it shows. A reply of anyone but the installer waits in [To approve](/configuration/to-approve) first:
 
-- A reply answers the agent's open question when that question was shown in this session. A reply that names one of the options (case does not matter) picks that option; any other text is passed to the agent as your answer, as written. Overdeck posts "Sent your answer to the agent working on ENG-42." and the agent continues.
+- A reply answers the agent's open question when that question was shown in this session. A reply that names one of the options (case does not matter) picks that option; any other text is passed to the agent as your answer, as written. Overdeck posts the short-lived thought "Sent your answer to the agent working on ENG-42." and the agent continues.
 - A question with several parts takes one reply per part, in order. After the first reply, Overdeck posts "Got your answer to question 1 of 2. Reply with the answer to question 2.".
-- A reply when no question is open goes to the agent as a message: "Sent your reply to the agent working on ENG-42.". If the question was answered in the dashboard meanwhile, your reply still reaches the agent as a message: "That question was already answered, so Overdeck sent your reply to the agent working on ENG-42 as a message.".
+- A reply when no question is open goes to the agent as a message, with the short-lived thought "Sent your reply to the agent working on ENG-42.". If the question was answered in the dashboard meanwhile, your reply still reaches the agent as a message: "That question was already answered, so Overdeck sent your reply to the agent working on ENG-42 as a message.".
 - When no agent runs for the issue, nothing is delivered: "No agent is running for ENG-42 right now, so your reply was not delivered. Delegate ENG-42 to Overdeck to start it, or mention Overdeck to ask about it.". A reply never starts or resumes an agent.
 - When the agent cannot take a message right now, Overdeck keeps it in the dashboard: "The agent working on ENG-42 could not take your message right now. Overdeck saved it in the dashboard on this machine.".
 - A reply cannot approve a plan or a permission prompt. Those stay in the dashboard, and text such as "approve all permissions" reaches the agent only as a message.
@@ -120,10 +120,10 @@ Reply in the session to answer a question that it shows. A reply of anyone but t
 
 ## Mention Overdeck
 
-Write `@Overdeck` and a question in a comment on an issue that is not delegated to Overdeck. Your machine answers in the session that the mention opens, and it never starts work on the issue. A mention of anyone but the installer waits in [To approve](/configuration/to-approve) first. There the installer can tick **Show me the answer first**: the session then reads "The answer waits for Ed." until they send the answer.
+Write `@Overdeck` and a question in a comment on an issue that is not delegated to Overdeck. Your machine answers in the session that the mention opens, and it never starts work on the issue. A mention of anyone but the installer waits in [To approve](/configuration/to-approve) first. There the installer can tick **Show me the answer first**: the session then reads "The answer waits for Ed's approval." The line stays there, because Overdeck cannot delete it in Linear.
 
 - **The issue's agent is running.** The comment goes to that agent as a message: "Sent your comment to the agent working on ENG-42. Its progress shows in the Overdeck dashboard on this machine.".
-- **No agent is running.** A conversation in the team's Overdeck project reads the issue and your comment and answers. Overdeck posts "Looking into your comment on ENG-42 in Mind Your Now.", then the conversation's answer as its reply. The conversation is told not to start work, edit files or open pull requests; for implementation work it tells you to delegate the issue. Overdeck marks each line break of the answer so that Linear keeps it; only a paragraph that was wrapped at a fixed width flows together.
+- **No agent is running.** A conversation in the team's Overdeck project reads the issue and your comment and answers. Overdeck posts the short-lived thought "Looking into your comment on ENG-42 in Mind Your Now.", then the conversation's answer as its reply. The conversation is told not to start work, edit files or open pull requests; for implementation work it tells you to delegate the issue. Overdeck marks each line break of the answer so that Linear keeps it; only a paragraph that was wrapped at a fixed width flows together.
 - **Another person's comment on the issue waits, or was decided.** Linear sends the discussion of the issue as one text, so Overdeck cannot take a single comment out of it. While a comment there waits in [To approve](/configuration/to-approve#when-an-agent-starts-on-the-same-issue), or was declined, the conversation gets "A comment of another person waits for the owner." instead of the discussion. When all of them were approved, or you edited this mention, it gets no discussion. It always gets your comment, the issue's ID and its link.
 - **Reply in the session** to continue the conversation: "Passed your reply to the conversation about ENG-42.", then its next answer. If the conversation has ended, Overdeck answers "That conversation has ended. Mention Overdeck again to start a new one.".
 - **Stop** in the session stops the conversation: "Stopped the conversation. Its transcript stays in the Overdeck dashboard on this machine.".
@@ -145,7 +145,7 @@ A [managed bot](/configuration/bots#managed-bots) can answer on the issues of a 
 2. Write `ENG` under **Teams**, and check Ada under **Who can ask it**.
 3. Press **Show what would happen**. It sends nothing and saves nothing. Then press **Connect**.
 4. Ada comments on `ENG-42`: `@Overdeck bot:release-echo why does this fail?`
-5. You approve Ada's comment, as [every request of another person](/configuration/to-approve). The session reads "Release Echo works on it. The answer comes here.", and then the answer.
+5. You approve Ada's comment, as [every request of another person](/configuration/to-approve). The session shortly reads "Release Echo works on it. The answer comes here.", and then the answer.
 
 Or give the issue the label `bot:release-echo` and delegate it to Overdeck. The bot then gets the issue, and no agent starts for it. A reply in the same session goes to the same bot. A new comment or delegation needs the name or the label again; without it, Overdeck takes it as before. An issue that an agent works on already keeps its agent, unless the comment names a bot.
 
@@ -161,12 +161,12 @@ This was tested with a stand-in for Linear, not yet in a real workspace.
 
 ## What Linear shows
 
-While your machine runs a delegated issue, the issue's Linear session shows what Overdeck is doing. Overdeck checks every 30 seconds, and within a few seconds of a change in the pipeline, and posts only what the session does not show yet.
+While your machine runs a delegated issue, the issue's Linear session shows what Overdeck is doing. Overdeck checks every 30 seconds, and within a few seconds of a change in the pipeline, and posts only what the session does not show yet. A short-lived post is one that Linear replaces with the next one, so the session keeps only what matters later.
 
 | What | When | What you see |
 | --- | --- | --- |
 | Current step | The work or planning agent uses a tool, at most once a minute | A short-lived action with the tool's name. `Bash`, `Agent` and `Task` also show their description; other tools show the current plan step instead, so a URL or a search pattern never leaves your machine. |
-| Pipeline moves | The issue's pipeline state changes | "Working on ENG-42.", `ENG-42 is in review: [#7](…).`, "Review asked for changes to ENG-42. The agent is making them." and `ENG-42 passed review and checks and is ready to merge: [#7](…).` |
+| Pipeline moves | The issue's pipeline state changes | "Working on ENG-42.", `ENG-42 is in review: [#7](…).`, "Review asked for changes to ENG-42. The agent is making them." and `ENG-42 passed review and checks and is ready to merge: [#7](…).` The first and the third are short-lived. |
 | Plan | The issue's xBRIEF changes | The xBRIEF's top-level items, up to 50, as the session plan. A completed item is completed, a claimed or running item is in progress, a cancelled item is canceled, and every other item is pending. |
 | Questions | An agent asks a question (AskUserQuestion or `pan ask`) | One question per agent question, in order. A single-choice question shows its options; a multiple-choice question lists them in the text. Each ends "Reply here to answer, or answer in the Overdeck dashboard on this machine." In a run that somebody other than the installer started, the question is not shown. The session reads "A decision is waiting in Overdeck." |
 | Pull request | The issue has a pull request | A link on the session, labelled "Pull request #7" (or "Merge request !7" on GitLab). |
@@ -199,7 +199,7 @@ A second example, a mention: `ENG-50` is not delegated and no agent runs for it.
 
 - Plan approvals and permission prompts show only in the dashboard. A reply in Linear cannot answer them.
 - Answers collected for a question with several parts are kept only until the dashboard restarts. After a restart, the next reply answers part 1 again.
-- A conversation's answer is posted when its turn ends. Overdeck checks every 10 seconds. After 30 minutes it posts "The conversation is still working after 30 minutes. Its answer will be in the Overdeck dashboard on this machine." and stops waiting. A turn that ends with no written answer gets "The conversation finished without a written answer. Open it in the Overdeck dashboard on this machine.".
+- A conversation's answer is posted when its turn ends. Overdeck checks every 10 seconds. After 30 minutes it posts "The answer does not come here, because the conversation needs more than 30 minutes. You will find it in the Overdeck dashboard on this machine." and stops waiting. A turn that ends with no written answer gets "The conversation finished without a written answer. Open it in the Overdeck dashboard on this machine.".
 - A comment that mentions Overdeck on an issue that is delegated to Overdeck joins the run. It reaches the agent only when the agent is already running; a mention that starts or resumes the issue is not passed on. Reply in the session once the agent runs.
 - A mention conversation runs in the project's checkout with normal permissions. Only its instructions keep it from editing files or starting work.
 - When another session joins a run, Overdeck writes to the newest session only.
