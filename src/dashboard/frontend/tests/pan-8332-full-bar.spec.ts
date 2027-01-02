@@ -115,6 +115,8 @@ async function openBar(browser: Browser, signs: Signs, { touch = false, theme = 
   if (signs.toApprove) await expect(page.getByTestId('to-approve-indicator')).toBeVisible({ timeout: 30_000 });
   if (signs.resume) await expect(page.getByTestId('topbar-resume-offer')).toBeVisible({ timeout: 30_000 });
   if (signs.notice) await expect(page.getByTestId('network-status-chip')).toBeAttached({ timeout: 30_000 });
+  // The page's own first number comes 5 s after load (PAN-7795). A `resize` before it loses its "23".
+  await expect(page.getByTestId('flywheel-needs-you-indicator')).not.toHaveAccessibleName(/Still reading/, { timeout: 15_000 });
   await page.locator('[data-testid="topbar-crumb"] span').first().evaluate((el) => { el.textContent = 'mind-your-now'; });
   expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'a coarse pointer').toBe(touch);
   return { context, page };

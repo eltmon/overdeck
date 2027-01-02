@@ -71,7 +71,7 @@ export function PermissionsSection({
               >
                 <span
                   className={`mt-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                    selected ? 'border-primary' : 'border-muted-foreground/40'
+                    selected ? 'border-primary' : 'border-muted-foreground'
                   }`}
                 >
                   {selected && <span className="h-2 w-2 rounded-full bg-primary" />}
@@ -147,7 +147,7 @@ export function PermissionsSection({
               >
                 <span
                   className={`mt-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                    selected ? 'border-primary' : 'border-muted-foreground/40'
+                    selected ? 'border-primary' : 'border-muted-foreground'
                   }`}
                 >
                   {selected && <span className="h-2 w-2 rounded-full bg-primary" />}

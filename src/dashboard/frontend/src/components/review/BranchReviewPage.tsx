@@ -115,7 +115,7 @@ export default function BranchReviewPage() {
         {projects.length > 0 && project && (
           <select
             aria-label="Project"
-            className="h-7 rounded-md border border-border/70 bg-background px-2 text-xs text-foreground"
+            className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground"
             value={project.key}
             onChange={(event) => navigate({ project: event.target.value })}
           >
