@@ -255,9 +255,11 @@ describe('accessEngine (PAN-8319)', () => {
       const chrome = join(folder, 'chrome-linux64', 'chrome');
       await mkdir(join(folder, 'chrome-linux64'), { recursive: true });
       await writeFile(chrome, '', { mode: 0o755 });
-      await expect(accessEngine(chrome)).rejects.toThrow('INSTALLATION_COMPLETE');
-      await writeFile(join(folder, 'INSTALLATION_COMPLETE'), '');
+      await expect(accessEngine(chrome, true)).rejects.toThrow('INSTALLATION_COMPLETE');
+      // The person's own Chromium can lie in a folder with such a name.
       await expect(accessEngine(chrome)).resolves.toBeUndefined();
+      await writeFile(join(folder, 'INSTALLATION_COMPLETE'), '');
+      await expect(accessEngine(chrome, true)).resolves.toBeUndefined();
 
       const own = join(root, 'chromium');
       await writeFile(own, '', { mode: 0o755 });

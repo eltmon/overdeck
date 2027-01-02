@@ -103,8 +103,8 @@ export interface BrowserEngineDeps {
   readonly config: NormalizedBrowserConfig;
   /** Playwright's Chromium path; throws when playwright-core cannot be loaded. */
   readonly executablePath: () => string;
-  /** Resolves when `path` is an executable file that is completely unpacked. */
-  readonly access: (path: string) => Promise<void>;
+  /** Resolves when `path` is an executable file; `bundled`: one that Playwright has completely unpacked. */
+  readonly access: (path: string, bundled?: boolean) => Promise<void>;
   readonly platform: NodeJS.Platform;
   readonly arch: NodeJS.Architecture;
   readonly libc: () => 'gnu' | 'musl';
@@ -156,12 +156,13 @@ function playwrightPackageDir(): string {
 }
 
 /**
- * Rejects unless `path` can be run. Playwright unpacks Chromium in place and writes its marker last, so an
+ * Rejects unless `path` can be run. For the bundled browser: Playwright unpacks Chromium in place and writes its marker last, so an
  * executable without the marker belongs to an install that still runs (perhaps in `pan sync`) or was cut off:
  * a start would fail for a missing file (PAN-8319).
  */
-export async function accessEngine(path: string): Promise<void> {
+export async function accessEngine(path: string, bundled = false): Promise<void> {
   await access(path, constants.X_OK);
+  if (!bundled) return;
   const installed = /^.*[\\/]chromium-\d+(?=[\\/])/.exec(path)?.[0];
   if (installed !== undefined) await access(join(installed, 'INSTALLATION_COMPLETE'));
 }
@@ -208,9 +209,9 @@ function failure(
     : { ok: false, reason, message, fixCommand, libraries };
 }
 
-async function isExecutable(deps: BrowserEngineDeps, path: string): Promise<boolean> {
+async function isExecutable(deps: BrowserEngineDeps, path: string, bundled = false): Promise<boolean> {
   try {
-    await deps.access(path);
+    await deps.access(path, bundled);
     return true;
   } catch {
     return false;
@@ -262,7 +263,7 @@ export async function resolveEngine(deps: BrowserEngineDeps): Promise<BrowserEng
           `Overdeck could not load its browser engine driver, playwright-core (${firstLine(error)}). Update or reinstall Overdeck.`,
         );
       }
-      if (await isExecutable(deps, bundledPath)) found = { provider: 'bundled', executablePath: bundledPath };
+      if (await isExecutable(deps, bundledPath, true)) found = { provider: 'bundled', executablePath: bundledPath };
     } else if (config.engine === 'bundled') {
       return unsupportedPlatform(deps);
     }
