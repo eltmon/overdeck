@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8472",
   "created": "2027-01-02T07:33:07.976Z",
-  "updated": "2027-01-02T07:33:07.976Z",
+  "updated": "2027-01-02T07:35:15.837Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "memory-answer": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8472",
-      "claimedAt": "2027-01-02T07:33:07.976Z"
+      "claimedAt": "2027-01-02T07:33:07.976Z",
+      "doneAt": "2027-01-02T07:35:15.837Z"
+    },
+    "memory-answer.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:35:15.837Z"
+    },
+    "memory-answer.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:35:15.837Z"
+    },
+    "memory-answer.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:35:15.837Z"
+    },
+    "memory-answer.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:35:15.837Z"
+    },
+    "memory-answer.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:35:15.837Z"
     }
   }
 }
