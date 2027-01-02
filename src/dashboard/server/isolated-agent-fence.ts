@@ -314,8 +314,8 @@ const ISSUE_MEMBERS_PATH = /^\/api\/issues\/[^/]+\/members\/?$/;
 const CONVERSATION_ISSUE_LINK_PATH = /^\/api\/conversations\/[^/]+\/issue\/?$/;
 /** PAN-8317: the sign-in of a waiting conversation. Its answer can hold a one-time code. */
 const CONVERSATION_SIGN_IN_PATH = /^\/api\/conversations\/[^/]+\/sign-in\/?$/;
-/** PAN-8318: opening a folder puts a window on the operator's screen. */
-const CONVERSATION_FILES_OPEN_PATH = /^\/api\/conversations\/[^/]+\/files\/open\/?$/;
+/** PAN-8318, PAN-8319: opening a folder or the page of a thing puts a window on the operator's screen; its tab is the operator's too. */
+const CONVERSATION_SCREEN_PATH = /^\/api\/conversations\/[^/]+\/(?:files\/open|result\/(?:tab|open))\/?$/;
 /** PAN-8192: a rule starts agents later. Of the isolated agents, only the session of a managed bot writes one, and `managedBotMayCall` judges that before. */
 const BOT_RULE_PATH = /^\/api\/managed-bots\/(?:rules\/[^/]+\/change|[^/]+\/rules(?:\/preview)?)\/?$/;
 /**
@@ -418,7 +418,7 @@ export function isolatedAgentFence(
   if (method !== 'GET' && method !== 'HEAD' && CONVERSATION_ISSUE_LINK_PATH.test(lower)) return ISOLATED_FENCED;
   if (method !== 'GET' && method !== 'HEAD' && BOT_RULE_PATH.test(lower)) return ISOLATED_FENCED;
   // PAN-8318: fenced for every target, the caller included.
-  if (method !== 'GET' && method !== 'HEAD' && CONVERSATION_FILES_OPEN_PATH.test(lower)) return ISOLATED_FENCED;
+  if (method !== 'GET' && method !== 'HEAD' && CONVERSATION_SCREEN_PATH.test(lower)) return ISOLATED_FENCED;
 
   // PAN-6231: a read of a specific conversation is held to the caller's own targets, like a write
   // is, so it cannot read another conversation by any spelling the handlers resolve (a stored

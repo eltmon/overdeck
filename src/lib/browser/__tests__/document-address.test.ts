@@ -14,7 +14,10 @@ import {
   feature,
   type DocumentAddressDeps,
 } from '../documents/document-address.js';
-import { EXPIRED_DOCUMENT_URL, documentAddressOf, documentUrlOf, mintDocumentGrant, parseDocumentUrl, revokeAllDocumentGrants } from '../documents/document-grants.js';
+import { EXPIRED_DOCUMENT_URL, documentAddressOf, documentStays, documentUrlOf, mintDocumentGrant, parseDocumentUrl, revokeAllDocumentGrants } from '../documents/document-grants.js';
+import { createConversation } from '../../overdeck/conversations.js';
+import { markBeganInSimpleView } from '../../overdeck/home-view.js';
+import { closeOverdeckDatabase } from '../../overdeck/infra.js';
 import type { BrowserHostInternals, ServerTab, ViewerHandle } from '../host-types.js';
 import type { StoredTab, StoredTabRow, TabStore } from '../stored-tabs.js';
 
@@ -42,6 +45,50 @@ afterEach(async () => {
 });
 
 const address = (path: string) => pathToFileURL(path).href;
+
+describe('the folder of a simple thing (PAN-8319)', () => {
+  const thing = (name: string, simple: boolean) => {
+    const cwd = join(base, 'Overdeck', name);
+    createConversation({ name, tmuxSession: name, cwd, harness: 'claude-code' });
+    if (simple) markBeganInSimpleView(name);
+    return cwd;
+  };
+
+  beforeEach(() => {
+    vi.stubEnv('HOME', base);
+    vi.stubEnv('OVERDECK_HOME', join(base, 'overdeck-home'));
+  });
+  afterEach(() => {
+    closeOverdeckDatabase();
+    vi.unstubAllEnvs();
+  });
+
+  it('marks every page of it, whoever asks, also when the address is opened again', async () => {
+    const cwd = thing('game', true);
+    await mkdir(join(cwd, 'levels'), { recursive: true });
+    for (const file of ['index.html', 'levels/two.html']) await writeFile(join(cwd, file), '<p>x</p>');
+
+    for (const projectDirs of [[], [base]]) {
+      for (const file of ['index.html', 'levels/two.html']) {
+        const url = await documentUrlForAddress(address(join(cwd, file)), { projectDirs: async () => projectDirs });
+        expect(documentStays(url)).toBe(true);
+        expect(documentStays(await documentUrlForAddress(documentAddressOf(url)!, { projectDirs: async () => projectDirs }))).toBe(true);
+      }
+    }
+    expect(documentStays(await documentUrlForAddress(address(join(project, 'docs', 'a.html')), deps))).toBe(false);
+  });
+
+  it('opens no other folder below Overdeck', async () => {
+    const cwd = thing('full', false);
+    thing('game', true);
+    await mkdir(cwd, { recursive: true });
+    await writeFile(join(cwd, 'index.html'), '<p>x</p>');
+    await writeFile(join(base, 'Overdeck', 'index.html'), '<p>x</p>');
+    for (const path of [join(cwd, 'index.html'), join(base, 'Overdeck', 'index.html')]) {
+      await expect(documentUrlForAddress(address(path), deps)).rejects.toMatchObject({ code: 'document_outside_projects' });
+    }
+  });
+});
 
 describe('documentUrlForAddress', () => {
   it('mints a grant URL for a document inside a registered project', async () => {
