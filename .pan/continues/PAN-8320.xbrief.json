@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8320",
   "created": "2027-01-02T07:02:35.311Z",
-  "updated": "2027-01-02T08:36:56.777Z",
+  "updated": "2027-01-02T08:36:57.321Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -130,6 +130,11 @@
     "windows-trial.ac3": {
       "status": "completed",
       "doneAt": "2027-01-02T08:36:56.777Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8320",
+      "claimedAt": "2027-01-02T08:36:57.321Z"
     }
   }
 }
