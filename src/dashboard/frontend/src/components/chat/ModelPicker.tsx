@@ -111,6 +111,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   opencode: 'OpenCode Zen',
   'opencode-go': 'OpenCode Go',
   grok: 'Grok Build',
+  xai: 'xAI API (Grok)',
   custom: 'Custom gateways',
 };
 

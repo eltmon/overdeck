@@ -189,7 +189,7 @@ function withoutOpus55<T extends { anthropic: Array<{ id: string }>; openai: Arr
 
 describe('model catalog no-loss audit', () => {
   it('preserves every previous provider, ordered model, display name, price and effort field', () => {
-    const { opencode, 'opencode-go': go, grok, custom, ...existing } = getAvailableModelsApi();
+    const { opencode, 'opencode-go': go, grok, custom, xai: _xai, ...existing } = getAvailableModelsApi();
     expect(existing.anthropic[0]).toEqual(fable52);
     expect(existing.anthropic.findIndex((model) => model.id === fable52.id)).toBeLessThan(existing.anthropic.findIndex((model) => model.id === 'claude-fable-5-1'));
     expect(existing.anthropic.find((model) => model.id === opus56.id)).toEqual(opus56);
@@ -210,6 +210,13 @@ describe('model catalog no-loss audit', () => {
     expect(grok).toEqual([]);
     expect(custom).toEqual([]);
     expect(compatibilityExport).toBe(getAvailableModelsApi);
+  });
+
+  it('lists the models of the xAI API on pi, apart from Grok Build, without the retired grok-build-0.1 (PAN-8570)', () => {
+    const { xai } = getAvailableModelsApi();
+    expect(xai.map((model) => model.id).sort()).toEqual(['grok-4.3', 'grok-4.5', 'grok-4.6', 'grok-4.7', 'grok-5-beta']);
+    expect(xai.map((model) => model.harness)).toEqual(['pi', 'pi', 'pi', 'pi', 'pi']);
+    expect(xai.find((model) => model.id === 'grok-5-beta')?.name).toBe('Grok 5 (beta) (576K context)');
   });
 
   it('registers K3.1 Pro and K3.1 Pro Highspeed under the Claude Code and Kimi Code CLI harnesses', () => {
@@ -236,7 +243,7 @@ describe('model catalog no-loss audit', () => {
   it('adds native Go and Zen rows without changing the previous catalog', () => {
     const zen = { id: 'opencode/kimi-k3' as const, name: 'Kimi K3', costPer1MTokens: 3, harness: 'opencode' as const };
     const go = { ...zen, id: 'opencode-go/kimi-k3' as const };
-    const { opencode, 'opencode-go': goModels, grok: _grok, custom: _custom, ...existing } = getAvailableModelsApi([zen, go]);
+    const { opencode, 'opencode-go': goModels, grok: _grok, custom: _custom, xai: _xai, ...existing } = getAvailableModelsApi([zen, go]);
     expect(opencode).toEqual([zen]);
     expect(goModels).toEqual([go]);
     expect(existing.anthropic.find((model) => model.id === fable52.id)).toEqual(fable52);

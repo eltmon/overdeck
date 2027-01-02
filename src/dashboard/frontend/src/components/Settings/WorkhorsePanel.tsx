@@ -58,6 +58,8 @@ const PROVIDER_LABELS: Record<string, string> = {
   dashscope: 'Alibaba DashScope',
   meta: 'Meta (Muse)',
   openrouter: 'OpenRouter',
+  grok: 'Grok Build',
+  xai: 'xAI API (Grok)',
   custom: 'Custom gateways',
 };
 

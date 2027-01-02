@@ -17,7 +17,7 @@ vi.mock('sonner', () => ({
 
 type HarnessPolicyDecisionsMap = Record<string, Record<string, { allowed: boolean; reason?: string }>>;
 
-function installFetchMock(options: { grokModels?: boolean; antigravityModels?: boolean; antigravityArgonRowOnlyPlain?: boolean; antigravityRowsOnly?: boolean; oldPermutationsSetting?: boolean; missingCatalogMetadata?: boolean; harnessPolicyDecisions?: HarnessPolicyDecisionsMap; defaultConversationModel?: string; availableModelsGate?: Promise<void>; failAvailableModels?: boolean; openCodeFirst?: boolean } = {}) {
+function installFetchMock(options: { xaiModels?: boolean; grokModels?: boolean; antigravityModels?: boolean; antigravityArgonRowOnlyPlain?: boolean; antigravityRowsOnly?: boolean; oldPermutationsSetting?: boolean; missingCatalogMetadata?: boolean; harnessPolicyDecisions?: HarnessPolicyDecisionsMap; defaultConversationModel?: string; availableModelsGate?: Promise<void>; failAvailableModels?: boolean; openCodeFirst?: boolean } = {}) {
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
     const url = input.toString();
     if (url === '/api/settings/available-models') {
@@ -65,6 +65,9 @@ function installFetchMock(options: { grokModels?: boolean; antigravityModels?: b
         dashscope: [
           { id: 'qwen3-max', name: 'Qwen3 Max', costPer1MTokens: 2 },
         ],
+        ...(options.xaiModels ? {
+          xai: [{ id: 'grok-4.7', name: 'Grok 4.7 (500K context)', costPer1MTokens: 4, harness: 'pi' }],
+        } : {}),
         ...(options.grokModels ? {
           grok: [
             { id: 'grok/grok-4.6', name: 'Grok 4.6', baseName: 'Grok 4.6', costPer1MTokens: 4, harness: 'grok', effortLevels: ['low', 'medium', 'high', 'xhigh'] },
@@ -88,6 +91,7 @@ function installFetchMock(options: { grokModels?: boolean; antigravityModels?: b
             openrouter: 'ohmypi',
             nous: 'ohmypi',
             dashscope: 'ohmypi',
+            ...(options.xaiModels ? { xai: 'pi' } : {}),
             ...(options.openCodeFirst ? { opencode: 'opencode' } : {}),
           },
         },
@@ -503,6 +507,52 @@ describe('chat ModelPicker Grok Build group (PAN-5078)', () => {
 
   it('offers Grok Build as a harness option', () => {
     expect(HARNESS_OPTIONS).toContainEqual({ id: 'grok', label: 'Grok Build', description: 'xAI Grok Build CLI over ACP' });
+  });
+});
+
+describe('chat ModelPicker xAI API group (PAN-8570)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    installFetchMock({ xaiModels: true, grokModels: true });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function openList() {
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /Claude Sonnet 4\.6/i }));
+    await screen.findByRole('button', { name: /^Grok 4\.7 \(500K context\)/ });
+    return user;
+  }
+
+  it('stands beside Grok Build under its own name', async () => {
+    render(<ModelPicker value="claude-sonnet-4-6" onChange={vi.fn()} />);
+    await openList();
+
+    expect(screen.getAllByText('xAI API (Grok)').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Grok Build').length).toBeGreaterThan(0);
+  });
+
+  it('moves a Claude Code pick to pi', async () => {
+    const onChange = vi.fn();
+    const onHarnessChange = vi.fn();
+    render(<ModelPicker value="claude-sonnet-4-6" onChange={onChange} harness="claude-code" onHarnessChange={onHarnessChange} />);
+    const user = await openList();
+    await user.click(screen.getByRole('button', { name: /^Grok 4\.7 \(500K context\)/ }));
+
+    expect(onChange).toHaveBeenCalledWith('grok-4.7', []);
+    expect(onHarnessChange).toHaveBeenCalledWith('pi');
+  });
+
+  it('moves a Claude Code pick to pi in one step where the composer asks for that', async () => {
+    const onComboChange = vi.fn();
+    render(<ModelPicker value="claude-sonnet-4-6" onChange={vi.fn()} harness="claude-code" onHarnessChange={vi.fn()} onComboChange={onComboChange} />);
+    const user = await openList();
+    await user.click(screen.getByRole('button', { name: /^Grok 4\.7 \(500K context\)/ }));
+
+    expect(onComboChange).toHaveBeenCalledWith('grok-4.7', [], 'pi');
   });
 });
 

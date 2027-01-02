@@ -30,7 +30,7 @@ type AvailableModel = {
   /** Display name without any harness suffix — pickers compose row labels from it. */
   baseName?: string;
 };
-type AvailableModelsApi = Record<'anthropic' | 'openai' | 'google' | 'minimax' | 'zai' | 'kimi' | 'mimo' | 'openrouter' | 'nous' | 'dashscope' | 'meta' | 'opencode' | 'opencode-go' | 'grok' | 'custom', AvailableModel[]>;
+type AvailableModelsApi = Record<'anthropic' | 'openai' | 'google' | 'minimax' | 'zai' | 'kimi' | 'mimo' | 'openrouter' | 'nous' | 'dashscope' | 'xai' | 'meta' | 'opencode' | 'opencode-go' | 'grok' | 'custom', AvailableModel[]>;
 
 function annotateKimiAvailableModel(modelId: string, entry: AvailableModel, effortLevels: readonly string[] | undefined): AvailableModel {
   if (modelId.startsWith('kimi-code/')) {
@@ -65,6 +65,7 @@ export function getAvailableModelsApi(openCodeModels: readonly AvailableModel[] 
     openrouter: [],
     nous: [],
     dashscope: [],
+    xai: [],
     meta: [],
     custom: [],
   };
@@ -111,6 +112,10 @@ export function getAvailableModelsApi(openCodeModels: readonly AvailableModel[] 
         break;
       case 'dashscope':
         result.dashscope.push(annotated);
+        break;
+      case 'xai':
+        // PAN-8570: the key route runs on pi. The row names it, so a picker does not keep the program chosen before.
+        result.xai.push({ ...entry, harness: 'pi' });
         break;
     }
   }

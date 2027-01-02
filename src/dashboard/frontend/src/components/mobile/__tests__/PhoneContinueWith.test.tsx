@@ -20,6 +20,7 @@ const chat = (extra: object = {}) => ({
 const MODELS = {
   anthropic: [{ id: 'claude-opus-5-6', name: 'Claude Opus 5.6', costPer1MTokens: 12 }],
   openai: [{ id: 'gpt-5.5', name: 'GPT-5.5', costPer1MTokens: 5 }, { id: 'gpt-5.5', name: 'GPT-5.5 — Codex', costPer1MTokens: 5, harness: 'codex' }],
+  xai: [{ id: 'grok-4.7', name: 'Grok 4.7', costPer1MTokens: 4, harness: 'pi' }],
 };
 const FORK = '/api/conversations/conv-2/summary-fork';
 
@@ -88,6 +89,16 @@ describe('a started chat', () => {
     const sheet = await choose(/^GPT-5\.5 — Codex/);
     fireEvent.click(sheet.getByRole('button', { name: 'Continue with GPT-5.5 — Codex' }));
     await waitFor(() => expect(posts).toEqual([expect.objectContaining({ model: 'gpt-5.5', harness: 'codex' })]));
+  });
+
+  it('starts a model of the xAI API on Pi, from a group of its own (PAN-8570)', async () => {
+    const sheet = openSheet();
+    fireEvent.click(sheet.getByRole('button', { name: 'Continue with another model' }));
+    const row = await sheet.findByRole('button', { name: /^Grok 4\.7/ });
+    expect(sheet.getByText('xAI API (Grok)')).toBeInTheDocument();
+    fireEvent.click(row);
+    fireEvent.click(sheet.getByRole('button', { name: 'Continue with Grok 4.7' }));
+    await waitFor(() => expect(posts).toEqual([expect.objectContaining({ model: 'grok-4.7', harness: 'pi' })]));
   });
 
   it('opens the hand-off that runs already', async () => {

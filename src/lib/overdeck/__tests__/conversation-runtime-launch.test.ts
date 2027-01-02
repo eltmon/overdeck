@@ -494,6 +494,23 @@ describe('conversations get the overdeck MCP server (PAN-4932)', () => {
     }
   });
 
+  it('gives a Pi conversation of an xAI model its model and the key export (PAN-8570)', async () => {
+    vi.stubEnv('HOME', overdeckHome);
+    const { getProviderExportsForModel } = await import('../../agents.js');
+    const providerExports = `export XAI_API_KEY='${['xai', 'test'].join('-')}'`;
+    vi.mocked(getProviderExportsForModel).mockResolvedValueOnce(providerExports);
+    try {
+      await spawnConversationSession(
+        'conv-xai-pi', overdeckHome, '11111111-1111-4111-8111-111111111111', 'grok-4.7', 'high',
+        undefined, false, 'pi', false, { backend: fakeBackend('herdr').backend, bareContext: true },
+      );
+      expect(getProviderExportsForModel).toHaveBeenCalledWith('grok-4.7', 'pi');
+      expect(launcherConfigs.at(-1)).toMatchObject({ harness: 'pi', model: 'grok-4.7', providerExports });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('passes mcpServers undefined and mints no token for a bare Codex conversation (PAN-4933)', async () => {
     await spawnConversationSession(
       'conv-codex-bare', overdeckHome, '11111111-1111-4111-8111-111111111111', 'gpt-5.5', 'high',

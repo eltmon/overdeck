@@ -66,13 +66,16 @@ export function expandHarnessRows<T extends RowBase>(models: T[]): T[] {
 }
 
 const GROK_4_EFFORT_LEVELS = EFFORT_LEVELS.filter((level) => level !== 'max');
+const GROK_5_API_EFFORT_LEVELS = EFFORT_LEVELS.filter((level) => level !== 'xhigh');
 
 /**
  * Effort-level override for the composer's EffortPicker. The native `kimi`
  * binary's /effort offers low/high/max only — surface exactly that for
  * kimi-code/* ids instead of Claude Code's full five. K2.7 Code Highspeed has
  * no adjustable effort, so it gets an empty list. Grok 4.x in Grok Build stops at
- * xhigh; a newer grok/* model offers the harness's levels. Everything else returns
+ * xhigh; a newer grok/* model offers the harness's levels. On the xAI API (bare
+ * ids, PAN-8570) Grok 4.x stops at xhigh too, and Grok 5 has max and no xhigh.
+ * Everything else returns
  * undefined ("no model-specific restriction" → the picker shows all levels,
  * which is correct for the claude-code route).
  */
@@ -83,5 +86,7 @@ export function pickerEffortLevels(modelId: string): readonly string[] | undefin
   if (modelId.startsWith('kimi-code/k3')) return KIMI_NATIVE_EFFORT_LEVELS;
   if (modelId.startsWith('grok/grok-4')) return GROK_4_EFFORT_LEVELS;
   if (modelId.startsWith('grok/')) return getHarnessBehavior('grok').effortLevels;
+  if (modelId.startsWith('grok-5')) return GROK_5_API_EFFORT_LEVELS;
+  if (modelId.startsWith('grok-4')) return GROK_4_EFFORT_LEVELS;
   return undefined;
 }

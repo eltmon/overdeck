@@ -66,6 +66,11 @@ describe('the program of a switch', () => {
     expect(switchHarnessOf(row('gpt-5.5'), 'claude-code', decisions, false)).toBe('pi');
   });
 
+  it('is pi for a model of the xAI API, also in a chat that runs on Claude Code (PAN-8570)', () => {
+    const xai: HarnessPolicyDecisions = { 'grok-4.7': { 'claude-code': yes, pi: yes } };
+    expect(switchHarnessOf(row('grok-4.7', 'pi'), 'claude-code', xai, false)).toBe('pi');
+  });
+
   it('never changes in a live session, and a model without an allowed decision is not listed', () => {
     const groups = [
       { provider: 'a', label: 'A', models: [row('gpt-5.5'), row('gpt-5.5', 'codex'), row('claude-opus-5-6'), row('unknown')] },

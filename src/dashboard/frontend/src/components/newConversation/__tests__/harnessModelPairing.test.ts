@@ -104,6 +104,11 @@ describe('harnessForModelPick (PAN-4918 D-5)', () => {
     expect(harnessForModelPick('claude-opus-5-5', undefined, 'codex', ctx())).toBe('claude-code');
   });
 
+  it('moves to pi for a model of the xAI API picked beside Claude Code (PAN-8570)', () => {
+    const row = { id: 'grok-4.7', label: 'Grok 4.7', provider: 'xai', harness: 'pi' as const };
+    expect(harnessForModelPick('grok-4.7', row, 'claude-code', ctx())).toBe('pi');
+  });
+
   it('keeps the current harness when the model fits it', () => {
     expect(harnessForModelPick('gpt-5.5', openai.models[0], 'codex', ctx())).toBe('codex');
     expect(harnessForModelPick('kimi-k3', kimi.models[0], 'claude-code', ctx())).toBe('claude-code');

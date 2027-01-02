@@ -24,6 +24,14 @@ describe('pickerEffortLevels', () => {
     expect(pickerEffortLevels('kimi-code/k3')).toEqual(KIMI_NATIVE_EFFORT_LEVELS);
   });
 
+  it('offers max and no xhigh for Grok 5 on the xAI API (PAN-8570)', () => {
+    expect(pickerEffortLevels('grok-5-beta')).toEqual(['low', 'medium', 'high', 'max']);
+  });
+
+  it.each(['grok-4.7', 'grok-4.6', 'grok-4.5', 'grok-4.3'])('offers xhigh and no max for %s on the xAI API (PAN-8570)', (id) => {
+    expect(pickerEffortLevels(id)).toEqual(['low', 'medium', 'high', 'xhigh']);
+  });
+
   it('leaves claude-code models unrestricted', () => {
     expect(pickerEffortLevels('claude-sonnet-5-5')).toBeUndefined();
   });

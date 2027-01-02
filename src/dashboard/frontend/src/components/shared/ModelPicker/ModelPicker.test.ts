@@ -7,6 +7,7 @@ import {
   PI_TOS_BLOCK_REASON,
   canUsePickerHarness,
   getProviderForPickerModel,
+  modelGroupsOf,
   type HarnessPolicyDecisions,
   type ModelGroup,
 } from './ModelPicker';
@@ -166,5 +167,17 @@ describe('FALLBACK_GROUPS (PAN-8044)', () => {
     // A dated Anthropic id is the same model as its undated catalog entry.
     expect(ids.filter((id) => !findModelDef(id.replace(/-\d{8}$/, '')) && !id.startsWith('kimi-code/'))).toEqual([]);
     expect(ids.filter((id) => Object.hasOwn(MODEL_DEPRECATIONS, id))).toEqual([]);
+  });
+});
+
+describe('the two Grok groups (PAN-8570)', () => {
+  it('names the models of the xAI key apart from Grok Build', () => {
+    const row = (id: string, harness: string) => ({ id, name: id, costPer1MTokens: 4, harness });
+    const labels = modelGroupsOf(
+      { grok: [row('grok/grok-4.7', 'grok')], xai: [row('grok-4.7', 'pi')] },
+      { models: [], favorites: [] },
+    ).map((group) => group.label);
+
+    expect(labels).toEqual(['Grok Build', 'xAI API (Grok)']);
   });
 });

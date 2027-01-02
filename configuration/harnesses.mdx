@@ -1227,6 +1227,14 @@ now and unattended. Add your xAI API key once in Settings → Providers →
 file readable by you only (mode 0600). An `XAI_API_KEY` environment variable
 also works when the file holds no key.
 
+**In a conversation.** Every model picker lists these models in the group
+**xAI API (Grok)**, apart from **Grok Build**. The group is there also without a
+key; a start then waits for the key. A conversation with one of these models
+runs on pi with the key, in a project or without one. A model that the key
+cannot use, such as Grok 5 without beta access, shows its reason in the picker
+and cannot be picked. The effort picker offers `max` for Grok 5: on pi it runs,
+and the conversation then shows it, as `high`.
+
 Run a job with `pan worker run --issue <id> --model grok-4.7 --prompt "<brief>"`,
 or from an agent with `delegate_task` and `model: "grok-4.7"`. The xAI models are
 `grok-4.7` (the default), `grok-4.6`, `grok-4.5`, `grok-4.3` and
