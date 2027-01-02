@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8477",
   "created": "2027-01-02T05:48:46.286Z",
-  "updated": "2027-01-02T05:59:18.529Z",
+  "updated": "2027-01-02T05:59:18.975Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "work-switch.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T05:59:18.529Z"
+    },
+    "one-offer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8477",
+      "claimedAt": "2027-01-02T05:59:18.975Z"
     }
   }
 }
