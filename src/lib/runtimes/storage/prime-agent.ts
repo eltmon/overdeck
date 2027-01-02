@@ -32,6 +32,18 @@ export function primeAgentAuthFilePath(home = homedir()): string {
   return join(home, '.prime', 'agent', 'auth.json');
 }
 
+/** The provider names with a credential in Prime Agent's auth.json. */
+export async function readPrimeAgentAuthKeys(authFile = primeAgentAuthFilePath()): Promise<Set<string>> {
+  const raw = await readFile(authFile, 'utf8').catch(() => null);
+  if (raw === null) return new Set();
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? new Set(Object.keys(parsed)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
 /** Unix socket paths above this many bytes fail to bind on Linux and macOS (NFR-9). */
 export const PRIME_AGENT_SOCKET_PATH_MAX_BYTES = 100;
 

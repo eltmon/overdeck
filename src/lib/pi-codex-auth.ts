@@ -205,7 +205,15 @@ export async function getPiCodexAuthStatus(opts?: { refreshIfExpired?: boolean }
  * token, Pi's OAuth module is unavailable, or the refresh was rejected (the
  * refresh token itself is dead → a full re-login is required).
  */
+let refreshing: Promise<PiCodexCredential | null> | null = null;
+
+/** PAN-8535: callers at the same time share one refresh, because OpenAI can accept a refresh token once only. */
 async function refreshPiCodexAuth(): Promise<PiCodexCredential | null> {
+  refreshing ??= renewPiCodexCredential().finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+async function renewPiCodexCredential(): Promise<PiCodexCredential | null> {
   const cred = readPiCodexCredential();
   if (!cred?.refresh) return null;
   const mod = await loadPiCodexOAuth();

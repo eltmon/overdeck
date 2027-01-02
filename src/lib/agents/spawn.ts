@@ -217,7 +217,7 @@ async function spawnRunWithoutConsentClaim(
   // PAN-2285/PAN-5633: reject fresh Codex launches when native auth would wedge in a 401 loop.
   await assertCodexNativeAuthForSpawn(resolvedHarness, () => import('../codex/auth-failure-scan.js').then((scan) => scan.scanCodexAuthFailures()), selectedModel);
   await ensureLifecycleHooksBeforeLaunch(agentId, resolvedHarness);
-  await assertCliproxyReadyForModel(selectedModel, 'role run');
+  await assertCliproxyReadyForModel(selectedModel, 'role run', resolvedHarness);
 
   const state: AgentState = {
     id: agentId,
@@ -671,13 +671,12 @@ async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' 
   // PAN-3842: plan-max fitness; log against the FINAL selected model so explicit overrides still warn.
   logTierFitnessAtSpawn(agentId, { tierName: singleTierParams.tierName ?? 'default', model: selectedModel, harness: singleTierParams.harness }, singleTierParams.planDifficulties ?? [], singleTierParams.planItems ?? []);
 
-  await assertCliproxyReadyForModel(selectedModel, 'agent');
-
   const resolvedHarness: RuntimeName = await resolveHarness({
     explicit: options.harness ?? singleTierParams.harness,
     role,
     model: selectedModel,
   });
+  await assertCliproxyReadyForModel(selectedModel, 'agent', resolvedHarness);
   const promptHostTransport = hostTransportFor(resolvedHarness);
   const harnessLaunch = await prepareHarnessLaunch(resolvedHarness, { model: selectedModel });
   // PAN-2285/PAN-5633: reject fresh Codex launches when native auth would wedge in a 401 loop.

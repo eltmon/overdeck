@@ -1,0 +1,76 @@
+{
+  "version": "1",
+  "issueId": "PAN-8535",
+  "created": "2027-01-02T08:54:31.833Z",
+  "updated": "2027-01-02T09:30:55.411Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2027-01-02T09:08Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2027-01-02T09:08:12.264Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2027-01-02T09:30Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2027-01-02T09:30:55.411Z"
+    }
+  ],
+  "items": {
+    "tool-own-login": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8535",
+      "claimedAt": "2027-01-02T08:54:31.833Z",
+      "doneAt": "2027-01-02T08:55:47.164Z"
+    },
+    "tool-own-login.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:55:47.164Z"
+    },
+    "tool-own-login.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:55:47.164Z"
+    },
+    "tool-own-login.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:55:47.164Z"
+    },
+    "prime-lapsed": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8535",
+      "claimedAt": "2027-01-02T08:55:48.042Z",
+      "doneAt": "2027-01-02T08:56:42.612Z"
+    },
+    "prime-lapsed.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:56:42.612Z"
+    },
+    "prime-lapsed.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:56:42.612Z"
+    },
+    "prime-lapsed.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:56:42.612Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2027-01-02T09:08:12Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8535\n\n# Review — PAN-8535\n## Verdict: CHANGES REQUESTED — the PR breaks two tests in start-readiness.test.ts, and the planning start gate still refuses Pi/Oh My Pi on their own ChatGPT login\n## Context\n- Run ID: agent-pan-8535-review-6cf9539a\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8535/.pan/review/agent-pan-8535-review-6cf9539a/context.json\n- Branch / workspace: feature/pan-8535, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8535 (PR #8538)\n- HEAD reviewed: 6cf9539a8ef0021e5df4ab2b56d4af7e8373915f\n- Base / prior cycle SHA: 20a32fe82c325d8ff3a655390692c49eef34d14a / none\n\n## Blocking Findings\n### [correctness] Two existing tests fail because the Oh My Pi login is now checked twice — `src/lib/openai-route.ts:55`\n- Severity: !\n- Classification / requirement scope: implementation defect (regression in the test suite); in_pr_scope\n- Trigger and changed-code connection: `ohmypiSignInGap` (`src/lib/overdeck/start-readiness.ts:145`) first asks `usesOpenAiKey`, which calls `openAiRoute(model, 'ohmypi')`, and then calls `getOhmypiCodexAuthStatus({ refreshIfExpired: true })` itself. On the base, `openAiRoute` returned before it read the tool login when there was no key. Now it always reads the login first, and with `refreshIfExpired: true`.\n- Expected / observed / impact: `start-readiness.test.ts:244` expects `toHaveBeenCalledExactlyOnceWith({ refreshIfExpired: true })`; it is called twice. Both parametrized cases fail (\"holds an OpenAI model when it is missing / expired, without a button\"). CI's root test shard runs this file, so the required test check will go red. In the product, a dead login now costs one more failed refresh request to OpenAI in this function for each readiness check, and `launchProviderGap` -> `getProviderEnvForModel` -> `openAiRoute` adds another.\n- Evidence: `npx vitest run src/lib/overdeck/__tests__/start-readiness.test.ts` run twice on this HEAD: 2 failed, 74 passed, both times the same two. The PR changes neither the test file nor `start-readiness.ts`. The base was not run; the attribution is the static trace above.\n- Fix: read the login once. For example, let `ohmypiSignInGap` and `piSignInGap` decide from one `openAiRoute` answer (`api-key` and `own-login` are no gap), or share one in-flight refresh. Keep the \"exactly once\" assertion; do not loosen it to two calls.\n\n### [requirements] The planning start gate still refuses a tool that runs on its own login — `src/lib/overdeck/planning-sessions.ts:227`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-1, and WI-1 of the PRD: \"The start gates and the harness-policy picker pass the harness\")\n- Trigger and changed-code connection: Codex is not signed in, Pi's own login works, and the user plans an issue with a subscription-only model (`gpt-5.5`, `gpt-5.6-luna`) on Pi or Oh My Pi. The plan window reads `/api/settings/harness-policy`, which this PR changed to allow the pair, and sends `model` and `harness` to `start-planning`. That route calls `getProviderAuthMode(trimmedModelOverride)` without the harness, gets `api-key`, and `resolvePlanningEffectiveHarness` throws.\n- Expected / observed / impact: expected a start, as for conversations and work agents. Observed HTTP 400 \"This OpenAI model needs a ChatGPT/Codex subscription sign-in ... Run `codex login`\". The picker now offers a start that the server refuses, with advice this PR makes wrong. The recorded non-goals exclude only routed staffing and model presets, not planning. Models that are not subscription-only pass.\n- Evidence: isolated probe with a temporary HOME (valid `~/.pi/agent/auth.json`, no `~/.codex`): `getProviderAuthMode('gpt-5.5')` = `api-key`; with `'pi'` = `subscription`; `getProviderEnvForModel('gpt-5.5','pi')` = `{}`; the picker decision = `{allowed:true}`; `resolvePlanningEffectiveHarness('pi','gpt-5.5', <mode as the route reads it>)` throws the text above. The HTTP route itself was traced, not called.\n- Fix: pass the harness at line 227. Without an explicit pick, use the harness the start would resolve to (the provider's saved harness can be Pi). Add a test in `start-planning-harness-gate.test.ts`.\n- Same root cause, hand-written config only: with `models.providers.openai.auth: subscription`, `getProviderAuthMode` without a harness answers `subscription` also when nobody is signed in to Codex. `src/dashboard/server/routes/agents/spawn-issue.ts:464` then feeds `codexSubscriptionSpawnBlock`, which returned `expired` (a 429) in a probe with a lapsed Codex token while `openAiRoute(model,'pi')` was `own-login`. `src/lib/agents/cliproxy-readiness.ts:12` has the same call and would require CLIProxy. Please fix these two with the same change: an `own-login` start uses neither Codex nor CLIProxy.\n\n## Non-blocking Findings\n- ~ [performance] `GET /api/settings/harness-policy` can now send refresh requests. For each of the three subscription-only models, `buildHarnessPolicyDecisions` asks for Pi and Oh My Pi one after the other, without the per-kind cache used for the other modes. With an expired login that cannot be renewed this is up to six failed refreshes in a row per picker load, and the refresh has no timeout here. Cache by harness, as `authModes` does by kind. Static trace, not measured.\n- ? [correctness] Two simultaneous callers with an expired token each send the same refresh token. If OpenAI accepts it once only, the loser reads `expired` and refuses a start that would work. The mechanism existed before; this PR adds callers. One in-flight refresh per tool would remove it. Not reproduced.\n- ? [pre-existing] GPT-5.6 Sol/Terra on Prime Agent with a Codex sign-in and a key only in Prime's `auth.json`: the route finds no key and answers `chatgpt`, so the launch goes to `openai-codex`, which no longer serves them. The base did the same, but the new docs sentence \"GPT-5.6 Sol and Terra still run on the key\" is not true for that case.\n\n## Coverage\nChanged files:\n- `src/dashboard/server/routes/agents/spawn-issue.ts`: reviewed; explicit-pick gate correct, line 464 not updated (see blocker 2)\n- `src/dashboard/server/routes/agents/lifecycle-restart.ts`, `src/cli/commands/start.ts`, `src/lib/agents/worker/model.ts`, `src/lib/overdeck/conversation-runtime.ts`, `src/lib/harness-resolve.ts`: reviewed; harness passed correctly\n- `src/lib/agents/provider-env.ts`: reviewed; `{}` leads to `openai-codex/<model>` in `launcher-pi-command.ts`, and the launcher still unsets provider keys\n- `src/lib/openai-route.ts`, `src/lib/agents/runtime-command.ts`: reviewed; see blocker 1\n- `src/lib/harness-policy-decisions.ts`: reviewed; see the performance note\n- `src/lib/prime-agent/provider-map.ts`, `src/lib/runtimes/storage/prime-agent.ts`: reviewed; correct\n- `configuration/harnesses.mdx`, `changelog.d/pan-8535.md`: reviewed; match the code except for the pre-existing case above\n- Four changed test files: reviewed and run\n- `.pan/` draft, spec and continue file: reviewed as requirements\n\nDimensions:\n- Correctness: blocker 1. All callers of `openAiRoute`, `getProviderAuthMode` and `getProviderEnvForModel` traced.\n- Security: no finding. No key or token enters an error, a log or the launcher; Prime's auth file is read for entry names only.\n- Performance: one advisory.\n- Requirements: blocker 2.\n\nAcceptance criteria:\n1. Pi/Oh My Pi launch env without key or CLIProxy, not refused: met (`provider-env-codex.test.ts`, probe). FR-1 as a whole is unmet for planning starts (blocker 2).\n2. Harness policy allows subscription-only models: met in the picker (`settings-harness-policy.test.ts`, probe); the planning gate contradicts it.\n3. Expired tool login with a key: still refused, key not used: met (`openai-route.test.ts`, `provider-env-codex.test.ts`).\n4. Prime Agent refuses a lapsed sign-in and names `/login`: met (`provider-map.test.ts`).\n5. No ChatGPT sign-in: Prime Agent uses the key: met (`provider-map.test.ts`).\n6. Prime Agent starts on its own login and exports no key: met (`provider-map.test.ts`).\n\n## Verification\n- The four changed test files: 64 passed.\n- Neighbouring tests, 14 files: 13 files pass; `start-readiness.test.ts` has 2 failures, confirmed by a second run of that file alone.\n- Two probes with temporary homes, outside the repository.\n- Overdeck's verification gate reports install and type-check passed on the PR head.\n- CI lint (including Effect diagnostics) and the test shards were pending: unverified. `lint:effect-diagnostics` was not run locally.\n- No live launch with a real lapsed or renewed sign-in: unverified.\n- CodeRabbit: no findings in the manifest; its check was pending. The PR discussion holds one text withheld as untrusted.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8535/.pan/review/agent-pan-8535-review-6cf9539a/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8535 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2027-01-02T09:30:55Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8535\n\nPull request: https://github.com/eltmon/overdeck/pull/8538 (head `d33dc6d3`)\n\nSource: check_run:test-e2e-shard (2/6)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (2/6)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164992217028/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/53277245593/job/164992217028  \n```\n8-4003-96b2-5bfb528d7f37.__actions_cache]\n##[end-action id=__3af50c0b-6278-4003-96b2-5bfb528d7f37.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/ebcf5b05-11df-4b65-9ff2-b225eb9ba55d' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2588) (node)\nTerminate orphan process: pid (2603) (overdeck-spawn-helper)\nTerminate orphan process: pid (2693) (node)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

@@ -81,6 +81,15 @@ describe('getProviderEnvForModel with an OpenAI API key (PAN-8474)', () => {
     expect(error!.message).not.toContain(key);
   });
 
+  it.each(['pi', 'ohmypi'] as const)('starts %s on its own working login, with no key and no CLIProxy (PAN-8535)', async (harness) => {
+    mocks.ownLogin.mockResolvedValue({ status: 'ok' });
+    await expect(getProviderEnvForModel('gpt-6.2-sol', harness)).resolves.toEqual({});
+    delete mocks.apiKeys.openai;
+    await expect(getProviderEnvForModel('gpt-6.2-sol', harness)).resolves.toEqual({});
+    await expect(getProviderEnvForModel('gpt-5.5', harness)).resolves.toEqual({});
+    expect(mocks.getCliproxyClientEnv).not.toHaveBeenCalled();
+  });
+
   it.each(['claude-code', undefined] as const)('refuses %s and names the tools that take a key', async (harness) => {
     const error = await getProviderEnvForModel('gpt-6.2-sol', harness).then(() => null, (cause: unknown) => cause as Error);
     expect(error).toBeInstanceOf(ChatGptSignInMissingError);
