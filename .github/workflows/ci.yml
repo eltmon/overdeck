@@ -709,7 +709,9 @@ jobs:
         continue-on-error: true
         with:
           name: playwright-failures-${{ matrix.shard }}-${{ github.run_attempt }}
-          path: src/dashboard/frontend/test-results/*/error-context.md
+          path: |
+            src/dashboard/frontend/test-results/*/error-context.md
+            src/dashboard/frontend/test-results/*/first-hour*/
           if-no-files-found: ignore
           retention-days: 7
 

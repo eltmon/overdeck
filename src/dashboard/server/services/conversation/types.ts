@@ -126,6 +126,11 @@ export interface ConversationActivitySummary {
    * from staleness. False while a turn is open, however old the file is.
    */
   turnEnded: boolean;
+  /**
+   * PAN-8540: when that turn ended, in epoch ms. Only for Claude Code's transcript, whose last message has a time of
+   * its end only after a final `stop_reason`; else null. Other programs write whole messages in the middle of a turn.
+   */
+  turnEndedAtMs: number | null;
   /** Tool name of the most recently pending tool call, if any (e.g. "Bash", "Read"). */
   currentTool: string | null;
   /** Transcript mtime when an ACP turn has remained open without activity past the stall threshold. */

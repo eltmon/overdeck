@@ -32,7 +32,12 @@ type ActivitySource =
       readonly parse: (sessionFile: string) => Promise<CodexActivitySnapshot>;
       readonly fallback: (sessionFile: string) => Promise<ParseResult>;
     }
-  | { readonly kind: 'parsed'; readonly parse: (sessionFile: string) => Promise<ParseResult> };
+  | {
+      readonly kind: 'parsed';
+      readonly parse: (sessionFile: string) => Promise<ParseResult>;
+      /** PAN-8540: the last message has `completedAt` only when its turn has ended. */
+      readonly provesEnd?: true;
+    };
 
 /** Rows without a harness read as claude-code, so sniff legacy Pi transcripts before the Claude parser. */
 function parseClaudeOrLegacyPiActivity(sessionFile: string): Promise<ParseResult> {
@@ -53,7 +58,7 @@ const ACTIVITY_SOURCES: Record<HarnessTranscriptKind, ActivitySource> = {
   'muse-jsonl': { kind: 'parsed', parse: parseMuseConversationMessages },
   'prime-agent-jsonl': { kind: 'parsed', parse: parsePrimeAgentConversationMessages },
   'kimi-wire-jsonl': { kind: 'parsed', parse: parseKimiConversationMessages },
-  'claude-jsonl': { kind: 'parsed', parse: parseClaudeOrLegacyPiActivity },
+  'claude-jsonl': { kind: 'parsed', parse: parseClaudeOrLegacyPiActivity, provesEnd: true },
 };
 
 /** PAN-6479: true LRU of scalar activity facts, keyed `${harness}:${sessionFile}`. */
@@ -75,6 +80,7 @@ interface CachedActivityEntry {
   readonly messageCount: number;
   readonly streaming: boolean;
   readonly turnEnded: boolean;
+  readonly turnEndedAtMs: number | null;
   /** Projected: the open-turn flag. Otherwise: open-turn predicates incl. !lastTurnCompletedAt, without recency or work gap. */
   readonly rawIsWorking: boolean;
   /** Non-projected: epoch ms of the trailing work entry when it is at/after the last message and the turn is open, else null. */
@@ -101,6 +107,7 @@ function materializeActivitySummary(entry: CachedActivityEntry, nowMs: number): 
     messageCount: entry.messageCount,
     streaming: entry.streaming,
     turnEnded: entry.turnEnded,
+    turnEndedAtMs: entry.turnEndedAtMs,
     currentTool: fileAgeMs < CURRENT_TOOL_RECENCY_MS ? entry.rawCurrentTool : null,
   };
   if (entry.projected) {
@@ -128,11 +135,14 @@ function rememberActivity(cacheKey: string, entry: CachedActivityEntry, nowMs: n
   return materializeActivitySummary(entry, nowMs);
 }
 
-/** Activity facts from a full ParseResult. toolsInWorkLog: pending tools also show as work-log tool rows with no result. */
+/**
+ * Activity facts from a full ParseResult. toolsInWorkLog: pending tools also show as work-log tool rows with no result.
+ * provesEnd: the last message has `completedAt` only when its turn has ended (PAN-8540).
+ */
 function activityEntryFromParse(
   parsed: ParseResult,
   fileStats: { readonly mtimeMs: number; readonly size: number },
-  toolsInWorkLog: boolean,
+  { toolsInWorkLog, provesEnd }: { readonly toolsInWorkLog: boolean; readonly provesEnd: boolean },
 ): CachedActivityEntry {
   const { messages, streaming, lastTurnCompletedAt, pendingToolUse, workLog, mtimeMs } = parsed;
   const lastMsg = messages[messages.length - 1];
@@ -195,6 +205,8 @@ function activityEntryFromParse(
     }
   }
 
+  const turnEnded = Boolean(lastTurnCompletedAt) || !(openTurn || workAfterLastMessage);
+
   return {
     keyMtimeMs: fileStats.mtimeMs,
     keySize: fileStats.size,
@@ -203,7 +215,8 @@ function activityEntryFromParse(
     lastMessageId: lastMsg?.id ?? null,
     messageCount: messages.length,
     streaming,
-    turnEnded: Boolean(lastTurnCompletedAt) || !(openTurn || workAfterLastMessage),
+    turnEnded,
+    turnEndedAtMs: provesEnd && turnEnded && lastMsg?.completedAt ? Date.parse(lastMsg.completedAt) : null,
     rawIsWorking: !lastTurnCompletedAt && openTurn,
     trailingWorkTsMs: !lastTurnCompletedAt && !Number.isNaN(lastWorkTs) && (Number.isNaN(lastMsgTs) || lastWorkTs >= lastMsgTs)
       ? lastWorkTs
@@ -244,6 +257,7 @@ export async function summarizeConversationActivity(
       // PAN-5853: the same predicates with no recency guard — a turn that has been
       // quiet for a long time is still open until the transcript says it ended.
       turnEnded: Boolean(projected.lastTurnCompletedAt) || !openTurn,
+      turnEndedAtMs: null,
       rawIsWorking: !projected.lastTurnCompletedAt && openTurn,
       trailingWorkTsMs: null,
       rawCurrentTool: projected.currentTool,
@@ -254,7 +268,8 @@ export async function summarizeConversationActivity(
     const tail = await source.parse(sessionFile);
     if (tail.inconclusive) {
       // D13: the 4 MiB tail cannot tell an open turn from a finished one; use the full parser for this file.
-      return rememberActivity(cacheKey, activityEntryFromParse(await source.fallback(sessionFile), fileStats, true), nowMs);
+      const parsed = await source.fallback(sessionFile);
+      return rememberActivity(cacheKey, activityEntryFromParse(parsed, fileStats, { toolsInWorkLog: true, provesEnd: false }), nowMs);
     }
     const lastWorkTs = tail.lastWorkCreatedAt ? Date.parse(tail.lastWorkCreatedAt) : NaN;
     const lastMsgTs = tail.lastMessageCreatedAt ? Date.parse(tail.lastMessageCreatedAt) : NaN;
@@ -272,6 +287,7 @@ export async function summarizeConversationActivity(
       messageCount: tail.messageCount,
       streaming: false,
       turnEnded: Boolean(tail.lastTurnCompletedAt) || !(openTurn || workAfterLastMessage),
+      turnEndedAtMs: null,
       rawIsWorking: !tail.lastTurnCompletedAt && openTurn,
       trailingWorkTsMs: !tail.lastTurnCompletedAt && !Number.isNaN(lastWorkTs) && (Number.isNaN(lastMsgTs) || lastWorkTs >= lastMsgTs)
         ? lastWorkTs
@@ -281,5 +297,8 @@ export async function summarizeConversationActivity(
   }
 
   // D9: only the Codex inconclusive fallback scans the work log for pending tools.
-  return rememberActivity(cacheKey, activityEntryFromParse(await source.parse(sessionFile), fileStats, false), nowMs);
+  return rememberActivity(cacheKey, activityEntryFromParse(await source.parse(sessionFile), fileStats, {
+    toolsInWorkLog: false,
+    provesEnd: source.provesEnd === true,
+  }), nowMs);
 }
