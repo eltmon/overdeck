@@ -4,17 +4,17 @@
     "created": "2027-01-02T07:01:51Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8320: First hour 6/6: the next day shows what was made, with the same box",
-    "updated": "2027-01-02T07:01:52.938Z"
+    "updated": "2027-01-02T07:02:25.616Z"
   },
   "plan": {
     "id": "pan-8320",
     "title": "First hour 6/6: the next day shows what was made, with the same box",
-    "status": "proposed",
+    "status": "running",
     "uid": "6a53027a-1327-44e1-a09d-2c5461dffdbc",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-02T07:01:51Z",
-    "updated": "2027-01-02T07:01:52.938Z",
+    "updated": "2027-01-02T07:02:25.616Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8320",
@@ -855,5 +855,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
