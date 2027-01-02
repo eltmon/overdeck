@@ -13,18 +13,22 @@ import type { Conversation } from '../CommandDeck/ConversationList';
 import { shortHarness } from '../CommandDeck/conversationMeta';
 import { conversationModelLabel } from '../CommandDeck/modelLabels';
 import type { Harness, PickerModel } from '../shared/ModelPicker';
+import { PhoneContinueWith } from './PhoneContinueWith';
 import { harnessOf, isEmptyTranscript, modelChoiceOf, type ModelChoice } from './phoneModels';
 import { focusOnMount, PhoneModelList } from './PhoneModelList';
 
-const NOTES: Record<ModelChoice, string> = {
+const NOTES: Record<Exclude<ModelChoice, 'fresh'>, string> = {
   agent: "An agent's model is fixed when it starts.",
   elsewhere: 'Change the model on the computer that has this conversation.',
   starting: 'It is still starting. Look again later.',
   switch: 'This conversation has not started yet. It starts with the model you choose.',
   'switch-live': 'The running session goes on with the model you choose.',
-  fresh: 'Nothing is written here yet. Overdeck opens a new conversation with the model you choose, in the same folder. This one stays in Chats.',
   handoff: 'The model is fixed once a conversation starts.',
 };
+
+/** With an issue, the server prefers the workspace of that issue to the folder of this chat. */
+const freshNote = ({ issueId }: Conversation) =>
+  `Nothing is written here yet. Overdeck opens a new conversation with the model you choose, ${issueId ? `for ${issueId}` : 'in the same folder'}. This one stays in Chats.`;
 
 /** The model as every view of the phone names it. */
 export const modelNameOf = (conversation: Conversation): string => conversationModelLabel(conversation.model) ?? 'The default model';
@@ -42,13 +46,14 @@ export function PhoneModelView({ conversation, agentId, onClose }: { conversatio
         <PhoneFact label="Model"><span tabIndex={-1} ref={focusOnMount} className="outline-none">{modelNameOf(conversation)}</span></PhoneFact>
         <PhoneFact label="Program">{programNameOf(conversation)}</PhoneFact>
       </dl>
-      <p className="text-sm text-foreground">{NOTES[choice]}</p>
+      <p className="text-sm text-foreground">{choice === 'fresh' ? freshNote(conversation) : NOTES[choice]}</p>
       {(choice === 'switch' || choice === 'switch-live') && <SwitchModel conversation={conversation} choice={choice} onClose={onClose} />}
       {choice === 'handoff' && !picking && (
         <button type="button" onClick={() => setPicking(true)} className="min-h-touch w-full rounded-sm border border-border px-3 text-sm font-medium text-foreground active:bg-muted">
           Continue with another model
         </button>
       )}
+      {(choice === 'fresh' || (choice === 'handoff' && picking)) && <PhoneContinueWith conversation={conversation} choice={choice} onClose={onClose} />}
     </>
   );
 }

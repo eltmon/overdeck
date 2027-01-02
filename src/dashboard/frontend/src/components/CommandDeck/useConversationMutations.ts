@@ -164,7 +164,15 @@ type ApiForkMode = 'summary' | 'plain' | 'handoff';
 type ForkModeOption = ApiForkMode | 'fast-summary';
 type HandoffAuthor = 'source' | 'external';
 
-export async function summaryForkConversation(opts: { conv: Conversation; model: string; summaryModel: string; throughMessageId?: string; expectedLastRowId?: string | null; harness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity'; summaryHarness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity'; forkMode?: ApiForkMode; focus?: string; localSummaryOnly?: boolean; includeThinkingInSummary?: boolean; title?: string; handoffAuthor?: HandoffAuthor; handoffAuthorModel?: string; handoffAuthorHarness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity'; projectKey?: string; handoffExtras?: { skills?: string[]; packs?: string[]; hold?: boolean; fresh?: boolean } }): Promise<{ id: number; name: string } | undefined> {
+/** The server answered that it started no conversation. */
+export class ForkRefused extends Error {
+  /** `running`: the hand-off with the same text that still runs, when that is the reason. */
+  constructor(message: string, readonly running?: { id: number; name: string }) {
+    super(message);
+  }
+}
+
+export async function summaryForkConversation(opts: { conv: Conversation; model: string; summaryModel?: string; /** Only for a fresh start, which drops the issue of the source. */ issueId?: string; throughMessageId?: string; expectedLastRowId?: string | null; harness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity'; summaryHarness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity'; forkMode?: ApiForkMode; focus?: string; localSummaryOnly?: boolean; includeThinkingInSummary?: boolean; title?: string; handoffAuthor?: HandoffAuthor; handoffAuthorModel?: string; handoffAuthorHarness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity'; projectKey?: string; handoffExtras?: { skills?: string[]; packs?: string[]; hold?: boolean; fresh?: boolean } }): Promise<{ id: number; name: string } | undefined> {
   const res = await fetch(`/api/conversations/${encodeURIComponent(opts.conv.name)}/summary-fork`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -183,6 +191,7 @@ export async function summaryForkConversation(opts: { conv: Conversation; model:
       handoffAuthorModel: opts.handoffAuthorModel,
       handoffAuthorHarness: opts.handoffAuthorHarness,
       projectKey: opts.projectKey,
+      issueId: opts.issueId,
       ...(opts.handoffExtras?.skills?.length ? { skills: opts.handoffExtras.skills } : {}),
       ...(opts.handoffExtras?.packs?.length ? { packs: opts.handoffExtras.packs } : {}),
       ...(opts.handoffExtras?.hold ? { hold: true } : {}),
@@ -193,7 +202,9 @@ export async function summaryForkConversation(opts: { conv: Conversation; model:
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new Error(data?.error || 'Failed to create summary fork');
+    // Without words of the server, a proxy answered: then nobody knows whether it started one.
+    if (!data?.error) throw new Error('Failed to create summary fork');
+    throw new ForkRefused(data.error, data.code === 'handoff-in-progress' ? data.conversation : undefined);
   }
   return data?.conversation ? { id: data.conversation.id, name: data.conversation.name } : undefined;
 }
