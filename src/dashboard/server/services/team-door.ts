@@ -170,6 +170,8 @@ export function teamDoor(deps: TeamDoorDeps): GateDoor<TeamRequest> {
       if (!decision.ok && decision.status === 503) throw new Error('the team list is stale');
       return decision.ok;
     },
+    // As `run` and `giveApproved` refuse an edit.
+    fixedText: (request) => request.kind === 'start' || (request.kind === 'answer' && request.answers.length > 1),
     async current() {
       return 'same';
     },

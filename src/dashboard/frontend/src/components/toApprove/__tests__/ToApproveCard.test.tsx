@@ -131,6 +131,22 @@ describe('a card of To approve', () => {
     await waitFor(() => expect(sent).toEqual([{ path: '/api/to-approve/m-1/decline', body: { revision: 1, reason: 'Not now' } }]));
   });
 
+  it.each(['machine', 'app'] as const)('offers no answer to a %s, which is told nothing (PAN-8543)', async (service) => {
+    const { sent } = await show(feedOf(entry({ service, writerName: 'Laptop', answerFirst: null })));
+    click('Decline');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByTestId('to-approve-card')).toHaveTextContent('Laptop is told nothing. It read only that this waits for you.');
+    click('Decline the message');
+    await waitFor(() => expect(sent).toEqual([{ path: '/api/to-approve/m-1/decline', body: { revision: 1 } }]));
+  });
+
+  it('has no Edit for a text that cannot be edited (PAN-8543)', async () => {
+    await show(feedOf(entry({ service: 'machine', text: 'Start a lane.', fixedText: true, answerFirst: null })));
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Decline' })).toBeEnabled();
+  });
+
   it('asks the owner for the project that the message does not name', async () => {
     const { sent } = await show(feedOf(entry({ target: { ...target, projectKey: null, projects: [{ key: 'web', name: 'Website' }, { key: 'api', name: 'Server' }] } })));
     expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();

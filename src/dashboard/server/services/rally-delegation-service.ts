@@ -317,6 +317,7 @@ export function rallyDoor(handler: () => Promise<RallyDelegationDeps | null>): G
     },
     // A post cannot be read alone, and the owner's approval counts for the start, not for its words.
     current: async () => 'unknown',
+    fixedText: () => true,
     async run(request, as) {
       const id = issueOf(request);
       if (as.text !== rallyStartText(id)) return { ok: false, reason: 'A Rally start carries no text to the agent. Approve it unchanged, or decline it.' };

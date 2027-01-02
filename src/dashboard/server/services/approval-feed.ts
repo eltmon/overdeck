@@ -26,6 +26,8 @@ export const NOTICE_SEEN = 'notice_seen';
 export interface ApprovalFeedPort {
   readonly files: Pick<ChatFiles, 'view'>;
   filesOf(record: ForeignMessageRecord): { readonly key: string } | null;
+  /** Whether the door of an entry refuses an edited text. */
+  fixedText(record: ForeignMessageRecord): boolean;
   /** Whether the service of a door posts an answer of a model. */
   takesAnswers(door: string): boolean;
   showFirst(): boolean;
@@ -81,6 +83,7 @@ export function makeApprovalFeed(port: ApprovalFeedPort) {
       ...(prepared === undefined ? {} : { prepared: { to: prepared.to, ...(prepared.replaced === undefined ? {} : { replaced: prepared.replaced }) } }),
       thread: context.thread,
       files: context.files,
+      ...(record.kind === 'message' && port.fixedText(record) ? { fixedText: true as const } : {}),
       ...(attachments === null ? {} : { attachments }),
       repeats: record.repeats,
       arrivedAt: new Date(record.arrivedAtMs).toISOString(),

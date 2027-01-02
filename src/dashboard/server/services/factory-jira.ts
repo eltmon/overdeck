@@ -779,6 +779,8 @@ export function jiraDoor(deps: JiraDelegationDeps): GateDoor<JiraWaiting> {
       const text = wordsOf(now.command, waiting);
       return text === null ? 'gone' : { text };
     }),
+    // Only a reply carries words to the agent.
+    fixedText: ({ command }) => command?.kind !== 'reply',
     async run(waiting, as, passed) {
       const { command, issueId } = waiting;
       const isReply = command?.kind === 'reply';
