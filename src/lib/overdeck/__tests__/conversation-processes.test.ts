@@ -29,8 +29,10 @@ it.each(['/', '\\'])('finds the launcher of this conversation only, written with
   const launcher = (session: string) => join(getOverdeckHome(), 'conversations', session, 'launcher.sh').replaceAll('/', slash);
   const rows = [
     { pid: 101, ppid: 1, args: `bash.exe ${launcher('conv-a')}` },
+    { pid: 103, ppid: 1, args: `"C:\\Program Files\\Git\\bin\\bash.exe" --login "${launcher('conv-a')}"` },
+    { pid: 104, ppid: 1, args: `notepad.exe ${launcher('conv-a')}` }, // the person reads the file
     { pid: 102, ppid: 1, args: `bash.exe ${launcher('conv-b')}` },
   ];
   const conv = { tmuxSession: 'conv-a', claudeSessionId: null } as unknown as Parameters<typeof conversationRuntimeRootPids>[0];
-  expect(conversationRuntimeRootPids(conv, rows, [], undefined, 'win32')).toEqual([101]);
+  expect(conversationRuntimeRootPids(conv, rows, [], undefined, 'win32')).toEqual([101, 103]);
 });

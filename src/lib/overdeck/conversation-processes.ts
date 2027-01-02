@@ -82,17 +82,22 @@ async function terminatePids(pids: number[]): Promise<void> {
     }
   }
 }
+/** A shell that runs a script: `bash <script>`, also in quotes, with options, or inside another command line. */
+const SHELL_BEFORE_SCRIPT = /(?:^|[\s"'\\/])(?:bash|sh|zsh)(?:\.exe)?["']?\s+(?:-\S+\s+)*["']?$/i;
+
 export function conversationRuntimeRootPids(conv: Conversation, rows: ProcessTableRow[], extraSessionIds: readonly string[] = [], serverPid?: number, platform: NodeJS.Platform = process.platform): number[] {
   // Git Bash may write the path of the launcher with either slash.
   const plain = (text: string) => (platform === 'win32' ? text.replaceAll('\\', '/') : text);
   const launcherScript = plain(join(getOverdeckHome(), 'conversations', conv.tmuxSession, 'launcher.sh'));
+  // An editor that has the launcher open names it too, and must live on.
+  const runsLauncher = (args: string) => args.split(launcherScript).slice(0, -1).some((before) => SHELL_BEFORE_SCRIPT.test(before));
   const sessionIds = new Set([conv.claudeSessionId, ...extraSessionIds].map((id) => id?.trim()).filter((id): id is string => !!id));
   const sessionNeedles = [...sessionIds].flatMap((id) => [`--resume ${id}`, `--session-id ${id}`]);
   return rows
     .filter((row) => {
       if (row.pid === process.pid) return false;
       if (serverPid !== undefined && row.pid === serverPid) return false;
-      if (plain(row.args).includes(launcherScript)) return true;
+      if (runsLauncher(plain(row.args))) return true;
       return sessionNeedles.some((needle) => row.args.includes(needle));
     })
     .map((row) => row.pid);
