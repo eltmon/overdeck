@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8319",
   "created": "2027-01-02T02:04:57.814Z",
-  "updated": "2027-01-02T02:26:38.873Z",
+  "updated": "2027-01-02T02:26:39.331Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "questions-failures.ac4": {
       "status": "completed",
       "doneAt": "2027-01-02T02:26:38.873Z"
+    },
+    "journeys": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8319",
+      "claimedAt": "2027-01-02T02:26:39.331Z"
     }
   }
 }
