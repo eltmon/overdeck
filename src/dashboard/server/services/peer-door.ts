@@ -50,6 +50,9 @@ interface PeerAnswer extends Record<string, unknown>, Pick<TeamAnswer, 'question
 /** The open questions of a session, as the agent asked them. */
 export type OpenQuestions = ReadonlyArray<{ readonly toolId: string; readonly questions: TeamAnswer['questions'] }>;
 
+/** A start, as the peer asked for it. */
+export type PeerStart = Pick<PeerRequest, 'act' | 'path' | 'target' | 'body'>;
+
 export interface PeerDoorDeps {
   ownerName(): Promise<string | null>;
   /** As the two message routes deliver, in the name of `credential`. Composer commands are refused. */
@@ -57,6 +60,10 @@ export interface PeerDoorDeps {
   openQuestions(agentId: string): Promise<OpenQuestions>;
   /** Exactly this question, or the code `decision-closed`. `answeredBy` is how the agent reads who answered. */
   answer(agentId: string, given: { readonly toolUseId: string; readonly answers: readonly string[] }, answeredBy: string): Promise<DoorAnswer>;
+  /** What is wrong with the body of a start, as its route says it. Null when it may wait. */
+  check(start: PeerStart): string | null;
+  /** Calls the handler of the route with the access that the peer has now. */
+  start(start: PeerStart, credential: DashboardCredential): Promise<DoorAnswer>;
 }
 
 /** A request that may wait, or the answer that it gets at once. */
@@ -129,21 +136,74 @@ async function prepareAnswer(request: HeldRequest, sent: Record<string, unknown>
   };
 }
 
+type StartAct = Exclude<HeldAct, 'message' | 'answer'>;
+
+/** `words` is the field that a model reads. An issue starts with the words of its plan. */
+const STARTS: Readonly<Record<StartAct, { readonly label: string; readonly words: string | null; sentence(issueId: string | null): string }>> = {
+  conversation: { label: 'New conversation', words: 'message', sentence: () => 'Start a conversation.' },
+  worker: { label: 'New worker', words: 'prompt', sentence: (issueId) => `Start a worker for ${issueId}.` },
+  'issue-start': { label: 'Start of an issue', words: null, sentence: (issueId) => `Start ${issueId}.` },
+  lane: { label: 'New lane', words: 'brief', sentence: () => 'Start a lane.' },
+};
+
+export const ONLY_HERE = "Another person's app can start work only on this computer, without files and without a wanted capability.";
+const ELSEWHERE_OR_FILES = ['machine', 'a2a', 'attachments', 'draftId'] as const;
+
+const textIn = (body: Record<string, unknown>, field: string | null): string | null => {
+  const value = field === null ? null : body[field];
+  return typeof value === 'string' ? value : null;
+};
+const issueOf = ({ act, target, body }: Pick<PeerStart, 'act' | 'target' | 'body'>): string | null =>
+  (act === 'issue-start' ? target : textIn(body, 'issueId'))?.toUpperCase() ?? null;
+
+/** The whole request for the owner to read. Every field is there, also one that Overdeck does not know. */
+export function startText(start: Pick<PeerStart, 'target' | 'body'> & { readonly act: StartAct }): string {
+  const { sentence, words } = STARTS[start.act];
+  const others = Object.entries(start.body)
+    .filter(([key, value]) => key !== words && value !== null && value !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`);
+  return [sentence(issueOf(start)), textIn(start.body, words)?.trim() ?? '', others.length === 0 ? '' : ['With:', ...others].join('\n')].filter((part) => part !== '').join('\n\n');
+}
+
+function prepareStart({ act, path, target }: HeldRequest & { readonly act: StartAct }, body: Record<string, unknown>, deps: PeerDoorDeps): Prepared | DoorAnswer {
+  if (ELSEWHERE_OR_FILES.some((field) => body[field] !== undefined && body[field] !== null)) return refused(400, ONLY_HERE);
+  const wrong = deps.check({ act, path, target, body });
+  if (wrong !== null) return refused(400, wrong);
+  const { label, words } = STARTS[act];
+  if (isCommand(textIn(body, words) ?? '')) return refused(400, NO_COMMAND);
+  return {
+    target, body, text: startText({ act, target, body }), label,
+    to: { issueId: issueOf({ act, target, body }), projectKey: textIn(body, act === 'lane' ? 'project' : 'projectKey') },
+  };
+}
+
+async function runStart(request: PeerRequest & { readonly act: StartAct }, as: ApprovedMessage, credential: DashboardCredential, deps: PeerDoorDeps): Promise<RunResult> {
+  const { act, path, target, peer, body } = request;
+  if (as.text !== startText(request)) return { ok: false, reason: 'A start cannot be edited here. Approve it unchanged, or decline it.' };
+  const { words } = STARTS[act];
+  const text = textIn(body, words);
+  const told = words === null || text === null ? body : { ...body, [words]: wordsFor(peer, { text, writer: as.writer }) };
+  const answer = await deps.start({ act, path, target, body: told }, credential);
+  return answer.status < 400 ? { ok: true } : { ok: false, reason: errorOf(answer) };
+}
+
 async function prepare(request: HeldRequest, body: Record<string, unknown>, deps: PeerDoorDeps): Promise<Prepared | DoorAnswer> {
   switch (request.act) {
     case 'message': return prepareMessage(request, body);
     case 'answer': return prepareAnswer(request, body, deps);
-    default: return refused(503, 'This dashboard cannot ask its owner for this yet.', 'gate-not-here');
+    default: return prepareStart({ ...request, act: request.act }, body, deps);
   }
 }
 
 async function run(request: PeerRequest, as: ApprovedMessage, credential: DashboardCredential, deps: PeerDoorDeps): Promise<RunResult> {
-  const { act, path, peer, target } = request;
-  if (act === 'answer' && target !== null) {
-    const { toolUseId, questions, answers } = request.body as PeerAnswer;
+  const { act, path, peer, target, body } = request;
+  if (act !== 'message' && act !== 'answer') return runStart({ ...request, act }, as, credential, deps);
+  if (target === null) throw new Error('a message and an answer name who gets them');
+  if (act === 'answer') {
+    const { toolUseId, questions, answers } = body as PeerAnswer;
     return giveApproved({ questions, answers }, as.text, (given) => deps.answer(target, { toolUseId, answers: given }, answeredBy(request, as.writer)));
   }
-  if (act !== 'message' || target === null) return { ok: false, reason: 'This Overdeck does not know this kind of request.' };
   const answer = await deps.message(path.startsWith('/api/agents/') ? { agent: target } : { conversation: target }, wordsFor(peer, as), credential);
   return answer.status < 400 ? { ok: true } : { ok: false, reason: errorOf(answer) };
 }

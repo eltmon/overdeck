@@ -16,7 +16,7 @@ const { closeOverdeckDatabase } = await import('../../../../lib/overdeck/infra.j
 const { sayPeerOwner } = await import('../../../../lib/overdeck/peer-owner-records.js');
 const { foreignPeerDecision } = await import('../../foreign-peer-fence.js');
 const { approvalGate: gate } = await import('../approval-gate.js');
-const { makePeerDoors } = await import('../peer-door.js');
+const { makePeerDoors, ONLY_HERE } = await import('../peer-door.js');
 type PeerDoorDeps = import('../peer-door.js').PeerDoorDeps;
 type DashboardCredential = import('../../routes/dashboard-auth.js').DashboardCredential;
 
@@ -34,7 +34,7 @@ const oldHome = process.env.OVERDECK_HOME;
 let home: string;
 let machine: DashboardCredential & { tokenId: string };
 let app: DashboardCredential & { tokenId: string };
-let doors: { [Key in 'message' | 'openQuestions' | 'answer']: ReturnType<typeof vi.fn<PeerDoorDeps[Key]>> };
+let doors: { [Key in 'message' | 'openQuestions' | 'answer' | 'check' | 'start']: ReturnType<typeof vi.fn<PeerDoorDeps[Key]>> };
 let peerDoors: ReturnType<typeof makePeerDoors>;
 let unregister: (() => void)[];
 
@@ -58,7 +58,7 @@ beforeEach(async () => {
   agent('agent-pan-1', { issueId: 'PAN-1', role: 'work' });
   agent('agent-pan-1-w1', { issueId: 'PAN-1', role: 'worker', parentId: 'conv-lead' });
   const done = async () => ({ status: 200, body: { success: true } });
-  doors = { message: vi.fn(done), openQuestions: vi.fn(async () => [DB]), answer: vi.fn(done) };
+  doors = { message: vi.fn(done), openQuestions: vi.fn(async () => [DB]), answer: vi.fn(done), check: vi.fn(() => null), start: vi.fn(done) };
   peerDoors = makePeerDoors({ ownerName: async () => 'ed', ...doors });
   unregister = peerDoors.doors.map((door) => gate.register(door));
 });
@@ -223,6 +223,53 @@ describe('an answer', () => {
   });
 });
 
+describe('a start', () => {
+  const ORIGIN = { gitOrigin: 'acme/app' };
+  const STARTS: [string, 'machine' | 'app', string, Record<string, unknown>, string][] = [
+    ['a conversation', 'machine', '/api/machines/work/conversations', { ...ORIGIN, message: 'Look at the logs', effort: null }, 'Start a conversation.\n\nLook at the logs\n\nWith:\ngitOrigin: acme/app'],
+    ['a conversation of an app', 'app', '/api/conversations', { message: 'Look', cwd: '/srv', bareContext: true }, 'Start a conversation.\n\nLook\n\nWith:\nbareContext: true\ncwd: /srv'],
+    ['a conversation without words', 'app', '/api/conversations', {}, 'Start a conversation.'],
+    ['a worker, with a field that nobody knows', 'app', '/api/fleet/workers', { issueId: 'pan-12', prompt: 'Fix it', surprise: { a: [1] } }, 'Start a worker for PAN-12.\n\nFix it\n\nWith:\nissueId: pan-12\nsurprise: {"a":[1]}'],
+    ['an issue', 'machine', '/api/machines/work/issues/PAN-12/start', { ...ORIGIN, model: 'm-1' }, 'Start PAN-12.\n\nWith:\ngitOrigin: acme/app\nmodel: m-1'],
+    ['a lane', 'app', '/api/lanes', { brief: 'Build it', role: 'builder', force: false }, 'Start a lane.\n\nBuild it\n\nWith:\nforce: false\nrole: builder'],
+  ];
+
+  it.each(STARTS)('ac1, ac2, ac3: of %s shows every field, and runs once after the yes', async (_case, kind, path, body, text) => {
+    const credential = kind === 'machine' ? machine : app;
+    expect((await ask(credential, path, body)).status).toBe(202);
+    expect(await waiting()).toMatchObject({ text, service: kind });
+    expect(doors.start).not.toHaveBeenCalled();
+    expect((await approve()).status).toBe(200);
+    expect(doors.start).toHaveBeenCalledExactlyOnceWith({ act: expect.any(String), path: path.replace('PAN-12', ':id'), target: path.includes('PAN-12') ? 'PAN-12' : null, body }, credential);
+  });
+
+  it('ac2: that was edited is rejected, and nothing starts', async () => {
+    await ask(app, '/api/fleet/workers', { issueId: 'PAN-12', prompt: 'Fix it' });
+    expect(await waiting()).toMatchObject({ target: expect.objectContaining({ issueId: 'PAN-12' }) });
+    expect(await approve({ text: 'Start a worker for PAN-12.\n\nFix it all' })).toMatchObject({ status: 502, body: { error: 'Not sent: A start cannot be edited here. Approve it unchanged, or decline it.' } });
+    expect(doors.start).not.toHaveBeenCalled();
+  });
+
+  it('shows the error of its handler, and waits again', async () => {
+    await ask(machine, '/api/machines/work/conversations', { ...ORIGIN, message: 'hi' });
+    doors.start.mockResolvedValueOnce({ status: 404, body: { error: 'desk has no project for acme/app' } });
+    expect(await approve()).toMatchObject({ status: 502, body: { error: 'Not sent: desk has no project for acme/app' } });
+    expect(await waiting()).toMatchObject({ status: 'waiting' });
+  });
+
+  it.each(['machine', 'a2a', 'attachments', 'draftId'])('ac4: with %s is refused at once', async (field) => {
+    expect(await ask(app, '/api/conversations', { message: 'hi', [field]: 'x' })).toEqual({ status: 400, body: { error: ONLY_HERE } });
+    expect(await entries()).toEqual([]);
+  });
+
+  it('ac4: that its route rejects, or that is a command, is refused at once', async () => {
+    doors.check.mockReturnValueOnce('role is required');
+    expect(await ask(app, '/api/lanes', { brief: 'x' })).toEqual({ status: 400, body: { error: 'role is required' } });
+    expect((await ask(app, '/api/conversations', { message: ' /pan reload' })).status).toBe(400);
+    expect(await entries()).toEqual([]);
+  });
+});
+
 describe('the access of the peer', () => {
   it('ac4: a message of a revoked peer is not delivered after the yes', async () => {
     await ask(app, TO_CONVERSATION, { message: 'hi' });
@@ -267,6 +314,14 @@ describe('the countdown', () => {
     gate.switchOn(PAGE, (await waiting()).id, { seconds: 5 });
     await afterSeconds(6);
     expect(doors.answer).toHaveBeenCalledExactlyOnceWith('agent-pan-1', expect.anything(), expect.stringMatching(/^Somebody else's app, Overdeck user token:.* who may not have read it,$/));
+  });
+
+  it('tells the model of a start that nobody may have read it, and changes nothing else', async () => {
+    await ask(app, '/api/fleet/workers', { issueId: 'PAN-12', prompt: 'Fix it', name: 'x' });
+    gate.switchOn(PAGE, (await waiting()).id, { seconds: 5 });
+    await afterSeconds(6);
+    const [[start]] = doors.start.mock.calls as [[{ body: Record<string, unknown> }]];
+    expect(start.body).toEqual({ issueId: 'PAN-12', name: 'x', prompt: expect.stringMatching(/^This message is from an app of somebody else: .*may not have read it\.\n\nFix it$/) });
   });
 
   it('ac4: delivers nothing of a peer that was revoked meanwhile', async () => {

@@ -1,7 +1,7 @@
 ---
 title: "To approve: messages of other people wait for you"
 sidebarTitle: "To approve"
-description: "What somebody else writes to Overdeck in Slack, Google Chat, Linear, GitHub, Jira or Rally, in a shared session or as a team member waits in a list until you approve, edit or decline it, or until a countdown that you switched on for its writer ends. No model reads it before that. What Overdeck writes to a chat goes out at once, unless you choose to see it first."
+description: "What somebody else writes to Overdeck in Slack, Google Chat, Linear, GitHub, Jira or Rally, in a shared session, as a team member or through a machine or app of their own waits in a list until you approve, edit or decline it, or until a countdown that you switched on for its writer ends. No model reads it before that. What Overdeck writes to a chat goes out at once, unless you choose to see it first."
 ---
 
 # To approve
@@ -10,11 +10,11 @@ When you let other people write to your Overdeck, their messages do not start wo
 
 **[Messages of Overdeck go out at once](#messages-of-overdeck-go-out-at-once).** What it writes to Slack, Google Chat and other connected chats does not wait here, and neither do its files. The list holds them only when you [choose to see them first](#see-them-before-they-go-out), or ask to see [one answer](#show-me-the-answer-first).
 
-The list is beside **Needs you** in the top bar, and it is on **Home** on the phone and in the Overdeck app. It has its own number. It is there while a message waits, or while somebody else may write to you: a person on the allowlist of a Slack workspace, a Google Chat account or a Linear workspace, on the list of a Telegram or Discord bot, of a Feishu or Lark app or of Messages, on the list of a Jira trigger, or in `allowed_users` for Rally. A conversation that you share and a teammate with access to your dashboard count too. GitHub has no such list, so there the first waiting request brings the button. If nobody but you can write, you see it only while something waits.
+The list is beside **Needs you** in the top bar, and it is on **Home** on the phone and in the Overdeck app. It has its own number. It is there while a message waits, or while somebody else may write to you: a person on the allowlist of a Slack workspace, a Google Chat account or a Linear workspace, on the list of a Telegram or Discord bot, of a Feishu or Lark app or of Messages, on the list of a Jira trigger, or in `allowed_users` for Rally. A conversation that you share, a teammate with access to your dashboard, and a linked machine or connected app that belongs to somebody else count too. GitHub has no such list, so there the first waiting request brings the button. If nobody but you can write, you see it only while something waits.
 
 ## Which ways wait
 
-**Not every way into Overdeck waits yet.** Before you let somebody write, look here:
+This is who waits, and who counts as you:
 
 | Way | A message of somebody else | Who counts as you |
 | --- | --- | --- |
@@ -28,9 +28,9 @@ The list is beside **Needs you** in the top bar, and it is on **Home** on the ph
 | [Rally](/configuration/issue-trackers#delegate-from-a-rally-discussion) | **Waits** for you | The user of the Rally API key |
 | Guests of a [shared session](/configuration/shared-sessions#when-a-guest-sends-a-prompt) | **Waits** for you | The GitHub account that shares the session |
 | [Team members](/configuration/shared-sessions#teammates-on-your-dashboard) on your dashboard | **Waits** for you | You, signed in to this dashboard |
-| [Linked machines](/configuration/linked-machines) and connected apps | Does **not** wait yet | |
+| [Linked machines](/configuration/linked-machines#a-machine-of-somebody-else) and connected apps that **belong to somebody else** | Messages, answers and starts **wait** for you | Each machine and app that belongs to you, or that is **Not set** |
 
-Linked machines and apps follow in [#7886](https://github.com/eltmon/overdeck/issues/7886).
+**You say whose a machine or an app is.** Choose **Belongs to** on its row in **Settings → Anywhere**. Overdeck cannot know it by itself, so one that is **Not set** works as yours and does not wait. One that belongs to somebody else can still read what its access allows. It cannot open a terminal. See [a request of a machine or an app](#a-request-of-a-machine-or-an-app).
 
 **Your own messages never wait.** Overdeck knows you by your id in each service, not by your name. If it cannot tell who the owner is, everybody waits, you too.
 
@@ -48,6 +48,7 @@ Everybody except you waits. You can choose a person whose messages [go on after 
 - **The text of an issue that you start.** An approved message that names an issue also lets the agent read that issue. The card says so. On a computer, click the issue on the card to open it in the [issue drawer](/features/dashboard-views#issue-drawer-and-full-issue-view); the button beside it opens the tracker.
 - **Comments that an agent reads itself.** While an agent works on an issue, it can read the comments there with its own tools. Overdeck cannot hold those back. It holds back only [what it gives to the agent itself](#when-an-agent-starts-on-the-same-issue).
 - **[Webhooks](/configuration/triggers).** You made the address and its instruction yourself.
+- **The report of a task that your agent gave to a [connected bot](/configuration/bots).** Your agent asked for it and waits for it. It gets the report marked as text of somebody else.
 
 ## Decide
 
@@ -135,10 +136,21 @@ An agent asks a question, and a teammate answers it on `/team`. The card shows t
 
 Until you approve, the question stays open, so you can answer it yourself.
 
+### A request of a machine or an app
+
+A linked machine or a connected app that [belongs to somebody else](/configuration/linked-machines#a-machine-of-somebody-else) can ask for three things, and each waits here:
+
+- **A message** to a conversation or an agent. You can edit it.
+- **An answer to a question of an agent.** The card shows the question beside the answer. The agent reads that the machine or app of somebody else answered and that you approved it. If the question was answered or withdrawn before you approve, the answer is not used, and the list says so.
+- **A start** of a conversation, a worker, an issue or a lane. The card shows the words and every other field of the request, also one that Overdeck does not know. You can approve it unchanged or decline it, but not edit it. It starts on this computer with the access that the machine or app has at that moment.
+
+A start that names another computer, an external agent, files or a wanted capability is refused at once, and so is a text that starts with `/`. If you unlink the machine or revoke the app, nothing that it sent is delivered any more.
+
 ### What the writer reads
 
 - **A shared session:** a line under the prompt box of the guest for each prompt that waits and for the last one that ended, also after they connect again.
 - **A team member:** a list **Your messages** on `/team`, with what waits and the last five that ended.
+- **A machine or an app of somebody else:** the answer to its request, which says that the request waits for you. Overdeck tells it nothing later.
 
 In a chat or tracker, the writer reads "Your message waits for Ed's approval. No model has read it." When you approve, or a countdown ends, Overdeck posts nothing about that. What becomes of the line depends on the service:
 
