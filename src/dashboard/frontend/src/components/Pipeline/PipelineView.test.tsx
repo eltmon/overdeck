@@ -281,10 +281,7 @@ describe('PipelineView', () => {
     const workPhase = phaseScope(container, 'building');
 
     expect(
-      within(workPhase)
-        .getAllByRole('button')
-        .filter((row) => row.getAttribute('data-component') === 'issue-row')
-        .map((row) => row.getAttribute('data-issue-id')),
+      [...workPhase.querySelectorAll('[data-component="issue-row"]')].map((row) => row.getAttribute('data-issue-id')),
     ).toEqual(['PAN-6', 'PAN-7', 'PAN-2']);
   });
 
