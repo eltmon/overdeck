@@ -4,12 +4,15 @@
  * message in "To approve"; here the owner changes the seconds, removes a person, or pauses all of them. Names are
  * third-party text and render as React text only.
  *
- * Above both stands the one setting of PAN-8465: whether the owner sees messages of Overdeck before they go out. It is
+ * The third list is no countdown (PAN-8477): who may ask for work in a connected channel or space. It names everybody who
+ * wrote there, because a message that went on by itself leaves no card to switch it on at.
+ *
+ * Above the lists stands the one setting of PAN-8465: whether the owner sees messages of Overdeck before they go out. It is
  * off by default, and the second list is there only while it is on, because else those messages go out at once.
  */
 import { type ReactNode, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AUTOMATIC_SECONDS, type MessageService, settingsPlaceLabel } from '@overdeck/contracts';
+import { AUTOMATIC_SECONDS, mayStartWorkLabel, type MessageService, settingsPlaceLabel, type ToApproveAsker } from '@overdeck/contracts';
 
 import { automaticSecondsOf, changePeople, SERVICE_LABELS, SHOW_FIRST_LABEL, useToApprove, type PeopleChange } from '../../../lib/toApprove';
 import { TO_APPROVE_QUERY_KEY } from '../../../lib/watchedFeedKeys';
@@ -32,8 +35,25 @@ interface Rule {
   readonly since: string;
 }
 
+interface PersonProps extends Pick<Rule, 'service' | 'personId' | 'personName' | 'placeLabel'> {
+  /** Null: it is not switched on. */
+  readonly since: string | null;
+}
+
+function Person({ service, personId, personName, placeLabel, since }: PersonProps) {
+  return (
+    <div className="min-w-0">
+      <p className="break-words text-sm text-foreground">{personName ?? personId} <span className="text-xs text-muted-foreground">· {SERVICE_LABELS[service]}{placeLabel !== null && ` · ${placeLabel}`}</span></p>
+      <p className="break-words text-xs text-muted-foreground">
+        <span className="break-all font-mono-ui">{personId}</span>
+        {since !== null && <>{' · Switched on '}<time dateTime={since}>{new Date(since).toLocaleDateString(undefined, DAY)}</time></>}
+      </p>
+    </div>
+  );
+}
+
 function RuleRow({ rule, busy, onChange }: { rule: Rule; busy: boolean; onChange(change: PeopleChange): void }) {
-  const { id, service, personId, personName, placeLabel, seconds, since } = rule;
+  const { id, personId, personName, placeLabel, seconds } = rule;
   const [typed, setTyped] = useState(String(seconds));
   const person = personName ?? personId;
   // The same person can stand in both lists, and in the second one once for each place.
@@ -41,14 +61,7 @@ function RuleRow({ rule, busy, onChange }: { rule: Rule; busy: boolean; onChange
   const wanted = automaticSecondsOf(typed);
   return (
     <li data-testid="automatic-person" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg px-4 py-2">
-      <div className="min-w-0">
-        <p className="break-words text-sm text-foreground">{person} <span className="text-xs text-muted-foreground">· {SERVICE_LABELS[service]}{placeLabel !== null && ` · ${placeLabel}`}</span></p>
-        <p className="break-words text-xs text-muted-foreground">
-          <span className="break-all font-mono-ui">{personId}</span>
-          {' · Switched on '}
-          <time dateTime={since}>{new Date(since).toLocaleDateString(undefined, DAY)}</time>
-        </p>
-      </div>
+      <Person {...rule} />
       <form
         className="flex items-center gap-2 max-sm:[&_button]:min-h-touch"
         onSubmit={(event) => {
@@ -105,12 +118,43 @@ function RuleList({ title, rules, empty, busy, children, onChange }: RuleListPro
   );
 }
 
+const WORK_TITLE = 'They may ask for work';
+
+/** Who may ask for work. It has no countdown, so the pause and the setting above change nothing here. */
+function WorkList({ askers, busy, onChange }: { askers: readonly ToApproveAsker[]; busy: boolean; onChange(change: PeopleChange): void }) {
+  return (
+    <section aria-label={WORK_TITLE} className="py-1">
+      <h4 className="px-4 text-xs font-medium text-foreground">{WORK_TITLE}</h4>
+      <p className="px-4 pb-1 text-xs text-muted-foreground">
+        In a connected channel or space, Overdeck starts what these people ask for about the project of the conversation, without asking you first. Spending money, deletions, settings, secrets and other projects still need you.
+      </p>
+      {askers.length === 0
+        ? <p className={TEXT}>Nobody else has written in a connected channel or space yet.</p>
+        : (
+          <ul aria-label={WORK_TITLE} className="divide-y divide-border">
+            {askers.map((asker) => (
+              <li key={asker.key} data-testid="work-person" className="flex items-center justify-between gap-4 rounded-lg px-4 py-2 max-sm:min-h-touch">
+                <Person {...asker} />
+                <Toggle
+                  ariaLabel={mayStartWorkLabel(asker.personName ?? asker.personId, asker.placeLabel)}
+                  checked={asker.since !== null}
+                  disabled={busy}
+                  onChange={(mayStartWork) => onChange({ asker: asker.key, mayStartWork })}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+    </section>
+  );
+}
+
 export function AutomaticApprovalPanel() {
   const queryClient = useQueryClient();
   const { feed, loaded, query } = useToApprove();
   const [isBusy, setIsBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const { people, recipients, paused = false, showFirst } = feed;
+  const { people, recipients, askers, paused = false, showFirst } = feed;
 
   const change = async (wanted: PeopleChange) => {
     setIsBusy(true);
@@ -174,6 +218,7 @@ export function AutomaticApprovalPanel() {
                   Answers with files, and messages that a conversation prepared, go out to these people after a countdown, unless you stop them in To approve. Everybody in the place can read them.
                 </RuleList>
               )}
+              {askers !== undefined && <WorkList askers={askers} busy={isBusy} onChange={(wanted) => void change(wanted)} />}
             </>
           )}
     </div>

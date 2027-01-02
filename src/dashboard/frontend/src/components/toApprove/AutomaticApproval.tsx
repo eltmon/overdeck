@@ -2,9 +2,10 @@
  * Automatic approval on a card of "To approve" (PAN-8246): the switch for the writer, whose messages then go on by
  * themselves, and the countdown of this message. The machine counts; the page only shows the time that is left.
  * `OutgoingApproval.tsx` uses the same switch and countdown for messages of Overdeck (PAN-8410).
+ * `WorkSwitch` is no countdown: it says what the writer may ask for in this place (PAN-8477).
  */
 import { type ReactNode, useId, useState } from 'react';
-import { AUTOMATIC_SECONDS, countdownWords } from '@overdeck/contracts';
+import { AUTOMATIC_SECONDS, countdownWords, mayStartWorkLabel } from '@overdeck/contracts';
 
 import { useNow } from '../../hooks/useNow';
 import { automaticSecondsOf, keepKeys, SERVICE_LABELS, writerOf, type ToApproveEntry } from '../../lib/toApprove';
@@ -164,6 +165,33 @@ export function AutomaticApproval({ entry, paused, disabled, onSwitchOn, onRemov
         onRemove={onRemove}
       />
       <p className="break-words">{whereItHolds(entry)}</p>
+    </div>
+  );
+}
+
+export interface WorkSwitchProps {
+  readonly entry: ToApproveEntry;
+  readonly disabled: boolean;
+  onChange(asker: string, mayStartWork: boolean): void;
+}
+
+/** Nothing for a message that goes anywhere but to the conversation of its connected place. */
+export function WorkSwitch({ entry, disabled, onChange }: WorkSwitchProps) {
+  const { work } = entry;
+  if (!work) return null;
+  return (
+    <div data-testid="to-approve-work" className="space-y-1 text-xs text-muted-foreground">
+      <label className="flex items-start gap-2 text-foreground">
+        <input
+          type="checkbox"
+          checked={work.on}
+          disabled={disabled}
+          onChange={() => onChange(work.key, !work.on)}
+          className="h-4 w-4 shrink-0 accent-primary max-sm:my-3.5"
+        />
+        <span className="flex min-w-0 flex-1 items-center max-sm:min-h-touch"><span className="min-w-0 break-words max-sm:py-2">{mayStartWorkLabel(writerOf(entry), work.placeLabel)}</span></span>
+      </label>
+      <p className="break-words">Spending money, deletions, settings, secrets and work outside the project still need you.</p>
     </div>
   );
 }
