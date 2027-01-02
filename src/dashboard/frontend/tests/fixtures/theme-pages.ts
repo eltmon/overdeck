@@ -258,8 +258,6 @@ async function openWorkBoard(page: Page, baseUrl: string, mode: Mode): Promise<v
   await page.getByRole('button', { name: 'Later', exact: true }).click({ timeout: 30_000 });
   await expect(page.getByTestId('issue-card-PAN-201')).toBeVisible({ timeout: 30_000 });
   await delayedSign(page);
-  // The full top bar hides these while a wider sign of the loading page stands in it (`barFit.ts`).
-  await expect(page.getByTestId('topbar-quiet-controls')).toBeVisible();
 }
 
 export const THEME_PAGES: readonly ThemePage[] = [
@@ -497,11 +495,17 @@ export const UNPROBED: ReadonlyArray<{ file: string; site: string; reason: strin
   { file: 'components/tts/TtsControl.tsx', site: 'mute button', reason: 'Shown only while speech is on; the seed has it off.' },
 ];
 
-/** Sets the theme and mode on `<html>`, as the app does. */
+/**
+ * Sets the theme and mode on `<html>`, as the app does, and waits for the theme's font. Until it is loaded the
+ * page is drawn in a font of the machine, and a wider one makes the top bar hide buttons (`barFit.ts`).
+ */
 export async function setLook(page: Page, theme: string, dark: boolean): Promise<void> {
-  await page.evaluate(([name, isDark]) => {
+  await page.evaluate(async ([name, isDark]) => {
     document.documentElement.dataset.theme = name;
     document.documentElement.classList.toggle('dark', isDark);
+    document.body.getBoundingClientRect(); // the layout asks for the font
+    await document.fonts.ready;
+    await new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
   }, [theme, dark] as const);
 }
 
