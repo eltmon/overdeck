@@ -96,6 +96,44 @@ describe('the switch for a writer', () => {
   });
 });
 
+describe('the switch for work (PAN-8477)', () => {
+  const WORK = { key: 'tie-1|U-MIA', placeLabel: '#web', on: false } as const;
+  const LABEL = 'Overdeck may start work that Mia asks for in #web';
+  const work = () => screen.getByRole('checkbox', { name: LABEL });
+
+  it('sends the key of the writer, and changes neither the other box nor the text that was typed', async () => {
+    const { sent } = await show(feedOf(entry({ service: 'slack', automatic: NO_RULE, work: WORK })));
+    await click('Edit');
+    fireEvent.change(screen.getByRole('textbox', { name: /^The text that Overdeck gets/ }), { target: { value: 'my own words' } });
+    expect(work()).not.toBeChecked();
+    fireEvent.click(work());
+    await settle();
+    expect(work()).toBeChecked();
+    expect(box()).not.toBeChecked();
+    expect(screen.getByRole('textbox', { name: /^The text that Overdeck gets/ })).toHaveValue('my own words');
+    expect(screen.getByTestId('to-approve-work')).toHaveTextContent('Spending money, deletions, settings, secrets and work outside the project still need you.');
+    fireEvent.click(work());
+    await settle();
+    expect(work()).not.toBeChecked();
+    const path = '/api/to-approve/people';
+    expect(sent).toEqual([{ path, body: { asker: WORK.key, mayStartWork: true } }, { path, body: { asker: WORK.key, mayStartWork: false } }]);
+  });
+
+  it('is there without a countdown, and says why a change did not work', async () => {
+    await show(feedOf(entry({ work: WORK })), () => Response.json({ error: 'The place is not connected any more.' }, { status: 404 }));
+    fireEvent.click(work());
+    await settle();
+    expect(screen.getByRole('alert')).toHaveTextContent('The place is not connected any more.');
+    expect(work()).not.toBeChecked();
+  });
+
+  it('is not there when the machine names none, as for an answer', async () => {
+    await show(feedOf(entry({ id: 'a', kind: 'answer' }), entry({ id: 'b', automatic: NO_RULE })));
+    expect(screen.getAllByTestId('to-approve-card')).toHaveLength(2);
+    expect(screen.queryByTestId('to-approve-work')).toBeNull();
+  });
+});
+
 describe('the countdown on the card', () => {
   it('shows the seconds that are left, and says it only once to a screen reader', async () => {
     await show(feedOf(counting(30)));

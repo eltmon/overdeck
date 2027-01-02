@@ -9,10 +9,8 @@
  * limit needs sudo, so the fix is always printed for the operator — never
  * executed.
  */
-import { promises as fsp } from 'fs';
-import { join } from 'path';
-
 import { sampleInotify, type InotifySample } from '../../lib/system-health/inotify.js';
+import { readPersistedInotifyWatchLimit } from '../../lib/system-health/watch-limit.js';
 
 // Structurally identical to doctor.ts's CheckResult; re-declared (like
 // doctor-state-worktree.ts) because importing it would create a module cycle.
@@ -27,45 +25,6 @@ const INOTIFY_WARNING_PERCENT = 80;
 const INOTIFY_CRITICAL_PERCENT = 90;
 const INOTIFY_PERSIST_FIX =
   "echo 'fs.inotify.max_user_watches = 2097152' | sudo tee /etc/sysctl.d/99-inotify.conf && sudo sysctl --system";
-
-/**
- * Resolves the persisted fs.inotify.max_user_watches the way systemd-sysctl
- * does: /usr/lib/sysctl.d < /run/sysctl.d < /etc/sysctl.d (same basename in a
- * higher-precedence dir masks the lower), files applied in sorted order with
- * the last match winning, and /etc/sysctl.conf applied last of all.
- */
-export async function readPersistedInotifyWatchLimit(): Promise<number | null> {
-  const dirsByPrecedence = ['/usr/lib/sysctl.d', '/run/sysctl.d', '/etc/sysctl.d'];
-  const fileByBasename = new Map<string, string>();
-  for (const dir of dirsByPrecedence) {
-    let entries: string[];
-    try {
-      entries = await fsp.readdir(dir);
-    } catch {
-      continue;
-    }
-    for (const entry of entries) {
-      if (entry.endsWith('.conf')) fileByBasename.set(entry, join(dir, entry));
-    }
-  }
-  const files = [...fileByBasename.keys()].sort().map((name) => fileByBasename.get(name)!);
-  files.push('/etc/sysctl.conf');
-
-  let persisted: number | null = null;
-  for (const file of files) {
-    let content: string;
-    try {
-      content = await fsp.readFile(file, 'utf-8');
-    } catch {
-      continue;
-    }
-    for (const line of content.split('\n')) {
-      const match = line.match(/^\s*fs\.inotify\.max_user_watches\s*=\s*(\d+)\s*$/);
-      if (match) persisted = Number(match[1]);
-    }
-  }
-  return persisted;
-}
 
 export interface InotifyDoctorDeps {
   platform: NodeJS.Platform;

@@ -163,7 +163,8 @@ async function open({ answers = {}, store = {}, secureUrl, tab = 'home' }: Parti
   await act(() => new Promise((resolve) => { setTimeout(resolve, 20); }));
   // Every answer was read: a strip is not away because its answer failed.
   expect(client.getQueryCache().getAll().filter((query) => query.state.status !== 'success').map((query) => query.queryKey)).toEqual(
-    secureUrl ? [] : [['https-address', null]],
+    // Two queries that wait for a reason to ask: the window of the file-watcher limit, and the HTTPS address.
+    [['setup-terminal-watch', undefined, undefined], ...(secureUrl ? [] : [['https-address', null]])],
   );
 
   // Everything before the bar, in the row of notices and outside it.

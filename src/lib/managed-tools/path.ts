@@ -30,7 +30,7 @@ export function managedToolsPathDirs(platform: NodeJS.Platform = process.platfor
   const binDir = managedToolsBinDir(home);
   if (platform !== 'win32') return [binDir];
   // `tools/bin/git` is the root of Git for Windows, because its Git Bash must lie in `<root>/bin`.
-  return [join(binDir, 'git', 'cmd'), join(binDir, 'node'), join(binDir, 'herdr'), join(binDir, 'gh')];
+  return [join(binDir, 'git', 'cmd'), ...['node', 'herdr', 'gh', 'ollama'].map((tool) => join(binDir, tool))];
 }
 
 export const pathDelimiter = (platform: NodeJS.Platform): string => (platform === 'win32' ? ';' : ':');

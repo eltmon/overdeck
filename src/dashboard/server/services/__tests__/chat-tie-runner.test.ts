@@ -189,7 +189,7 @@ function open(): void {
   });
   runner?.stop();
   status = new ChatStatusLines({ path: () => join(dir, 'chat-status-lines.json'), now: () => clock });
-  runner = new ChatTieRunner({ ties, doors, files, status, reactions: { startsWhen: (...sign) => void signs.push(sign) }, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, keepAnswer: (from, answer, text, why) => { mixed.push({ from, answer, text }); facts.push(why); return keepsMixed; }, keepPrepared: () => 'waits', sendPrepared: async () => null, showFirst: () => looked, looksFirst: () => looked, forgetPlace: (...place) => { rulesEnded.push(place); }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
+  runner = new ChatTieRunner({ ties, doors, files, status, reactions: { startsWhen: (...sign) => void signs.push(sign) }, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, keepAnswer: (from, answer, text, why) => { mixed.push({ from, answer, text }); facts.push(why); return keepsMixed; }, keepPrepared: () => 'waits', sendPrepared: async () => null, showFirst: () => looked, looksFirst: () => looked, mayStartWork: () => false, forgetPlace: (...place) => { rulesEnded.push(place); }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
 }
 
 function register(): void {

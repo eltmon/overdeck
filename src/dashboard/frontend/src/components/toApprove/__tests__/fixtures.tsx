@@ -56,6 +56,7 @@ export function machine(feed: ToApproveFeed, answer: (path: string, body: Record
     const refused = answer(path, body);
     if (refused) return refused;
     if (path.endsWith('/notice-seen')) state.feed = { ...state.feed, noticeSeen: true };
+    else if ('asker' in body) state.feed = { ...state.feed, entries: state.feed.entries.map((entry) => (entry.work?.key === body['asker'] ? { ...entry, work: { ...entry.work!, on: body['mayStartWork'] as boolean } } : entry)) };
     else if (path.endsWith('/people')) state.feed = { ...state.feed, entries: state.feed.entries.map((entry) => ({ ...entry, automatic: NO_RULE })) };
     else if (/\/(automatic|hold|answer-first)$/.test(path)) {
       state.feed = { ...state.feed, entries: state.feed.entries.map((entry) => (path.includes(`/${entry.id}/`) ? adjusted(entry, path.split('/').at(-1)!, body) : entry)) };

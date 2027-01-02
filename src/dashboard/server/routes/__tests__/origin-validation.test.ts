@@ -58,6 +58,11 @@ describe('getTrustedOrigins', () => {
     }
   });
 
+  it('refuses a write from a page that was opened from a file, whose origin is null (PAN-8319)', () => {
+    makeHome();
+    expect(validateOriginHeaders({ origin: 'null' }, 'POST')).toEqual({ ok: false, error: 'Invalid origin' });
+  });
+
   it('names the HTTPS address only when Traefik fronts this server (PAN-7164)', () => {
     makeHome('traefik:\n  enabled: true\n  domain: deck.example\n');
     expect(localHttpsOrigin()).toBe('https://deck.example');

@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getOllamaInstallGuidance, setupOllamaForInstall } from '../install-ollama.js';
+import type { ManagedToolDeps, ManagedToolResult } from '../../../lib/managed-tools/install.js';
+import { setupOllamaForInstall } from '../install-ollama.js';
+
+const SETTINGS = 'Settings → Providers → Ollama';
 
 function makeSpinner() {
   return {
+    text: '',
     info: vi.fn(),
     warn: vi.fn(),
     start: vi.fn(),
@@ -12,22 +16,14 @@ function makeSpinner() {
 }
 
 function allMessages(spinner: ReturnType<typeof makeSpinner>): string {
-  return Object.values(spinner)
+  return [spinner.info, spinner.warn, spinner.start, spinner.succeed]
     .flatMap((fn) => fn.mock.calls.map((call) => String(call[0])))
     .join('\n');
 }
 
-describe('getOllamaInstallGuidance', () => {
-  it('names the right installer per platform and never runs one', () => {
-    expect(getOllamaInstallGuidance('darwin')).toContain('brew install ollama');
-    expect(getOllamaInstallGuidance('linux')).toContain('https://ollama.com/install.sh');
-    expect(getOllamaInstallGuidance('wsl')).toContain('https://ollama.com/install.sh');
-    expect(getOllamaInstallGuidance('win32')).toContain('ollama.com/download/windows');
-  });
-});
-
 describe('setupOllamaForInstall', () => {
   let spinner: ReturnType<typeof makeSpinner>;
+  const downloadSize = async () => 0;
   let detectInstalled: ReturnType<typeof vi.fn>;
   let confirmPull: ReturnType<typeof vi.fn>;
   let pullModel: ReturnType<typeof vi.fn>;
@@ -42,8 +38,8 @@ describe('setupOllamaForInstall', () => {
   it('does nothing but say so when --skip-ollama is passed', async () => {
     await setupOllamaForInstall({
       skip: true,
-      platform: 'linux',
       spinner,
+      downloadSize,
       isTty: true,
       detectInstalled,
       confirmPull,
@@ -55,27 +51,10 @@ describe('setupOllamaForInstall', () => {
     expect(pullModel).not.toHaveBeenCalled();
   });
 
-  it('prints platform guidance and never pulls when Ollama is missing', async () => {
-    detectInstalled.mockResolvedValue(false);
-
-    await setupOllamaForInstall({
-      platform: 'darwin',
-      spinner,
-      isTty: true,
-      detectInstalled,
-      confirmPull,
-      pullModel,
-    });
-
-    expect(spinner.warn).toHaveBeenCalledWith(expect.stringContaining('brew install ollama'));
-    expect(confirmPull).not.toHaveBeenCalled();
-    expect(pullModel).not.toHaveBeenCalled();
-  });
-
   it('pulls gemma4:12b when an operator on a TTY confirms', async () => {
     await setupOllamaForInstall({
-      platform: 'linux',
       spinner,
+      downloadSize,
       isTty: true,
       detectInstalled,
       confirmPull,
@@ -92,10 +71,10 @@ describe('setupOllamaForInstall', () => {
     // surface may call it recommended for agent work. This has to stay in step with
     // configuration/local-models.mdx and sync-sources/skills/pan-install/SKILL.md.
     await setupOllamaForInstall({
-      platform: 'linux', spinner, isTty: false, detectInstalled, confirmPull, pullModel,
+      spinner, downloadSize, isTty: false, detectInstalled, confirmPull, pullModel,
     });
     await setupOllamaForInstall({
-      platform: 'linux', spinner, isTty: true, detectInstalled, confirmPull, pullModel,
+      spinner, downloadSize, isTty: true, detectInstalled, confirmPull, pullModel,
     });
 
     const said = allMessages(spinner).toLowerCase();
@@ -107,8 +86,8 @@ describe('setupOllamaForInstall', () => {
     confirmPull.mockResolvedValue(false);
 
     await setupOllamaForInstall({
-      platform: 'linux',
       spinner,
+      downloadSize,
       isTty: true,
       detectInstalled,
       confirmPull,
@@ -117,12 +96,13 @@ describe('setupOllamaForInstall', () => {
 
     expect(pullModel).not.toHaveBeenCalled();
     expect(allMessages(spinner)).toContain('ollama pull gemma4:12b');
+    expect(allMessages(spinner)).toContain(SETTINGS);
   });
 
-  it('never prompts without a TTY; it prints the command instead', async () => {
+  it('never prompts without a TTY; it says how to get one instead', async () => {
     await setupOllamaForInstall({
-      platform: 'linux',
       spinner,
+      downloadSize,
       isTty: false,
       detectInstalled,
       confirmPull,
@@ -138,8 +118,8 @@ describe('setupOllamaForInstall', () => {
     pullModel.mockImplementation(() => { throw new Error('network down'); });
 
     await expect(setupOllamaForInstall({
-      platform: 'linux',
       spinner,
+      downloadSize,
       isTty: true,
       detectInstalled,
       confirmPull,
@@ -147,5 +127,79 @@ describe('setupOllamaForInstall', () => {
     })).resolves.toBeUndefined();
 
     expect(spinner.warn).toHaveBeenCalledWith(expect.stringContaining('Could not pull gemma4:12b'));
+  });
+});
+
+describe('setupOllamaForInstall without a good Ollama', () => {
+  const SIZE = 1_757_318_934;
+  const INSTALLED: ManagedToolResult = { status: 'installed', path: '/od/tools/bin/ollama', message: 'Ollama 0.40.26 is installed.' };
+  let spinner: ReturnType<typeof makeSpinner>;
+  const confirmInstall = vi.fn<(bytes: number) => Promise<boolean>>();
+  const installOllama = vi.fn<(deps: Pick<ManagedToolDeps, 'onProgress'>) => Promise<ManagedToolResult>>();
+  const confirmPull = vi.fn<(model: string) => Promise<boolean>>();
+  const pullModel = vi.fn<(model: string) => Promise<void>>();
+  const setup = (over: Partial<Parameters<typeof setupOllamaForInstall>[0]> = {}) => setupOllamaForInstall({
+    spinner, isTty: true, downloadSize: async () => SIZE, detectInstalled: async () => false,
+    confirmInstall, installOllama, confirmPull, pullModel, ...over,
+  });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    spinner = makeSpinner();
+    confirmInstall.mockResolvedValue(true);
+    installOllama.mockResolvedValue(INSTALLED);
+    confirmPull.mockResolvedValue(false);
+  });
+
+  it('a yes downloads it, shows how far it is, and goes on with the question about the model', async () => {
+    const texts: string[] = [];
+    installOllama.mockImplementation(async ({ onProgress }) => {
+      for (const received of [SIZE * 0.425, SIZE]) {
+        onProgress?.(received, SIZE);
+        texts.push(spinner.text);
+      }
+      return INSTALLED;
+    });
+    await setup();
+    expect(confirmInstall).toHaveBeenCalledWith(SIZE);
+    expect(texts).toEqual(['Downloading Ollama: 42 %', 'Unpacking Ollama...']);
+    expect(spinner.succeed).toHaveBeenCalledWith(INSTALLED.message);
+    expect(confirmPull).toHaveBeenCalledWith('gemma4:12b');
+  });
+
+  it('a no installs nothing', async () => {
+    confirmInstall.mockResolvedValue(false);
+    await setup();
+    expect(installOllama).not.toHaveBeenCalled();
+    expect(confirmPull).not.toHaveBeenCalled();
+    expect(allMessages(spinner)).toBe(`Skipped Ollama. You can install it later in ${SETTINGS}.`);
+  });
+
+  it('without a terminal nothing is downloaded', async () => {
+    await setup({ isTty: false });
+    expect(confirmInstall).not.toHaveBeenCalled();
+    expect(installOllama).not.toHaveBeenCalled();
+    expect(allMessages(spinner)).toBe(`Skipped Ollama. You can install it later in ${SETTINGS}.`);
+  });
+
+  it('a failed download warns and goes on', async () => {
+    installOllama.mockResolvedValue({ status: 'failed', message: 'Overdeck could not get Ollama 0.40.26: fetch failed', error: new Error('fetch failed') });
+    await expect(setup()).resolves.toBeUndefined();
+    expect(spinner.warn).toHaveBeenCalledWith(`Overdeck could not get Ollama 0.40.26: fetch failed. You can try again in ${SETTINGS}.`);
+    expect(confirmPull).not.toHaveBeenCalled();
+  });
+
+  it('links a copy that is not on the PATH without a question', async () => {
+    await setup({ downloadSize: async () => 0 });
+    expect(confirmInstall).not.toHaveBeenCalled();
+    expect(installOllama).toHaveBeenCalledOnce();
+    expect(confirmPull).toHaveBeenCalledOnce();
+  });
+
+  it('says that there is no build for this computer', async () => {
+    const message = 'Overdeck has no Ollama build for linux-riscv64.';
+    installOllama.mockResolvedValue({ status: 'unsupported', message });
+    await setup({ downloadSize: async () => 0 });
+    expect(allMessages(spinner)).toBe(message);
   });
 });

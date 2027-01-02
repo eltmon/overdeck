@@ -54,6 +54,7 @@ export function AnywhereDialogHost() {
   const close = useAnywhereDialogStore((s) => s.close);
   const agentRequestId = useAnywhereDialogStore((s) => s.agentRequestId);
   const platform = useAnywhereDialogStore((s) => s.platform);
+  const peer = useAnywhereDialogStore((s) => s.peer);
   // Captured during the first render, before any mount effect (App's included) can touch the URL.
   const [connectBotLink] = useState(readConnectBotLink);
   const [addPeopleLink] = useState(readAddPeopleLink);
@@ -91,7 +92,7 @@ export function AnywhereDialogHost() {
 
   return (
     <>
-      <LinkMachineDialog open={dialog === 'link-machine'} onClose={close} agentRequestId={agentRequestId} />
+      <LinkMachineDialog open={dialog === 'link-machine'} onClose={close} agentRequestId={agentRequestId} peer={peer} />
       <AddFlyMachineDialog open={dialog === 'add-fly-machine'} onClose={close} />
       <AddSshMachineDialog open={dialog === 'add-ssh-machine'} onClose={close} />
       <SetUpPhoneDialog open={dialog === 'set-up-phone'} onClose={close} />

@@ -13,9 +13,11 @@
  * - `claude`, `codex`, `pi` and `opencode` come from npm, only when the user presses the button
  *   (`coding-agent-install.ts`).
  * - `agy` is Google's program for a Google account, from Google's own release (`antigravity-install.ts`).
+ * - `ollama` is a managed tool too, and `ollama-model` downloads the models that the settings name (PAN-8471). Both
+ *   start only from a button, because they are large.
  *
  * On Windows (PAN-8131) the first start gets Node.js, Git and Herdr, and Herdr waits for Git, because its
- * server needs Git Bash. `gh`, Claude Code, Codex (PAN-8322) and Antigravity work there too; the other targets
+ * server needs Git Bash. `gh`, Claude Code, Codex (PAN-8322), Antigravity and Ollama work there too; the other targets
  * have no build.
  *
  * Nothing here runs `sudo`, Homebrew or `curl`. A job starts from a button (`button`) or when the
@@ -28,14 +30,16 @@ import { CODING_AGENT_PACKAGES, installCodingAgent, installedHarnessProgram, typ
 import { ensureHerdr, isHerdrSetupSkipped } from './herdr-setup/ensure.js';
 import { installHerdrBinary } from './herdr-setup/binary.js';
 import { ensureSocatInstalled } from './isolation-prereqs/socat.js';
+import { downloadSizeText } from './managed-tools/download.js';
 import { ensureManagedTool, managedToolUsable, planManagedTools, repairToolLinks, type InstallableTool, type ManagedToolDeps } from './managed-tools/install.js';
 import { MANAGED_TOOLS, managedToolAsset } from './managed-tools/pins.js';
 import { isConnectionFailure } from './network/failure.js';
+import { downloadOllamaModels } from './ollama-setup.js';
 import { setupOutputTracker } from './piped-run.js';
 import { DEFAULT_HERDR_SESSION_NAME, probeHerdrAvailability } from './terminal-backends/select.js';
 import { isTrialProcess } from './trial/identity.js';
 
-export const SETUP_INSTALL_TARGETS = ['tools', 'herdr', 'tmux', 'gh', 'socat', 'claude', 'codex', 'pi', 'opencode', 'agy'] as const;
+export const SETUP_INSTALL_TARGETS = ['tools', 'herdr', 'tmux', 'gh', 'socat', 'claude', 'codex', 'pi', 'opencode', 'agy', 'ollama', 'ollama-model'] as const;
 export type SetupInstallTarget = (typeof SETUP_INSTALL_TARGETS)[number];
 export type SetupInstallTrigger = 'button' | 'boot';
 /** Why Overdeck cannot install a target on this machine. */
@@ -108,7 +112,7 @@ export function createSetupInstaller(deps: SetupInstallerDeps): SetupInstaller {
 
   const isSupported = (target: SetupInstallTarget): boolean => {
     // Pi and OpenCode: Overdeck finds no .exe of theirs that it could start (PAN-8132).
-    if (deps.platform === 'win32') return ['tools', 'herdr', 'gh', 'claude', 'codex', 'agy'].includes(target);
+    if (deps.platform === 'win32') return ['tools', 'herdr', 'gh', 'claude', 'codex', 'agy', 'ollama', 'ollama-model'].includes(target);
     return deps.platform === 'linux' || (deps.platform === 'darwin' && target !== 'socat');
   };
   const blockOf = (target: SetupInstallTarget): SetupInstallBlock | null => (isSupported(target) ? null : 'unsupported-platform');
@@ -226,7 +230,7 @@ const platformOf = (managed: ManagedToolDeps): NodeJS.Platform => managed.platfo
 const firstStartTools = (managed: ManagedToolDeps): readonly InstallableTool[] =>
   (platformOf(managed) === 'win32' ? WINDOWS_FIRST_START_TOOLS : FIRST_START_TOOLS);
 /** Got with a button or a feature. A start only checks whether the user has their own by now. */
-const LATER_TOOLS: readonly InstallableTool[] = ['gh', 'glab', 'mkcert', 'ttyd'];
+const LATER_TOOLS: readonly InstallableTool[] = ['gh', 'glab', 'mkcert', 'ttyd', 'ollama'];
 
 /** The job of every start. */
 async function installFirstStartTools(deps: ManagedToolDeps): Promise<void> {
@@ -263,6 +267,11 @@ export function defaultSetupInstallRunners(managed: ManagedToolDeps = {}): Setup
     pi: (onLine) => installCodingAgent('pi', onLine),
     opencode: (onLine) => installCodingAgent('opencode', onLine),
     agy: async (onLine) => void await installAntigravity(onLine),
+    ollama: (onLine) => installManaged(['ollama'], {
+      ...managed,
+      onProgress: (received, total) => onLine(`${downloadSizeText(received)} of ${downloadSizeText(total)}`),
+    }),
+    'ollama-model': downloadOllamaModels,
   };
 }
 
@@ -270,7 +279,7 @@ const isCodingAgent = (target: SetupInstallTarget): target is InstallableCodingA
 
 /** What the real installs would download now; null when nothing, or when the size is not known before. */
 export async function setupInstallMissing(target: SetupInstallTarget, managed: ManagedToolDeps = {}): Promise<SetupInstallMissing | null> {
-  if (target === 'socat' || isCodingAgent(target)) return null;
+  if (target === 'socat' || target === 'ollama-model' || isCodingAgent(target)) return null;
   if (target === 'herdr') {
     const asset = managedToolAsset(MANAGED_TOOLS.herdr, managed.platform, managed.arch);
     if (!asset || (await probeHerdrAvailability()).binary !== null) return null;

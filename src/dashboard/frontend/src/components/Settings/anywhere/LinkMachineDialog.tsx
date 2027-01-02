@@ -9,15 +9,19 @@
  * `link_machine_wait` answers the machine's label; the pairing link never
  * leaves this dialog. A failed resolve shows a toast and never undoes the
  * link; the dialog closes either way.
+ *
+ * PAN-8471: opened for a computer found on the tailnet, it names that computer and links to the page there
+ * that makes the pairing link. Only that computer can make it.
  */
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
-import { settingsPathText } from '@overdeck/contracts';
+import { settingsPathText, settingsPlaceHref, settingsPlaceLabel } from '@overdeck/contracts';
 import { Modal } from '../../shared/Modal';
 import { ANYWHERE_STATUS_QUERY_KEY, apiError, isOk } from './anywhereApi';
 import styles from './anywhereDialog.module.css';
+import type { LinkPeer } from './anywhereDialogStore';
 import { type LinkAccess, linkErrorText, linkMachine, MACHINES_QUERY_KEY, markAgentRequestLinked } from './machinesApi';
 
 interface LinkMachineDialogProps {
@@ -25,6 +29,8 @@ interface LinkMachineDialogProps {
   onClose: () => void;
   /** PAN-4942: the agent request this link answers, when a machine-link card opened the dialog. */
   agentRequestId?: string | null;
+  /** PAN-8471: the computer on the tailnet this link is for. */
+  peer?: LinkPeer | null;
 }
 
 export const OPERATOR_ACCESS_TEXT =
@@ -32,9 +38,9 @@ export const OPERATOR_ACCESS_TEXT =
 export const AGENT_FENCED_ACCESS_TEXT =
   'Only what agents on this machine may do within their own scopes; no operator-level control of the other machine.';
 
-export function LinkMachineDialog({ open, onClose, agentRequestId = null }: LinkMachineDialogProps) {
+export function LinkMachineDialog({ open, onClose, agentRequestId = null, peer = null }: LinkMachineDialogProps) {
   if (!open) return null;
-  return <LinkMachineDialogBody onClose={onClose} agentRequestId={agentRequestId} />;
+  return <LinkMachineDialogBody onClose={onClose} agentRequestId={agentRequestId} peer={peer} />;
 }
 
 /** Tell the agent that asked which machine was linked; a failure only shows a toast. */
@@ -51,7 +57,7 @@ async function tellAgent(requestId: string, link: { environmentId: string; label
   }
 }
 
-function LinkMachineDialogBody({ onClose, agentRequestId }: { onClose: () => void; agentRequestId: string | null }) {
+function LinkMachineDialogBody({ onClose, agentRequestId, peer }: { onClose: () => void; agentRequestId: string | null; peer: LinkPeer | null }) {
   const queryClient = useQueryClient();
   const [pairingUrl, setPairingUrl] = useState('');
   const [access, setAccess] = useState<LinkAccess>('operator');
@@ -87,7 +93,7 @@ function LinkMachineDialogBody({ onClose, agentRequestId }: { onClose: () => voi
 
   return (
     <Modal
-      title="Link a machine"
+      title={peer ? `Link ${peer.label}` : 'Link a machine'}
       onClose={onClose}
       onSubmit={(e) => {
         e.preventDefault();
@@ -117,9 +123,18 @@ function LinkMachineDialogBody({ onClose, agentRequestId }: { onClose: () => voi
             }}
             className={`${styles.input} ${styles.mono}`}
           />
-          <p className={styles.hint}>
-            Run <code>pan pair</code> on the other machine, or open its {settingsPathText('anywhere-pair-device')}, and paste the link here.
-          </p>
+          {peer ? (
+            <p className={styles.hint}>
+              <a href={`${peer.url}${settingsPlaceHref('anywhere-pair-device')}`} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                Open {peer.label}
+              </a>
+              . Press {settingsPlaceLabel('anywhere-pair-device')} there, then paste the link here. You can also do this on that computer itself.
+            </p>
+          ) : (
+            <p className={styles.hint}>
+              Run <code>pan pair</code> on the other machine, or open its {settingsPathText('anywhere-pair-device')}, and paste the link here.
+            </p>
+          )}
         </div>
 
         <fieldset className={styles.fieldset}>

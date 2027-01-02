@@ -44,7 +44,7 @@ describe('describeEmbeddingFailure (PAN-6730 decision table)', () => {
 
   it('row 5: EmbedHttpError status 0, ollama → unreachable (ollama serve)', () => {
     const d = describeEmbeddingFailure(new EmbedHttpError({ provider: 'ollama', status: 0, message: 'Fetch failed' }), 'ollama');
-    expect(d).toEqual({ kind: 'unreachable', provider: 'ollama', reason: 'could not reach Ollama', fix: 'start it with ollama serve' });
+    expect(d).toEqual({ kind: 'unreachable', provider: 'ollama', reason: 'could not reach Ollama', fix: 'start it in Settings → Providers → Ollama' });
   });
 
   it('row 6: EmbedHttpError status 0, openai → unreachable (network)', () => {

@@ -48,7 +48,6 @@ export interface EmbedSessionsOptions {
   /** Override model from config */
   model?: string;
   /** Auto-install Ollama when the local provider is selected */
-  autoInstall?: boolean;
   /** Override Ollama base URL */
   ollamaBaseUrl?: string;
   /** Max concurrent embedding tasks */
@@ -143,7 +142,6 @@ export async function embedSessions(opts: EmbedSessionsOptions = {}): Promise<Em
 
   if (provider === 'ollama') {
     await ensureOllamaFn({
-      autoInstall: opts.autoInstall ?? true,
       baseUrl: opts.ollamaBaseUrl,
       model,
     });

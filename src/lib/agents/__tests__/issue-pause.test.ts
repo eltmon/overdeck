@@ -64,6 +64,10 @@ vi.mock('child_process', async (importOriginal) => ({
     cb(new Error('no match'));
   },
 }));
+vi.mock('../../cloister/issue-closed.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../cloister/issue-closed.js')>()),
+  askIssueState: async () => 'open' as const,
+}));
 vi.mock('../../operator-interventions.js', () => ({
   appendOperatorInterventionEvent: mocks.appendOperatorInterventionEvent,
 }));

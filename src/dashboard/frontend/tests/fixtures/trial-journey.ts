@@ -4,7 +4,7 @@
  */
 import { symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, type Page } from '@playwright/test';
+import { chromium, expect, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './isolated-dashboard.js';
 import { makeStandInAccounts, STAND_INS, type StandInAccounts } from './stand-in-accounts.js';
 
@@ -40,6 +40,7 @@ export async function openTrial(page: Page, label: string): Promise<Page> {
 export function bringPartsIntoTrial(folder: string): StandInAccounts {
   const accounts = makeStandInAccounts(folder);
   for (const program of ['tmux', 'git']) symlinkSync(`/usr/bin/${program}`, join(folder, 'home/.local/bin', program));
-  writeFileSync(join(folder, 'od/config.yaml'), 'terminal:\n  backend: tmux\n');
+  // The viewer of this computer, or the first start in the trial downloads one (PAN-8319).
+  writeFileSync(join(folder, 'od/config.yaml'), `terminal:\n  backend: tmux\nbrowser:\n  sandbox: false\n  executable: ${chromium.executablePath()}\n`);
   return accounts;
 }

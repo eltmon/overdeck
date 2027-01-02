@@ -17,7 +17,7 @@ import { IssueDrawerAvailableContext } from '../drawer/issueDrawerAvailableConte
 import { IssueOpener } from '../issue-link/IssueOpener';
 import { TrackerButton } from '../issue-link/TrackerButton';
 import { RowButton } from '../home/sheet/RowButton';
-import { AutomaticApproval } from './AutomaticApproval';
+import { AutomaticApproval, WorkSwitch } from './AutomaticApproval';
 import { OutgoingApproval } from './OutgoingApproval';
 import { ToApproveFiles } from './ToApproveFiles';
 
@@ -313,6 +313,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
         onSwitchOn={(seconds) => void adjust(() => switchOnAutomatic(entry, seconds, draft.answerFirst), forgetChoice)}
         onRemove={(id) => void adjust(() => changePeople({ id, remove: true }))}
       />
+      <WorkSwitch entry={entry} disabled={locked} onChange={(asker, mayStartWork) => void adjust(() => changePeople({ asker, mayStartWork }))} />
       {entry.newOnesGoOut && <p data-testid="to-approve-new-ones" className="break-words text-xs text-muted-foreground">New messages like this go out by themselves. This one waits from before.</p>}
 
       {declining ? (

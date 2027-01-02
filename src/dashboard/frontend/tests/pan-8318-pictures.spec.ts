@@ -15,6 +15,7 @@ import { badTexts } from './fixtures/bad-texts.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { closeContextQuietly } from './fixtures/route-teardown.js';
 import { endConversations, makeStandInAccounts, type StandInAccounts } from './fixtures/stand-in-accounts.js';
+import { firstAnswer } from './fixtures/stand-in-things.js';
 
 const FOLDER = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../docs/design/pan-8158/step-4');
 const VIEWPORTS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }] as const;
@@ -55,7 +56,11 @@ async function makeThing(browser: Browser, screen: boolean): Promise<{ id: strin
   await page.keyboard.type(WISH);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/conv\/[^/?#]+/, { timeout: 120_000 });
-  await expect(page.locator('[data-conversation-panel]').first().getByText('On it.').first()).toBeVisible({ timeout: 60_000 });
+  await expect(firstAnswer(page)).toBeVisible({ timeout: 60_000 });
+  // The menu is in the full conversation (PAN-8319), and these pictures begin with an empty folder.
+  await page.getByRole('button', { name: 'Show everything' }).click();
+  await expect(page.getByTestId('topbar')).toBeVisible({ timeout: 30_000 });
+  rmSync(join(accounts.env.HOME, 'Overdeck', WISH, 'index.html'));
   // The address names the conversation by its number, or for a moment by its name.
   const id = /\/conv\/([^/?#]+)/.exec(page.url())![1]!;
   await closeContextQuietly(page.context());
@@ -63,7 +68,7 @@ async function makeThing(browser: Browser, screen: boolean): Promise<{ id: strin
 }
 
 async function openMenu(page: Page): Promise<void> {
-  await expect(page.locator('[data-conversation-panel]').first().getByText('On it.').first()).toBeVisible({ timeout: 60_000 });
+  await expect(firstAnswer(page)).toBeVisible({ timeout: 60_000 });
   await page.getByRole('button', { name: /^More conversation actions/ }).click();
   await expect(page.getByTestId('conversation-menu-show-files')).toBeVisible();
 }

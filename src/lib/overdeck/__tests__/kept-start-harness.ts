@@ -127,6 +127,7 @@ export async function fakeDeps(world: FakeWorld, overrides: Partial<KeptStartDri
     newSessionId: () => `session-${++sessions}`,
     isDraining: () => false,
     notify: vi.fn(),
+    started: vi.fn(),
     now: Date.now,
   };
   return { ...deps, ...overrides };

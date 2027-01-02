@@ -63,9 +63,9 @@ describe('managed tools on PATH', () => {
 
 describe('managed tools on the PATH of Windows', () => {
   afterEach(() => vi.unstubAllEnvs());
-  const folders = ['git/cmd', 'node', 'herdr', 'gh'].map((dir) => join(managedToolsBinDir(), dir)).join(';');
+  const folders = ['git/cmd', 'node', 'herdr', 'gh', 'ollama'].map((dir) => join(managedToolsBinDir(), dir)).join(';');
 
-  it('are four folders, in front, once', () => {
+  it('are five folders, in front, once', () => {
     const env = { PATH: `C:\\Windows;${folders};C:\\Program Files\\Git\\cmd` };
     prependManagedToolsPath(env, 'win32');
     prependManagedToolsPath(env, 'win32');
@@ -83,7 +83,7 @@ describe('managed tools on the PATH of Windows', () => {
     vi.stubEnv('OVERDECK_HOME', 'C:\\Users\\Jörg Test\\.overdeck');
     const bin = '/c/Users/Jörg Test/.overdeck/tools/bin';
     expect(managedToolsLauncherLines('win32')).toEqual([
-      `export PATH='${bin}/git/cmd':'${bin}/node':'${bin}/herdr':'${bin}/gh':"$PATH"`,
+      `export PATH='${bin}/git/cmd':'${bin}/node':'${bin}/herdr':'${bin}/gh':'${bin}/ollama':"$PATH"`,
     ]);
   });
 

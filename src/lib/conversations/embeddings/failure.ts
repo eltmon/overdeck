@@ -5,6 +5,7 @@
  * — changing them is a user-facing change.
  */
 
+import { OLLAMA_SETTINGS_PATH } from '../../ollama.js';
 import type { EmbeddingProviderName } from './providers.js';
 import type { EmbedHttpError } from './providers.js';
 
@@ -117,7 +118,7 @@ function describeEmbeddingFailureUnlinked(
 
   if (status === 0) {
     return provider === 'ollama'
-      ? { kind: 'unreachable', provider, reason: 'could not reach Ollama', fix: 'start it with ollama serve' }
+      ? { kind: 'unreachable', provider, reason: 'could not reach Ollama', fix: `start it in ${OLLAMA_SETTINGS_PATH}` }
       : {
           kind: 'unreachable',
           provider,

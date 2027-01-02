@@ -5,7 +5,8 @@
  * (`https://<grant>.doc.overdeck.invalid/...`) lives only as long as the dashboard. So:
  *
  * - `documentUrlForAddress` turns an address into a fresh grant URL, after checking the file type,
- *   that the file exists, and that it lies inside a registered project.
+ *   that the file exists, and that it lies inside a registered project or the folder of a simple
+ *   thing (PAN-8319). It is the only function that mints, so every grant of such a folder `stays`.
  * - `documentAwareTabStore` writes addresses into the restore list and reads them back as fresh
  *   grant URLs. Invariant: `listRows` never returns a `file:` URL, because the host hands the
  *   restored URL to `page.goto` unnormalized; a file that cannot be opened again restores as
@@ -21,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { BROWSER_DOCUMENT_EXTENSIONS, type BrowserViewerOutput } from '@overdeck/contracts';
 import { Effect, Fiber, Stream } from 'effect';
 
+import { isInSimpleThing } from '../../overdeck/thing-folder.js';
 import { BrowserCaptureError } from '../captures/capture-store.js';
 import type { HistoryPageVisit } from '../history-store.js';
 import type { ServerTab, TabChromeFeature } from '../host-types.js';
@@ -60,26 +62,29 @@ export function documentPathOfAddress(address: string): string | null {
 const isDocumentFile = (path: string) => (BROWSER_DOCUMENT_EXTENSIONS as readonly string[]).includes(extname(path).toLowerCase());
 
 /**
- * The real path of a document file that a tab may open. Throws `invalid_document` (not a file
+ * The real path of a document file that a tab may open, and whether its page stays in its folder:
+ * every page of a simple thing does, whatever `projectDirs` the caller passes. Throws `invalid_document` (not a file
  * address, or not .html/.htm/.pdf/.svg), `document_not_found`, or `document_outside_projects`.
  */
-export async function resolveDocumentFile(address: string, deps: DocumentAddressDeps = defaultDeps): Promise<string> {
+export async function resolveDocumentFile(address: string, deps: DocumentAddressDeps = defaultDeps): Promise<{ readonly path: string; readonly stays: boolean }> {
   const path = documentPathOfAddress(address);
   if (path === null || !isDocumentFile(path)) throw BrowserCaptureError.of('invalid_document');
   const real = await realpath(path).catch(() => null);
   const info = real === null ? null : await stat(real).catch(() => null);
   if (real === null || !info?.isFile()) throw BrowserCaptureError.of('document_not_found');
   if (!isDocumentFile(real)) throw BrowserCaptureError.of('invalid_document');
+  if (await isInSimpleThing(real)) return { path: real, stays: true };
   for (const dir of await deps.projectDirs()) {
     const projectReal = await realpath(dir).catch(() => null);
-    if (projectReal !== null && isInsideDocumentRoot(projectReal, real)) return real;
+    if (projectReal !== null && isInsideDocumentRoot(projectReal, real)) return { path: real, stays: false };
   }
   throw BrowserCaptureError.of('document_outside_projects');
 }
 
 /** A fresh grant URL for a `file:` address (see {@link resolveDocumentFile} for the refusals). */
 export async function documentUrlForAddress(address: string, deps: DocumentAddressDeps = defaultDeps): Promise<string> {
-  return documentUrlOf(await mintDocumentGrant(await resolveDocumentFile(address, deps)));
+  const { path, stays } = await resolveDocumentFile(address, deps);
+  return documentUrlOf(await mintDocumentGrant(path, { stays }));
 }
 
 // ── Restore list and history ──────────────────────────────────────────────

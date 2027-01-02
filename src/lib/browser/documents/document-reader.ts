@@ -30,7 +30,8 @@ export const DOCUMENT_CONTENT_SECURITY_POLICY = [
   "object-src 'none'",
   "form-action 'self'",
   "base-uri 'self'",
-  'sandbox allow-scripts allow-same-origin allow-modals',
+  // PAN-8319: without `allow-forms` Chromium fires no `submit`, so a list or a quiz with a form looks broken. `form-action` keeps the form here.
+  'sandbox allow-scripts allow-same-origin allow-modals allow-forms',
 ].join('; ');
 
 /** Largest file sent whole. */

@@ -66,6 +66,22 @@ describe('a conversation that can start', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('says that it has started once its message went out, and not after a failed launch (PAN-8319)', async () => {
+    world.launchError = 'the pane is gone';
+    const atStart: string[][] = [];
+    const { deps } = await drive({ started: vi.fn(() => void atStart.push(delivered(world))) });
+    create();
+    await pass(60_000);
+    expect(deps.started).not.toHaveBeenCalled();
+    world.launchError = null;
+    kept.keepMessageForStart(NAME, 'again');
+    kept.wakeKeptStart(NAME, { retry: true });
+    await pass(60_000);
+    expect(deps.started).toHaveBeenCalledTimes(1);
+    expect(deps.started).toHaveBeenCalledWith(NAME);
+    expect(atStart[0]).toHaveLength(1);
+  });
+
   it('starts empty when there is no message', async () => {
     const { deps } = await drive();
     create('');
