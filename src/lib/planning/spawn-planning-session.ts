@@ -38,6 +38,7 @@ import { createWorkspace } from '../workspace-manager.js';
 import { workspaceNeedsSetup } from '../workspace-manager/setup-marker.js';
 import { prepareTicketsWorkspace } from '../workspace-manager/tickets-workspace.js';
 import { renderPrompt } from '../cloister/prompts.js';
+import { nextPartPromptSection } from './next-part.js';
 import { planNeedsNumberedItems } from '../projects/plan-place.js';
 import { expandHome } from '../projects/path-containment.js';
 import { isPlainFolderIssue, isPlainFolderProject } from '../projects/plain-folder.js';
@@ -377,6 +378,7 @@ If the probe pass changes nothing at all, record one decision: "PROBE: no findin
       COMMENTS_SECTION: commentsSection,
       CHILD_STORIES_SECTION: childStoriesSection,
       PROJECT_STRUCTURE_SECTION: projectStructureSection,
+      NEXT_PART_SECTION: nextPartPromptSection(workspacePath),
       EFFORT_SECTION: effortSection,
       AUTO_SECTION: autoSection,
       PROBE_SECTION: probeSection,

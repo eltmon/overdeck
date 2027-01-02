@@ -7,6 +7,9 @@
  * Imports only the journal and the project registry, so that the derived issue state can read it
  * without an import cycle.
  */
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { readPipelineJournal, type PipelineJournalEntry } from '../cloister/pipeline-journal.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 
@@ -32,6 +35,10 @@ export function partNotesPath(part: number): string {
   return `.overdeck/part-${part}-notes.md`;
 }
 
+/** What an item ID and a pull request address look like. Both end up in the planner's prompt. */
+const ITEM_ID = /^[\w.:-]{1,200}$/;
+const PR_URL = /^https:\/\/[^\s<>()[\]]+$/;
+
 const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0;
 
 /** The entry's data, or null when it is no usable request. The agent can write this file. */
@@ -43,8 +50,8 @@ function parseNextPart(entry: PipelineJournalEntry): NextPart | null {
     part,
     mergedPart: isCount(mergedPart) ? mergedPart : Math.max(part - 1, 1),
     mergedPr,
-    mergedPrUrl: typeof mergedPrUrl === 'string' ? mergedPrUrl : '',
-    closedItems: Array.isArray(closedItems) ? closedItems.filter((id): id is string => typeof id === 'string') : [],
+    mergedPrUrl: typeof mergedPrUrl === 'string' && PR_URL.test(mergedPrUrl) ? mergedPrUrl : '',
+    closedItems: Array.isArray(closedItems) ? closedItems.filter((id): id is string => typeof id === 'string' && ITEM_ID.test(id)) : [],
     // Only the door's own file name: the planner is told to read it.
     ...(notes === partNotesPath(part) ? { notes } : {}),
   };
@@ -80,4 +87,26 @@ export function nextPartOfIssue(issueId: string): NextPart | null {
   } catch {
     return null;
   }
+}
+
+/** What the planner of a next part is told about the merged ones; empty for every other ticket. */
+export function nextPartPromptSection(workspacePath: string): string {
+  const next = readNextPart(workspacePath);
+  if (!next) return '';
+  const reference = ({ mergedPr, mergedPrUrl }: NextPart): string => (mergedPrUrl ? `[#${mergedPr}](${mergedPrUrl})` : `#${mergedPr}`);
+  const parts = readRequestedParts(workspacePath).map((part) =>
+    `- Part ${part.mergedPart}: pull request ${reference(part)}. Closed items: ${part.closedItems.map((id) => `\`${id}\``).join(', ') || 'none recorded'}`);
+  // Only the name of the file: an agent wrote it, so its text never enters the prompt.
+  const notes = partNotesPath(next.part);
+  return `
+## This ticket goes on: part ${next.part}
+
+These parts are merged:
+${parts.join('\n')}
+
+- The closed items are done. Do not plan them again and do not use their IDs: \`pan plan finalize\` refuses a reused ID. Plan only what the ticket still asks for.
+- Exclude an expected behavior of a merged part with the reason "merged with #${next.mergedPr}", naming the pull request of its part. Finalize imports the behaviors of the old critique files again, because they stay in \`.pan/drafts/\`; each needs this answer once.
+- Keep a section \`## Merged parts\` in the PRD, one line for each part with its pull request, so that the critic and the review see it.
+- The PRD exists already. Change it to describe this part: begin each requirement of a merged part with \`Retired\`, and go on with the numbering.
+${existsSync(join(workspacePath, notes)) ? `- Read \`${notes}\` first. It is the proposal of the work agent that built the last part; check it against the ticket and the code.\n` : ''}`;
 }
