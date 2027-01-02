@@ -42,7 +42,7 @@ The suites own no state of the product. Each makes its own home, and the tables 
 | A viewer in a room | To let a mail out | 403 | privacy |
 | A linked computer | To read more than the question that was handed to it, or anything after the link ended | Nothing else is sent. Later: 409 `host-not-linked` | privacy |
 | The operator, with the digest of an older step, a second time, or too late | To approve | 409. Nothing is sent. | privacy |
-| A teammate without a grant | To open the link of a step, an item, a job or a chat | 403, and no name or text in an answer or on the page | journey |
+| A teammate without a grant | To open the link of a step, an item, a job or a chat | 403, and no name or text in an answer or on the page. At `/bots` and `/m/bots` they read "You have no access to this page. Ask the person who runs this Overdeck." | journey |
 | A phone that was removed | The same | 401 and the page for pairing | journey |
 
 ## Run it again

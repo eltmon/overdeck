@@ -14,6 +14,7 @@ import type {
   ManagedBotRuntime,
 } from '@overdeck/contracts';
 
+import { isTeammateRefusal, NO_ACCESS } from '../../lib/teammateRefusal';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 
 export const MANAGED_BOTS_QUERY_KEY = ['managed-bots'] as const;
@@ -55,6 +56,7 @@ export async function loadBotDirectory(): Promise<BotDirectory> {
   const response = await fetch('/api/managed-bots').catch(() => null);
   if (!response) throw new BotDirectoryError(UNREACHABLE, null);
   const body = (await response.json().catch(() => null)) as (BotDirectory & { error?: string }) | null;
+  if (isTeammateRefusal(response.status, body)) throw new BotDirectoryError(NO_ACCESS, response.status);
   if (!response.ok || !Array.isArray(body?.bots)) throw new BotDirectoryError(body?.error ?? `Request failed (${response.status})`, response.status);
   return body;
 }
