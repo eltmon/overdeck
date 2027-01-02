@@ -21,6 +21,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EFFORT_LEVELS } from '../../../../../packages/contracts/src/effort.js';
@@ -294,7 +295,7 @@ const BODIES: Record<StandIn, (home: string, hold: string) => string> = { claude
 
 export interface StandInAccounts {
   /** What a dashboard with these programs needs in its environment. */
-  env: Record<'HOME' | 'PATH' | 'DISPLAY' | 'WAYLAND_DISPLAY' | 'NODE_OPTIONS', string>;
+  env: Record<'HOME' | 'PATH' | 'DISPLAY' | 'WAYLAND_DISPLAY' | 'NODE_OPTIONS' | 'PLAYWRIGHT_BROWSERS_PATH', string>;
   /** Lets the `npm install` that runs, or the next one, end: with the program of `leaveOut` in place, or with an error. */
   endInstall: (how: 'works' | 'fails') => void;
   signIn: (program: StandIn) => void;
@@ -407,6 +408,8 @@ ${leaveOut ? `mv '${join(folder(leaveOut), leaveOut)}' '${join(bin, leaveOut)}'`
       DISPLAY: screen ? ':8317' : '',
       WAYLAND_DISPLAY: '',
       NODE_OPTIONS: `--require="${network}"`,
+      // The viewer of this computer. In the empty home folder the first start would download another one (PAN-8319).
+      PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? join(homedir(), process.platform === 'darwin' ? 'Library/Caches/ms-playwright' : '.cache/ms-playwright'),
     },
     endInstall: (how) => writeFileSync(word, how),
     signIn: (program) => writeFileSync(marker(program), markerText(program)),

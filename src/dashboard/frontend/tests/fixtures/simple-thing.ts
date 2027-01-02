@@ -1,6 +1,6 @@
 /** A dashboard on a new home that makes things with the stand-in programs and shows them in the real viewer (PAN-8319). */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, type Browser, type Locator, type Page } from '@playwright/test';
 import type { BrowserTabSnapshot } from '@overdeck/contracts';
@@ -37,10 +37,7 @@ export async function startThingDashboard(name: string, { viewer = true }: { vie
   writeFileSync(join(home, 'config.yaml'), 'browser:\n  sandbox: false\n');
   const noViewer = join(root, 'no-viewer');
   mkdirSync(noViewer);
-  const env = viewer
-    // The stand-ins have another home folder, and the viewer is in the real one.
-    ? { PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? join(homedir(), process.platform === 'darwin' ? 'Library/Caches/ms-playwright' : '.cache/ms-playwright') }
-    : { PLAYWRIGHT_BROWSERS_PATH: noViewer, OVERDECK_PUBLIC_LINK_ONLY: '1' };
+  const env = viewer ? {} : { PLAYWRIGHT_BROWSERS_PATH: noViewer, OVERDECK_PUBLIC_LINK_ONLY: '1' };
   const dashboard: IsolatedDashboard = await startIsolatedDashboard({ simpleView: true, home, env: { ...accounts.env, ...env } });
   const { baseUrl } = dashboard;
   const headers = { 'x-overdeck-internal-token': readFileSync(join(home, 'internal-token'), 'utf8').trim(), origin: baseUrl };
