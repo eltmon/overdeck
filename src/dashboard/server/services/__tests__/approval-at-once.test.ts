@@ -145,9 +145,9 @@ afterEach(async () => {
 
 describe('the setting', () => {
   it('is off without the key, and reads the key', () => {
-    expect(DEFAULT_NORMALIZED_INTEGRATIONS.outgoing).toEqual({ showFirst: false });
-    expect(normalizeIntegrationsConfig({ slack: { delegation: true } }, DEFAULT_NORMALIZED_INTEGRATIONS).outgoing).toEqual({ showFirst: false });
-    expect(normalizeIntegrationsConfig({ outgoing: { show_first: true } }, DEFAULT_NORMALIZED_INTEGRATIONS).outgoing).toEqual({ showFirst: true });
+    expect(DEFAULT_NORMALIZED_INTEGRATIONS.outgoing).toEqual({ showFirst: false, questionsInSharedPlaces: false });
+    expect(normalizeIntegrationsConfig({ slack: { delegation: true } }, DEFAULT_NORMALIZED_INTEGRATIONS).outgoing).toEqual({ showFirst: false, questionsInSharedPlaces: false });
+    expect(normalizeIntegrationsConfig({ outgoing: { show_first: true } }, DEFAULT_NORMALIZED_INTEGRATIONS).outgoing).toEqual({ showFirst: true, questionsInSharedPlaces: false });
     expect(() => normalizeIntegrationsConfig({ outgoing: { show_first: 'yes' as never } }, DEFAULT_NORMALIZED_INTEGRATIONS)).toThrow('integrations.outgoing.show_first must be true or false');
   });
 
