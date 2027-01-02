@@ -141,6 +141,8 @@ describe('the answers and questions of a Linear request of somebody else (PAN-78
     expect(await approval.approve(body)).toMatchObject({ status: 200 });
     await handler.idle();
   }
+  /** Linear keeps it; an ephemeral one is replaced by the next. */
+  const lasts = (post: LinearActivity): boolean => !('ephemeral' in post && post.ephemeral);
   const responses = (): string[] => posts.flatMap((post) => (post.type === 'response' ? [post.body] : []));
 
   it('holds the answer of an approved message', async () => {
@@ -156,7 +158,7 @@ describe('the answers and questions of a Linear request of somebody else (PAN-78
     expect((await sessions.get('sess-1'))?.pendingTurn).toBeUndefined();
   });
 
-  it('goes on after the countdown, and says so to the writer and to the agent (PAN-8246)', async () => {
+  it('goes on after the countdown, and says so to the agent and not to the writer (PAN-8246)', async () => {
     delegated = true;
     runningAgent = 'agent-eng-42';
     expect(await writes(MIA, 'start', 'please fix')).toBe('waits');
@@ -168,9 +170,24 @@ describe('the answers and questions of a Linear request of somebody else (PAN-78
     expect(messages).toHaveLength(1);
     expect(messages[0]).toContain('("Mia"), let through automatically by a rule of the owner, who may not have read it, mentioned Overdeck on ENG-42');
     expect(messages[0]).not.toContain('approved by the owner');
-    const said = posts.flatMap((post) => ('body' in post ? [post.body] : []));
-    expect(said).toContain('Your message goes on in 30 seconds unless Ed stops it. No model has read it.');
-    expect(said).toContain('Your message went on automatically. Overdeck works on it now.');
+    // Only the line that it waits lasts; it was posted before the countdown was on.
+    expect(posts.filter(lasts)).toEqual([{ type: 'thought', body: "Your message waits for Ed's approval. No model has read it." }]);
+  });
+
+  it('leaves nothing but the answer of a message with a countdown (PAN-8484)', async () => {
+    await writes(MIA, 'start', 'what blocks this?');
+    await approval.switchOn();
+    await approval.pass(30);
+    await handler.idle();
+    await relay.reconcileNow();
+    expect(responses()).toEqual([ANSWER]);
+
+    const before = posts.length;
+    await writes(MIA, 'steer', 'and who can fix it?');
+    await approval.pass(30);
+    await handler.idle();
+    await relay.reconcileNow();
+    expect(posts.slice(before).filter(lasts)).toEqual([{ type: 'response', body: ANSWER }]);
   });
 
   it('posts the answer when the owner did not ask to see it first', async () => {
@@ -218,7 +235,7 @@ describe('the answers and questions of a Linear request of somebody else (PAN-78
     expect(answers).toEqual([]);
     expect(messages).toHaveLength(1);
     expect(messages[0]).toContain('Postgres');
-    expect(posts).toContainEqual({ type: 'thought', body: replySentThought('ENG-42') });
+    expect(posts).toContainEqual({ type: 'thought', body: replySentThought('ENG-42'), ephemeral: true });
   });
 
   it("a run that the owner opened stays the owner's when somebody else joins it", async () => {

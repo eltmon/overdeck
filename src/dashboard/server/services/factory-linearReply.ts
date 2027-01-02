@@ -51,7 +51,7 @@ import {
 } from './delegation-agents.js';
 import type { DoorAnswer } from './delegation-conversations.js';
 import type { IntegrationHandlerOutcome } from './integration-handlers.js';
-import type { LinearActivity } from './linear-agent-api.js';
+import { type LinearActivity, passing } from './linear-agent-api.js';
 import {
   NO_ISSUE_ERROR,
   trackerMismatchError,
@@ -279,7 +279,7 @@ async function replyToAgent(run: ReplyRun, record: LinearSessionRecord, text: st
   }
   if (match === null) {
     const agentId = target;
-    const sent: LinearActivity = inRun ? { type: 'thought', body: replySentThought(id) } : { type: 'response', body: replySentThought(id) };
+    const sent: LinearActivity = inRun ? passing(replySentThought(id)) : { type: 'response', body: replySentThought(id) };
     schedule(run, agentId, async () => {
       const result = await steerAgent(run, agentId, replyMessage(run, id, text));
       await postSteerResult(run, id, result, sent);
@@ -337,7 +337,7 @@ async function answerQuestion(
     const ok = result.status === undefined || (result.status >= 200 && result.status < 300);
     if (ok && result.body['deliveryOk'] !== false) {
       run.log('answer_sent');
-      await run.postBestEffort({ type: 'thought', body: answerSentThought(id) });
+      await run.postBestEffort(passing(answerSentThought(id)));
       return;
     }
     // PAN-6520: on a project shared with a team, a task another person owns (or a question someone is answering
@@ -518,7 +518,7 @@ async function handleMention(
   } catch {
     return run.failed('record_failed');
   }
-  await run.postBestEffort({ type: 'thought', body: lookingThought(id, project.projectName) });
+  await run.postBestEffort(passing(lookingThought(id, project.projectName)));
   return run.done('conversation');
 }
 
@@ -547,7 +547,7 @@ function followUp(run: ReplyRun, record: LinearSessionRecord, text: string): Int
       run.log('followup_sent');
       const open = (await run.deps.sessions.get(run.sessionId))?.pendingTurn;
       await run.deps.sessions.setPendingTurn(run.sessionId, { sentAt, baselineMessageId, attempts: 0, ...run.entriesOf(open) }, run.deps.now());
-      await run.postBestEffort({ type: 'thought', body: followUpThought(id) });
+      await run.postBestEffort(passing(followUpThought(id)));
       return;
     }
     if (answer.status === 404) {
@@ -569,6 +569,6 @@ function followUp(run: ReplyRun, record: LinearSessionRecord, text: string): Int
 export function scheduleDelegatedMention(run: ReplyRun, id: string, agentId: string, text: string): void {
   schedule(run, agentId, async () => {
     const result = await steerAgent(run, agentId, mentionMessage(run, id, text));
-    await postSteerResult(run, id, result, { type: 'thought', body: replySentThought(id) });
+    await postSteerResult(run, id, result, passing(replySentThought(id)));
   });
 }

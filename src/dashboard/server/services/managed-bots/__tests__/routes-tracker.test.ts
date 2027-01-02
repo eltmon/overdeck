@@ -312,7 +312,7 @@ describe('Linear', () => {
     [activities, launched] = [[], []];
     return createLinearHandler({
       sessions: { get: async () => record, upsert: async () => undefined, runOf: async () => null } as never,
-      api: () => ({ postActivity: async (_id: string, session: string, { type, body }: { type: string; body: string }) => { activities.push(`${session} ${type}: ${body}`); }, issueDelegation: async () => ({ issueUuid: 'u', ...delegated }) }) as never,
+      api: () => ({ postActivity: async (_id: string, session: string, { type, body, ephemeral }: { type: string; body: string; ephemeral?: boolean }) => { activities.push(`${session} ${ephemeral ? 'passing ' : ''}${type}: ${body}`); }, issueDelegation: async () => ({ issueUuid: 'u', ...delegated }) }) as never,
       delegationEnabled: async () => true, listProjects: async () => [], resolveProject: () => null, missingHome: () => null, trackerOf: () => 'linear', runningAgentOf: async () => null,
       launch: async (args) => { launched.push([...args]); return { completion: Promise.resolve() }; }, bots: () => tracker, now: () => now, log: () => undefined,
     });
@@ -347,8 +347,14 @@ describe('Linear', () => {
     await handler.handle({ kind: 'run', command: command('s4', 'shorter, please', 'u-ada', true) }, context(), PASSED_OWNER);
     expect(turns().map(({ bot }) => bot)).toEqual([OPS, OPS, DOCS, DOCS]);
     expect(new Set(turns().map(({ chat }) => chat)).size).toBe(2);
-    expect(activities).toEqual(['s1 thought: Ops works on it. The answer comes here.', 's2 thought: Ops works on ENG-12 already.', ...[['s3', 'Ops'], ['s4', 'Docs'], ['s4', 'Docs']].map(([session, name]) => `${session} thought: ${name} works on it. The answer comes here.`)]);
+    expect(activities).toEqual(['s1 passing thought: Ops works on it. The answer comes here.', 's2 thought: Ops works on ENG-12 already.', ...[['s3', 'Ops'], ['s4', 'Docs'], ['s4', 'Docs']].map(([session, name]) => `${session} passing thought: ${name} works on it. The answer comes here.`)]);
     expect(launched).toEqual([]);
+  });
+
+  it('keeps the reason why a bot was not asked (PAN-8484)', async () => {
+    vi.spyOn(bots, 'deliver').mockResolvedValueOnce('Ops takes no work now.');
+    await linear().handle({ kind: 'run', command: command('s1', '@Overdeck bot:ops what is this?') }, context(), PASSED_OWNER);
+    expect(activities).toEqual(['s1 thought: Ops takes no work now.']);
   });
 
   it('leaves a delegation and a mention without the name of a bot to Overdeck, also on an issue that a bot was asked about', async () => {

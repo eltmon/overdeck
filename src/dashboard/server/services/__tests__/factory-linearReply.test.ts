@@ -230,8 +230,8 @@ function harness(
   };
 }
 
-function bodies(linear: FakeLinear): Array<{ type: string; body: string }> {
-  return linear.posts.map((post) => ({ type: post.type, body: 'body' in post ? post.body : '' }));
+function bodies(linear: FakeLinear): Array<{ type: string; body: string; ephemeral?: true }> {
+  return linear.posts.map((post) => ({ type: post.type, body: 'body' in post ? post.body : '', ...('ephemeral' in post && post.ephemeral ? { ephemeral: true } : {}) }));
 }
 
 describe('linearReply answers', () => {
@@ -241,7 +241,7 @@ describe('linearReply answers', () => {
     expect(h.logs).toContain('[linear-agent] delivery-prompted:act-1 answer_queued');
     await h.settle();
     expect(h.answerCalls).toEqual([['agent-eng-42', { answers: ['Postgres'], toolUseId: 'tu-1' }]]);
-    expect(bodies(h.linear)).toEqual([{ type: 'thought', body: 'Sent your answer to the agent working on ENG-42.' }]);
+    expect(bodies(h.linear)).toEqual([{ type: 'thought', body: 'Sent your answer to the agent working on ENG-42.', ephemeral: true }]);
     expect(answerSentThought('ENG-42')).toBe('Sent your answer to the agent working on ENG-42.');
   });
 
@@ -249,7 +249,7 @@ describe('linearReply answers', () => {
     const h = harness({ pending: [DB_QUESTION], mirrored: ['q:tu-1:0'], answerResult: { status: 200, body: { success: true, deliveryOk: true, ownership: { owner: null } } } });
     await h.reply('postgres');
     await h.settle();
-    expect(bodies(h.linear)).toEqual([{ type: 'thought', body: 'Sent your answer to the agent working on ENG-42.' }]);
+    expect(bodies(h.linear)).toEqual([{ type: 'thought', body: 'Sent your answer to the agent working on ENG-42.', ephemeral: true }]);
   });
 
   it('posts the owner sentence and does not steer when a teammate owns the task (PAN-6520)', async () => {
@@ -361,7 +361,7 @@ describe('linearReply steers', () => {
     expect(message.startsWith('A person replied in the Linear session of ENG-42. Their reply:')).toBe(true);
     expect(message).toContain('OVERDECK_TRACKER_TEXT');
     expect(message).toContain('please also cover the empty case');
-    expect(bodies(h.linear)).toEqual([{ type: 'thought', body: 'Sent your reply to the agent working on ENG-42.' }]);
+    expect(bodies(h.linear)).toEqual([{ type: 'thought', body: 'Sent your reply to the agent working on ENG-42.', ephemeral: true }]);
     expect(replySentThought('ENG-42')).toBe('Sent your reply to the agent working on ENG-42.');
   });
 
@@ -377,7 +377,7 @@ describe('linearReply steers', () => {
     await h.reply('hello', 'prompted:act-1');
     await h.settle();
     expect(calls).toEqual([{ dedupKey: 'linear:prompted:act-1' }, {}]);
-    expect(bodies(h.linear)).toEqual([{ type: 'thought', body: replySentThought('ENG-42') }]);
+    expect(bodies(h.linear)).toEqual([{ type: 'thought', body: replySentThought('ENG-42'), ephemeral: true }]);
     expect(h.logs).toContain('[linear-agent] delivery-prompted:act-1 steer_sent');
   });
 
@@ -503,7 +503,7 @@ describe('linearReply mentions', () => {
       runId: null,
       pendingTurn: { sentAt: NOW, baselineMessageId: null, attempts: 0 },
     });
-    expect(bodies(h.linear)).toEqual([{ type: 'thought', body: 'Looking into your comment on ENG-42 in Mind Your Now.' }]);
+    expect(bodies(h.linear)).toEqual([{ type: 'thought', body: 'Looking into your comment on ENG-42 in Mind Your Now.', ephemeral: true }]);
     expect(lookingThought('ENG-42', 'Mind Your Now')).toBe(bodies(h.linear)[0]?.body);
     await h.settle();
     expect(h.messageCalls).toEqual([]);
@@ -624,7 +624,7 @@ describe('linearReply conversation follow-ups', () => {
     expect(h.sent[0]?.[1]).toContain('OVERDECK_TRACKER_TEXT');
     const turn = (await h.sessions.get('sess-1'))?.pendingTurn;
     expect(turn).toMatchObject({ baselineMessageId: 'm-7', attempts: 0 });
-    expect(bodies(h.linear)).toEqual([{ type: 'thought', body: 'Passed your reply to the conversation about ENG-42.' }]);
+    expect(bodies(h.linear)).toEqual([{ type: 'thought', body: 'Passed your reply to the conversation about ENG-42.', ephemeral: true }]);
     expect(followUpThought('ENG-42')).toBe(bodies(h.linear)[0]?.body);
     expect(h.messageCalls).toEqual([]);
   });
@@ -873,7 +873,7 @@ describe('linearReply end to end', () => {
     w.pending = [DB_QUESTION];
     await expect(w.receive(e2eEnvelope('prompted', 'sess-q', { activityId: 'act-1', text: 'SQLite' }))).resolves.toEqual({ kind: 'ack' });
     expect(w.answers).toEqual([['agent-eng-42', { answers: ['SQLite'], toolUseId: 'tu-1' }]]);
-    expect(w.linear.posts.at(-1)).toEqual({ type: 'thought', body: answerSentThought('ENG-42') });
+    expect(w.linear.posts.at(-1)).toEqual({ type: 'thought', body: answerSentThought('ENG-42'), ephemeral: true });
     await w.receive(e2eEnvelope('prompted', 'sess-q', { activityId: 'act-2', text: 'also add an index' }));
     expect(w.answers).toHaveLength(1);
     expect(w.messages).toHaveLength(1);
@@ -907,7 +907,7 @@ describe('linearReply end to end', () => {
     await idle.receive(e2eEnvelope('created', 'sess-m', { text: '@Overdeck what blocks this?' }));
     expect(idle.creates).toEqual(['ENG-42']);
     expect(idle.launches).toEqual([]);
-    expect(idle.linear.posts.at(-1)).toEqual({ type: 'thought', body: lookingThought('ENG-42', 'Mind Your Now') });
+    expect(idle.linear.posts.at(-1)).toEqual({ type: 'thought', body: lookingThought('ENG-42', 'Mind Your Now'), ephemeral: true });
     const relay = startLinearConversationRelay({
       sessions: idle.sessions,
       tokens: {} as IntegrationTokens,

@@ -354,7 +354,8 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
 
     async askLinear(match, { issueId, sessionId, text, labels, url, context, eventId, entryId }) {
       const bots = deps.bots()!;
-      if (text === '' && labels.length > 0 && bots.hasJob(match)) return `${match.botName} works on ${issueId} already.`;
+      // The answer comes in the session that asked first, so this one keeps the line.
+      if (text === '' && labels.length > 0 && bots.hasJob(match)) return { body: `${match.botName} works on ${issueId} already.`, ephemeral: false };
       const envelope = (kind: string, words: string): string => buildTrackerTextEnvelope({ source: 'linear', kind, text: words });
       const request = [
         `A person ${text === '' ? 'gave you' : 'wrote to you on'} the issue ${issueId} in Linear${url === null ? '' : ` (${url})`}. The last message of your turn is posted there as your answer, where everybody in the workspace can read it. Write it for them in Markdown, in no more than about 400 words.`,
@@ -363,7 +364,8 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
         envelope('request', text.slice(0, REQUEST_MAX_CHARS) || `Take on ${issueId}.`),
       ].join('\n');
       const { turnId } = await bots.accept(match, { eventId, entryId, roomKey: sessionId, subject: issueId, head: null, title: `${issueId}: ${text.slice(0, 80)}`, text: request });
-      return await bots.deliver(turnId, request, []) ?? `${match.botName} works on it. The answer comes here.`;
+      const failed = await bots.deliver(turnId, request, []);
+      return failed === null ? { body: `${match.botName} works on it. The answer comes here.`, ephemeral: true } : { body: failed, ephemeral: false };
     },
   };
 }
