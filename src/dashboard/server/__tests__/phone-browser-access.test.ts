@@ -78,6 +78,7 @@ const OUTSIDE_ROWS: ReadonlyArray<readonly [string, string]> = [
 const MODEL_ROWS: ReadonlyArray<readonly [string, string]> = [
   ['GET', '/api/settings/available-models'],
   ['GET', '/api/settings/harness-policy?models=claude-opus-5-6'],
+  ['GET', '/api/settings/model-access'],
   ['GET', '/api/settings/openrouter/models'],
   ['POST', '/api/conversations/c1/summary-fork'],
 ];
@@ -249,7 +250,7 @@ describe('the model lists and the hand-off (PAN-8567 D-1)', () => {
     for (const [method, path] of MODEL_ROWS) expect(requiredScopeFor(method, path.split('?')[0]!), `${method} ${path}`).toBe('admin');
   });
 
-  it('opens the four rows to a phone with operate, and none of their neighbours', () => {
+  it('opens the five rows to a phone with operate, and none of their neighbours', () => {
     for (const [method, path] of MODEL_ROWS) expect(gates(method, path, bearer(phoneToken), link(PHONE_KEY)), `${method} ${path}`).toEqual([null, null]);
     for (const [method, path] of OUTSIDE_MODEL_ROWS) expect(gates(method, path, bearer(phoneToken), link(PHONE_KEY)), `${method} ${path}`).toEqual([403, 403]);
   });

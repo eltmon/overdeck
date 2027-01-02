@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AgentRuntimeSnapshot, SessionNode as SessionNodeType } from '@overdeck/contracts';
 import type { SessionOutcome } from '../../lib/sessionOutcome';
 import { AgentStepRow } from './AgentStepRow';
@@ -66,13 +67,15 @@ vi.mock('../../lib/formatRelativeTime', () => ({
   formatRelativeTime: () => '5m ago',
 }));
 
+let modelGroups: Array<{ provider: string; label: string; models: Array<{ id: string; label: string }> }> = [];
+
 vi.mock('../shared/ModelPicker/ModelPicker', () => ({
   HARNESS_OPTIONS: [
     { id: 'claude-code', label: 'Claude Code', description: 'Default Claude Code CLI harness' },
     { id: 'ohmypi', label: 'oh-my-pi', description: 'Alternative harness for non-Anthropic models (omp binary)' },
   ],
   canUsePickerHarness: () => ({ allowed: true }),
-  useAvailableModels: () => ({ groups: [] }),
+  useAvailableModels: () => ({ groups: modelGroups }),
 }));
 
 vi.mock('../CommandDeck/ZoneCOverviewTabs/queries', () => ({
@@ -87,8 +90,8 @@ vi.mock('../shared/ContextMenu', () => ({
   ContextMenuRoot: ({ children }: { children: ReactNode }) => <>{children}</>,
   ContextMenuTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
   ContextMenuContent: ({ children, ...props }: { children: ReactNode; 'data-section'?: string }) => <div data-testid="context-menu" {...props}>{children}</div>,
-  ContextMenuItem: ({ children, onSelect }: { children: ReactNode; onSelect?: () => void }) => (
-    <button type="button" onClick={onSelect}>{children}</button>
+  ContextMenuItem: ({ children, onSelect, disabled }: { children: ReactNode; onSelect?: () => void; disabled?: boolean }) => (
+    <button type="button" onClick={onSelect} disabled={disabled}>{children}</button>
   ),
   ContextMenuDestructiveItem: ({ children, onSelect }: { children: ReactNode; onSelect?: () => void }) => (
     <button type="button" onClick={onSelect}>{children}</button>
@@ -193,6 +196,7 @@ describe('AgentStepRow', () => {
     runtimeById = {};
     agentCosts = {};
     sessionOutcome = null;
+    modelGroups = [];
   });
 
   it('renders a cockpit row with label, model, and duration', () => {
@@ -373,6 +377,26 @@ describe('AgentStepRow', () => {
 
     screen.getByText('View Terminal').click();
     expect(onAction).toHaveBeenLastCalledWith('view-terminal');
+  });
+
+  it('disables a restart with a model the saved key cannot use, and says why (PAN-8570)', async () => {
+    const reason = 'Not available for this xAI key. Needs beta access from xAI: the model list of this key does not have grok-5-beta.';
+    modelGroups = [{ provider: 'xai', label: 'xAI API (Grok)', models: [{ id: 'grok-5-beta', label: 'Grok 5 (beta)' }] }];
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ unavailable: { 'grok-5-beta': reason } })));
+    const onAction = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <AgentStepRow session={makeSession()} issueId="PAN-821" density="rail" onAction={onAction} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+    const row = screen.getByRole('button', { name: /^Grok 5 \(beta\)/ });
+    expect(row).toBeDisabled();
+    row.click();
+    expect(onAction).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
   // PAN-6239: the row menu opens the Skills panel; the row itself never fetches skills (NFR-4).

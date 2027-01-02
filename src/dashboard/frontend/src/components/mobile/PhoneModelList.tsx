@@ -6,6 +6,7 @@ import { Check } from 'lucide-react';
 import { installModelCatalogRefresh } from '../../lib/modelCatalogRead';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import { shortHarness } from '../CommandDeck/conversationMeta';
+import { useUnavailableModels } from '../Settings/useModelAccess';
 import type { Harness, PickerModel } from '../shared/ModelPicker';
 import { MOBILE_ROW_META_CLASS, MOBILE_ROW_TITLE_CLASS } from './brand';
 import { harnessOf, phoneModelsQuery, phonePolicyQuery, switchableGroups, switchHarnessOf, type ModelChoice } from './phoneModels';
@@ -28,6 +29,7 @@ export function PhoneModelList({ conversation, choice, busy, onPick }: PhoneMode
   // A slow gateway answers after the first list. The phone app's own start does not listen for that.
   useEffect(() => installModelCatalogRefresh(client), [client]);
   const current = harnessOf(conversation);
+  const unavailable = useUnavailableModels();
   const live = choice === 'switch-live';
   const switching = live || choice === 'switch';
   const models = useQuery(phoneModelsQuery);
@@ -58,9 +60,11 @@ export function PhoneModelList({ conversation, choice, busy, onPick }: PhoneMode
             {group.models.map((row) => {
               const harness = switching ? switchHarnessOf(row, current, decisions, live) ?? undefined : row.harness;
               const isCurrent = row.id === conversation.model && (harness ?? current) === current;
-              const detail = [row.costDisplay, harness && harness !== current ? `Runs with ${shortHarness(harness)}` : null, isCurrent ? 'Used now' : null].filter(Boolean).join(' · ');
+              // PAN-8570: why the saved key cannot run it. It takes the place of the detail line.
+              const noAccess = unavailable[row.id];
+              const detail = noAccess ?? [row.costDisplay, harness && harness !== current ? `Runs with ${shortHarness(harness)}` : null, isCurrent ? 'Used now' : null].filter(Boolean).join(' · ');
               // Only a hand-off does something with the same model.
-              const off = busy || (isCurrent && choice !== 'handoff');
+              const off = busy || noAccess !== undefined || (isCurrent && choice !== 'handoff');
               return (
                 <li key={`${row.id}:${row.harness ?? ''}`}>
                   <button

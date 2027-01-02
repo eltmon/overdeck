@@ -60,6 +60,7 @@ type ClaudeAuthOverride = { loggedIn?: boolean; hasAnthropicApiKey?: boolean };
 function installFetchMock(opts: {
   settings?: typeof settingsPayload;
   claudeAuth?: ClaudeAuthOverride;
+  unavailable?: Record<string, string>;
 } = {}) {
   let currentSettings = structuredClone(opts.settings ?? settingsPayload);
   const claudeAuth = opts.claudeAuth ?? { loggedIn: false, hasAnthropicApiKey: false };
@@ -93,8 +94,12 @@ function installFetchMock(opts: {
           dashscope: [
             { id: 'qwen3-max', name: 'Qwen3 Max', costPer1MTokens: 2 },
           ],
+          ...(opts.unavailable ? { xai: [{ id: 'grok-5-beta', name: 'Grok 5 (beta)', costPer1MTokens: 2 }] } : {}),
         }),
       } as Response);
+    }
+    if (url === '/api/settings/model-access' && opts.unavailable) {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ unavailable: opts.unavailable }) } as Response);
     }
     if (url === '/api/settings/claude-auth') {
       return Promise.resolve({
@@ -109,6 +114,20 @@ function installFetchMock(opts: {
 describe('RolesPanel', () => {
   beforeEach(() => {
     installFetchMock();
+  });
+
+  it('disables a model the saved key cannot use, and still shows it where it is stored (PAN-8570)', async () => {
+    const reason = 'Not available for this xAI key. Needs beta access from xAI: the model list of this key does not have grok-5-beta.';
+    const settings = structuredClone(settingsPayload);
+    settings.roles.flywheel.model = 'grok-5-beta';
+    installFetchMock({ settings, unavailable: { 'grok-5-beta': reason } });
+    renderPanel();
+
+    const name = `Grok 5 (beta) — ${reason}`;
+    const option = async (role: string) => within(await screen.findByLabelText(role)).findByRole('option', { name });
+    expect(await option('Plan model')).toBeDisabled();
+    expect(await option('Flywheel model')).toBeEnabled();
+    expect(screen.getByLabelText('Flywheel model')).toHaveValue('grok-5-beta');
   });
 
   it('renders role cards in order with workhorse, specific model, and flywheel choices', async () => {

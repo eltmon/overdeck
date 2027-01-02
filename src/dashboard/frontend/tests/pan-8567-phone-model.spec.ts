@@ -15,6 +15,8 @@ test.beforeAll(async () => {
 
 test.afterAll(stopPhoneScreens);
 
+const NO_ACCESS = 'Not available for this xAI key. Needs beta access from xAI: the model list of this key does not have grok-5-beta.';
+
 const MODELS = {
   '/api/settings/available-models': {
     anthropic: [
@@ -23,8 +25,11 @@ const MODELS = {
     ],
     openai: [{ id: 'gpt-6.2', name: 'GPT-6.2', costPer1MTokens: 9 }, { id: 'gpt-5.5', name: 'GPT-5.5', costPer1MTokens: 5 }],
     custom: [{ id: 'custom:office/a-model-with-a-very-long-name-that-needs-two-lines', name: 'a-model-with-a-very-long-name-that-needs-two-lines', costPer1MTokens: null }],
+    // PAN-8570: a model the saved key cannot use stays in the list, with its reason.
+    xai: [{ id: 'grok-5-beta', name: 'Grok 5 (beta) (576K context)', costPer1MTokens: 2, harness: 'pi' }],
   },
   '/api/settings/openrouter/models': { models: [], favorites: [] },
+  '/api/settings/model-access': { unavailable: { 'grok-5-beta': NO_ACCESS } },
 };
 
 async function openApp(browser: Parameters<typeof newPhone>[0], colorScheme: 'light' | 'dark', row: Record<string, unknown> = {}) {
@@ -88,6 +93,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await view.getByRole('button', { name: 'Continue with another model' }).tap();
       await expect(view.getByRole('button', { name: /^GPT-6\.2/ })).toBeVisible();
       expect(await faults(page, view)).toEqual([]);
+      const noAccess = view.getByRole('button', { name: /^Grok 5 \(beta\)/ });
+      await expect(noAccess).toContainText(NO_ACCESS);
+      await expect(noAccess).toHaveAttribute('aria-disabled', 'true');
+      // Forced, because Playwright waits for an `aria-disabled` row to be enabled.
+      await noAccess.tap({ force: true });
+      await expect(view.getByRole('textbox', { name: /^What should it do next/ })).toHaveCount(0);
       await picture('list');
 
       await view.getByRole('button', { name: /^a-model-with-a-very-long-name/ }).tap();

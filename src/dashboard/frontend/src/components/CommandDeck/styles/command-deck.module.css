@@ -4498,6 +4498,21 @@
   background: none;
 }
 
+/* PAN-8570: a model the saved key cannot use. The row is muted, not faded, so its reason stays readable. */
+.pickerOptionNoAccess,
+.pickerOptionNoAccess:hover {
+  background: none;
+  color: var(--muted-foreground);
+  cursor: not-allowed;
+}
+
+.pickerOptionLockReason {
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+
 .pickerOptionLockIcon {
   display: inline-flex;
   align-items: center;

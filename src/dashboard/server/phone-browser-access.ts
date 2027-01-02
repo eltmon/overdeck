@@ -33,12 +33,14 @@ function isPhoneWithOperate(credential: BrowserViewerCredentialLike): boolean {
 
 /**
  * PAN-8567 D-1: what the phone app needs to show the models and to continue a
- * conversation with another one. `ROUTE_SCOPES` keeps all four at `admin`: a row
+ * conversation with another one. `ROUTE_SCOPES` keeps all five at `admin`: a row
  * with `operate` there would also open the hand-off to connectors and isolated agents.
  */
 export const PHONE_MODEL_ROUTES: ReadonlyArray<{ readonly method: string; readonly path: string }> = [
   { method: 'GET', path: '/api/settings/available-models' },
   { method: 'GET', path: '/api/settings/harness-policy' },
+  // PAN-8570: model ids and why the saved key cannot run one. No key.
+  { method: 'GET', path: '/api/settings/model-access' },
   { method: 'GET', path: '/api/settings/openrouter/models' },
   { method: 'POST', path: '/api/conversations/:name/summary-fork' },
 ];

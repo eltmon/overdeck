@@ -3,6 +3,7 @@ import { Loader2, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 import { RetiredModelNotice, storedModelName } from '../shared/RetiredModelNotice';
 import { readAvailableModels } from '../../lib/modelCatalogRead';
+import { unavailableOption, useUnavailableModels } from './useModelAccess';
 
 const WORKHORSE_SLOTS = [
   {
@@ -152,6 +153,7 @@ export function WorkhorsePanel() {
     },
   });
 
+  const unavailable = useUnavailableModels();
   const workhorses = settingsQuery.data?.workhorses ?? {};
   const providerGroups = Object.entries(availableModelsQuery.data ?? {})
     .filter(([, models]) => Array.isArray(models) && models.length > 0)
@@ -209,11 +211,14 @@ export function WorkhorsePanel() {
                 {value && !providerForModel(value, providerGroups) && <option value={value}>{storedModelName(value)}</option>}
                 {providerGroups.map((group) => (
                   <optgroup key={group.provider} label={group.label}>
-                    {group.models.map((model) => (
-                      <option key={`${group.provider}:${model.id}`} value={model.id}>
-                        {model.name}
-                      </option>
-                    ))}
+                    {group.models.map((model) => {
+                      const option = unavailableOption(model, unavailable, value);
+                      return (
+                        <option key={`${group.provider}:${model.id}`} value={model.id} disabled={option.disabled}>
+                          {option.label}
+                        </option>
+                      );
+                    })}
                   </optgroup>
                 ))}
               </select>

@@ -25,6 +25,7 @@ import { shortModelLabel } from '../../lib/model-names';
 import { gatewaysPending, onGatewayDiscoveryEnd, onModelCatalogChange, readAvailableModels, readHarnessPolicy, readOpenRouterModels } from '../../lib/modelCatalogRead';
 import { readSettings } from '../../lib/settingsRead';
 import { CostWarningBadge, costWarningLevel } from '../shared/costWarning';
+import { useUnavailableModels } from '../Settings/useModelAccess';
 import {
   canUsePickerHarness,
   expandHarnessRows,
@@ -313,6 +314,7 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
   const latestRef = useRef({ value, onChange, onModelsRead });
   useEffect(() => { latestRef.current = { value, onChange, onModelsRead }; });
   const { style: dropdownStyle, placed } = useFloatingPickerPosition(open, ref, dropdownRef);
+  const unavailable = useUnavailableModels(open);
 
   // Reset search when dropdown closes
   useEffect(() => {
@@ -753,22 +755,25 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
                       const decision = modelHarness
                         ? canUsePickerHarness(modelHarness, model.id, harnessPolicy)
                         : { allowed: true };
-                      const isLocked = !decision.allowed;
+                      // PAN-8570: why the saved key cannot run it. Written out in the row, because touch has no tooltip.
+                      const noAccess = unavailable[model.id];
+                      const isLocked = !decision.allowed || noAccess !== undefined;
+                      const lockReason = noAccess ?? decision.reason;
                       const isActive = model.id === value && (model.harness === undefined || model.harness === harness);
                       return (
                         <button
                           key={`${model.id}::${model.harness ?? ''}`}
-                          className={`${styles.pickerOption} ${isActive ? styles.pickerOptionActive : ''} ${isLocked ? styles.pickerOptionLocked : ''}`}
+                          className={`${styles.pickerOption} ${isActive ? styles.pickerOptionActive : ''} ${noAccess ? styles.pickerOptionNoAccess : isLocked ? styles.pickerOptionLocked : ''}`}
                           onClick={() => { if (!isLocked) handleSelect(model); }}
                           disabled={isLocked}
-                          title={isLocked ? decision.reason : undefined}
+                          title={isLocked ? lockReason : undefined}
                           type="button"
                         >
                           <span className={styles.pickerOptionContent}>
                             <span className={styles.pickerOptionRow}>
                               <span className={styles.pickerOptionLabel}>{model.label}</span>
                               {isLocked && (
-                                <span className={styles.pickerOptionLockIcon} title={decision.reason}>
+                                <span className={styles.pickerOptionLockIcon} title={lockReason}>
                                   <Lock size={10} />
                                 </span>
                               )}
@@ -777,6 +782,7 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
                                 <span className={styles.pickerCostBadge}>{model.costDisplay}</span>
                               )}
                             </span>
+                            {noAccess && <span className={styles.pickerOptionLockReason}>{noAccess}</span>}
                             {showProviderSubtitle && (
                               <span className={styles.pickerOptionSubtitle}>
                                 <ProviderDot provider={model.provider} />

@@ -83,6 +83,20 @@ describe('a chat that has not started', () => {
     expect(sent('POST')).toEqual([]);
   });
 
+  it('shows why the key cannot use a model, and a tap on it sends nothing (PAN-8570)', async () => {
+    const reason = 'Not available for this xAI key. Needs beta access from xAI: the model list of this key does not have grok-5-beta.';
+    answers['/api/settings/available-models'] = () => Response.json({ ...MODELS, xai: [{ id: 'grok-5-beta', name: 'Grok 5 (beta)', costPer1MTokens: 2, harness: 'pi' }] });
+    answers['/api/settings/harness-policy'] = () => Response.json({ decisions: { ...DECISIONS, 'grok-5-beta': { pi: yes } } });
+    answers['/api/settings/model-access'] = () => Response.json({ unavailable: { 'grok-5-beta': reason } });
+    const view = await openView(waiting);
+    const row = await view.findByRole('button', { name: /^Grok 5 \(beta\)/ });
+
+    await waitFor(() => expect(row).toHaveTextContent(reason));
+    expect(row).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(row);
+    expect(sent('POST')).toEqual([]);
+  });
+
   it('shows why the machine refused', async () => {
     answers['/api/conversations/conv-2/switch-model'] = () => Response.json({ error: 'Harness not allowed for this model' }, { status: 400 });
     const view = await openView(waiting);

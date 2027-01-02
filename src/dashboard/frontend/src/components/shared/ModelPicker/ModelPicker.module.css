@@ -174,3 +174,10 @@
 .pickerOption:disabled:hover {
   background: none;
 }
+
+/* PAN-8570: a model the saved key cannot use. The row is muted, not faded, so its reason stays readable. */
+.pickerOptionUnavailable:disabled,
+.pickerOptionUnavailable:disabled:hover {
+  opacity: 1;
+  color: var(--muted-foreground);
+}

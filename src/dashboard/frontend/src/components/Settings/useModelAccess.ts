@@ -20,10 +20,14 @@ async function fetchUnavailableModels(): Promise<UnavailableModels> {
   return body.unavailable ?? NONE;
 }
 
-export function useUnavailableModels(): UnavailableModels {
+/**
+ * `enabled`: a picker asks only while it is open, so the first page sends no request (PAN-8570). The answer
+ * hardly changes, and the phone app reads its other queries again each minute.
+ */
+export function useUnavailableModels(enabled = true): UnavailableModels {
   const client = useContext(QueryClientContext);
   const { data } = useQuery(
-    { queryKey: ['settings', 'model-access'], queryFn: fetchUnavailableModels, enabled: Boolean(client), staleTime: 5 * 60_000, retry: false },
+    { queryKey: ['settings', 'model-access'], queryFn: fetchUnavailableModels, enabled: enabled && Boolean(client), staleTime: 5 * 60_000, refetchInterval: false, retry: false },
     client ?? detached,
   );
   return data ?? NONE;
@@ -36,4 +40,10 @@ export function accessOption(model: ModelDef, unavailable: UnavailableModels): {
     return { label: `${model.name} — not available for this key${why}`, disabled: true };
   }
   return { label: model.accessNote ? `${model.name} — ${model.accessNote}` : model.name, disabled: false };
+}
+
+/** The `<option>` of a model in a list of every provider. The stored model stays enabled, so the select shows it. */
+export function unavailableOption(model: { id: string; name: string }, unavailable: UnavailableModels, stored: string | undefined): { label: string; disabled: boolean } {
+  const why = unavailable[model.id];
+  return why ? { label: `${model.name} — ${why}`, disabled: model.id !== stored } : { label: model.name, disabled: false };
 }

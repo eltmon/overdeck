@@ -262,12 +262,13 @@ lists of `admin` routes: `PHONE_BROWSER_ROUTES` (PAN-6051) and
 | `GET /api/settings/available-models` | The models to choose from |
 | `GET /api/settings/openrouter/models` | The OpenRouter favorites among them |
 | `GET /api/settings/harness-policy` | Which program runs which model |
+| `GET /api/settings/model-access` | Which model the saved key cannot run, and why |
 | `POST /api/conversations/:name/summary-fork` | Continue with another model (hand-off) |
 
 Their scope in `ROUTE_SCOPES` stays `admin`. A row with `operate` would also open
 the hand-off to connectors, and to an isolated agent for its own conversation,
-past the fence on `POST /api/conversations`. The three reads answer names, prices
-and programs, and no key. A phone with `operate` could already start a
+past the fence on `POST /api/conversations`. The four reads answer names, prices,
+programs and reasons, and no key. A phone with `operate` could already start a
 conversation with any model (`POST /api/conversations`). A path on a linked
 machine, `/api/conversations/@<machine>/…/summary-fork`, is not in the list, so
 it stays refused.

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { modelCatalogChanged } from '../../../lib/modelCatalogRead';
@@ -396,5 +397,56 @@ describe('Gemini rows and harness (PAN-7431)', () => {
       { provider: 'anthropic', label: 'Anthropic', models: [{ id: 'claude-opus-5-5', label: 'Claude Opus 5.5', provider: 'anthropic' }] },
     ]);
     expect(groupsForHarness(groups, 'antigravity', geminiPolicy).flatMap((group) => group.models)).toHaveLength(3);
+  });
+});
+
+describe('shared model list: a model the saved key cannot use (PAN-8570)', () => {
+  const REASON = 'Not available for this xAI key. Needs beta access from xAI: the model list of this key does not have grok-5-beta.';
+  const xai: ModelGroup[] = [{
+    provider: 'xai',
+    label: 'xAI API (Grok)',
+    models: [
+      { id: 'grok-4.7', label: 'Grok 4.7', provider: 'xai', harness: 'pi' },
+      { id: 'grok-5-beta', label: 'Grok 5 (beta)', provider: 'xai', harness: 'pi' },
+    ],
+  }];
+  const renderList = (onChange: () => void) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><ModelSelect value="grok-4.7" onChange={onChange} groups={xai} label="Model" /></QueryClientProvider>);
+  };
+
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('stays in the list with its reason and cannot be picked, and a closed list asks nothing', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ unavailable: { 'grok-5-beta': REASON } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    renderList(onChange);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: /Grok 4\.7/ }));
+    const row = await screen.findByRole('button', { name: /^Grok 5 \(beta\)/ });
+    await waitFor(() => expect(row).toBeDisabled());
+    expect(within(row).getByText(REASON)).toBeInTheDocument();
+    await user.click(row);
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings/model-access');
+  });
+
+  it.each([
+    ['is not there yet', () => new Promise<Response>(() => {})],
+    ['failed', async () => new Response('no', { status: 500 })],
+  ])('keeps every model selectable while the answer %s', async (_name, answer) => {
+    vi.stubGlobal('fetch', vi.fn(answer));
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    renderList(onChange);
+
+    await user.click(screen.getByRole('button', { name: /Grok 4\.7/ }));
+    await user.click(screen.getByRole('button', { name: /^Grok 5 \(beta\)/ }));
+
+    expect(onChange).toHaveBeenCalledWith('grok-5-beta', xai[0]!.models[1]);
   });
 });

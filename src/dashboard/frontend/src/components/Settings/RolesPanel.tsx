@@ -7,6 +7,7 @@ import { PROVIDER_BRANDS } from '../shared/branding';
 import { RetiredModelNotice, storedModelName } from '../shared/RetiredModelNotice';
 import { readAvailableModels } from '../../lib/modelCatalogRead';
 import { settingsPlaceProps } from './settingsPlace';
+import { unavailableOption, useUnavailableModels } from './useModelAccess';
 import { settingModelId } from '../../../../../lib/model-retirements.js';
 
 type RoleId = 'plan' | 'work' | 'review' | 'test' | 'ship' | 'flywheel' | 'strike' | 'sequencer';
@@ -343,6 +344,7 @@ function ModelPicker({ label, value, workhorses, providerGroups, providers, clau
   const currentSpecificModelMissing = value && !isParentModelRef(value) && !isWorkhorseRef(value) && !modelExists(value, providerGroups);
   const resolved = resolveModelRef(value, workhorses, parentModelRef);
   const warning = providerWarning(value, workhorses, providerGroups, providers, claudeAuth, parentModelRef);
+  const unavailable = useUnavailableModels();
 
   return (
     <div className="space-y-1.5">
@@ -376,11 +378,14 @@ function ModelPicker({ label, value, workhorses, providerGroups, providers, clau
         )}
         {providerGroups.map((group) => (
           <optgroup key={group.provider} label={group.label}>
-            {group.models.map((model) => (
-              <option key={`${group.provider}:${model.id}`} value={model.id}>
-                {model.name}
-              </option>
-            ))}
+            {group.models.map((model) => {
+              const option = unavailableOption(model, unavailable, value);
+              return (
+                <option key={`${group.provider}:${model.id}`} value={model.id} disabled={option.disabled}>
+                  {option.label}
+                </option>
+              );
+            })}
           </optgroup>
         ))}
       </select>

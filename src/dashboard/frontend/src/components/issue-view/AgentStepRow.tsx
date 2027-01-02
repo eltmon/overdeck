@@ -65,6 +65,7 @@ import { useHeldSession } from '../../lib/useUsageLimitHoldEntry';
 import { UsageLimitMark } from '../plan-usage/UsageLimitMark';
 import { useSkillsPanelStore } from '../skills/sessionSkills';
 import { SettingsPath } from '../settings-path/SettingsPath';
+import { useUnavailableModels } from '../Settings/useModelAccess';
 
 const SECTIONS = {
   caret: AGENT_ROW_SECTIONS[0],
@@ -515,6 +516,8 @@ function RestartModelSubmenu({
   modelOrigin?: ModelOrigin;
   roleLabel?: string;
 }): JSX.Element {
+  // PAN-8570: this mounts with the open menu, so a row without an open menu asks nothing.
+  const unavailable = useUnavailableModels();
   const defaultPick = modelOrigin?.resolved ?? defaultModel;
   const defaultLabel = defaultPick
     ? defaultPick.replace(/^claude-/, '').replace(/-\d{8}$/, '')
@@ -538,12 +541,16 @@ function RestartModelSubmenu({
         {groups.map((group) => (
           <div key={group.provider}>
             <ContextMenuLabel>{group.label}</ContextMenuLabel>
-            {group.models.map((m) => (
-              <ContextMenuItem key={m.id} onSelect={() => onRestart(m.id)}>
-                <span className={`flex-1 ${m.id === defaultPick ? 'text-foreground' : ''}`}>{m.label}</span>
-                {m.costDisplay && <span className="ml-2 shrink-0 text-[10px]">{m.costDisplay}</span>}
-              </ContextMenuItem>
-            ))}
+            {group.models.map((m) => {
+              const noAccess = unavailable[m.id];
+              return (
+                <ContextMenuItem key={m.id} disabled={noAccess !== undefined} className={noAccess ? 'flex-wrap' : ''} onSelect={() => onRestart(m.id)}>
+                  <span className={`flex-1 ${m.id === defaultPick ? 'text-foreground' : ''}`}>{m.label}</span>
+                  {m.costDisplay && <span className="ml-2 shrink-0 text-[10px]">{m.costDisplay}</span>}
+                  {noAccess && <span className="w-0 min-w-full whitespace-normal text-[10px] text-muted-foreground">{noAccess}</span>}
+                </ContextMenuItem>
+              );
+            })}
           </div>
         ))}
       </ContextMenuSubContent>

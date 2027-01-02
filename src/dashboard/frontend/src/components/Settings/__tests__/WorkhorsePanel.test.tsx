@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { WorkhorsePanel } from '../WorkhorsePanel';
@@ -12,7 +12,7 @@ vi.mock('sonner', () => ({
 type ClaudeAuthOverride = { loggedIn?: boolean; hasAnthropicApiKey?: boolean };
 type SettingsOverride = { providers?: Partial<Record<string, boolean>> };
 
-function installFetchMock(opts: { settings?: SettingsOverride; claudeAuth?: ClaudeAuthOverride; workhorses?: Partial<Record<'expensive' | 'mid' | 'cheap', string>> } = {}) {
+function installFetchMock(opts: { unavailable?: Record<string, string>; settings?: SettingsOverride; claudeAuth?: ClaudeAuthOverride; workhorses?: Partial<Record<'expensive' | 'mid' | 'cheap', string>> } = {}) {
   const providers = opts.settings?.providers ?? { anthropic: true, kimi: true };
   const claudeAuth = opts.claudeAuth ?? { loggedIn: true, hasAnthropicApiKey: false };
 
@@ -46,8 +46,12 @@ function installFetchMock(opts: { settings?: SettingsOverride; claudeAuth?: Clau
           kimi: [
             { id: 'kimi-k2.6-flash', name: 'Kimi K2.6 Flash', costPer1MTokens: 1 },
           ],
+          ...(opts.unavailable ? { xai: [{ id: 'grok-5-beta', name: 'Grok 5 (beta)', costPer1MTokens: 2 }] } : {}),
         }),
       } as Response);
+    }
+    if (url === '/api/settings/model-access' && opts.unavailable) {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ unavailable: opts.unavailable }) } as Response);
     }
     if (url === '/api/settings/claude-auth') {
       return Promise.resolve({
@@ -73,6 +77,18 @@ function renderPanel() {
 describe('WorkhorsePanel', () => {
   beforeEach(() => {
     installFetchMock({ settings: { providers: { anthropic: false, kimi: true } } });
+  });
+
+  it('disables a model the saved key cannot use, and still shows it where it is stored (PAN-8570)', async () => {
+    const reason = 'Not available for this xAI key. Needs beta access from xAI: the model list of this key does not have grok-5-beta.';
+    installFetchMock({ unavailable: { 'grok-5-beta': reason }, workhorses: { expensive: 'grok-5-beta' } });
+    renderPanel();
+
+    const name = `Grok 5 (beta) — ${reason}`;
+    const option = async (slot: string) => within(await screen.findByLabelText(slot)).findByRole('option', { name });
+    expect(await option('Mid')).toBeDisabled();
+    expect(await option('Expensive')).toBeEnabled();
+    expect(screen.getByLabelText('Expensive')).toHaveValue('grok-5-beta');
   });
 
   it('renders three workhorse dropdowns with descriptions and provider-grouped model labels', async () => {

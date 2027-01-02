@@ -27,6 +27,8 @@ const BASE_URL = process.env.PAN_8570_BASE_URL ?? 'http://127.0.0.1:3957';
 const STAGE = process.env.PAN_8570_STAGE === 'before' ? 'before' : 'after';
 const IMAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../docs/screenshots/pan-8570');
 
+const NO_ACCESS = 'Not available for this xAI key. Needs beta access from xAI: the model list of this key does not have grok-5-beta.';
+
 const grokBuild = (id: string, name: string, costPer1MTokens: number) =>
   ({ id, name, baseName: name, costPer1MTokens, harness: 'grok', effortLevels: ['low', 'medium', 'high', 'xhigh'] });
 const xai = (id: string, name: string, costPer1MTokens: number) =>
@@ -116,6 +118,7 @@ export function outageLogFor() { return { record: () => undefined }; }
     '**/api/settings/available-models': CATALOG,
     '**/api/settings/openrouter/models': { models: [], favorites: [] },
     '**/api/settings/harness-policy**': { decisions: DECISIONS },
+    '**/api/settings/model-access': { unavailable: { 'grok-5-beta': NO_ACCESS } },
     '**/api/settings/claude-auth': { loggedIn: true, hasAnthropicApiKey: false },
   };
   for (const [url, json] of Object.entries(stubs)) await page.route(url, (route) => route.fulfill({ json }));
@@ -147,11 +150,14 @@ for (const width of [1440, 390] as const) {
     await page.getByTestId('home-composer-model').getByRole('button').click();
     const list = page.getByRole('dialog', { name: 'Choose a model' });
     await expect(list.getByRole('button', { name: /MiniMax M3\.1 Flash/ })).toBeVisible();
+    const noAccess = list.getByRole('button', { name: /^Grok 5 \(beta\)/ });
+    if (STAGE === 'after') await expect(noAccess).toContainText(NO_ACCESS);
     await scrollToEnd(list);
     await page.screenshot({ path: `${IMAGE_DIR}/${STAGE}-chat-${width}.png`, animations: 'disabled' });
 
     if (STAGE === 'before') return;
     await expect(list.getByText('xAI API (Grok)').first()).toBeVisible();
+    await expect(noAccess).toBeDisabled();
   });
 
   test(`the model list of the New conversation dialog at ${width} px`, async ({ page }) => {
@@ -167,11 +173,14 @@ for (const width of [1440, 390] as const) {
     await dialog.getByRole('button', { name: /^Model/ }).click();
     const last = dialog.getByRole('button', { name: STAGE === 'before' ? /^Grok 4\.6/ : /^Grok 4\.3/ });
     await expect(last).toBeAttached();
+    const noAccess = dialog.getByRole('button', { name: /^Grok 5 \(beta\)/ });
+    if (STAGE === 'after') await expect(noAccess).toContainText(NO_ACCESS);
     await last.scrollIntoViewIfNeeded();
     await scrollToEnd(dialog.locator('[class*="pickerDropdown"]'));
     await page.screenshot({ path: `${IMAGE_DIR}/${STAGE}-dialog-${width}.png`, animations: 'disabled' });
 
     if (STAGE === 'before') return;
     await expect(dialog.getByText('xAI API (Grok)')).toBeVisible();
+    await expect(noAccess).toBeDisabled();
   });
 }

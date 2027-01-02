@@ -12,6 +12,7 @@ import { formatPrice } from '../../../lib/displayCurrency';
 import { forgetModelCatalogReads, onModelCatalogChange, readAvailableModels, readHarnessPolicy, readOpenRouterModels } from '../../../lib/modelCatalogRead';
 import { forgetSettingsRead, readSettings } from '../../../lib/settingsRead';
 import { RetiredModelNotice, storedModelName } from '../RetiredModelNotice';
+import { useUnavailableModels } from '../../Settings/useModelAccess';
 import styles from './ModelPicker.module.css';
 
 export const FALLBACK_COMPACTION_MODEL = 'claude-haiku-5-5';
@@ -338,6 +339,7 @@ export function ModelSelect({
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const buttonId = useId();
+  const unavailable = useUnavailableModels(open);
   const allModels = groups.flatMap((g) => g.models);
   const sameId = allModels.filter((m) => m.id === value);
   const selected = sameId.find((m) => selectedHarness !== undefined && m.harness === selectedHarness)
@@ -386,18 +388,22 @@ export function ModelSelect({
               )}
               {group.models.map((model) => {
                 const lvl = costWarningLevel(model.costPer1MTokens);
+                // PAN-8570: why the saved key cannot run it. The row stays, and says why.
+                const noAccess = unavailable[model.id];
                 return (
                   <button
                     key={`${model.id}:${model.harness ?? ''}`}
                     type="button"
-                    className={`${styles.pickerOption} ${model === selected ? styles.pickerOptionActive : ''}`}
+                    className={`${styles.pickerOption} ${model === selected ? styles.pickerOptionActive : ''} ${noAccess ? `${styles.pickerOptionBlocked} ${styles.pickerOptionUnavailable}` : ''}`}
                     onClick={() => { onChange(model.id, model); setOpen(false); }}
+                    disabled={noAccess !== undefined}
                   >
                     <span className={styles.pickerOptionLabel}>{model.label}</span>
                     {lvl && <CostWarningBadge level={lvl} compact costPer1MTokens={model.costPer1MTokens} />}
                     {model.costDisplay && (
                       <span className={styles.pickerOptionCost}>{model.costDisplay}</span>
                     )}
+                    {noAccess && <span className={styles.pickerOptionReason}>{noAccess}</span>}
                   </button>
                 );
               })}

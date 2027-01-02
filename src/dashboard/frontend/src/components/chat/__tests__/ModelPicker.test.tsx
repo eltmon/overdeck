@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -16,6 +17,8 @@ vi.mock('sonner', () => ({
 }));
 
 type HarnessPolicyDecisionsMap = Record<string, Record<string, { allowed: boolean; reason?: string }>>;
+
+const NO_ACCESS = 'Not available for this xAI key. Needs beta access from xAI: the model list of this key does not have grok-5-beta.';
 
 function installFetchMock(options: { xaiModels?: boolean; grokModels?: boolean; antigravityModels?: boolean; antigravityArgonRowOnlyPlain?: boolean; antigravityRowsOnly?: boolean; oldPermutationsSetting?: boolean; missingCatalogMetadata?: boolean; harnessPolicyDecisions?: HarnessPolicyDecisionsMap; defaultConversationModel?: string; availableModelsGate?: Promise<void>; failAvailableModels?: boolean; openCodeFirst?: boolean } = {}) {
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
@@ -66,7 +69,10 @@ function installFetchMock(options: { xaiModels?: boolean; grokModels?: boolean; 
           { id: 'qwen3-max', name: 'Qwen3 Max', costPer1MTokens: 2 },
         ],
         ...(options.xaiModels ? {
-          xai: [{ id: 'grok-4.7', name: 'Grok 4.7 (500K context)', costPer1MTokens: 4, harness: 'pi' }],
+          xai: [
+            { id: 'grok-4.7', name: 'Grok 4.7 (500K context)', costPer1MTokens: 4, harness: 'pi' },
+            { id: 'grok-5-beta', name: 'Grok 5 (beta) (576K context)', costPer1MTokens: 2, harness: 'pi' },
+          ],
         } : {}),
         ...(options.grokModels ? {
           grok: [
@@ -97,6 +103,9 @@ function installFetchMock(options: { xaiModels?: boolean; grokModels?: boolean; 
         },
         ...(options.oldPermutationsSetting ? { experimental: { showHarnessModelPermutations: true } } : {}),
       }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (url === '/api/settings/model-access' && options.xaiModels) {
+      return new Response(JSON.stringify({ unavailable: { 'grok-5-beta': NO_ACCESS } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     if (url === '/api/settings/openrouter/models') {
       return new Response(JSON.stringify({
@@ -553,6 +562,24 @@ describe('chat ModelPicker xAI API group (PAN-8570)', () => {
     await user.click(screen.getByRole('button', { name: /^Grok 4\.7 \(500K context\)/ }));
 
     expect(onComboChange).toHaveBeenCalledWith('grok-4.7', [], 'pi');
+  });
+
+  it('shows why the key cannot use a model, which cannot be picked, and asks only while open', async () => {
+    const asked = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/settings/model-access').length;
+    const onChange = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><ModelPicker value="claude-sonnet-4-6" onChange={onChange} /></QueryClientProvider>);
+    await screen.findByRole('button', { name: /Claude Sonnet 4\.6/i });
+    expect(asked()).toBe(0);
+
+    const user = await openList();
+    const row = screen.getByRole('button', { name: /^Grok 5 \(beta\)/ });
+    await waitFor(() => expect(row).toBeDisabled());
+    expect(within(row).getByText(NO_ACCESS)).toBeInTheDocument();
+    await user.click(row);
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(asked()).toBe(1);
   });
 });
 
