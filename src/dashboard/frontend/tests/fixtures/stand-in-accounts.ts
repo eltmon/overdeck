@@ -26,8 +26,10 @@ import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'nod
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { test } from '@playwright/test';
 import { EFFORT_LEVELS } from '../../../../../packages/contracts/src/effort.js';
 import { MANAGED_TOOLS } from '../../../../lib/managed-tools/pins.js';
+import { writeFailureRecord, type FailureRecordSources } from './failure-record.js';
 import type { IsolatedDashboard } from './isolated-dashboard.js';
 import { makeThingSource } from './stand-in-things.js';
 import { claudeProjectsRoot } from '../../../../lib/runtimes/storage/claude-code.js';
@@ -46,8 +48,19 @@ export function prepareHomeForCodex(overdeckHome: string): void {
   writeFileSync(join(overdeckHome, 'bin/cliproxy'), `#!/bin/sh\necho 'CLIProxyAPI Version: ${MANAGED_TOOLS.cliproxy.version}'\nexit 2\n`, { mode: 0o755 });
 }
 
+/**
+ * When the spec has failed, writes what the server knew into its output folder, which CI uploads (PAN-8540). Call it
+ * before the dashboard stops and before the folder of the test is deleted.
+ */
+export async function keepFailureRecord(sources: FailureRecordSources, name = 'first-hour'): Promise<void> {
+  if (test.info().errors.length === 0) return;
+  await writeFailureRecord(test.info().outputPath(name), sources);
+}
+
 /** Before the dashboard stops: a launcher outlives the end of its terminal, and the stand-in in it too. */
-export async function endConversations({ baseUrl, home }: IsolatedDashboard): Promise<void> {
+export async function endConversations(dashboard: IsolatedDashboard): Promise<void> {
+  await keepFailureRecord(dashboard);
+  const { baseUrl, home } = dashboard;
   const headers = { 'x-overdeck-internal-token': readFileSync(join(home, 'internal-token'), 'utf8').trim(), origin: baseUrl };
   const conversations = await (await fetch(`${baseUrl}/api/conversations`)).json() as { name: string }[];
   await Promise.all(conversations.map(({ name }) => fetch(`${baseUrl}/api/conversations/${encodeURIComponent(name)}/stop`, { method: 'POST', headers })));

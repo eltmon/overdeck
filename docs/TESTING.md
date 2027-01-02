@@ -949,8 +949,23 @@ every shard succeeded.
 
 A failed shard keeps what the page showed: the `error-context.md` of each
 failed spec, as the artifact `playwright-failures-<shard>-<attempt>`, for 7 days
-(PAN-7589). Fetch it with `gh run download <run-id> -n <name>`. Nothing else
-from `test-results` is uploaded.
+(PAN-7589). Fetch it with `gh run download <run-id> -n <name>`.
+
+A failed first-hour spec (PAN-8315 to PAN-8320, PAN-8447, PAN-8467) keeps what
+the server knew too, in `first-hour/` of its output folder (PAN-8540):
+
+| File | The question that it answers |
+| --- | --- |
+| `turns.json` | Did the server say that the turn ended? For each conversation: the answer of `GET …/result` and the last activity event (`GET /api/agents/<session>/runtime`). |
+| `claude_projects_*.jsonl`, `codex_sessions_*.jsonl` | Is the answer in the transcript, and when did the turn end? |
+| `agents_*.jsonl` | Which events of the hooks did the dashboard not hear (`pending-events.jsonl`)? |
+| `hooks.log` | Did the Stop hook run? |
+| `server.log` | What did the server print last? |
+
+The trial of PAN-8467 writes a second folder, `first-hour-trial/`, for the files
+of the trial's own homes. `fixtures/failure-record.ts` writes no other file,
+because the homes of a test hold tokens and sign-ins. Nothing else from
+`test-results` is uploaded.
 
 **The tmux server of a test dashboard (PAN-7768).** A dashboard starts a tmux server on a socket of its own home, and that
 server is no child of it. `startIsolatedDashboard()` ends it in `stop()`, after a start that failed, and when the test

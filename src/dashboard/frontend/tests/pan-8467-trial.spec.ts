@@ -13,7 +13,7 @@ import { join, relative } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { TrialState } from '@overdeck/contracts';
 import { pickPort, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
-import { STAND_INS, type StandInAccounts } from './fixtures/stand-in-accounts.js';
+import { keepFailureRecord, STAND_INS, type StandInAccounts } from './fixtures/stand-in-accounts.js';
 import { GAME_ANSWER } from './fixtures/stand-in-things.js';
 import { bringPartsIntoTrial, openTrial, startOwnOverdeck, trialFolderOf, WISH } from './fixtures/trial-journey.js';
 
@@ -32,6 +32,11 @@ test.beforeEach(async () => {
 test.afterEach(async () => {
   neighbour?.kill('SIGKILL');
   neighbour = null;
+  if (dashboard) {
+    await keepFailureRecord(dashboard);
+    const trial = trialFolderOf(dashboard);
+    await keepFailureRecord({ home: join(trial, 'od'), personHome: join(trial, 'home') }, 'first-hour-trial');
+  }
   await dashboard?.stop();
   dashboard = null;
   rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
