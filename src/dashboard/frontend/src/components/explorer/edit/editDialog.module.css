@@ -107,7 +107,7 @@
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
-  color: var(--destructive);
+  color: var(--destructive-foreground);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -157,7 +157,7 @@
 .button:focus-visible,
 .primaryButton:focus-visible,
 .destructiveButton:focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -233,7 +233,7 @@
 }
 
 .radio:focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 

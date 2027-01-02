@@ -360,23 +360,24 @@ Colors are defined as CSS custom properties on `:root` (light) and via `@variant
   /* Borders & Inputs */
   --border: --alpha(var(--color-black) / 8%);
   --input: --alpha(var(--color-black) / 10%);
+  --field-border: #7d8696; /* the edge of a field, 3:1 */
   --ring: oklch(0.488 0.217 264);
 
   /* Semantic signal colors */
-  --destructive: var(--color-red-500);
+  --destructive: var(--color-red-600);
   --destructive-foreground: var(--color-red-700);
   --info: var(--color-blue-500);
   --info-foreground: var(--color-blue-700);
   --success: var(--color-emerald-500);
-  --success-foreground: var(--color-emerald-700);
+  --success-foreground: var(--color-emerald-800);
   --warning: var(--color-amber-500);
-  --warning-foreground: var(--color-amber-700);
+  --warning-foreground: var(--color-amber-800);
 
   /* Overdeck-specific */
   --signal-review: var(--color-purple-500);
   --signal-review-foreground: var(--color-purple-700);
   --signal-cost: var(--color-cyan-500);
-  --signal-cost-foreground: var(--color-cyan-700);
+  --signal-cost-foreground: var(--color-cyan-800);
 }
 ```
 
@@ -393,7 +394,7 @@ Colors are defined as CSS custom properties on `:root` (light) and via `@variant
   --popover: color-mix(in srgb, var(--background) 98%, var(--color-white));
   --popover-foreground: var(--color-neutral-100);
 
-  --primary: oklch(0.588 0.217 264);
+  --primary: oklch(0.57 0.217 264);
   --primary-foreground: var(--color-white);
 
   --secondary: --alpha(var(--color-white) / 4%);
@@ -405,24 +406,25 @@ Colors are defined as CSS custom properties on `:root` (light) and via `@variant
 
   --border: --alpha(var(--color-white) / 6%);
   --input: --alpha(var(--color-white) / 8%);
-  --ring: oklch(0.588 0.217 264);
+  --field-border: #69778a;
+  --ring: oklch(0.7 0.19 264);
 
   --destructive: color-mix(in srgb, var(--color-red-500) 90%, var(--color-white));
   --destructive-foreground: var(--color-red-400);
-  --info-foreground: var(--color-blue-400);
+  --info-foreground: #84b6ff;
   --success-foreground: var(--color-emerald-400);
   --warning-foreground: var(--color-amber-400);
-  --signal-review-foreground: var(--color-purple-400);
+  --signal-review-foreground: #cf9dff;
   --signal-cost-foreground: var(--color-cyan-400);
 }
 ```
 
 ### Key Principles
 
-1. **OKLCH for primaries** — perceptually uniform. The primary blue is the same perceived brightness in both light and dark, just adjusted lightness (0.488 → 0.588).
+1. **OKLCH for primaries** — perceptually uniform. The primary blue is the same perceived brightness in both light and dark, just adjusted lightness (0.488 → 0.57).
 2. **`color-mix()` for dark surfaces** — not flat hex values. `neutral-950 at 95% + white` creates a near-black that's warmer and more natural than pure `#000000`.
 3. **Opacity-based borders** — `white/6%` in dark, `black/5%` in light. These are barely visible but architecturally meaningful. They define structure without creating visual noise.
-4. **Semantic signals are the same hue** in both modes — only the foreground (text) variant shifts for contrast. `--success` is always emerald-500; `--success-foreground` shifts from emerald-700 (light) to emerald-400 (dark).
+4. **Semantic signals are the same hue** in both modes — only the foreground (text) variant shifts for contrast. `--success` is always emerald-500; `--success-foreground` shifts from emerald-800 (light) to emerald-400 (dark).
 5. **Warm neutrals, not cold slate** — use `neutral-*` (warm gray), NEVER `slate-*` (blue-cold gray). Slate creates a harsh, clinical feel. Neutral creates the warm, premium, T3Code-like quality. This applies to ALL text colors, backgrounds, and borders in both modes.
 6. **Light mode cards are borderless** — in light mode, cards get their definition from a tiny ambient shadow (`0_1px_2px rgba(0,0,0,0.04)`) against the slightly off-white page background, NOT from explicit borders. This is the single biggest difference between "warm and premium" vs "cold and boxy".
 
@@ -485,7 +487,7 @@ In dense views like the Kanban board, uncontrolled color usage creates noise tha
 **Labels: always neutral.** Category labels (bug, enhancement, planning) use `badge-bg-muted` / `text-muted-foreground`. Labels are taxonomy, not status. Coloring them creates false signals.
 
 **Action links: always monochromatic.** The footer row of card actions (Plan, Tasks, xBRIEF, Reset, Cancel, etc.) uses `text-muted-foreground hover:text-foreground`. Only two exceptions are allowed:
-- Primary CTA (Start Agent / Resume Agent): `text-primary` — it's the single most important action
+- Primary CTA (Start Agent / Resume Agent): `text-primary` (draws `--primary-ink`) — it's the single most important action
 - Destructive action (Kill / Wipe): `text-destructive-foreground` — there is at most one per card
 
 **Exception — live agent-state badges:** Inline badges reflecting real-time agent state (`⊙ Input`, `✦ Planning`, `⚠ Stuck`) may use semantic color because they represent live, immediately actionable conditions requiring user response.
@@ -524,6 +526,9 @@ USE:   bg-primary, text-primary
 NEVER: #22c55e, #ef4444, #f59e0b (hardcoded hex in components)
 USE:   text-success, text-destructive, text-warning (semantic tokens)
 
+NEVER: color: var(--success) in a CSS module or an inline style (a fill as text, 2.1 to 4.4:1)
+USE:   var(--success-foreground); Tailwind's text-success already draws it (PAN-8430)
+
 NEVER: bg-signal-review text-signal-review-foreground (text token on the solid fill)
 USE:   border badge-bg-signal-review badge-border-signal-review text-signal-review-foreground
 ```
@@ -538,15 +543,16 @@ Ledger's neutrals are Tailwind's cool blue-gray scale (`--foreground: #1f2937`, 
 | `--foreground` | `#1f2937` | `hsl(35 10% 14%)` | `#e5e7eb` | `hsl(30 8% 94%)` |
 | `--card` / `--popover` | `#ffffff` | `hsl(30 8% 94.5%)` | `#0c1018` | `hsl(0 0% 17%)` / `hsl(0 0% 18%)` |
 | `--secondary` / `--muted` | `black 4% color-mix` | `hsl(30 8% 94.5%)` | `white 6%`/`4% color-mix` | `hsl(0 0% 17.3%)` / `hsl(0 0% 15%)` |
-| `--muted-foreground` | `#6b7280` | `hsl(35 5% 42%)` | `#9ca3af` | `hsl(30 2% 66%)` |
+| `--muted-foreground` | `#5f6673` | `hsl(35 5% 39%)` | `#9ca3af` | `hsl(30 2% 69%)` |
 | `--border` / `--input` | `black 8%`/`10% color-mix` (near-invisible) | `hsl(30 4% 88.5%)` (opaque) | `white 6%`/`8% color-mix` | `hsl(0 0% 22.7%)` (opaque) |
+| `--field-border` (the edge of a field, 3:1) | `#7d8696` | `#817c77` | `#69778a` | `#8c8c8c` |
 
-`--primary` itself is unchanged in this revision — both themes keep Overdeck's blue (`oklch(0.488 0.217 264)` light / `oklch(0.588 0.217 264)` dark). Adopting Subspace's lime accent is an explicitly deferred decision (PAN-3706 non-goals), not part of this token set.
+Both themes keep Overdeck's blue for `--primary` (`oklch(0.488 0.217 264)` light / `oklch(0.57 0.217 264)` dark, a little darker since PAN-8430, so that white on a button reaches 4.5:1). Adopting Subspace's lime accent is an explicitly deferred decision (PAN-3706 non-goals), not part of this token set.
 
 F-8 adds two things Ledger never had, both new tokens rather than retargeted existing ones:
 
-- **A four-tier text ramp** — `--foreground` > `--body-foreground` > `--muted-foreground` > `--faint-foreground`, each step lighter, approaching `--background`. Ledger gets the same four tokens, derived from its existing gray scale (e.g. light `--body-foreground: #4b5563` sits between `--foreground`'s gray-800 and `--muted-foreground`'s gray-500) so a shared component consuming the ramp resolves to an in-family value under either theme instead of an unset color.
-- **`--primary-ink`** — a darkened/lightened, text-safe variant of `--primary` (hue 264 unchanged, only lightness/chroma drop) for accent-colored text and borders that would be unreadable at `--primary`'s full chroma. Both themes get a `--primary-ink` (Ledger: `oklch(0.42 0.19 264)` light / `oklch(0.7 0.19 264)` dark) — it did not exist before PAN-3706 in either theme.
+- **A text ramp** — `--foreground` > `--body-foreground` > `--muted-foreground`, each step lighter, approaching `--background`. `--faint-foreground` was a fourth step; since PAN-8430 it equals muted, because anything fainter misses 4.5:1. Ledger gets the same four tokens, derived from its existing gray scale (e.g. light `--body-foreground: #4b5563` sits between `--foreground`'s gray-800 and `--muted-foreground`) so a shared component consuming the ramp resolves to an in-family value under either theme instead of an unset color.
+- **`--primary-ink`** — a darkened/lightened, text-safe variant of `--primary` (hue 264 unchanged, only lightness/chroma drop) for accent-colored text and borders that would be unreadable at `--primary`'s full chroma. Both themes get a `--primary-ink` (`oklch(0.42 0.19 264)` light / `oklch(0.7 0.19 264)` dark, and `oklch(0.78 0.12 264)` in dark Broadsheet) — it did not exist before PAN-3706 in either theme.
 
 `--wash` (F-5) is a new, Broadsheet-only standalone token for the ambient corner-gradient background — **not** a retargeting of `--accent`, which stays Overdeck's subtle hover-surface token in both themes (§4a explains why a new token was introduced rather than reusing `--accent`). See §10 for the wash/noise-suppression mechanism itself.
 
@@ -802,7 +808,7 @@ Hover (when interactive):
 Base:
   rounded-lg border font-medium text-sm
   transition-shadow duration-200
-  focus-visible:ring-[3px] focus-visible:ring-ring/24 focus-visible:ring-offset-1
+  focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
 
 Variants:
   Primary:     bg-primary text-primary-foreground shadow-xs/5
@@ -861,18 +867,18 @@ The `/8` opacity background with `/32` opacity border creates a subtle tinted ba
 
 ### Hero Placeholder (Broadsheet only) — D-4
 
-An editable page title renders its **placeholder** at full display size, chromeless at rest — the empty state itself communicates that this is a page, not a form field.
+An editable page title renders its **placeholder** at full display size above a single line — the empty state itself communicates that this is a page, not a form field. The line is the edge that every field needs (PAN-8430).
 
 ```
 Recipe:
   <input
-    class="display-xl bg-transparent border-0 outline-none
-           placeholder:text-muted-foreground/40 w-full"
+    class="display-xl w-full border-b border-border bg-transparent
+           placeholder:text-muted-foreground"
     placeholder="Untitled workspace"
   />
 ```
 
-**Canonical example:** the New Workspace page's title field (PAN-3411) — a chromeless input at `display-xl` size; the giant placeholder communicates scale before the user has typed anything. Under Ledger the same markup renders at the `display-xl` fallback (`text-xl font-medium`) — still a usable title field, just page-scaled rather than hero-scaled.
+**Canonical example:** the New Workspace page's title field (PAN-3411) — an input at `display-xl` size with only a line below it; the giant placeholder communicates scale before the user has typed anything. Under Ledger the same markup renders at the `display-xl` fallback (`text-xl font-medium`) — still a usable title field, just page-scaled rather than hero-scaled.
 
 ### Eyebrow (Broadsheet only, with a Ledger fallback) — D-5
 
@@ -1092,13 +1098,16 @@ Behavior:
 Container:
   h-9 rounded-lg border border-input bg-background shadow-xs/5
   px-3 text-sm text-foreground
-  placeholder:text-muted-foreground/72
+  (border-input and border-border draw --field-border inside a field; the hint is --muted-foreground)
 
 Focus:
-  ring-[3px] ring-ring/24 border-ring
+  nothing to write: index.css gives every field a 2px ring in --ring
+
+Field in a frame (an icon, buttons or chips beside it):
+  field-frame border border-field-border on the frame, no border on the field
 
 Invalid:
-  border-destructive/36 ring-destructive/16
+  border-destructive
 
 Sizes:
   sm:      h-7.5  (30px)
@@ -1110,7 +1119,7 @@ Labels:
   mb-1.5 (6px above input)
 ```
 
-Inside a Modal panel, inputs use the overlay field style instead: `--surface-overlay-field` background, `--border-overlay` border, 32px height, 6px radius, a `--primary` focus ring (`components/shared/Modal.tsx` and its callers, PAN-4755).
+Inside a Modal panel, inputs use the overlay field style instead: `--surface-overlay-field` background, `--border-overlay` border (which is `--field-border` inside a field), 32px height, 6px radius (`components/shared/Modal.tsx` and its callers, PAN-4755).
 
 ### Tooltips
 
@@ -1538,10 +1547,10 @@ The token system is designed to meet this:
 All interactive elements must have visible focus indicators:
 
 ```
-focus-visible:ring-[3px] focus-visible:ring-ring/24 focus-visible:ring-offset-1
+focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
 ```
 
-This creates a soft blue glow around focused elements — visible but not jarring.
+Use `focus-visible:-outline-offset-2` where a parent clips, such as a row in a scroller. The ring needs 3 to 1 with what surrounds it in every theme, which `--ring` has; `ring-ring` with an opacity draws no color at all. Fields, menu rows and options get theirs from `index.css`, and a field in a box with an icon leaves it to the box (`field-frame`). On a solid `--primary` button put the ring inside, in `--primary-foreground`. `tests/pan-8430-contrast.spec.ts` checks every desktop page.
 
 ### Touch Targets
 
@@ -1665,9 +1674,9 @@ For developers implementing components, this is the TL;DR:
 
 ```
 SURFACES:      bg-background → bg-card → bg-accent (darker to lighter)
-TEXT:          text-foreground / text-body-foreground / text-muted-foreground / text-faint-foreground (F-8 four-tier ramp)
+TEXT:          text-foreground / text-body-foreground / text-muted-foreground / text-faint-foreground (F-8 ramp; faint equals muted since PAN-8430)
 BORDERS:       border-border (always — never hardcode gray)
-PRIMARY:       bg-primary / text-primary (blue, unchanged both themes) / text-primary-ink (text-safe accent, F-8)
+PRIMARY:       bg-primary (blue, unchanged both themes) / text-primary = text-primary-ink (text-safe accent, F-8, PAN-8430)
 SIGNALS:       success/warning/destructive/info + signal-review/signal-cost — semantics identical both themes
 BADGE BG:      badge-bg-{signal} (8% color-mix) + badge-border-{signal} (32%) — formula identical both themes
 CARDS:         rounded-2xl border border-border bg-card p-6

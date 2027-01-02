@@ -97,7 +97,7 @@ export function SmartWorkspaceField({
         aria-autocomplete="list"
         aria-controls={showList ? listId : undefined}
         aria-expanded={showList}
-        className="display-xl w-full border-0 bg-transparent p-0 text-foreground caret-primary outline-none placeholder:text-muted-foreground/40"
+        className="display-xl w-full border-b border-border bg-transparent p-0 text-foreground caret-primary outline-none placeholder:text-muted-foreground/40"
         value={value}
         onChange={(event) => {
           onChange(event.target.value);

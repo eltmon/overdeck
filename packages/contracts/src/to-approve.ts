@@ -158,6 +158,8 @@ export interface ToApproveEntry {
   readonly files: number
   /** Absent when the service gives only the number, and from a machine that does not load files. */
   readonly attachments?: ToApproveAttachments
+  /** Its door passes on only the words that the owner saw, so there is no Edit (PAN-8543). Absent: the text can be edited. */
+  readonly fixedText?: true
   /** How often the same text came. 1 for a message that came once. */
   readonly repeats: number
   readonly arrivedAt: string

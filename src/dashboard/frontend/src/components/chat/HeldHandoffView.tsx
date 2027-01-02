@@ -79,7 +79,7 @@ export function HeldHandoffView({
         </p>
       )}
       {startError && (
-        <p className={styles.conversationEmptyStateSubtitle} style={{ color: 'var(--warning)' }}>
+        <p className={styles.conversationEmptyStateSubtitle} style={{ color: 'var(--warning-foreground)' }}>
           The last start failed: {startError}
         </p>
       )}
@@ -110,7 +110,7 @@ export function HeldHandoffView({
 export function HeldKickoffLookupFailedView({ onRetry, onArchive, archivePending }: { onRetry: () => void; onArchive?: () => void; archivePending?: boolean }) {
   return (
     <div className={styles.conversationEmptyState} data-testid="held-kickoff-lookup-failed">
-      <p className={styles.conversationEmptyStateTitle} style={{ color: 'var(--warning)' }}>
+      <p className={styles.conversationEmptyStateTitle} style={{ color: 'var(--warning-foreground)' }}>
         ⚠ Couldn&apos;t check whether this conversation is waiting to start
       </p>
       <p className={styles.conversationEmptyStateSubtitle}>The kickoff lookup failed. Retry to check again.</p>

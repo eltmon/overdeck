@@ -61,7 +61,7 @@ function sourceStyle(source: DiscussionSource, item: DiscussionItem): SourceStyl
     case 'github-pr-conversation':
       return {
         bg: 'color-mix(in srgb, var(--primary) 18%, transparent)',
-        fg: 'var(--primary)',
+        fg: 'var(--primary-ink)',
         label: 'pr',
       };
     case 'github-pr-review': {
@@ -69,14 +69,14 @@ function sourceStyle(source: DiscussionSource, item: DiscussionItem): SourceStyl
       if (verdict === 'APPROVED') {
         return {
           bg: 'color-mix(in srgb, var(--success, #10b981) 18%, transparent)',
-          fg: 'var(--success, #10b981)',
+          fg: 'var(--success-foreground)',
           label: 'approved',
         };
       }
       if (verdict === 'CHANGES_REQUESTED') {
         return {
           bg: 'color-mix(in srgb, var(--destructive) 18%, transparent)',
-          fg: 'var(--destructive)',
+          fg: 'var(--destructive-foreground)',
           label: 'changes',
         };
       }
@@ -89,7 +89,7 @@ function sourceStyle(source: DiscussionSource, item: DiscussionItem): SourceStyl
       }
       return {
         bg: 'color-mix(in srgb, var(--primary) 18%, transparent)',
-        fg: 'var(--primary)',
+        fg: 'var(--primary-ink)',
         label: 'review',
       };
     }
@@ -242,7 +242,7 @@ export function DiscussionsTab({ issueId }: DiscussionsTabProps) {
         style={{
           padding: 16,
           fontSize: 12,
-          color: 'var(--destructive)',
+          color: 'var(--destructive-foreground)',
           background: 'color-mix(in srgb, var(--destructive) 8%, transparent)',
         }}
       >
@@ -287,7 +287,7 @@ export function DiscussionsTab({ issueId }: DiscussionsTabProps) {
           style={{
             padding: '8px 14px',
             fontSize: 11,
-            color: 'var(--destructive)',
+            color: 'var(--destructive-foreground)',
             background: 'color-mix(in srgb, var(--destructive) 8%, transparent)',
             borderBottom: '1px solid color-mix(in srgb, var(--destructive) 24%, transparent)',
             display: 'flex',

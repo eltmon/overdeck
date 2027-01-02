@@ -65,16 +65,16 @@ export function conversationHeaderStatus(
   if (state === 'offline-saved' || state === 'offline-none') return { color: 'var(--muted-foreground)', label: 'offline', hollow: true };
   if (conv.startWait) { // PAN-8169
     if (conv.startWait.state === 'needs-you') return { color: 'var(--state-needs-you)', label: 'needs you', hollow: false };
-    if (conv.startWait.state === 'failed') return { color: 'var(--destructive)', label: 'did not start', hollow: false };
-    return { color: 'var(--info)', label: 'getting ready', hollow: false };
+    if (conv.startWait.state === 'failed') return { color: 'var(--destructive-foreground)', label: 'did not start', hollow: false };
+    return { color: 'var(--info-foreground)', label: 'getting ready', hollow: false };
   }
-  if (flags.forking) return { color: 'var(--info)', label: 'forking', hollow: false };
-  if (flags.spawning) return { color: 'var(--info)', label: 'starting', hollow: false };
-  if (flags.failed) return { color: 'var(--destructive)', label: 'failed', hollow: false };
+  if (flags.forking) return { color: 'var(--info-foreground)', label: 'forking', hollow: false };
+  if (flags.spawning) return { color: 'var(--info-foreground)', label: 'starting', hollow: false };
+  if (flags.failed) return { color: 'var(--destructive-foreground)', label: 'failed', hollow: false };
   if (conv.sessionAlive && conv.approvalWaitingSince) {
     return { color: 'var(--state-needs-you)', label: permissionWaitLabel(conv.approvalWaitingSince, nowMs).toLowerCase(), hollow: false };
   }
-  return conv.sessionAlive ? { color: 'var(--info)', label: 'active', hollow: false } : { color: 'var(--muted-foreground)', label: 'ended', hollow: false };
+  return conv.sessionAlive ? { color: 'var(--info-foreground)', label: 'active', hollow: false } : { color: 'var(--muted-foreground)', label: 'ended', hollow: false };
 }
 
 /** Relative "last seen" text for the offline banner. */

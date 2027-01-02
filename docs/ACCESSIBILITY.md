@@ -52,13 +52,16 @@ They leave out the theme specimens in Settings, which show other themes on purpo
 
 **Rows are measured by their title.** A row of the conversation list, of the board's lists or of the backlog holds its own controls, a cost and a time. It is no button with words on it, so `runAxe` drops `label-content-name-mismatch` for such a row when its name contains its title. A row whose name lacks the title is still reported. This is the only exception; `ROWS` and `ROW_TITLES` in `tests/fixtures/axe.ts` define it.
 
-A third test has no list, because it allows nothing:
+Two more tests have no list, because they allow nothing:
 
 | Test | Pages | What it refuses |
 | --- | --- | --- |
 | `src/dashboard/frontend/tests/pan-8432-structure.spec.ts` | every desktop page: those of `fixtures/theme-pages.ts` and those of `fixtures/tab-pages.ts` | a page without exactly one main area and one visible level 1 heading, a skipped heading level, a main area or a top bar inside another area, and a field without a name: a native field (`label`), a list (`select-name`), a switch (`aria-toggle-field-name`) or a text box of its own (`aria-input-field-name`) |
+| `src/dashboard/frontend/tests/pan-8430-contrast.spec.ts` | the same pages, light and dark: the main pages (`THEME_PAGES`, `SIMPLE_PAGES`), the search of a conversation, the New conversation dialog and the file editor in all eight themes, and the tab pages in Ledger and Broadsheet | a text or a hint in a field below 4.5 to 1, also under the pointer; a field whose edge has less than 3 to 1; anything that takes the focus and shows it with less than 3 to 1 |
 
-Its message names the page and the rule, for example `tab-health: heading-order`. A new path in `TAB_PATHS` is tested without a change here.
+The first names the page and the rule, for example `tab-health: heading-order`. The second names the page, the look, the measured ratio and the element, for example `settings, kiln dark, under the pointer: 4.21: "Off" rgb(…) on rgb(…) <span class="…">`. A new path in `TAB_PATHS` is tested by both without a change here.
+
+The contrast test measures a page as it opens. Another dialog or menu is measured only when it is in `OPENED` in that file; add one when you give it its own colors, edges or focus rings.
 
 A page can load a part late, and with it the heading. So `withLookPage` (`fixtures/theme-pages.ts`), which opens the pages of this test, of the axe test and of the audit, first waits for a level 1 heading in the main area. It waits 15 seconds at most and then reads the page as it is. A page whose main area gets no such heading says so with `noMainHeading`, so that it costs no time. A spec that reads a whole page opens it with `withLookPage` and adds no wait of its own.
 
@@ -87,7 +90,7 @@ PAN_A11Y_WRITE=1 npx playwright test tests/pan-7927-axe.spec.ts --workers=1
 PAN_A11Y_WRITE=1 npx playwright test tests/pan-7942-phone-themes.spec.ts -g PAN-7927 --workers=1
 ```
 
-A row is `<count> <page>|<rule>`, for contrast `<count> <page>|color-contrast@<theme>-<mode>`. A commit that raises a count must name an issue in its message, or `npm run lint:ratchet-audit` rejects it.
+A row is `<count> <page>|<rule>`, for contrast `<count> <page>|color-contrast@<theme>-<mode>`. No contrast row is left (PAN-8430), so every new contrast fault fails the test. A commit that raises a count must name an issue in its message, or `npm run lint:ratchet-audit` rejects it.
 
 ### What it costs
 
@@ -101,6 +104,18 @@ Measured in CI on 2027-01-01. The limits are 90 s for the first test and 20 s fo
 A job runs two tests at a time, so it gets longer by about half of the seconds. The other four jobs get nothing. When the tests are divided differently among the jobs, the same seconds move to another one.
 
 The first test opens four pages at a time. One after another they took 121 s, because a page needs up to 8 s until its connection sign stands still. If the test goes above 90 s again, leave out `conversations` first and then `issue-planned`: other pages show nearly the same.
+
+`pan-8430-contrast.spec.ts` spends most of its time in one pass over the pages that its first three tests share. The pass opens six pages at a time and changes the theme without loading again. Its limit is 90 s in CI. With every page in all eight themes it took 240 s in `test-e2e-shard (5/6)` on 2027-01-02, and now it takes 84 s there. Three things make it shorter: the tab pages are measured in Ledger and Broadsheet only, axe checks only faded text and text on a gradient, and the color of a stack of backgrounds is read once. The themes share their token checks with `state-tokens-contrast.test.ts`, which covers all 16 looks.
+
+## Colors that can be read
+
+`src/__tests__/state-tokens-contrast.test.ts` measures the colors of every theme on every surface, and `pan-8430-contrast.spec.ts` measures the built pages. When you write a component:
+
+- **A signal color is a fill, and its `-foreground` is the text.** `--success` fills a button or draws a border; as text it has 2.1 to 4.4 to 1. In Tailwind, `text-success` and its like already draw the text color, while `bg-success` and `border-success` draw the fill. `text-primary` draws `--primary-ink`. In a CSS module or an inline style, write `var(--success-foreground)` or `var(--primary-ink)` yourself. Text on a solid fill has an `-ink`, such as `--success-ink`.
+- **Muted is the faintest text.** `--muted-foreground` is just strong enough, so do not put an opacity on it. `text-muted-foreground/70` draws nothing of its own at all, because Tailwind cannot fade a variable.
+- **The edge of a field is `--field-border`.** One rule in `index.css` gives it to every `input`, `select` and `textarea`: inside them `--border` and `--input` mean the strong color. Cards and buttons keep the faint one.
+- **The focus ring of a field comes from `index.css` too.** Do not write one. If the field has an icon or buttons beside it and the edge belongs to the box around them, give that box the class `field-frame` and a border in `var(--field-border)`. The box then shows the ring.
+- **Everything else that takes the focus** needs a ring in `--ring`. `outline-none` is for a heading or a panel with `tabIndex={-1}` that code focuses. Put the ring inside (`-outline-offset-2`) where a parent clips.
 
 ## Names
 

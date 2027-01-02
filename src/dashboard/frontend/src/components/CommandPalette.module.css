@@ -24,7 +24,7 @@
   min-width: 0;
   padding: 0 10px;
   background: var(--surface-overlay-field, var(--background));
-  border: 1px solid var(--border-overlay, var(--border));
+  border: 1px solid var(--field-border);
   border-radius: var(--radius);
   color: var(--muted-foreground);
 }

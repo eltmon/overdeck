@@ -67,7 +67,7 @@ export function CloseOutIssueButton({ issueId, variant = 'card', stopPropagation
 
   const className = variant === 'inspector'
     ? 'flex items-center gap-1 px-2 py-1 text-xs rounded bg-fuchsia-950/70 text-fuchsia-200 border border-fuchsia-400/50 hover:bg-fuchsia-900/80 transition-colors disabled:opacity-50'
-    : 'flex items-center gap-1 text-xs text-fuchsia-200 hover:text-fuchsia-100 transition-colors disabled:opacity-50';
+    : 'flex items-center gap-1 text-xs text-signal-review hover:text-foreground transition-colors disabled:opacity-50';
 
   return (
     <>

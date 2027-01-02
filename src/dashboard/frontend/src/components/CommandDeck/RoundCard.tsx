@@ -28,9 +28,9 @@ interface RoundCardProps {
 
 const VERDICT_COLOR: Record<RoundVerdict, string> = {
   pending: 'var(--muted-foreground)',
-  passed: 'var(--success)',
-  failed: 'var(--destructive)',
-  running: 'var(--activity)',
+  passed: 'var(--success-foreground)',
+  failed: 'var(--destructive-foreground)',
+  running: 'var(--state-live-foreground)',
 };
 
 const VERDICT_LABEL: Record<RoundVerdict, string> = {

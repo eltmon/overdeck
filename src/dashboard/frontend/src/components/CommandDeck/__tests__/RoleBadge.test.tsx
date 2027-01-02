@@ -45,9 +45,9 @@ describe('RoleBadge', () => {
     expect(container.querySelector('svg')).not.toBeNull();
   });
 
-  it('uses the activity color for work role', () => {
+  it('uses the text shade of the activity color for work role', () => {
     const { getByTestId } = render(<RoleBadge role="work" />);
-    expect(getByTestId('role-badge').style.color).toContain('activity');
+    expect(getByTestId('role-badge').style.color).toContain('state-live-foreground');
   });
 
   it('uses destructive color for security reviewer', () => {

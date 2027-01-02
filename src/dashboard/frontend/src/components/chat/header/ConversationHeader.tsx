@@ -209,7 +209,7 @@ export function ConversationHeader({
                 <span
                   title="Transcript missing — this conversation had activity, but its history file no longer exists on disk. The history cannot be recovered."
                   aria-label="Transcript missing"
-                  style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--warning)', flexShrink: 0 }}
+                  style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--warning-foreground)', flexShrink: 0 }}
                 >
                   <FileX size={13} />
                 </span>

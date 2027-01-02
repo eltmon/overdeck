@@ -156,7 +156,7 @@ export function QuickOpen({ rootId, open, onClose, onPick, changedPaths = NO_PAT
         onClick={(e) => e.stopPropagation()}
       >
         <Command shouldFilter={false} label="Quick open" value={selected} onValueChange={setSelected} onKeyDown={onCommandKeyDown}>
-          <div className="flex items-center gap-3 border-b border-border px-4 py-3">
+          <div className="field-frame flex items-center gap-3 border-b border-field-border px-4 py-3">
             <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
             <Command.Input
               value={query}

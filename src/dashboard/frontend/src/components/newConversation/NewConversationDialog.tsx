@@ -432,7 +432,7 @@ export function NewConversationDialog({ preset = {}, onClose }: { preset?: NewCo
           <span id={messageLabelId} className={cn(styles.label, styles.full)}>First message</span>
           <ComposerBody
             body={body}
-            className={cn(styles.message, styles.full)}
+            className={cn(styles.message, styles.full, 'field-frame')}
             attachInputTestId="new-conversation-attach-input"
             editor={{
               ...composer.editor,

@@ -18,9 +18,10 @@
   --cta: color-mix(in srgb, var(--primary), black 9%);
 }
 
-/* Let the focus ring of either half show. */
-.split:focus-within {
-  overflow: visible;
+/* Inside the button, in the color of its text: a ring around it would be the button's own blue. */
+.split > :is(.main, .options):focus-visible {
+  outline: 2px solid var(--primary-foreground);
+  outline-offset: -4px;
 }
 
 .main,

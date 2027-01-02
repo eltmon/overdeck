@@ -164,7 +164,7 @@ export function Launcher({
 
   return (
     <div className={styles.launcher}>
-      <div className={styles.launchBar}>
+      <div className={`${styles.launchBar} field-frame`}>
         <input
           ref={setInputRef}
           autoFocus={autoFocus}

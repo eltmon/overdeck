@@ -34,6 +34,6 @@ describe('VerificationGatesPanel heading (PAN-4543)', () => {
   it('still renders a failed run in the destructive color', async () => {
     renderPanel('failed');
     const heading = await screen.findByText('Quality gates failed');
-    expect(heading.style.color).toBe('var(--destructive)');
+    expect(heading.style.color).toBe('var(--destructive-foreground)');
   });
 });

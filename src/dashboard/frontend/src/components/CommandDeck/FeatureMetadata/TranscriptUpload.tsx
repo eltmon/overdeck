@@ -80,7 +80,7 @@ export function TranscriptUpload({ issueId, onClose }: TranscriptUploadProps) {
           <button
             type="button"
             className={formStyles.button}
-            style={uploadType === 'transcript' ? { borderColor: 'var(--primary)', color: 'var(--primary)' } : {}}
+            style={uploadType === 'transcript' ? { borderColor: 'var(--primary)', color: 'var(--primary-ink)' } : {}}
             onClick={() => setUploadType('transcript')}
           >
             Transcript
@@ -88,7 +88,7 @@ export function TranscriptUpload({ issueId, onClose }: TranscriptUploadProps) {
           <button
             type="button"
             className={formStyles.button}
-            style={uploadType === 'note' ? { borderColor: 'var(--primary)', color: 'var(--primary)' } : {}}
+            style={uploadType === 'note' ? { borderColor: 'var(--primary)', color: 'var(--primary-ink)' } : {}}
             onClick={() => setUploadType('note')}
           >
             Note
@@ -130,7 +130,7 @@ export function TranscriptUpload({ issueId, onClose }: TranscriptUploadProps) {
             className={uploadResult.startsWith('Error') ? formStyles.error : formStyles.status}
             style={{
               marginTop: '12px',
-              color: uploadResult.startsWith('Error') ? 'var(--destructive)' : 'var(--success)',
+              color: uploadResult.startsWith('Error') ? 'var(--destructive-foreground)' : 'var(--success-foreground)',
             }}
           >
             {uploadResult}

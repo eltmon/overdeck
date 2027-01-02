@@ -94,7 +94,7 @@ describe('background task output on the Bash card (PAN-6386)', () => {
     renderWithTasks(bashEntry, [task({ status: 'failed', exitCode: 1, tail: 'oops', outputBytes: 4 })]);
     const statusText = screen.getByText('failed · exit 1');
     expect(statusText).toBeInTheDocument();
-    expect(statusText.style.color).toBe('var(--destructive)');
+    expect(statusText.style.color).toBe('var(--destructive-foreground)');
   });
 
   it('renders no background status or output for a non-Bash entry whose id matches a task', () => {

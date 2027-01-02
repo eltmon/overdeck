@@ -71,7 +71,7 @@ export function CommandResultRow({ message, onConfirm }: CommandResultRowProps) 
           style={{
             flexShrink: 0,
             marginTop: 1,
-            color: failed || rejected ? 'var(--destructive)' : 'var(--muted-foreground)',
+            color: failed || rejected ? 'var(--destructive-foreground)' : 'var(--muted-foreground)',
           }}
         />
         <div style={{ minWidth: 0, flex: 1 }}>
@@ -104,7 +104,7 @@ export function CommandResultRow({ message, onConfirm }: CommandResultRowProps) 
             </pre>
           )}
           {result.kind === 'captured' && result.truncated && (
-            <div style={{ marginTop: 6, color: 'var(--warning)' }}>
+            <div style={{ marginTop: 6, color: 'var(--warning-foreground)' }}>
               The captured output was truncated at the server limit.
             </div>
           )}
@@ -159,7 +159,7 @@ export function CommandResultRow({ message, onConfirm }: CommandResultRowProps) 
                 {confirming ? 'Confirming…' : 'Confirm command'}
               </button>
               {confirmationError && (
-                <div role="alert" style={{ marginTop: 6, color: 'var(--destructive)' }}>
+                <div role="alert" style={{ marginTop: 6, color: 'var(--destructive-foreground)' }}>
                   {confirmationError} Submit the command again to request a new confirmation.
                 </div>
               )}

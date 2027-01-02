@@ -287,6 +287,8 @@ function peerDoor(name: 'machine' | 'app', deps: PeerDoorDeps): GateDoor<PeerReq
     async allowed({ grant, act }) {
       return credentialNow(grant, SCOPE[act]) !== null;
     },
+    // A start, and the several answers that `giveApproved` cannot split.
+    fixedText: ({ act, body }) => (act === 'answer' ? (body as PeerAnswer).answers.length > 1 : act !== 'message'),
     async current() {
       return 'same';
     },

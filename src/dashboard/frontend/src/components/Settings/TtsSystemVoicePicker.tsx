@@ -34,9 +34,9 @@ async function playVoice(voiceId: string): Promise<void> {
 }
 
 function kindClass(kind: TtsVoiceListItem['kind']): string {
-  if (kind === 'preset') return 'border-blue-500/30 bg-blue-500/15 text-blue-300';
-  if (kind === 'design') return 'border-yellow-500/30 bg-yellow-500/15 text-yellow-300';
-  return 'border-purple-500/30 bg-purple-500/15 text-purple-300';
+  if (kind === 'preset') return 'border-blue-500/30 bg-blue-500/15 text-info';
+  if (kind === 'design') return 'border-yellow-500/30 bg-yellow-500/15 text-warning';
+  return 'border-purple-500/30 bg-purple-500/15 text-signal-review';
 }
 
 function kindLabel(kind: TtsVoiceListItem['kind']): string {

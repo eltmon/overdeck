@@ -498,12 +498,24 @@ export const UNPROBED: ReadonlyArray<{ file: string; site: string; reason: strin
   { file: 'components/tts/TtsControl.tsx', site: 'mute button', reason: 'Shown only while speech is on; the seed has it off.' },
 ];
 
-/** Sets the theme and mode on `<html>`, as the app does. */
+/**
+ * Sets the theme and mode on `<html>`, as the app does, and waits for the theme's font. Until it is loaded the
+ * page is drawn in a font of the machine, and a wider one makes the top bar hide buttons (`barFit.ts`).
+ */
 export async function setLook(page: Page, theme: string, dark: boolean): Promise<void> {
-  await page.evaluate(([name, isDark]) => {
+  await page.evaluate(async ([name, isDark]) => {
     document.documentElement.dataset.theme = name;
     document.documentElement.classList.toggle('dark', isDark);
+    document.body.getBoundingClientRect(); // the layout asks for the font
+    if (![...document.fonts].some(({ status }) => status === 'loading')) return;
+    await document.fonts.ready;
+    await new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
   }, [theme, dark] as const);
+}
+
+/** Without this a color read just after `setLook` is one frame of a transition. A reload takes it away. */
+export async function stopMotion(page: Page): Promise<void> {
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; caret-color: transparent !important; }' });
 }
 
 /**
@@ -531,8 +543,7 @@ export async function withLookPage(browser: Browser, baseUrl: string, themePage:
     for (const [path, json] of HOST_READS) await answer(page, path, json);
     await atFixedNow(() => themePage.open(page, baseUrl, mode));
     if (!themePage.noMainHeading) await waitForMainHeading(page);
-    // Without this a color read just after `setLook` is one frame of a transition.
-    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; caret-color: transparent !important; }' });
+    await stopMotion(page);
     await page.evaluate(() => document.fonts.ready);
     await run(page);
     await page.unrouteAll({ behavior: 'ignoreErrors' });
