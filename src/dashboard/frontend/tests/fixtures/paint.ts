@@ -28,15 +28,22 @@ export async function installPainter(page: Page): Promise<void> {
       const [r, g, b] = rgb.map((c) => (c / 255 <= 0.03928 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4));
       return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
     };
+    // Reading the canvas is the slow part, and most elements of a page stand on the same few colors.
+    const painted = new Map<string, number[]>();
     const paint: Window['__paint'] = {
       over: (colors) => {
+        const key = colors.join();
+        const known = painted.get(key);
+        if (known) return known;
         context.fillStyle = '#fff';
         context.fillRect(0, 0, 1, 1);
         for (const color of colors) {
           context.fillStyle = color;
           context.fillRect(0, 0, 1, 1);
         }
-        return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+        const color = [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+        painted.set(key, color);
+        return color;
       },
       layers: (el) => {
         const out: string[] = [];
@@ -69,7 +76,10 @@ export async function installPainter(page: Page): Promise<void> {
   });
 }
 
-/** Every visible text under `root` that has less than 4.5 to 1 with what is painted behind it. */
+/** What `lowContrast` leaves out, because this painter cannot know its color: faded text and text on a gradient or a picture. */
+export const BLENDED = '[data-blended-text]';
+
+/** Every visible text under `root` that has less than 4.5 to 1 with what is painted behind it. Marks the `BLENDED` texts. */
 export async function lowContrast(page: Page, root = 'body', skip: readonly string[] = []): Promise<string[]> {
   return page.evaluate(({ rootSelector, extra }) => {
     const { over, layers, ratio } = window.__paint;
@@ -83,6 +93,7 @@ export async function lowContrast(page: Page, root = 'body', skip: readonly stri
       }
       return false;
     };
+    for (const el of document.querySelectorAll('[data-blended-text]')) el.removeAttribute('data-blended-text');
     const found = new Set<string>();
     for (const start of document.querySelectorAll(rootSelector)) {
       const walker = document.createTreeWalker(start, NodeFilter.SHOW_TEXT);
@@ -91,7 +102,10 @@ export async function lowContrast(page: Page, root = 'body', skip: readonly stri
         if (!text.textContent!.trim() || el.closest(skipped) || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
         let faded = false;
         for (let node: Element | null = el; node && !faded; node = node.parentElement) faded = Number(getComputedStyle(node).opacity) < 1;
-        if (faded || onImage(el)) continue;
+        if (faded || onImage(el)) {
+          el.setAttribute('data-blended-text', '');
+          continue;
+        }
         const behind = layers(el);
         const [back, front] = [over(behind), over([...behind, getComputedStyle(el).color])];
         const value = ratio(back, front);

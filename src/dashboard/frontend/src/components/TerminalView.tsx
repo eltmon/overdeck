@@ -90,7 +90,7 @@ export function TerminalView({ agentId }: TerminalViewProps) {
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder="Send message to agent..."
-            className="flex-1 bg-input border border-border rounded px-3 py-2 text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary"
+            className="flex-1 bg-background border border-border rounded px-3 py-2 text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary"
           />
           <button
             type="submit"

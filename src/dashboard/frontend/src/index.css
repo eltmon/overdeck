@@ -1707,9 +1707,9 @@ body:has([data-component="modal-scrim"]) #plan-usage-popover { z-index: 90; }
    A section takes the focus too, but shows no ring of its own once the mark is gone. */
 [data-settings-place][tabindex="-1"]:focus { outline: none; }
 [data-settings-place][data-settings-landed],
-[data-settings-place][data-settings-landed]:focus { outline: 2px solid var(--primary); outline-offset: 4px; }
+[data-settings-place][data-settings-landed]:focus { outline: 2px solid var(--ring); outline-offset: 4px; }
 @keyframes settings-landed {
-  0%, 75% { outline-color: var(--primary); }
+  0%, 75% { outline-color: var(--ring); }
   100% { outline-color: transparent; }
 }
 @media (prefers-reduced-motion: no-preference) {

@@ -17,12 +17,15 @@ const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const SPECIMENS = '[data-testid^="theme-specimen-"]';
 export const BASELINE_FILE = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../scripts/a11y-baseline.txt');
 
-/** Every WCAG A and AA rule of axe, or only `rules`. `bestPractice` adds the rules that are no part of the standard. */
-export async function runAxe(page: Page, { rules, bestPractice = false, exclude = [] }: { rules?: string[]; bestPractice?: boolean; exclude?: string[] } = {}): Promise<AxeFinding[]> {
+/**
+ * Every WCAG A and AA rule of axe, or only `rules`. `bestPractice` adds the rules that are no part of the standard.
+ * `include` checks only what it matches; something must match.
+ */
+export async function runAxe(page: Page, { rules, bestPractice = false, include, exclude = [] }: { rules?: string[]; bestPractice?: boolean; include?: string; exclude?: string[] } = {}): Promise<AxeFinding[]> {
   if (!await page.evaluate(() => 'axe' in window)) await page.evaluate(axe.source);
-  return page.evaluate(async ({ runOnly, excluded }) => {
+  return page.evaluate(async ({ runOnly, included, excluded }) => {
     const { violations } = await (window as unknown as { axe: typeof axe }).axe.run(
-      { exclude: excluded.map((selector) => [selector]) },
+      { ...(included ? { include: [[included]] } : {}), exclude: excluded.map((selector) => [selector]) },
       { runOnly, resultTypes: ['violations'] },
     );
     return violations.map(({ id, impact, tags, nodes }) => ({
@@ -34,6 +37,7 @@ export async function runAxe(page: Page, { rules, bestPractice = false, exclude 
     }));
   }, {
     runOnly: rules ? { type: 'rule' as const, values: rules } : { type: 'tag' as const, values: bestPractice ? [...WCAG_TAGS, 'best-practice'] : WCAG_TAGS },
+    included: include,
     excluded: [SPECIMENS, ...exclude],
   });
 }

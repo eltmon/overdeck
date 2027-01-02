@@ -1,17 +1,20 @@
 /**
- * PAN-8430: every text, the edge of every field and every focus ring can be seen, in all eight themes,
- * light and dark. Measured on every desktop page; there is no list of allowed faults. See
- * docs/ACCESSIBILITY.md. `npm run build` first.
+ * PAN-8430: every text, the edge of every field and every focus ring can be seen, light and dark.
+ * Measured on every desktop page, the main ones in all eight themes; there is no list of allowed
+ * faults. See docs/ACCESSIBILITY.md. `npm run build` first.
  */
-import { DESIGN_LANGUAGE_IDS } from '@overdeck/contracts';
+import { DESIGN_LANGUAGE_IDS, WS_METHODS } from '@overdeck/contracts';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { runAxe } from './fixtures/axe.js';
 import { onEveryDesktopPage } from './fixtures/desktop-pages.js';
 import type { IsolatedDashboard } from './fixtures/isolated-dashboard.js';
-import { faintEdges, installPainter, lowContrast } from './fixtures/paint.js';
-import { setLook, startLookDashboard, THEME_PAGES, withLookPage } from './fixtures/theme-pages.js';
+import { BLENDED, faintEdges, installPainter, lowContrast } from './fixtures/paint.js';
+import { setLook, SIMPLE_PAGES, startLookDashboard, stopMotion, THEME_PAGES, withLookPage } from './fixtures/theme-pages.js';
 
 const LOOKS = DESIGN_LANGUAGE_IDS.flatMap((theme) => (['light', 'dark'] as const).map((mode) => ({ theme, mode })));
+/** All looks for the main pages; Ledger and Broadsheet for the many tab pages, or the test needs 4 minutes in CI. */
+const MAIN_PAGES = new Set([...THEME_PAGES, ...SIMPLE_PAGES].map(({ id }) => id));
+const looksOf = (id: string) => (MAIN_PAGES.has(id) ? LOOKS : LOOKS.filter(({ theme }) => theme === 'ledger' || theme === 'broadsheet'));
 /** Previews that show another theme on purpose, and a canvas. */
 const SKIP = ['[data-testid^="theme-specimen-"]', '.excalidraw'];
 /** What reacts to the pointer: controls, rows, and what Tailwind gives a hover style. */
@@ -36,10 +39,12 @@ async function faintHints(page: Page): Promise<string[]> {
   }, SKIP.join(','));
 }
 
-/** Every text and hint of `page` that is too faint in the look it has now. axe adds faded text and text on a picture. */
+/** Every text and hint of `page` that is too faint in the look it has now. axe measures the blended texts, and only those: it is slow. */
 async function faintTexts(page: Page): Promise<string[]> {
-  const axe = await runAxe(page, { rules: ['color-contrast'], exclude: ['.excalidraw'] });
-  return [...await lowContrast(page, 'body', SKIP), ...await faintHints(page), ...axe.flatMap(({ nodes }) => nodes.map(({ target, html }) => `axe: ${target} ${html}`))];
+  const found = [...await lowContrast(page, 'body', SKIP), ...await faintHints(page)];
+  if (await page.locator(BLENDED).count() === 0) return found;
+  const axe = await runAxe(page, { rules: ['color-contrast'], include: BLENDED, exclude: ['.excalidraw'] });
+  return [...found, ...axe.flatMap(({ nodes }) => nodes.map(({ target, html }) => `axe: ${target} ${html}`))];
 }
 
 /** Marks one Tab stop for each tag and class, and presses Tab, so that the browser shows the ring of what a script focuses. */
@@ -92,6 +97,8 @@ async function problemsOf(id: string, page: Page, looks: readonly Look[] = LOOKS
   };
   await installPainter(page);
   await inEachLook('texts', '', () => faintTexts(page));
+  // A dialog gives its first field the focus, and the ring then covers the edge.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await inEachLook('edges', '', () => faintEdges(page, SKIP));
   await markTabStops(page);
   await inEachLook('rings', '', () => weakRings(page));
@@ -110,7 +117,7 @@ function measure(browser: Browser): Promise<Problems> {
   measured ??= (async () => {
     const all: Problems = { texts: [], edges: [], rings: [] };
     await onEveryDesktopPage((desktopPage) => withLookPage(browser, dashboard.baseUrl, desktopPage, 'light', async (page) => {
-      const { texts, edges, rings } = await problemsOf(desktopPage.id, page);
+      const { texts, edges, rings } = await problemsOf(desktopPage.id, page, looksOf(desktopPage.id));
       all.texts.push(...texts);
       all.edges.push(...edges);
       all.rings.push(...rings);
@@ -149,6 +156,45 @@ test('a menu row that the keyboard reaches has a focus ring of 3 to 1', async ({
     }
   });
 });
+
+/** What a person opens over a page; no page shows it at first. */
+const OPENED: ReadonlyArray<{ name: string; field: string; open: (page: Page) => Promise<void> }> = [
+  { name: 'the search of a conversation', field: 'input[aria-label="Search conversation"]', open: (page) => page.keyboard.press('Control+f') },
+  { name: 'the New conversation dialog', field: '[role="dialog"] select', open: async (page) => {
+    await page.getByTestId('left-column').getByTestId('new-conversation-caret').click();
+    await page.getByTestId('new-conversation-with-options').click();
+  } },
+  { name: 'the file editor', field: '[data-testid="editor-pane-textarea"]', open: async (page) => {
+    // The page's own socket is closed; the editor needs two answers from it.
+    const answers: Record<string, unknown> = {
+      [WS_METHODS.resolveFilePathExists]: { exists: true, kind: 'file' },
+      [WS_METHODS.readFileAtPath]: { text: 'A note.', lang: 'markdown', mtimeMs: 1, totalLines: 1, writable: true },
+    };
+    await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.onMessage((raw) => {
+      for (const frame of [JSON.parse(raw.toString()) as { _tag: string; id?: string; tag?: string }].flat()) {
+        if (frame._tag === 'Ping') ws.send(JSON.stringify({ _tag: 'Pong' }));
+        const value = answers[frame.tag ?? ''];
+        if (value) ws.send(JSON.stringify({ _tag: 'Exit', requestId: String(frame.id), exit: { _tag: 'Success', value } }));
+      }
+    }));
+    await page.route('**/api/conversations/*/messages*', (route) => route.fulfill({ json: {
+      messages: [{ id: 'u1', role: 'user', text: 'Hello', createdAt: new Date().toISOString() }, { id: 'a1', role: 'assistant', text: 'See [note.md](/work/note.md).', createdAt: new Date().toISOString() }],
+      workLog: [], subagents: [], streaming: false, window: { cursor: null, hasOlder: false, transcript: '1:8430' },
+    } }));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await stopMotion(page);
+    await page.locator('.chat-markdown-file-link').click();
+  } },
+];
+for (const { name, field, open } of OPENED) {
+  test(`${name} has readable text, edges and focus rings`, async ({ browser }) => {
+    await withLookPage(browser, dashboard.baseUrl, THEME_PAGES.find(({ id }) => id === 'conversation')!, 'light', async (page) => {
+      await open(page);
+      await expect(page.locator(field).first()).toBeVisible();
+      expect(await problemsOf(name, page)).toEqual({ texts: [], edges: [], rings: [] });
+    });
+  });
+}
 
 test('the time under a message, the separator beside it and the model of a session are drawn in the muted color', async ({ browser }) => {
   for (const [id, selectors] of [['conversation', ['[class*="messageTimestamp"]', '[class*="messageSeparator"]']], ['issue-tab', ['[class*="sessionModel"]']]] as const) {

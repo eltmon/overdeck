@@ -187,7 +187,6 @@ export function IssueComposer({ issueId, sessions }: IssueComposerProps) {
             fontSize: 13,
             lineHeight: 1.4,
             resize: 'none',
-            outline: 'none',
             opacity: isEnabled ? 1 : 0.6,
             cursor: isEnabled ? 'text' : 'not-allowed',
             minHeight: 36,

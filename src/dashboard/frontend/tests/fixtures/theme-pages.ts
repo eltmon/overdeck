@@ -258,6 +258,8 @@ async function openWorkBoard(page: Page, baseUrl: string, mode: Mode): Promise<v
   await page.getByRole('button', { name: 'Later', exact: true }).click({ timeout: 30_000 });
   await expect(page.getByTestId('issue-card-PAN-201')).toBeVisible({ timeout: 30_000 });
   await delayedSign(page);
+  // The full top bar hides these while a wider sign of the loading page stands in it (`barFit.ts`).
+  await expect(page.getByTestId('topbar-quiet-controls')).toBeVisible();
 }
 
 export const THEME_PAGES: readonly ThemePage[] = [
@@ -503,6 +505,11 @@ export async function setLook(page: Page, theme: string, dark: boolean): Promise
   }, [theme, dark] as const);
 }
 
+/** Without this a color read just after `setLook` is one frame of a transition. A reload takes it away. */
+export async function stopMotion(page: Page): Promise<void> {
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; caret-color: transparent !important; }' });
+}
+
 /** Opens one theme page in its own context with the clock fixed and nothing moving, and closes it after `run`. */
 export async function withLookPage(browser: Browser, baseUrl: string, themePage: ThemePage, mode: Mode, run: (page: Page) => Promise<void>): Promise<void> {
   const context = await browser.newContext({ viewport: themePage.viewport, locale: 'en-US', timezoneId: 'UTC', reducedMotion: 'reduce' });
@@ -514,8 +521,7 @@ export async function withLookPage(browser: Browser, baseUrl: string, themePage:
     await pollNeedsYouRoutes(page);
     for (const [path, json] of HOST_READS) await answer(page, path, json);
     await atFixedNow(() => themePage.open(page, baseUrl, mode));
-    // Without this a color read just after `setLook` is one frame of a transition.
-    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; caret-color: transparent !important; }' });
+    await stopMotion(page);
     await page.evaluate(() => document.fonts.ready);
     await run(page);
     await page.unrouteAll({ behavior: 'ignoreErrors' });

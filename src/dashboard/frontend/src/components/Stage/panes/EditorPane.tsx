@@ -24,8 +24,8 @@ type LoadState =
 const TEXTAREA_STYLE: React.CSSProperties = {
   width: '100%',
   height: '100%',
-  border: 'none',
-  outline: 'none',
+  border: '1px solid var(--border)',
+  outlineOffset: -2, // the pane clips what is outside
   resize: 'none',
   padding: 16,
   fontFamily: "var(--font-mono), 'SF Mono', monospace",
