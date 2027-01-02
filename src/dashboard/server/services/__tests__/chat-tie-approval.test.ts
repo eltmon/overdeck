@@ -187,6 +187,9 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
   };
   const inThread = (thread: 1 | 2, ...texts: string[]): string[] => texts.map((text) => `${threads[thread]}: ${text}`);
 
+  /** The lines that stand in Google Chat, by key and `what`. */
+  const lineOf = new Map<string, string>();
+
   /** Everything that a restart of the dashboard makes anew. The records are on the disk. */
   const start = (): void => {
     files = new ChatFiles();
@@ -226,7 +229,6 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       log: () => undefined,
     };
     const say = (thread: string | null, post: object): void => void posts.push(`${thread}: ${'markdown' in post ? post.markdown : 'text' in post ? post.text : 'a card'}`);
-    const lineOf = new Map<string, string>();
     const remove = (line: string): void => {
       expect(posts).toContain(line);
       posts.splice(posts.indexOf(line), 1);
