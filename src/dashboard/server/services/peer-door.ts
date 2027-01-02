@@ -10,13 +10,16 @@
  * The owner is not known by an id here, so nothing of a peer passes by itself. Nobody can reach a peer, so `tell` posts
  * nothing: it read in the answer to its request that it waits.
  *
+ * A message that answers an open question is an answer, and it takes the way of one (PAN-8545). An answer tool composes it on
+ * the other computer, which the owner cannot trust, so it is this side that reads it as what it is.
+ *
  * `routes/peer-door-layer.ts` makes the live deps and registers the doors. Nothing here logs a text or a name.
  */
 import { randomUUID } from 'node:crypto';
 
 import { type MessageService, type MessageTarget, TO_APPROVE_TEXT_MAX } from '@overdeck/contracts';
 
-import type { AccessTokenScope } from '../../../lib/access-tokens.js';
+import { type AccessTokenScope, scopeSatisfies } from '../../../lib/access-tokens.js';
 import { getAgentState } from '../../../lib/agents/agent-state-read.js';
 import { normalizeAgentId } from '../../../lib/agents/identity.js';
 import type { QueueGrant } from '../../../lib/fleet/queue-admit.js';
@@ -24,7 +27,7 @@ import { lookupConversation } from '../../../lib/overdeck/conversation-diffs.js'
 import { promptAuthorityRefusal, tokensFromLaunchMetadata } from '../../../lib/terminal-backends/prompt-guard.js';
 import type { HeldAct, HeldRequest, HeldRequestHandler } from '../foreign-peer-fence.js';
 import { credentialNow, grantOf } from '../queue-grant.js';
-import type { DashboardCredential } from '../routes/dashboard-auth.js';
+import { credentialScopes, type DashboardCredential } from '../routes/dashboard-auth.js';
 import { approvalGate, isPassed, type ApprovalGate, type ApprovedMessage, type GateDoor, type RunResult, type WrittenMessage } from './approval-gate.js';
 import { approvedWriter, safeWriterName } from './approved-writer.js';
 import { isDeftToolId } from './factory-queue.js';
@@ -68,7 +71,18 @@ export interface PeerDoorDeps {
 }
 
 /** A request that may wait, or the answer that it gets at once. */
-type Prepared = Pick<PeerRequest, 'target' | 'body'> & Pick<WrittenMessage, 'text' | 'context'> & { readonly to: Partial<MessageTarget>; readonly label: string };
+type Prepared = Pick<PeerRequest, 'target' | 'body'> & Pick<WrittenMessage, 'text' | 'context'> & {
+  readonly to: Partial<MessageTarget>;
+  readonly label: string;
+  /** When the request is something else than its route says. */
+  readonly act?: HeldAct;
+};
+
+/** An answer as it came. `answersTo` gets the number of questions that the named one asks. */
+interface SentAnswer {
+  readonly toolUseId: unknown;
+  answersTo(questions: number): unknown;
+}
 
 const SCOPE: Readonly<Record<HeldAct, AccessTokenScope>> = {
   message: 'tell', answer: 'approve', conversation: 'operate', worker: 'operate', 'issue-start': 'operate', lane: 'operate',
@@ -81,6 +95,23 @@ const isAnswer = (value: Prepared | DoorAnswer): value is DoorAnswer => 'status'
 /** Overdeck or the harness may run such a text as a command. */
 const isCommand = (text: string): boolean => text.trim().startsWith('/');
 const NO_COMMAND = "The words of another person's machine or app cannot start with /.";
+
+/** How Overdeck opens the words of the owner's own answer. No text of a peer reaches an agent with it in front. */
+const OWNERS_ANSWER = /^\s*operator answered the pending question/i;
+const NOT_THE_OWNER = 'The words of another person\'s machine or app cannot start with "Operator answered the pending question".';
+const UNREADABLE = 'The answers in this message cannot be read. Send them as answers, one for each question.';
+const claimsOwnersAnswer = (text: unknown): boolean => typeof text === 'string' && OWNERS_ANSWER.test(text);
+const namedQuestion = (id: unknown): string | undefined => (typeof id === 'string' && id.trim() !== '' ? id.trim() : undefined);
+
+/** The answers of a message, for a sender that gives no `answers`. Null when they cannot be read. */
+function answersIn(message: unknown, questions: number): unknown {
+  if (!claimsOwnersAnswer(message)) return [message];
+  const text = message as string;
+  // One answer is all that follows the first `A:`, so an answer with empty lines stays whole.
+  const parts = questions === 1 ? [text] : text.split('\n\nQ: ').slice(1);
+  const answers = parts.map((part) => (part.includes('\nA: ') ? part.slice(part.indexOf('\nA: ') + 4) : ''));
+  return answers.length > 0 && answers.every((answer) => answer.trim() !== '') ? answers : null;
+}
 
 /** After a countdown nobody may have read the words, so the agent hears that first. Null after a press: then it gets exactly what the owner saw. */
 function noticeOf(peer: string, writer: ApprovedMessage['writer']): string | null {
@@ -99,49 +130,61 @@ function answeredBy({ peer, peerName }: PeerRequest, writer: ApprovedMessage['wr
   return writer.automatic ? `${what}, ${approvedWriter('Overdeck', writer)},` : `${what} "${safeWriterName(peerName) ?? peer}", approved by the owner of this Overdeck,`;
 }
 
-/** The conversation or the agent that `target` names, as the message routes find it. Null when there is none. */
-function receiverOf({ path, target }: Pick<HeldRequest, 'path' | 'target'>): { name: string; to: Partial<MessageTarget>; refusal(peer: string): string | null } | null {
+/** The conversation or the agent that `target` names, as the message routes find it. `session` is what asks its questions. Null when there is none. */
+function receiverOf({ path, target }: Pick<HeldRequest, 'path' | 'target'>): { name: string; session: string; to: Partial<MessageTarget>; refusal(peer: string): string | null } | null {
   const id = path.startsWith('/api/agents/') ? normalizeAgentId(target ?? '') : null;
   if (id !== null && !id.startsWith('conv-')) {
     const state = getAgentState(id);
     // A worker takes messages only from the agent of its issue, its parent and the operator. Better to hear that now than after the yes.
-    return state && { name: id, to: { issueId: state.issueId ?? null }, refusal: (peer) => promptAuthorityRefusal(tokensFromLaunchMetadata(state), { id: peer }) };
+    return state && { name: id, session: id, to: { issueId: state.issueId ?? null }, refusal: (peer) => promptAuthorityRefusal(tokensFromLaunchMetadata(state), { id: peer }) };
   }
-  const conversation = lookupConversation(id ?? target ?? '')?.name;
-  return conversation === undefined ? null : { name: id ?? conversation, to: { conversation }, refusal: () => null };
+  const conversation = lookupConversation(id ?? target ?? '');
+  return conversation && { name: id ?? conversation.name, session: id ?? conversation.tmuxSession, to: { conversation: conversation.name }, refusal: () => null };
 }
+
+const noReceiver = ({ path, target }: HeldRequest): DoorAnswer => refused(404, path.startsWith('/api/agents/') ? `Agent not found: ${target}` : 'Conversation not found');
 
 function prepareMessage(request: HeldRequest, { message }: Record<string, unknown>): Prepared | DoorAnswer {
   if (typeof message !== 'string' || message.trim() === '') return refused(400, 'Message required');
   const receiver = receiverOf(request);
-  if (receiver === null) return refused(404, request.path.startsWith('/api/agents/') ? `Agent not found: ${request.target}` : 'Conversation not found');
+  if (receiver === null) return noReceiver(request);
   const refusal = receiver.refusal(request.peer);
   if (refusal !== null) return refused(403, refusal, 'sender-refused');
   // Ids, attachments and confirmations of the sender mean nothing here.
   return { target: receiver.name, body: { message }, text: message, to: receiver.to, label: receiver.to.conversation ? 'Message' : `Message to ${receiver.name}` };
 }
 
-async function prepareAnswer(request: HeldRequest, sent: Record<string, unknown>, deps: PeerDoorDeps): Promise<Prepared | DoorAnswer> {
-  const { answers } = sent;
-  if (!Array.isArray(answers) || answers.length === 0 || !answers.every((answer): answer is string => typeof answer === 'string' && answer.trim() !== '')) {
-    return refused(400, 'answers must be a list of texts that are not empty');
-  }
+async function prepareAnswer(request: HeldRequest, sent: SentAnswer, deps: PeerDoorDeps): Promise<Prepared | DoorAnswer> {
   const receiver = receiverOf(request);
-  if (receiver === null) return refused(404, `Agent not found: ${request.target}`);
-  const open = await deps.openQuestions(receiver.name);
-  if (sent['toolUseId'] === undefined && open.length > 1) return refused(400, 'This agent has several open questions. Name one with toolUseId.');
-  const asked = sent['toolUseId'] === undefined ? open[0] : open.find(({ toolId }) => toolId === sent['toolUseId']);
+  if (receiver === null) return noReceiver(request);
+  const open = await deps.openQuestions(receiver.session);
+  if (sent.toolUseId === undefined && open.length > 1) return refused(400, 'This agent has several open questions. Name one with toolUseId.');
+  const asked = sent.toolUseId === undefined ? open[0] : open.find(({ toolId }) => toolId === sent.toolUseId);
   if (asked === undefined) return refused(409, 'This question was already answered or withdrawn.', 'decision-closed');
   // Deft records the operator as the one who decided, and a menu takes a bare label, so neither could name this peer.
   if (isDeftToolId(asked.toolId)) return refused(403, 'Only the owner of this Overdeck can answer a question of Deft.', 'owner-only');
+  const answers = sent.answersTo(asked.questions.length);
+  if (answers === null) return refused(400, UNREADABLE);
+  if (!Array.isArray(answers) || answers.length === 0 || !answers.every((answer): answer is string => typeof answer === 'string' && answer.trim() !== '')) {
+    return refused(400, 'answers must be a list of texts that are not empty');
+  }
   // The agent would not get the answers that are too many, and the owner would approve them.
   if (answers.length > asked.questions.length) return refused(400, `This question takes at most ${asked.questions.length} answers.`);
   const questions = asked.questions.map(({ question, context }) => ({ question, ...(context === undefined ? {} : { context }) }));
   const body: PeerAnswer = { toolUseId: asked.toolId, questions, answers };
   return {
-    target: receiver.name, body, text: answerText(body), to: receiver.to, label: `Answer to ${receiver.name}`,
+    target: receiver.session, body, text: answerText(body), to: receiver.to, label: `Answer to ${receiver.name}`,
     context: async () => ({ quoted: questionsOf(body), quotedWriter: receiver.name }),
   };
+}
+
+/** A message that answers a question: the answer tools send one for a conversation, and so does the page of a linked dashboard. */
+async function prepareMessageAnswer(request: HeldRequest, sent: Record<string, unknown>, deps: PeerDoorDeps): Promise<Prepared | DoorAnswer> {
+  const prepared = await prepareAnswer(request, {
+    toolUseId: namedQuestion(sent['answersToolUseId']),
+    answersTo: (questions) => sent['answers'] ?? answersIn(sent['message'], questions),
+  }, deps);
+  return isAnswer(prepared) ? prepared : { ...prepared, act: 'answer' };
 }
 
 type StartAct = Exclude<HeldAct, 'message' | 'answer'>;
@@ -187,6 +230,7 @@ function prepareStart({ act, path, target }: HeldRequest & { readonly act: Start
   if (wrong !== null) return refused(400, wrong);
   const { label, words } = STARTS[act];
   if (isCommand(textIn(body, words) ?? '')) return refused(400, NO_COMMAND);
+  if ([textIn(body, words), textIn(body, 'briefHeader')].some(claimsOwnersAnswer)) return refused(400, NOT_THE_OWNER);
   return {
     target, body, text: startText({ act, target, body }), label,
     to: { issueId: issueOf({ act, target, body }), projectKey: textIn(body, act === 'lane' ? 'project' : 'projectKey') },
@@ -212,8 +256,11 @@ async function runStart(request: PeerRequest & { readonly act: StartAct }, as: A
 
 async function prepare(request: HeldRequest, body: Record<string, unknown>, deps: PeerDoorDeps): Promise<Prepared | DoorAnswer> {
   switch (request.act) {
-    case 'message': return prepareMessage(request, body);
-    case 'answer': return prepareAnswer(request, body, deps);
+    case 'message':
+      return namedQuestion(body['answersToolUseId']) !== undefined || claimsOwnersAnswer(body['message'])
+        ? prepareMessageAnswer(request, body, deps)
+        : prepareMessage(request, body);
+    case 'answer': return prepareAnswer(request, { toolUseId: body['toolUseId'], answersTo: () => body['answers'] }, deps);
     default: return prepareStart({ ...request, act: request.act }, body, deps);
   }
 }
@@ -262,10 +309,15 @@ export function makePeerDoors(deps: PeerDoorDeps, gate: Pick<ApprovalGate, 'admi
   return {
     doors: [peerDoor('machine', deps), peerDoor('app', deps)],
     async handle(request, sent) {
-      const { act, path, peer, credential } = request;
+      const { path, peer, credential } = request;
       const prepared = await prepare(request, sent, deps);
       if (isAnswer(prepared)) return prepared;
       const { target, body, text, to, label, context } = prepared;
+      const act = prepared.act ?? request.act;
+      // A message needs less than an answer, and the route of the message asked for no more.
+      if (act !== request.act && !scopeSatisfies(credentialScopes(credential), SCOPE[act])) {
+        return refused(403, 'To answer a question, this machine or app needs the approve scope.', 'insufficient_scope');
+      }
       if (isCommand(text)) return refused(400, NO_COMMAND);
       if (text.length > TO_APPROVE_TEXT_MAX) return refused(413, `This is too long to wait for the owner: at most ${TO_APPROVE_TEXT_MAX} characters.`);
       const grant = grantOf(credential);

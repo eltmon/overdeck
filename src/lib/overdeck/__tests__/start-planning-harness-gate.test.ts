@@ -86,6 +86,23 @@ describe('startPlanningForIssue harness-gate ordering (PAN-1837 review fix)', ()
   });
 
   it.each([
+    ['the picked harness', { harness: 'ohmypi', model: 'gpt-5.5' }, 'ohmypi'],
+    ['the default harness of the provider', { model: 'gpt-5.5' }, 'codex'],
+  ])('asks how the model signs in for %s, so a tool on its own login is not refused (PAN-8535)', async (_case, body, harness) => {
+    mocks.getProviderAuthMode.mockResolvedValue('api-key');
+
+    await Effect.runPromise(
+      startPlanningForIssue({
+        id: 'PAN-1837', body, eventStore: { append: vi.fn() }, linear: { getIssue: vi.fn() },
+        github: { getIssue: vi.fn(), getComments: vi.fn() }, rally: { getIssue: vi.fn(), getChildIssues: vi.fn() },
+        lifecycle: { transitionTo: vi.fn(), addLabel: vi.fn() }, startedBy: 'test',
+      }),
+    );
+
+    expect(mocks.getProviderAuthMode).toHaveBeenCalledWith('gpt-5.5', harness);
+  });
+
+  it.each([
     ['an explicit other harness', { harness: 'claude-code', model: 'gemini-4-argon' }, '', 'Gemini models run only through Antigravity. Select the Antigravity harness.'],
     ['a model Antigravity does not serve', { model: 'gemini-3.5-flash-lite' }, '', 'Antigravity does not serve gemini-3.5-flash-lite'],
     ['a saved other harness and the plan role model', {}, 'roles:\n  plan:\n    model: gemini-4-argon\nmodels:\n  providers:\n    google:\n      enabled: true\n      harness: pi\n', 'Settings → Providers → Google still selects pi'],

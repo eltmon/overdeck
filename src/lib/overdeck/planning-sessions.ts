@@ -30,7 +30,7 @@ import { listSessionNames } from '../tmux.js';
 import { closeAgentPane, closeAgentPaneDetailed } from '../terminal-backends/launch.js';
 import { loadConfigSync, resolveModel } from '../config-yaml.js';
 import { canUseHarness, canUseModelWithAuth } from '../harness-policy.js';
-import { googleStartRefusal } from '../harness-resolve.js';
+import { googleStartRefusal, preferredHarness } from '../harness-resolve.js';
 import { EFFORT_LEVELS, isEffortLevel, KNOWN_HARNESSES } from '@overdeck/contracts';
 import type { RuntimeName } from '../runtimes/types.js';
 import type { AuthMode } from '../subscription-types.js';
@@ -224,7 +224,7 @@ export function startPlanningForIssue(options: {
     // agent record but no planning process.
     const trimmedModelOverride = typeof modelOverride === 'string' && modelOverride.trim() ? launchModelId(modelOverride.trim()) : undefined;
     const planningAuthMode = trimmedModelOverride
-      ? yield* Effect.promise(() => getProviderAuthMode(trimmedModelOverride))
+      ? yield* Effect.promise(() => getProviderAuthMode(trimmedModelOverride, preferredHarness(trimmedModelOverride, requestedHarness)))
       : undefined;
     let effectiveHarness: RuntimeName | undefined;
     try {

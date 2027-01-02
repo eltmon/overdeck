@@ -1,0 +1,165 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T09:00:00Z",
+    "updated": "2027-01-02T08:54:25.319Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8535"
+  },
+  "plan": {
+    "id": "pan-8535",
+    "title": "A lapsed ChatGPT sign-in costs nothing; Pi and Oh My Pi start on their own login",
+    "status": "running",
+    "uid": "7c1e5b2a-9d34-4f6e-a1b8-3e5c9f0d2a85",
+    "created": "2027-01-02T09:00:00Z",
+    "updated": "2027-01-02T08:54:25.319Z",
+    "narratives": {
+      "Problem": "Prime Agent takes the OpenAI API key without a word when the ChatGPT sign-in of Codex has lapsed (getProviderAuthMode answers api-key). Pi and Oh My Pi are refused although their own ChatGPT login works and only the sign-in of Codex is missing.",
+      "Proposal": "One new route kind, own-login, in openAiRoute. Prime Agent asks the same route. Decisions: the tool login is renewed if its access token has expired; Prime's login counts as working when the entry is there, because key values are never read, and a dead one fails inside Prime without costs. Risk: refreshing writes the tool's auth.json, which the start readiness check already does.",
+      "NonGoals": "No change to Codex, Claude Code, or to the order of Prime Agent's key sources. Routed staffing and model presets still judge by the sign-in of Codex."
+    },
+    "edges": [
+      {
+        "from": "tool-own-login",
+        "to": "prime-lapsed",
+        "type": "blocks"
+      }
+    ],
+    "items": [
+      {
+        "id": "tool-own-login",
+        "title": "Pi and Oh My Pi start on their own ChatGPT login",
+        "status": "pending",
+        "narrative": {
+          "Action": "WI-1 of .pan/drafts/PAN-8535.md: add the own-login route to openAiRoute, return an empty provider env for it, report it as a subscription to the start gates, and describe it in configuration/harnesses.mdx."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8535",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/openai-route.ts",
+            "src/lib/agents/provider-env.ts",
+            "src/lib/agents/runtime-command.ts",
+            "src/lib/harness-resolve.ts",
+            "src/lib/harness-policy-decisions.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/agents/worker/model.ts",
+            "src/cli/commands/start.ts",
+            "src/dashboard/server/routes/agents/spawn-issue.ts",
+            "src/dashboard/server/routes/agents/lifecycle-restart.ts",
+            "src/lib/__tests__/openai-route.test.ts",
+            "tests/unit/lib/agents/provider-env-codex.test.ts",
+            "tests/unit/dashboard/server/routes/settings-harness-policy.test.ts",
+            "configuration/harnesses.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/openai-route.test.ts tests/unit/lib/agents/provider-env-codex.test.ts tests/unit/dashboard/server/routes/settings-harness-policy.test.ts"
+          ],
+          "expected_outputs": [
+            "The named test files report no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "subItems": [
+          {
+            "id": "tool-own-login.ac1",
+            "title": "Given Codex is not signed in and the login of Pi or Oh My Pi works, the launch env has no API key and no CLIProxy and is not refused, with or without a key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-own-login.ac2",
+            "title": "Given the same, the harness policy allows a subscription-only OpenAI model on Pi and Oh My Pi",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-own-login.ac3",
+            "title": "Given the tool login is expired and cannot be renewed and a key exists, the start is still refused and the key is not used",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "prime-lapsed",
+        "title": "Prime Agent takes no API key when the ChatGPT sign-in has lapsed",
+        "status": "pending",
+        "narrative": {
+          "Action": "WI-2 of .pan/drafts/PAN-8535.md: ask openAiRoute in resolvePrimeAgentCredential, refuse a lapsed sign-in, start on Prime's own openai-codex login, and add docs and the changelog entry."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8535",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/openai-route.ts",
+            "src/lib/prime-agent/provider-map.ts",
+            "src/lib/runtimes/storage/prime-agent.ts",
+            "src/lib/__tests__/openai-route.test.ts",
+            "src/lib/prime-agent/__tests__/provider-map.test.ts",
+            "configuration/harnesses.mdx",
+            "changelog.d/pan-8535.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/openai-route.test.ts src/lib/prime-agent/__tests__/provider-map.test.ts"
+          ],
+          "expected_outputs": [
+            "The named test files report no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "subItems": [
+          {
+            "id": "prime-lapsed.ac1",
+            "title": "Given a lapsed ChatGPT sign-in and no openai-codex login in Prime Agent, the launch refuses and names /login, also when the key is only in Prime's auth.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prime-lapsed.ac2",
+            "title": "Given no ChatGPT sign-in at all, Prime Agent uses the API key as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prime-lapsed.ac3",
+            "title": "Given an openai-codex login in Prime Agent and no sign-in of Codex, Prime Agent starts on that login and exports no key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2027-01-02-PAN-8535-a-lapsed-chatgpt-sign-in-costs-nothing-pi-and-oh-my-pi-start-on-their-own-login.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

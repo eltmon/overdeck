@@ -1,0 +1,87 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T09:20:00Z",
+    "updated": "2027-01-02T09:12:05.648Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8537"
+  },
+  "plan": {
+    "id": "pan-8537",
+    "title": "Show an answered question as the person's answer, not as Overdeck's message",
+    "status": "running",
+    "uid": "3f0f4d54-7d3b-4f0a-9b0e-2c6a1d8e5b37",
+    "created": "2027-01-02T09:20:00Z",
+    "updated": "2027-01-02T09:12:05.648Z",
+    "narratives": {
+      "Problem": "An answer to a question is delivered to the AI as 'Operator answered the pending question: Q: ... A: ...'. The transcript stores it as the person's message, and the simple conversation, the full conversation (also on the phone), the message previews and My questions show that text as the person's words.",
+      "Proposal": "Leave the delivered text as it is, because the AI and chat-ask-sources read it. Add answeredQuestions() to packages/contracts, which reads the message back into question and answer pairs, and use it where a page shows the message: the simple conversation, the user bubble of the full conversation (the phone uses the same one), and userMessagePreview. My questions treats the message as a notice, as it already does for 'answered your question'. Decisions: only messages that begin with 'Operator' change; a teammate's or another party's answer keeps its first line, because it names who answered. The effect line under a picked choice of ask_operator is not shown. Risk: a free answer of ask_operator whose last line is in parentheses loses that line on screen only.",
+      "NonGoals": "The delivered message, the answer routes, copy and retry keep the full text."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "answer-display",
+        "title": "Show only the question and the answer",
+        "status": "pending",
+        "narrative": {
+          "Action": "Add answeredQuestions in packages/contracts/src/conversation-outline.ts and use it in SimpleConversation, the user bubble in messageRows.tsx, userMessagePreview and the notice rule of conversation-questions/text.ts. Add a browser test and changelog.d/pan-8537.md, and say in features/conversations.mdx or the nearest docs page what the bubble shows."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8537",
+          "requiresInspection": false,
+          "files_scope": [
+            "packages/contracts/src/conversation-outline.ts",
+            "src/dashboard/frontend/src/components/home/simple/SimpleConversation.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.tsx",
+            "src/lib/overdeck/conversation-questions/text.ts",
+            "src/dashboard/frontend/tests/pan-8537-answered-question.spec.ts",
+            "changelog.d/pan-8537.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx playwright test tests/pan-8537-answered-question.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-8537-answered-question.spec.ts reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "answer-display.ac1",
+            "title": "After a person answers a question in the simple conversation, the page shows the question and the answer, and the word Operator is not on the page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-display.ac2",
+            "title": "The full conversation, on a wide window and on the phone, shows the question and the answer without the word Operator",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-display.ac3",
+            "title": "A browser test covers it and a changelog entry says it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2027-01-02-PAN-8537-show-an-answered-question-as-the-person-s-answer-not-as-overdeck-s-message.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

@@ -172,6 +172,8 @@ for (const [device, name, issue] of [['desk', 'Wide doctor', 'ZBW-12'], ['phone'
     await press(page.getByRole('menuitem', { name: 'New folder' }));
     await page.getByRole('textbox', { name: 'Name of the folder' }).fill(folder);
     await page.getByRole('textbox', { name: 'Name of the folder' }).press('Enter');
+    // The saved folder takes the focus, which closes a menu that is already open.
+    await expect(row(folder)).toBeFocused();
     await press(nav.getByRole('button', { name: `Actions for ${name}`, exact: true }));
     await press(page.getByRole('menuitem', { name: `Move to ${folder}`, exact: true }));
     await press(row(folder));

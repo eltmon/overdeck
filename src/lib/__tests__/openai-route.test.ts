@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   codexKey: null as string | null,
   pi: vi.fn(async () => ({ status: 'ok' })),
   ohmypi: vi.fn(async () => ({ status: 'ok' })),
+  primeKeys: new Set<string>(),
 }));
 vi.mock('../config-yaml.js', () => ({ loadConfigSync: () => ({ config: { apiKeys: { openai: state.settingsKey } } }) }));
 vi.mock('../openai-auth.js', () => ({
@@ -17,6 +18,7 @@ vi.mock('../openai-auth.js', () => ({
 }));
 vi.mock('../pi-codex-auth.js', () => ({ getPiCodexAuthStatus: state.pi }));
 vi.mock('../ohmypi-codex-auth.js', () => ({ getOhmypiCodexAuthStatus: state.ohmypi }));
+vi.mock('../runtimes/storage/prime-agent.js', () => ({ readPrimeAgentAuthKeys: async () => state.primeKeys }));
 
 import { codexApiKey, openAiRoute } from '../openai-route.js';
 
@@ -25,7 +27,7 @@ const KEY = ['sk', 'route'].join('-');
 const withKey = { kind: 'api-key', key: KEY };
 
 beforeEach(() => {
-  Object.assign(state, { signedIn: false, expiresAt: null, settingsKey: undefined, codexKey: null });
+  Object.assign(state, { signedIn: false, expiresAt: null, settingsKey: undefined, codexKey: null, primeKeys: new Set() });
   state.pi.mockReset().mockResolvedValue({ status: 'missing' });
   state.ohmypi.mockReset().mockResolvedValue({ status: 'missing' });
   vi.stubEnv('OPENAI_API_KEY', '');
@@ -81,12 +83,33 @@ describe('openAiRoute', () => {
     expect(await openAiRoute('gpt-5.6-sol', 'codex')).toEqual(withKey);
   });
 
-  it.each(['ok', 'expired'])('withholds the key from a tool whose own ChatGPT login is %s, without a sign-in of Codex', async (status) => {
+  it('withholds the key from a tool whose own ChatGPT login has expired, without a sign-in of Codex', async () => {
     state.settingsKey = KEY;
-    state.pi.mockResolvedValue({ status });
+    state.pi.mockResolvedValue({ status: 'expired' });
     expect(await openAiRoute(MODEL, 'pi')).toEqual({ kind: 'none', keyWithheld: true });
     expect(await openAiRoute(MODEL, 'ohmypi')).toEqual(withKey);
     expect(await openAiRoute(MODEL, 'codex')).toEqual(withKey);
+  });
+
+  it.each(['pi', 'ohmypi'] as const)('runs %s on its own working login when Codex is not signed in, with or without a key', async (harness) => {
+    state[harness].mockResolvedValue({ status: 'ok' });
+    for (const model of [MODEL, 'gpt-5.5']) expect(await openAiRoute(model, harness)).toEqual({ kind: 'own-login' });
+    state.settingsKey = KEY;
+    expect(await openAiRoute(MODEL, harness)).toEqual({ kind: 'own-login' });
+    state.expiresAt = 1;
+    expect(await openAiRoute(MODEL, harness)).toEqual({ kind: 'own-login' });
+    expect(state[harness]).toHaveBeenCalledWith({ refreshIfExpired: true });
+    expect(await openAiRoute('gpt-5.6-sol', harness)).toEqual(withKey);
+    expect(await openAiRoute(MODEL, 'codex')).toEqual({ kind: 'none', keyWithheld: true });
+  });
+
+  it('says for Prime Agent that a sign-in has lapsed, with and without a key it knows (PAN-8535)', async () => {
+    state.expiresAt = 1;
+    expect(await openAiRoute(MODEL, 'prime-agent')).toEqual({ kind: 'none', lapsed: true });
+    state.settingsKey = KEY;
+    expect(await openAiRoute(MODEL, 'prime-agent')).toEqual({ kind: 'none', keyWithheld: true });
+    state.primeKeys = new Set(['openai-codex']);
+    expect(await openAiRoute(MODEL, 'prime-agent')).toEqual({ kind: 'own-login' });
   });
 
   it.each(['gpt-5.5', 'gpt-5.6-luna', 'gpt-5.6-luna[372k]'])('never takes the key for %s', async (model) => {

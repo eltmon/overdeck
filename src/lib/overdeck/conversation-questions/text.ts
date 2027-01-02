@@ -242,14 +242,14 @@ export function asksSomething(plain: string): boolean {
   return /\?|(?:^|[,.;:!]\s*|\b(?:and|also|but|so)\s+)(?:why|what|whats|how|when|where|who|which|can you|could you|is there|are you|did you|do you|does)\b/i.test(plain);
 }
 
-const ANSWER_NOTICE = /^Operator answered your question(?: \([^)]*\))?:?\s*/;
+const ANSWER_NOTICE = /^Operator answered (?:your question(?: \([^)]*\))?|the pending questions?):?\s*/;
 
 /** What a notice says, without the words that every answer by button starts with. */
 export const noticeText = (plain: string): string => plain.replace(ANSWER_NOTICE, '');
 
 /** Overdeck's own texts that count as typed, and slash commands. A path such as `/home/me` is no command. */
 export const isNoticeOrCommand = (plain: string): boolean =>
-  /^(?:Operator answered your question|Resumed from dashboard|<command-(?:name|message)>|\/[\w:.-]+(?=\s|$))/.test(plain);
+  /^(?:Operator answered (?:your question|the pending question)|Resumed from dashboard|<command-(?:name|message)>|\/[\w:.-]+(?=\s|$))/.test(plain);
 
 /** It names an issue or a pull request and asks nothing: what an agent reports, not what a person asks. */
 export const readsLikeReport = (text: string): boolean => /\d{4}|#\d/.test(text) && !text.includes('?');

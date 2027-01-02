@@ -50,7 +50,7 @@ function unservedReason(harness: RuntimeName, model: string): string | null {
 
 async function defaultPolicy(harness: RuntimeName, model: string): Promise<HarnessPolicyDecision> {
   const { getProviderAuthMode } = await import('../../agents.js');
-  const authMode = await getProviderAuthMode(model);
+  const authMode = await getProviderAuthMode(model, harness);
   const context = await resolveCodexPolicyContext(harness, model, authMode);
   return canUseHarness(harness, model, authMode, context);
 }
