@@ -167,7 +167,7 @@ describe('Row 1 — comment-posted verdict evidence (PAN-5401)', () => {
       undefined,
       { strikeLanded: true },
     );
-    expect(strikeRow).toMatchObject({ status: 'skip' });
+    expect(strikeRow).toMatchObject({ status: 'miss', observed: expect.stringContaining('merged without an approving review') });
   });
 
   it('T6: a trusted CHANGES_REQUESTED-only verdict comment misses row 1 even when settlement applies', async () => {

@@ -240,7 +240,7 @@ describe('Definition-of-Done status rows', () => {
     }
   });
 
-  it('never settles or strike-skips a failed PR read', async () => {
+  it('never settles or skips a failed PR read', async () => {
     const failing: DodStatusRowDeps = {
       readPullRequest: () => { throw new Error('forge unavailable'); },
       readVerification: () => null,
@@ -257,23 +257,39 @@ describe('Definition-of-Done status rows', () => {
     }
   });
 
-  it('marks review, tests and verification skipped-by-strike for a strike-landed issue, never passed', async () => {
-    // PAN-3180: a strike dispatches neither specialist by design, so "never ran"
-    // must resolve as a deliberate skip while still reporting the real verdict.
+  it('misses the review of a strike without a pull request and skips its tests, naming the branch (PAN-8472)', async () => {
     const landing = { strikeLanded: true };
     const source = deps(null, null);
 
-    const review = await checkReviewRow(issueId, source, undefined, landing);
-    expect(review).toMatchObject({ status: 'skip' });
-    expect(review.observed).toContain('no review specialist is dispatched for a strike');
-
-    const tests = await checkTestsRow(issueId, source, undefined, landing);
-    expect(tests).toMatchObject({ status: 'skip' });
-    expect(tests.observed).toContain('no test specialist is dispatched for a strike');
+    for (const settlement of [undefined, { trackerClosed: true, landedWork: true, mainVerifyStatus: 'pass' as const }]) {
+      expect(await checkReviewRow(issueId, source, settlement, landing)).toMatchObject({
+        status: 'miss',
+        observed: 'no pull request found on the forge for this issue; strike/pan-2715 landed without a pull request, so nobody reviewed it',
+      });
+      expect(await checkTestsRow(issueId, source, settlement, landing)).toMatchObject({
+        status: 'skip',
+        observed: 'no pull request found on the forge for this issue; strike/pan-2715 landed without a pull request, so there are no pull request checks; row 6 reads the checks of main',
+      });
+    }
 
     const verification = await checkVerificationRow(issueId, source, undefined, landing);
     expect(verification).toMatchObject({ status: 'skip' });
     expect(verification.observed).toContain('no verification gate runs on the strike path');
+  });
+
+  it('misses a strike that was merged without an approving review, and judges its checks (PAN-8472)', async () => {
+    const landing = { strikeLanded: true };
+    const unreviewed = deps(pr({ reviewDecision: null, statusCheckRollup: [] } as Partial<IssuePullRequestData>));
+    const closed = { trackerClosed: true, landedWork: true, mainVerifyStatus: 'pass' as const };
+
+    for (const settlement of [undefined, closed]) {
+      expect(await checkReviewRow(issueId, unreviewed, settlement, landing)).toMatchObject({
+        status: 'miss', observed: 'PR #42 reviewDecision: none; strike/pan-2715 was merged without an approving review',
+      });
+    }
+    // The checks follow the common path: none yet is a miss, and a closed issue with landed work settles it.
+    expect(await checkTestsRow(issueId, unreviewed, undefined, landing)).toMatchObject({ status: 'miss' });
+    expect(await checkTestsRow(issueId, unreviewed, closed, landing)).toMatchObject({ status: 'skip' });
   });
 
   it('keeps the rows blocking for a normal work-agent issue with no strike landing', async () => {
@@ -284,7 +300,7 @@ describe('Definition-of-Done status rows', () => {
     }
   });
 
-  it('never lets the strike waiver overwrite a verdict the forge actually produced', async () => {
+  it('takes the verdict that the forge produced for a strike', async () => {
     const landing = { strikeLanded: true };
     const approved = deps(pr(), artifact());
     expect(await checkReviewRow(issueId, approved, undefined, landing)).toMatchObject({ status: 'pass' });
@@ -1926,16 +1942,12 @@ describe('assembled Definition-of-Done gate', () => {
     expect(gate.rows.find(row => row.id === 'post-merge')).toMatchObject({ status: 'pass' });
   });
 
-  it('resolves every row for a strike-landed close-out without a single --accept-<row> override', async () => {
-    // PAN-3180 regression: rows 1, 2 and 5 resolve from the strike lens (PAN-3155
-    // already covered row 4), so a strike that merged cleanly closes out on its own.
+  it('resolves every row of a reviewed strike without an --accept-<row> override, and wants a review for an unreviewed one', async () => {
+    // PAN-3180: rows 2, 3 and 5 resolve from the strike lens. PAN-8472: row 1 needs an approval,
+    // also when the strike's own pull request has closed the issue.
     const strikeCtx = { issueId: 'PAN-3165', projectPath: '/repo/overdeck' };
-    // A strike never opens a PR; the verification gate does not run on it either.
-    const strikeStatus: DodStatusRowDeps = {
-      readPullRequest: () => null,
-      readVerification: () => null,
-    };
-    const gate = await evaluateDodGate(strikeCtx, {}, {
+    // The verification gate does not run on a strike.
+    const evaluate = (strikeStatus: DodStatusRowDeps) => evaluateDodGate(strikeCtx, {}, {
       review: (rowIssueId, settlement, landing) => checkReviewRow(rowIssueId, strikeStatus, settlement, landing),
       tests: (rowIssueId, settlement, landing) => checkTestsRow(rowIssueId, strikeStatus, settlement, landing),
       verification: (rowIssueId, settlement, landing) => checkVerificationRow(rowIssueId, strikeStatus, settlement, landing),
@@ -1948,20 +1960,25 @@ describe('assembled Definition-of-Done gate', () => {
       }),
       mainVerify: async () => makeRow('main-verify'),
       ship: async () => makeRow('ship', 'skip'),
-      trackerClosed: async () => false,
+      trackerClosed: async () => true,
       openEpic: async () => false,
       deploy: async () => makeRow('deploy'),
       now: () => '2026-07-26T23:00:00Z',
     });
 
+    const strikeStatus = (pullRequest: IssuePullRequestData): DodStatusRowDeps => ({ readPullRequest: () => pullRequest, readVerification: () => null });
+    const gate = await evaluate(strikeStatus(pr()));
+
     expect(gate).toMatchObject({ passed: true, misses: [], accepted: [] });
     // Row 8 is appended by the close-out workflow once teardown succeeds; the gate
-    // itself owns rows 1–7, and none of them may be a silent pass for a strike.
+    // itself owns rows 1–7.
     expect(gate.rows).toHaveLength(DOD_ROWS.length - 1);
-    expect(gate.rows.filter(row => row.status === 'skip').map(row => row.id)).toEqual(['review', 'tests', 'verification', 'post-merge', 'ship']);
-    for (const id of ['review', 'tests', 'verification', 'post-merge'] as const) {
-      expect(gate.rows.find(row => row.id === id)?.observed).toContain('strike');
-    }
+    expect(gate.rows.filter(row => row.status === 'skip').map(row => row.id)).toEqual(['verification', 'post-merge', 'ship']);
+
+    const unreviewed = await evaluate(strikeStatus(pr({ reviewDecision: null } as Partial<IssuePullRequestData>)));
+
+    expect(unreviewed).toMatchObject({ passed: false, misses: ['review'] });
+    expect(unreviewed.rows.find(row => row.id === 'review')?.observed).toContain('was merged without an approving review');
   });
 
   it('rejects Definition-of-Done overrides issued by the autonomous flywheel', async () => {
