@@ -190,6 +190,17 @@ describe('xAI beta model access (PAN-8565)', () => {
     });
   });
 
+  it('gives up on a list whose body stalls, and lets the launch go on', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { signal: AbortSignal }) => ({
+      ok: true,
+      status: 200,
+      json: () => new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted')))),
+    })));
+    const launch = validateProviderHealth('grok-5-beta');
+    await vi.advanceTimersByTimeAsync(8_000);
+    await expect(launch).resolves.toBeUndefined();
+  });
+
   it('calls nothing unavailable when the list cannot be read', async () => {
     vi.stubGlobal('fetch', listing());
     await expect(validateProviderHealth('grok-5-beta')).resolves.toBeUndefined();

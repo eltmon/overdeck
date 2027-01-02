@@ -203,15 +203,16 @@ async function probeModelsEndpoint(
       },
     }, { lane: 'foreground' });
 
-    clearTimeout(timer);
     if (response.ok) {
       const modelIds = await listedModelIds(response);
       return modelIds.length > 0 ? { ok: true, modelIds } : { ok: true };
     }
     return classifyError(response.status, await response.text());
   } catch (err: unknown) {
-    clearTimeout(timer);
     return classifyFetchError(err, provider);
+  } finally {
+    // The time limit covers the body too: headers alone must not let a stalled answer hang.
+    clearTimeout(timer);
   }
 }
 

@@ -164,10 +164,9 @@ const getOptimalDefaultsRoute = HttpRouter.add(
 const getModelAccessRoute = HttpRouter.add(
   'GET',
   '/api/settings/model-access',
-  httpHandler(Effect.tryPromise({
-    try: async () => jsonResponse({ unavailable: await xaiUnavailableModels() }),
-    catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
-  })),
+  httpHandler(Effect.promise(() => xaiUnavailableModels()).pipe(
+    Effect.map((unavailable) => jsonResponse({ unavailable })),
+  )),
 );
 
 // ─── Route: GET /api/settings/minimax-defaults ───────────────────────────────
