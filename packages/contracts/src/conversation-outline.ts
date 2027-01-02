@@ -79,7 +79,45 @@ export function userMessageText(text: string): string {
   return message.trimStart().replace(LEADING_ATTACHMENT_LINES, "").trim()
 }
 
-/** The first 120 characters of the message in one line. */
+// The message that gives an AI what a person answered: pendingInputAnswer.ts, permissions.ts, tools-approve.ts,
+// chat-ask-sources.ts and agent-questions.ts write it. A message that begins otherwise names who answered.
+const ANSWER_HEAD = /^Operator answered (the pending questions?|your (?:question|decision request)(?: \([^)\n]*\))?):\n\n/
+/** What stands for a question whose words the writer did not have. */
+const UNNAMED_QUESTION = /^Question \d+$/
+/** What a picked choice of `ask_operator` does, on its own line under the answer. */
+const CHOICE_EFFECT = /\n\([^\n]*\)$/
+
+export interface AnsweredQuestion {
+  /** Null when the message does not have the words of the question. */
+  readonly question: string | null
+  /** What the person picked or wrote. */
+  readonly answer: string
+}
+
+/** The questions and answers of a message that answers one (PAN-8537); null for any other message. */
+export function answeredQuestions(text: string): AnsweredQuestion[] | null {
+  const message = userMessageText(text)
+  const head = ANSWER_HEAD.exec(message)
+  if (!head) return null
+  const body = message.slice(head[0].length)
+  const parts = head[1] === "the pending questions" ? body.split(/\n\n(?=Q: )/) : [body]
+  const pairs: { question: string; answer: string }[] = []
+  for (const part of parts) {
+    const pair = /^Q: ([\s\S]*?)\nA: ([\s\S]*)$/.exec(part)
+    const before = pairs.at(-1)
+    if (pair) pairs.push({ question: pair[1]!, answer: pair[2]! })
+    // An answer of several paragraphs can have one that begins with "Q: ".
+    else if (before) before.answer += `\n\n${part}`
+    else return null
+  }
+  return pairs.map(({ question, answer }) => ({
+    question: UNNAMED_QUESTION.test(question) ? null : question,
+    answer: head[1]!.startsWith("your question") ? answer.replace(CHOICE_EFFECT, "") : answer,
+  }))
+}
+
+/** The first 120 characters of the message in one line. Of an answer to a question, what the person answered. */
 export function userMessagePreview(text: string): string {
-  return cutToPreview(userMessageText(text).replace(/\s+/g, " "))
+  const shown = answeredQuestions(text)?.map(({ answer }) => answer).join(" ") ?? userMessageText(text)
+  return cutToPreview(shown.replace(/\s+/g, " "))
 }
