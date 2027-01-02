@@ -35,7 +35,7 @@ async function fetchRefs(repoPath: string): Promise<RepoRefs> {
 }
 
 const inputClass =
-  'h-7 min-w-0 flex-1 rounded-md border border-border/70 bg-background/70 px-2 font-mono text-[11px] text-foreground placeholder:text-muted-foreground/50 focus:border-border focus:outline-none'
+  'h-7 min-w-0 flex-1 rounded-md border border-border bg-background/70 px-2 font-mono text-[11px] text-foreground placeholder:text-muted-foreground/50 focus:border-border focus:outline-none'
 
 function ModeButton(props: { pressed: boolean; label: string; ariaLabel: string; title: string; onClick(): void }) {
   return (

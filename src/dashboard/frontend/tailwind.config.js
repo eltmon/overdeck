@@ -1,5 +1,94 @@
 import plugin from 'tailwindcss/plugin';
 
+const colors = {
+  // ─── Semantic tokens ───
+  background: 'var(--background)',
+  foreground: 'var(--foreground)',
+  card: {
+    DEFAULT: 'var(--card)',
+    foreground: 'var(--card-foreground)',
+  },
+  popover: {
+    DEFAULT: 'var(--popover)',
+    foreground: 'var(--popover-foreground)',
+  },
+  primary: {
+    DEFAULT: 'var(--primary)',
+    foreground: 'var(--primary-foreground)',
+  },
+  secondary: {
+    DEFAULT: 'var(--secondary)',
+    foreground: 'var(--secondary-foreground)',
+  },
+  muted: {
+    DEFAULT: 'var(--muted)',
+    foreground: 'var(--muted-foreground)',
+  },
+  accent: {
+    DEFAULT: 'var(--accent)',
+    foreground: 'var(--accent-foreground)',
+  },
+  destructive: {
+    DEFAULT: 'var(--destructive)',
+    foreground: 'var(--destructive-foreground)',
+  },
+  border: 'var(--border)',
+  input: 'var(--input)',
+  'field-border': 'var(--field-border)',
+  ring: 'var(--ring)',
+  // ─── Signal colors ───
+  info: {
+    DEFAULT: 'var(--info)',
+    foreground: 'var(--info-foreground)',
+  },
+  success: {
+    DEFAULT: 'var(--success)',
+    foreground: 'var(--success-foreground)',
+  },
+  warning: {
+    DEFAULT: 'var(--warning)',
+    foreground: 'var(--warning-foreground)',
+  },
+  'signal-review': {
+    DEFAULT: 'var(--signal-review)',
+    foreground: 'var(--signal-review-foreground)',
+  },
+  'signal-cost': {
+    DEFAULT: 'var(--signal-cost)',
+    foreground: 'var(--signal-cost-foreground)',
+  },
+  // PAN-3706 F-8/F-5 — new tokens that need a Tailwind color entry so
+  // components can actually reach them (text-primary-ink,
+  // text-body-foreground, text-faint-foreground, bg-wash, ...).
+  'primary-ink': 'var(--primary-ink)',
+  'body-foreground': 'var(--body-foreground)',
+  'faint-foreground': 'var(--faint-foreground)',
+  wash: 'var(--wash)',
+  // PAN-7134 — header, navigation surface and "a machine is working".
+  chrome: 'var(--chrome)',
+  'chrome-border': 'var(--chrome-border)',
+  'chrome-field': 'var(--chrome-field)',
+  'chrome-phone': 'var(--chrome-phone)',
+  nav: 'var(--nav)',
+  activity: 'var(--activity)',
+  // PAN-7942 — phone aliases (components/mobile/phoneTokens.css). The fallback is the
+  // desktop's token: the desktop shows a few phone components without that sheet.
+  'phone-action': 'var(--phone-action, var(--primary))',
+  'phone-action-pressed': 'var(--phone-action-pressed, var(--primary))',
+  'phone-action-ink': 'var(--phone-action-ink, var(--primary-foreground))',
+  'phone-danger': 'var(--phone-danger, var(--destructive-foreground))',
+  'overlay-scrim': 'var(--overlay-scrim)',
+};
+
+// PAN-8555 — Tailwind cannot put an opacity on a plain var(), so `border-border/70` made no CSS and the
+// line took Tailwind's light grey. A line color is therefore a function: faded with an opacity, and the
+// same var() as before without one. Not for text or fills: docs/ACCESSIBILITY.md, "Colors that can be read".
+const fadable = (color) => (typeof color === 'string'
+  ? ({ opacityValue }) => (opacityValue === undefined || opacityValue.startsWith('var(')
+    ? color
+    : `color-mix(in srgb, ${color} calc(${opacityValue} * 100%), transparent)`)
+  : Object.fromEntries(Object.entries(color).map(([shade, value]) => [shade, fadable(value)])));
+
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: 'class',
@@ -40,91 +129,17 @@ export default {
   ],
   theme: {
     extend: {
-      colors: {
-        // ─── Semantic tokens ───
-        background: 'var(--background)',
-        foreground: 'var(--foreground)',
-        card: {
-          DEFAULT: 'var(--card)',
-          foreground: 'var(--card-foreground)',
-        },
-        popover: {
-          DEFAULT: 'var(--popover)',
-          foreground: 'var(--popover-foreground)',
-        },
-        primary: {
-          DEFAULT: 'var(--primary)',
-          foreground: 'var(--primary-foreground)',
-        },
-        secondary: {
-          DEFAULT: 'var(--secondary)',
-          foreground: 'var(--secondary-foreground)',
-        },
-        muted: {
-          DEFAULT: 'var(--muted)',
-          foreground: 'var(--muted-foreground)',
-        },
-        accent: {
-          DEFAULT: 'var(--accent)',
-          foreground: 'var(--accent-foreground)',
-        },
-        destructive: {
-          DEFAULT: 'var(--destructive)',
-          foreground: 'var(--destructive-foreground)',
-        },
-        border: 'var(--border)',
-        input: 'var(--input)',
-        'field-border': 'var(--field-border)',
-        ring: 'var(--ring)',
-        // ─── Signal colors ───
-        info: {
-          DEFAULT: 'var(--info)',
-          foreground: 'var(--info-foreground)',
-        },
-        success: {
-          DEFAULT: 'var(--success)',
-          foreground: 'var(--success-foreground)',
-        },
-        warning: {
-          DEFAULT: 'var(--warning)',
-          foreground: 'var(--warning-foreground)',
-        },
-        'signal-review': {
-          DEFAULT: 'var(--signal-review)',
-          foreground: 'var(--signal-review-foreground)',
-        },
-        'signal-cost': {
-          DEFAULT: 'var(--signal-cost)',
-          foreground: 'var(--signal-cost-foreground)',
-        },
-        // PAN-3706 F-8/F-5 — new tokens that need a Tailwind color entry so
-        // components can actually reach them (text-primary-ink,
-        // text-body-foreground, text-faint-foreground, bg-wash, ...).
-        'primary-ink': 'var(--primary-ink)',
-        'body-foreground': 'var(--body-foreground)',
-        'faint-foreground': 'var(--faint-foreground)',
-        wash: 'var(--wash)',
-        // PAN-7134 — header, navigation surface and "a machine is working".
-        chrome: 'var(--chrome)',
-        'chrome-border': 'var(--chrome-border)',
-        'chrome-field': 'var(--chrome-field)',
-        'chrome-phone': 'var(--chrome-phone)',
-        nav: 'var(--nav)',
-        activity: 'var(--activity)',
-        // PAN-7942 — phone aliases (components/mobile/phoneTokens.css). The fallback is the
-        // desktop's token: the desktop shows a few phone components without that sheet.
-        'phone-action': 'var(--phone-action, var(--primary))',
-        'phone-action-pressed': 'var(--phone-action-pressed, var(--primary))',
-        'phone-action-ink': 'var(--phone-action-ink, var(--primary-foreground))',
-        'phone-danger': 'var(--phone-danger, var(--destructive-foreground))',
-        'overlay-scrim': 'var(--overlay-scrim)',
-      },
+      colors,
+      // Dividers take the border colors.
+      borderColor: fadable(colors),
+      // Alerts use /32, which is not in Tailwind's scale.
+      opacity: { 32: '0.32' },
       // PAN-8430 — a signal color is a fill and too faint as text, so `text-success` and its like
       // (also `hover:` and `group-hover:`) draw the text shade. `bg-*` and `border-*` keep the fill.
       // Each needs `foreground` too, or `text-primary-foreground` is not generated.
       // --primary is a fill and misses 3 to 1 on some surfaces; --ring is measured (PAN-8430).
       ringColor: { primary: { DEFAULT: 'var(--ring)', foreground: 'var(--primary-foreground)' } },
-      outlineColor: { primary: { DEFAULT: 'var(--ring)', foreground: 'var(--primary-foreground)' } },
+      outlineColor: { ...fadable(colors), primary: fadable({ DEFAULT: 'var(--ring)', foreground: 'var(--primary-foreground)' }) },
       textColor: {
         // A page without the dashboard's index.css may have no --primary-ink.
         primary: { DEFAULT: 'var(--primary-ink, var(--primary))', foreground: 'var(--primary-foreground)' },
