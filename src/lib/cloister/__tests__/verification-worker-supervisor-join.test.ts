@@ -15,8 +15,6 @@ import { promisify } from 'node:util';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { eventually } from '../../../../tests/helpers/eventually.js';
-
 const mocks = vi.hoisted(() => ({
   workspace: '',
   launches: [] as Array<{ resultPath: string }>,
