@@ -1,0 +1,785 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T01:51:01Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7886: Machines and apps of other people: what they send waits in \"To approve\"",
+    "updated": "2027-01-02T01:51:03.580Z"
+  },
+  "plan": {
+    "id": "pan-7886",
+    "title": "Machines and apps of other people: what they send waits in \"To approve\"",
+    "status": "proposed",
+    "uid": "1d9bf88a-4872-4ab0-9dc6-bfea1a256651",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-02T01:51:01Z",
+    "updated": "2027-01-02T01:51:03.580Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7886",
+        "label": "PAN-7886",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "to-approve",
+      "linked-machines",
+      "mcp",
+      "access"
+    ],
+    "narratives": {
+      "Problem": "Overdeck does not know whether a linked machine or a connected app belongs to the owner, so what another person sends from one reaches a model at once and is recorded as the owner's.",
+      "Proposal": "Store an owner for each machine and app, put a fence that is closed by default before those of somebody else, and replay their held messages, answers and starts after the owner's yes.",
+      "NonGoals": "- No creator on planned or repeating messages (PAN-8494); a foreign peer cannot plan one until then.\n- No change for a machine or app that is the owner's or not set, and no update marks one as somebody else's.\n- No proof of ownership from what a peer says about itself, and no change of the link protocol or of overdeck.ai.\n- Messages and files of Overdeck to others are not held.\n- The report of a bot task is not held.\n- No later status for the peer, and no following of a start that the owner approved.\n- No owner for paired browsers and phones, and no change for guests and team members.\n- What this Overdeck fetches from another person's machine is not held: reports of workers and lanes that it delegated there, and the lists of linked conversations and questions.\n- No change to shared bots and rooms across machines: the invitation and its grant stay the rule there.\n- No feature flag, environment variable or configuration setting.\n- No change in approval-gate.ts and no raise of a file-size allowance."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Only the owner's own statement marks a peer as somebody else's; the account directory proves only \"mine\".",
+        "rationale": "PRD D-1 and D-2: the issue decides that nothing starts to wait because Overdeck does not know."
+      },
+      {
+        "summary": "Planned messages are split off as PAN-8494, and planning a message is refused for a foreign peer until then.",
+        "rationale": "PRD D-9: the issue says \"If one part can be finished on its own, it becomes its own ticket.\""
+      },
+      {
+        "summary": "Stops, approvals, permission answers and every route that nobody listed are refused for a foreign peer, not held.",
+        "rationale": "PRD D-6 and D-7: the fence is closed by default, so a new route opens no gap."
+      },
+      {
+        "summary": "A bot that the owner shared with another person's machine stays open to it, but that machine cannot run its own bots here.",
+        "rationale": "PRD D-11: the owner invited that person by name, a live grant is checked at each request, and the steps of the bot wait already."
+      },
+      {
+        "summary": "Starts cannot be edited on the card.",
+        "rationale": "PRD D-5: the card mixes options and words, as for a start of a teammate."
+      },
+      {
+        "summary": "The peer reads that its request waits, but gets no later status.",
+        "rationale": "PRD D-10: the issue does not ask for it."
+      },
+      {
+        "summary": "All sign-ins of one OAuth client share one fact.",
+        "rationale": "PRD D-3: access tokens change at each refresh, and the client id is what stays."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "peer-fact",
+          "expected": "For each linked machine and each connected app, Overdeck shows whether it is the owner's, somebody else's or not known.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A stored, proven fact for each link: same owner, another person, or not known"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "peer-fact",
+            "criterion": "peer-fact.ac3"
+          }
+        },
+        {
+          "id": "existing-link-fact",
+          "expected": "A machine that was linked before the update and is signed in to the same overdeck.ai account is shown as the owner's, without a new link.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "how an existing link gets it without the owner linking again"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "peer-fact",
+            "criterion": "peer-fact.ac1"
+          }
+        },
+        {
+          "id": "correct-by-hand",
+          "expected": "The owner changes the fact of a machine or an app in the settings.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "where the owner can correct it by hand"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "peer-fact",
+            "criterion": "peer-fact.ac2"
+          }
+        },
+        {
+          "id": "own-never-waits",
+          "expected": "What the owner's own machine or app sends goes on at once, and so does everything from one that is not known.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An existing link whose owner is not proven keeps working as today."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "peer-fence",
+            "criterion": "peer-fence.ac1"
+          }
+        },
+        {
+          "id": "foreign-message-waits",
+          "expected": "A message from another person's machine or app is in \"To approve\" with its full text, and no model reads it before the yes.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "What comes from another person's machine or app waits in \"To approve\"."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "held-messages",
+            "criterion": "held-messages.ac1"
+          }
+        },
+        {
+          "id": "foreign-start-waits",
+          "expected": "A new conversation, a worker, an issue start and a lane from there wait too, and nothing starts before the yes.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "message, new conversation, worker, lane, answers to agents' questions, terminal"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "held-starts",
+            "criterion": "held-starts.ac1"
+          }
+        },
+        {
+          "id": "foreign-answer-waits",
+          "expected": "An answer from there to an agent's question waits, and the agent does not read it as the operator's answer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "answers to agents' questions"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "held-answers",
+            "criterion": "held-answers.ac1"
+          }
+        },
+        {
+          "id": "countdown-works",
+          "expected": "The owner can switch on the countdown for such a machine or app.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the countdown that the owner can switch on for that person works here too"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "held-messages",
+            "criterion": "held-messages.ac3"
+          }
+        },
+        {
+          "id": "terminal-closed",
+          "expected": "Another person's machine or app cannot open a terminal.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A way in that cannot wait (terminal) is closed for another person's machine or app."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "peer-fence",
+            "criterion": "peer-fence.ac2"
+          }
+        },
+        {
+          "id": "own-name",
+          "expected": "An approved message names the machine or app as its sender, not the owner.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A message of the other machine's operator is recorded under the owner's own id."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "held-messages",
+            "criterion": "held-messages.ac2"
+          }
+        },
+        {
+          "id": "bot-report",
+          "expected": "The report of a bot task reaches the waiting agent at once, marked as text of somebody else.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The report of a bot task that the owner's agent asked for does not wait."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "held-messages",
+            "criterion": "held-messages.ac5"
+          }
+        },
+        {
+          "id": "planned-message",
+          "expected": "A planned message keeps who created it, and one of another person waits.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A planned message keeps who created it, and one of another person waits."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Its own ticket PAN-8494, as the decision on the issue asks for a part that can be finished on its own. Until then a foreign peer cannot plan a message (peer-fence.ac3)."
+          }
+        }
+      ],
+      "sizeJustification": "One security boundary: the fact, the fence and the held requests are only useful together. A fact without the fence changes nothing, and a fence without the door blocks another person's machine where the issue asks that it waits. The part that can stand alone, planned messages, is split off as PAN-8494. About half of the files are tests, docs and one-line rows for the two new service names and the new route.",
+      "integrationChecks": [
+        {
+          "interface": "foreignPeerOf",
+          "owner": "peer-fact",
+          "check": "npx vitest run src/dashboard/server/__tests__/foreign-peer-fence.test.ts src/dashboard/server/__tests__/message-caller.test.ts"
+        },
+        {
+          "interface": "HeldRequest",
+          "owner": "peer-fence",
+          "check": "npx vitest run src/dashboard/server/routes/__tests__/peer-door-layer.test.ts"
+        },
+        {
+          "interface": "PeerRequest",
+          "owner": "held-messages",
+          "check": "npx vitest run src/dashboard/server/services/__tests__/peer-door.test.ts"
+        }
+      ],
+      "canonicalFilename": "2027-01-02-PAN-7886-machines-and-apps-of-other-people-what-they-send-waits-in-to-approve.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "peer-fact",
+        "title": "Each linked machine and connected app has a stored owner that the owner can change",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T01:51:01Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7886",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "peer-fence",
+            "held-messages"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/peer-owner-records.ts",
+            "src/lib/overdeck/__tests__/peer-owner-records.test.ts",
+            "src/dashboard/server/services/peer-owners.ts",
+            "src/dashboard/server/services/__tests__/peer-owners.test.ts",
+            "src/dashboard/server/routes/peer-owners.ts",
+            "src/dashboard/server/routes/__tests__/peer-owners-route.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/PeerOwnerControl.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/PeerOwnerControl.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/anywhereApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/MachinesPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/BotsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/McpSignInsList.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/AccessTokensPanel.tsx",
+            "configuration/linked-machines.mdx",
+            "configuration/mcp.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/peer-owner-records.test.ts src/dashboard/server/services/__tests__/peer-owners.test.ts src/dashboard/server/routes/__tests__/peer-owners-route.test.ts src/dashboard/server/__tests__/link-fence.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/PeerOwnerControl.test.tsx src/components/Settings/anywhere/__tests__/MachinesPanel.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ],
+          "interfaces": [
+            {
+              "name": "foreignPeerOf",
+              "expects": "foreignPeerOf(credential): string | null gives the peer key only when the stored owner is other, and throws when the store cannot be read."
+            }
+          ],
+          "parallelSafeReason": "It starts only after the item before it, which it builds on, and no other item runs at the same time."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7886.md: store the owner of each peer, prove the owner's own machines through the directory, and let the owner change it in the settings."
+        },
+        "items": [
+          {
+            "id": "peer-fact.ac1",
+            "title": "Given a machine that was linked before the update and is listed with the same environment id and key in the directory of the owner's account, when the dashboard gets the directory frame, then GET /api/peer-owners returns it as `mine` with proof `account`, without a new link; with another key it stays not known.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "peer-fact.ac2",
+            "title": "Given the owner picks \"Somebody else\" and confirms, when the directory later proves the same machine, then the stored owner stays `other` with proof `owner-said`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "peer-fact.ac3",
+            "title": "Given linked machines and connected apps, when the owner opens the settings, then the control \"Belongs to\" stands on each linked machine, inbound machine, connector, MCP sign-in and own token, and shows \"Not set\" where no row exists; agent tokens have none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "peer-fact.ac4",
+            "title": "PUT /api/peer-owners returns 403 to a linked machine, an app, a plain token and the internal token, and a change to `other` by the owner closes the open sockets and channels of that peer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "peer-fact.ac5",
+            "title": "The stored fact survives a restart, an unlink with a new link, and a refresh of an OAuth sign-in.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "peer-fence",
+        "title": "Another person's machine or app can read, and every other request is held or refused",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T01:51:01Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7886",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "held-messages",
+            "held-answers",
+            "held-starts"
+          ],
+          "files_scope": [
+            "src/dashboard/server/foreign-peer-fence.ts",
+            "src/dashboard/server/__tests__/foreign-peer-fence.test.ts",
+            "src/dashboard/server/remote-request-gate.ts",
+            "src/dashboard/server/__tests__/remote-request-gate.test.ts",
+            "src/dashboard/server/ws-auth.ts",
+            "src/dashboard/server/__tests__/ws-auth.test.ts",
+            "src/dashboard/server/ws-rpc-auth.ts",
+            "src/dashboard/server/__tests__/ws-rpc-auth.test.ts",
+            "docs/DASHBOARD-AUTH.md",
+            "docs/ANYWHERE-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/foreign-peer-fence.test.ts src/dashboard/server/__tests__/remote-request-gate.test.ts src/dashboard/server/__tests__/ws-auth.test.ts src/dashboard/server/__tests__/ws-rpc-auth.test.ts"
+          ],
+          "expected_outputs": [
+            "the four test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "foreignPeerOf",
+              "expects": "foreignPeerOf(credential): string | null gives the peer key only when the stored owner is other, and throws when the store cannot be read."
+            },
+            {
+              "name": "HeldRequest",
+              "expects": "{ act, peer, credential, path, target } from foreign-peer-fence.ts, handed with the parsed body to the handler that setHeldRequestHandler stored."
+            }
+          ],
+          "parallelSafeReason": "It starts only after the item before it, which it builds on, and no other item runs at the same time."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7886.md: add the fence that is closed by default to the HTTP gate, the socket upgrades and the RPC methods."
+        },
+        "items": [
+          {
+            "id": "peer-fence.ac1",
+            "title": "Given a machine or app that is `mine` or not known, when it sends any request or opens any socket, then the gate returns the same decision as before this change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "peer-fence.ac2",
+            "title": "Given a peer that is somebody else's, when it opens /ws/terminal, /ws/forward or a browser socket, then the upgrade is rejected with 403, and /ws/rpc accepts only methods with a read scope, also for a token with `admin`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "peer-fence.ac3",
+            "title": "The gate rejects with 403 and the code `foreign-peer-fenced` every request of a foreign peer that is neither a read, nor on the open list, nor held; this includes /api/to-approve, permission and plan answers, stops, and planning a message and Pull here; a bot that the owner shared with that machine keeps working in its rooms.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "peer-fence.ac4",
+            "title": "The fence test fails for a new row in ROUTE_SCOPES that is not a read GET until it is classified as open, held or refused.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "peer-fence.ac5",
+            "title": "When the stored owner cannot be read, the request is not passed to its route, and a held request without a registered handler returns 503 with the code `gate-not-here`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "held-messages",
+        "title": "A message from another person's machine or app waits in \"To approve\"",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T01:51:01Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7886",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "held-answers",
+            "held-starts"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/peer-door.ts",
+            "src/dashboard/server/services/__tests__/peer-door.test.ts",
+            "src/dashboard/server/routes/peer-door-layer.ts",
+            "src/dashboard/server/routes/__tests__/peer-door-layer.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/queue-grant.ts",
+            "src/dashboard/server/message-caller.ts",
+            "src/dashboard/server/__tests__/message-caller.test.ts",
+            "src/dashboard/server/composer-command-authorization.ts",
+            "src/dashboard/server/__tests__/composer-command-authorization.test.ts",
+            "src/dashboard/server/services/approval-gate-facts.ts",
+            "src/dashboard/server/services/__tests__/approval-gate-facts.test.ts",
+            "src/dashboard/server/services/approval-refusals.ts",
+            "src/lib/push/classify.ts",
+            "packages/contracts/src/managed-bot-messengers.ts",
+            "src/dashboard/frontend/src/lib/toApprove.ts",
+            "src/dashboard/frontend/src/components/toApprove/AutomaticApproval.tsx",
+            "src/dashboard/frontend/src/lib/composerSend.ts",
+            "src/dashboard/frontend/src/lib/__tests__/composerSend.test.ts",
+            "tests/unit/lib/agents/delivery-no-loss-audit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/peer-door.test.ts src/dashboard/server/routes/__tests__/peer-door-layer.test.ts src/dashboard/server/__tests__/message-caller.test.ts src/dashboard/server/__tests__/composer-command-authorization.test.ts src/dashboard/server/services/__tests__/approval-gate-facts.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/composerSend.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7"
+          ],
+          "interfaces": [
+            {
+              "name": "foreignPeerOf",
+              "expects": "foreignPeerOf(credential): string | null gives the peer key only when the stored owner is other, and throws when the store cannot be read."
+            },
+            {
+              "name": "HeldRequest",
+              "expects": "{ act, peer, credential, path, target } from foreign-peer-fence.ts, handed with the parsed body to the handler that setHeldRequestHandler stored."
+            },
+            {
+              "name": "PeerRequest",
+              "expects": "The stored payload of peer-door.ts: act, path, target, peer, peerName, grant and body as plain data, without a key."
+            }
+          ],
+          "parallelSafeReason": "It starts only after the item before it, which it builds on, and no other item runs at the same time."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7886.md: register the door of machines and apps at the gate and deliver an approved message in the name of its sender."
+        },
+        "items": [
+          {
+            "id": "held-messages.ac1",
+            "title": "Given a foreign machine or app, when it sends a message to a conversation or an agent, then the answer is 202 with `waiting: true`, the entry shows the sender's name and the full text, and no delivery function is called before the yes; the MCP tool send_message of a foreign OAuth app ends in the same entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-messages.ac2",
+            "title": "When the owner approves, the message is delivered once, and its recorded sender is `machine:<id>`, `connector:<id>`, `oauth:<id>` or `token:<id>`, never the owner; a message of a peer that is not known keeps today's sender.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-messages.ac3",
+            "title": "Given the owner switched on the countdown for this machine or app, when the seconds end, then the message goes on and its first line tells the agent that a rule let it through; the countdown holds for no other peer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-messages.ac4",
+            "title": "Given the peer was unlinked or revoked while its message waited, when the owner approves or the countdown ends, then nothing is delivered.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-messages.ac5",
+            "title": "When a connected bot reports a task that the owner's agent asked for, the report reaches the waiting agent at once with its mark as text of somebody else, and the audit lists this door as `not-held`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "held-answers",
+        "title": "An answer from another person's machine or app to an agent's question waits",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T01:51:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7886",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/peer-door.ts",
+            "src/dashboard/server/services/team-door.ts",
+            "src/dashboard/server/services/__tests__/peer-door.test.ts",
+            "src/dashboard/server/routes/peer-door-layer.ts",
+            "src/dashboard/server/routes/agents/permissions.ts",
+            "src/dashboard/server/routes/__tests__/agent-answer-question-delivery.test.ts",
+            "tests/unit/lib/agents/delivery-no-loss-audit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/peer-door.test.ts src/dashboard/server/services/__tests__/team-door.test.ts src/dashboard/server/routes/__tests__/agent-answer-question-delivery.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts"
+          ],
+          "expected_outputs": [
+            "the four test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7"
+          ],
+          "interfaces": [
+            {
+              "name": "PeerRequest",
+              "expects": "The stored payload of peer-door.ts: act, path, target, peer, peerName, grant and body as plain data, without a key."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7886.md: hold answers to agents' questions and give them to the agent in the name of the peer."
+        },
+        "items": [
+          {
+            "id": "held-answers.ac1",
+            "title": "Given an open question of an agent, when a foreign peer answers it, then the entry shows the question beside the answer and the agent gets nothing before the yes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-answers.ac2",
+            "title": "When the owner approves, the agent reads that somebody else's machine or app answered and that the owner approved it, not that the operator answered.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-answers.ac3",
+            "title": "Given the question was answered or withdrawn while the answer waited, when the owner approves, then nothing is delivered and the entry says that the answer was not used.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "held-starts",
+        "title": "A conversation, worker, issue start or lane from another person's machine or app waits",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T01:51:01Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7886",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/peer-door.ts",
+            "src/dashboard/server/services/__tests__/peer-door.test.ts",
+            "src/dashboard/server/routes/peer-door-layer.ts",
+            "src/dashboard/server/routes/__tests__/peer-door-layer.test.ts",
+            "src/dashboard/frontend/src/components/newConversation/newConversationApi.ts",
+            "src/dashboard/frontend/src/components/newConversation/__tests__/newConversationApi.test.ts",
+            "tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "configuration/to-approve.mdx",
+            "configuration/bots.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-7886.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/peer-door.test.ts src/dashboard/server/routes/__tests__/peer-door-layer.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/newConversation/__tests__/newConversationApi.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "FR-8"
+          ],
+          "interfaces": [
+            {
+              "name": "PeerRequest",
+              "expects": "The stored payload of peer-door.ts: act, path, target, peer, peerName, grant and body as plain data, without a key."
+            }
+          ],
+          "parallelSafeReason": "It starts only after the item before it, which it builds on, and no other item runs at the same time."
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7886.md: hold every start with all its options on the card, run it after the yes, and describe the whole behavior in the docs."
+        },
+        "items": [
+          {
+            "id": "held-starts.ac1",
+            "title": "Given a foreign machine or app, when it asks for a conversation, a worker, an issue start or a lane, then the answer is 202 and no conversation, agent or worktree exists before the yes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-starts.ac2",
+            "title": "The entry shows the words and every other field of the request that is set, also one that Overdeck does not know; an edited start is rejected and nothing starts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-starts.ac3",
+            "title": "When the owner approves, the start runs once on this computer with the access that the peer has then, and the first message of a conversation that an app asked for is not stored as typed by the operator.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-starts.ac4",
+            "title": "A start that names another machine, an external agent, files or a wanted capability returns 400 at once and makes no entry; so does a body that the parser of its route rejects.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-starts.ac5",
+            "title": "When the owner reads configuration/to-approve.mdx, its table shows that messages, answers and starts of another person's machine or app wait, that the owner's own and those not set do not, and that a terminal is closed; no row of the delivery audit is `open: PAN-7886`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "peer-fact",
+        "to": "peer-fence",
+        "type": "blocks"
+      },
+      {
+        "from": "peer-fence",
+        "to": "held-messages",
+        "type": "blocks"
+      },
+      {
+        "from": "held-messages",
+        "to": "held-answers",
+        "type": "blocks"
+      },
+      {
+        "from": "held-answers",
+        "to": "held-starts",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
