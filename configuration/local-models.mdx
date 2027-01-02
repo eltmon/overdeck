@@ -50,21 +50,21 @@ not as a supported way to run autonomous work agents. Details and transcripts ar
 
 ## Install Ollama
 
-Overdeck does not install Ollama by itself yet. Run its installer:
+Open Settings → Providers → Ollama and press **Install**. Overdeck downloads Ollama, checks the file and
+puts it into its own folder. It needs no password, and nothing is downloaded before you press the button.
+The download is 1.8 GB on Linux and Windows and 199 MB on a Mac. The row shows how much has arrived.
 
-```bash
-# Linux
-curl -fsSL https://ollama.com/install.sh | sh
+`pan install` offers the same on an interactive terminal (defaulting to **No**). Then it offers to pull
+`gemma4:12b`, also defaulting to **No**, because 8 GB is not a download to start by accident, and because it is
+not a working work-agent model. Without a terminal it downloads nothing. Pass `--skip-ollama` to skip the step
+entirely.
 
-# macOS
-brew install ollama   # or install the app from https://ollama.com/download/mac
-```
+If you already have Ollama 0.14.0 or newer, Overdeck uses yours and downloads nothing.
 
-`pan install` detects Ollama. If it is missing, the install prints the command for
-your platform and carries on. If it is present and you are on an interactive
-terminal, it offers to pull `gemma4:12b` (defaulting to **No**, because 8 GB is not a
-download to start by accident, and because it is not a working work-agent model). Pass
-`--skip-ollama` to skip the step entirely.
+<Note>
+The Ollama that Overdeck installs does not use AMD graphics cards. If you have one, install Ollama with
+[its own installer](https://ollama.com/download), which adds the files for AMD; Overdeck then uses that copy.
+</Note>
 
 ## Pull a model
 
@@ -73,9 +73,18 @@ offers and the one this page's examples use, because it is what the wiring was v
 against, **not because it works as a work agent.** It does not; see the warning above.
 Overdeck never substitutes it for a model you asked for.
 
+When Ollama is installed, Settings → Providers → Ollama shows a **Download** button. It gets the models that
+your settings name for a role or a workhorse slot and that are not on this computer yet, or `gemma4:12b` when they
+name none. It also starts Ollama when it is not running.
+
+For any other tag, use your own Ollama:
+
 ```bash
-ollama pull gemma4:12b
+ollama pull <tag>
 ```
+
+A copy that Overdeck installed is not on the PATH of your own terminal. Its command is
+`~/.overdeck/tools/bin/ollama`.
 
 ## Set the context length
 
@@ -162,10 +171,10 @@ failure names the fix rather than leaving you with a dead agent:
 
 | What went wrong | What you see |
 | --- | --- |
-| Nothing listening, and it will not start | `` Ollama did not become healthy at <url> within 30s. Start it with `ollama serve` and retry. `` |
-| Ollama not installed | `` Ollama could not be started at <url>. Install it from https://ollama.com/download, then run `ollama serve`. `` |
+| Nothing listening, and it will not start | `` Ollama did not become healthy at <url> within 30s. Try again in Settings → Providers → Ollama. `` |
+| Ollama not installed | `` Ollama could not be started at <url>. Install it in Settings → Providers → Ollama. `` |
 | Server older than 0.14.0 | A message naming `0.14.0` as the minimum |
-| Tag not pulled | `` Ollama model <tag> is not pulled. Run `ollama pull <tag>`. `` |
+| Tag not pulled | `` Ollama model <tag> is not pulled. Run `ollama pull <tag>`, or download it in Settings → Providers → Ollama when your settings name it. `` |
 
 ### What `pan doctor` shows
 

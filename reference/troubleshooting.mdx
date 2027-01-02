@@ -311,7 +311,7 @@ The dashboard shows a **File watchers running low / exhausted** banner when usag
 
    In one real incident this cut each dev server from ~157k watches to ~13k, a 12× reduction.
 
-2. **Raise and persist the limit** (requires sudo; Overdeck does not do this for you yet):
+2. **Raise and persist the limit.** Press **Raise the limit** in the banner. Your computer asks for your password, and Overdeck writes the new limit to `/etc/sysctl.d/99-zz-overdeck-inotify.conf`. From another device, or on a computer without a desktop, a terminal window asks for the password instead. Without the dashboard, run:
 
    ```bash
    echo 'fs.inotify.max_user_watches = 2097152' | sudo tee /etc/sysctl.d/99-inotify.conf

@@ -7,14 +7,14 @@
  * emulation, and the app reports `x64` there.
  */
 export type ManagedToolPlatform = 'linux-x64' | 'linux-arm64' | 'darwin-x64' | 'darwin-arm64' | 'win32-x64';
-export type ManagedTool = 'node' | 'git' | 'tmux' | 'herdr' | 'gh' | 'glab' | 'mkcert' | 'ttyd' | 'cliproxy' | 'agy';
+export type ManagedTool = 'node' | 'git' | 'tmux' | 'herdr' | 'gh' | 'glab' | 'mkcert' | 'ttyd' | 'cliproxy' | 'agy' | 'ollama';
 
 export interface ManagedToolAsset {
   url: string;
   bytes: number;
   sha256: string;
   /** `none`: the download is the binary itself. `7z-exe`: PortableGit, a program that unpacks itself. */
-  archive: 'none' | 'tar.gz' | 'zip' | '7z-exe';
+  archive: 'none' | 'tar.gz' | 'tar.zst' | 'zip' | '7z-exe';
   /** Command name → its path inside the archive. */
   links: Record<string, string>;
   /** Where the source is, for a license that asks for an offer of it. Lands beside the tool as `SOURCE.txt`. */
@@ -183,6 +183,24 @@ const agyAsset = (name: string, archive: 'tar.gz' | 'zip', bytes: number, sha256
   links: { agy: archive === 'zip' ? 'antigravity.exe' : 'antigravity' },
 });
 
+/** Large, so it is downloaded only after a yes (PAN-8471). `bin/ollama` finds its libraries in `../lib/ollama`. */
+const OLLAMA = '0.40.26';
+const ollamaAsset = (
+  name: string,
+  archive: 'tar.gz' | 'tar.zst' | 'zip',
+  program: string,
+  bytes: number,
+  sha256: string,
+): ManagedToolAsset => ({
+  url: `https://github.com/ollama/ollama/releases/download/v${OLLAMA}/ollama-${name}`,
+  bytes,
+  sha256,
+  archive,
+  links: { ollama: program },
+});
+/** One file for both kinds of Mac. */
+const macOllamaAsset = ollamaAsset('darwin.tgz', 'tar.gz', 'ollama', 199_141_603, '9398294c675959cbe0e01aa87682dc01efd36a38d307eaa7ce1ba4bae040ab3c');
+
 export const MANAGED_TOOLS: Readonly<Record<ManagedTool, ManagedToolSpec>> = {
   node: {
     label: 'Node.js',
@@ -300,6 +318,20 @@ export const MANAGED_TOOLS: Readonly<Record<ManagedTool, ManagedToolSpec>> = {
       'darwin-x64': agyAsset('mac_x64', 'tar.gz', 123_151_297, 'b3849ce9db530a0191da8c5ff6c4a4c58e2a31bb1fe3631dba3af107ac4c8dd5'),
       'darwin-arm64': agyAsset('mac_arm64', 'tar.gz', 114_588_436, 'b73ec87ea168deea833c903494dfb0db6b5cbf8c0611f9525ccaabd604d801b8'),
       'win32-x64': agyAsset('windows_x64', 'zip', 114_195_538, 'e2b0df191173af0652a2afe3e7007a5c191b1099f50161a0f724c10c0f40663c'),
+    },
+  },
+  ollama: {
+    label: 'Ollama',
+    version: OLLAMA,
+    license: 'MIT',
+    // The first release with the Anthropic Messages API: `MIN_OLLAMA_VERSION` in `ollama.ts`.
+    minVersion: '0.14.0',
+    assets: {
+      'linux-x64': ollamaAsset('linux-amd64.tar.zst', 'tar.zst', 'bin/ollama', 1_757_318_934, 'af4d3fd9162092b20626fcf1c28903d45fffe4b32a58a10343121467122a802d'),
+      'linux-arm64': ollamaAsset('linux-arm64.tar.zst', 'tar.zst', 'bin/ollama', 1_822_722_683, '9be76f2e6c315b9d60b4a4bdcf6620e91bb742ab238f0daffb71a4c8e110aaaa'),
+      'darwin-x64': macOllamaAsset,
+      'darwin-arm64': macOllamaAsset,
+      'win32-x64': ollamaAsset('windows-amd64.zip', 'zip', 'ollama.exe', 1_812_044_673, '29af00634c3e9122d0c48bc4973b96b5a1fd62ce359b0a25043c36c522bfc891'),
     },
   },
 };

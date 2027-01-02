@@ -529,7 +529,7 @@ async function executeInline(
     case 'enrichSessions':
       return enrichSessions({ ...(payload as EnrichOptions), onProgress });
     case 'embedSessions':
-      return embedSessions({ ...(payload as EmbedSessionsOptions), autoInstall: true, onProgress });
+      return embedSessions({ ...(payload as EmbedSessionsOptions), onProgress });
     case 'getConversationByName':
       return getConversationByName(payload as string);
     case 'parseTranscriptSnapshot': {

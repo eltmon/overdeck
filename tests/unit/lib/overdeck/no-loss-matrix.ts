@@ -1037,6 +1037,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/tailscale/userspace',             kind: 'http', disposition: 'WRITE',       door: 'lib/tailscale/userspace.installUserspaceTailscale / restartUserspaceDaemon (PAN-1254)' },
   { surface: 'POST /api/tailscale/login',                 kind: 'http', disposition: 'WRITE',       door: 'lib/tailscale/login.startTailscaleLogin (PAN-1254)' },
   { surface: 'POST /api/tailscale/serve',                 kind: 'http', disposition: 'WRITE',       door: 'lib/tailscale/serve.enableTailscaleServe (PAN-1254)' },
+  { surface: 'GET /api/tailscale/funnel',                 kind: 'http', disposition: 'AGGREGATE',   door: 'lib/tailscale/funnel.readFunnelStatus (PAN-8471)' },
+  { surface: 'POST /api/tailscale/funnel',                kind: 'http', disposition: 'WRITE',       door: 'lib/tailscale/funnel.openFunnel / closeFunnel (PAN-8471)' },
   { surface: 'GET /api/access-tokens',                    kind: 'http', disposition: 'READ',        door: 'access-tokens.listAccessTokens (kind token)' },
   { surface: 'POST /api/access-tokens',                   kind: 'http', disposition: 'WRITE',       door: 'access-tokens.createAccessToken (kind token)' },
   { surface: 'DELETE /api/access-tokens/:id',             kind: 'http', disposition: 'WRITE',       door: 'access-tokens.revokeAccessToken' },
@@ -1108,6 +1110,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/prereqs/install',                 kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Prerequisites install; outside 8 remodel domains' },
   { surface: 'GET /api/prereqs/installs',                 kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Get set up install jobs (PAN-6557); in-memory, outside 8 remodel domains' },
   { surface: 'POST /api/prereqs/installs/:target',        kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Get set up install jobs (PAN-6557); in-memory, outside 8 remodel domains' },
+  { surface: 'GET /api/prereqs/ollama',                   kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Ollama and its models for Settings (PAN-8471); read from the host, outside 8 remodel domains' },
+  { surface: 'POST /api/prereqs/file-watchers',           kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'File-watcher limit of the computer (PAN-8471); outside 8 remodel domains' },
   { surface: 'POST /api/prereqs/terminals/:id',           kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Get set up sign-in and setup terminals (PAN-8103); outside 8 remodel domains' },
 
   // ── projects.ts ───────────────────────────────────────────────────────────

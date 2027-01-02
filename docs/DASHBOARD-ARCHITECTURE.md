@@ -6618,6 +6618,14 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   inotify cache from when a scan finishes, keeps one scan in flight, waits at
   most 5 s (`INOTIFY_WAIT_MS`) for a scan it started and not at all for one
   already running, and reads the cheap `/proc` files at the same time.
+- **Raise the file-watcher limit (PAN-8471).** The button of the inotify banner
+  calls `POST /api/prereqs/file-watchers` (`src/lib/system-health/watch-limit.ts`).
+  A root session in a browser on this computer gets the desktop's password dialog
+  (`pkexec`); every other caller, and a computer without a desktop, gets
+  `terminal`, and the page opens the setup terminal `file-watchers`, which runs the
+  same script with `sudo`. The new limit is 2,097,152 or twice the current one. The
+  script writes `/etc/sysctl.d/99-zz-overdeck-inotify.conf` and the live value, and
+  the answer is `done` only after the live value was read again. A trial refuses it.
 - **Bounded health phases (PAN-6177).** `boundCollectionPhase`
   (`services/system-health-phases.ts`) settles a phase that has not finished
   in 10 s with a fallback: every host signal unavailable (host sampling is

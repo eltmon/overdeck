@@ -10,7 +10,7 @@
  * Every verb uses the trigger store (`~/.overdeck/triggers.json`) directly, so
  * it works with the dashboard down; the delivery route reads the file on every
  * event, so a change applies to the next event. `add` prints the URL secret
- * once, with the Tailscale Funnel command that publishes `/hooks`. No verb
+ * once, and names the setting that opens `/hooks` to the internet. No verb
  * prints a signing secret except a generated one, once, from `add`. See
  * configuration/triggers.mdx.
  *
@@ -154,7 +154,7 @@ export async function runTriggersAdd(name: string, options: TriggersAddOptions):
   }
   if (jiraRules) printJiraRules(jiraRules);
   if (jira && resolved.tokenOwnerAllowed) printTokenOwnerWarning();
-  console.log(`\nPublish /hooks with Tailscale Funnel:\n  ${funnelCommand}`);
+  console.log('\nTo let events in, press Open to the internet in Settings → Anywhere → Triggers.');
   console.log('\nThe URL is shown once. Save it now.');
 }
 

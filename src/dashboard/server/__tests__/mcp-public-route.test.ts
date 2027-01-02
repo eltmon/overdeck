@@ -11,6 +11,8 @@ import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { FunnelResult } from '../../../lib/tailscale/funnel.js';
+
 const LAN_PEER = '192.0.2.44';
 const INTERNAL_TOKEN = 'mcp-public-internal-token-0123456789';
 const originalHome = process.env.OVERDECK_HOME;
@@ -29,9 +31,13 @@ const save = vi.fn(async (next: boolean) => {
   enabled = next;
 });
 const applyRelay = vi.fn(async () => true);
+const unpublish = vi.fn<() => Promise<FunnelResult>>();
+const CLOSED: FunnelResult = {
+  ok: true, changed: true, status: { host: 'm.t.ts.net', surfaces: { bots: 'closed', triggers: 'open' }, foreign: null, problem: null },
+};
 const app = Layer.mergeAll(
   remoteRequestGateLayer,
-  makeMcpPublicRouteLayer({ save, isEnabled: () => enabled, port: () => 4000, trustedOrigins: () => origins, applyRelay: () => applyRelay() }),
+  makeMcpPublicRouteLayer({ save, isEnabled: () => enabled, port: () => 4000, trustedOrigins: () => origins, unpublish, applyRelay: () => applyRelay() }),
 );
 
 async function send(method: string, headers: Record<string, string>, body?: string, peer = LAN_PEER) {
@@ -71,6 +77,7 @@ beforeEach(() => {
   enabled = false;
   origins = [];
   save.mockClear();
+  unpublish.mockReset().mockResolvedValue(CLOSED);
   applyRelay.mockReset();
   applyRelay.mockImplementation(async () => true);
   process.env.OVERDECK_INTERNAL_TOKEN = INTERNAL_TOKEN;
@@ -117,6 +124,30 @@ describe('/api/mcp/public (PAN-4947)', () => {
     expect(response.status).toBe(200);
     expect(applyRelay).toHaveBeenCalledTimes(1);
     expect(order).toEqual(['save', 'apply']);
+  });
+
+  it('removes the Funnel paths after the switch is off, and not when it goes on (PAN-8471)', async () => {
+    await send('PUT', asInternal, JSON.stringify({ enabled: true }));
+    expect(unpublish).not.toHaveBeenCalled();
+    unpublish.mockImplementationOnce(async () => {
+      expect(enabled).toBe(false);
+      return CLOSED;
+    });
+    expect((await send('PUT', asInternal, JSON.stringify({ enabled: false }))).status).toBe(200);
+    expect(unpublish).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs when the Funnel paths stay, and the switch is off all the same (PAN-8471)', async () => {
+    enabled = true;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    unpublish.mockResolvedValueOnce({ ok: false, reason: 'failed', message: 'Tailscale failed: boom' });
+    const response = await send('PUT', asInternal, JSON.stringify({ enabled: false }));
+    expect(response).toMatchObject({ status: 200, json: { enabled: false } });
+    expect(warn).toHaveBeenCalledWith('[mcp-public] the Funnel paths were not removed: Tailscale failed: boom');
+    unpublish.mockRejectedValueOnce(new Error('gone'));
+    expect((await send('PUT', asInternal, JSON.stringify({ enabled: false }))).status).toBe(200);
+    expect(applyRelay).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
   });
 
   it('answers 200 with the saved state when applying to the relay fails (PAN-5494)', async () => {
@@ -175,7 +206,7 @@ describe('/api/mcp/public usage field (PAN-6731)', () => {
   function appWithUsage(usage: () => Promise<typeof VIEW>) {
     return Layer.mergeAll(
       remoteRequestGateLayer,
-      makeMcpPublicRouteLayer({ save, isEnabled: () => enabled, port: () => 4000, trustedOrigins: () => origins, applyRelay: () => applyRelay(), usage }),
+      makeMcpPublicRouteLayer({ save, isEnabled: () => enabled, port: () => 4000, trustedOrigins: () => origins, unpublish, applyRelay: () => applyRelay(), usage }),
     );
   }
 

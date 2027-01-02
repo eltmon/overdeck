@@ -21,6 +21,7 @@ const REFUSED: readonly string[] = [
   '/api/system/restart-dashboard',
   '/api/tailscale',
   '/api/resources/actions', // They empty the one Docker of the computer.
+  '/api/prereqs/file-watchers', // It changes a limit of the system.
   '/api/knowledge-viewer/install', // It adds a package to the Node.js of the person.
 ];
 

@@ -12,10 +12,10 @@ const toastInfo = vi.fn();
 vi.mock('sonner', () => ({ toast: { info: (...args: unknown[]) => toastInfo(...args) } }));
 
 function dialogStub(id: string) {
-  return function Stub({ open, onClose, onPair, agentRequestId }: { open: boolean; onClose: () => void; onPair?: () => void; agentRequestId?: string | null }) {
+  return function Stub({ open, onClose, onPair, agentRequestId, peer }: { open: boolean; onClose: () => void; onPair?: () => void; agentRequestId?: string | null; peer?: { label: string } | null }) {
     if (!open) return null;
     return (
-      <div data-testid={`dialog-${id}`} data-agent-request-id={agentRequestId ?? ''}>
+      <div data-testid={`dialog-${id}`} data-agent-request-id={agentRequestId ?? ''} data-peer={peer?.label ?? ''}>
         <button type="button" onClick={onClose}>
           close
         </button>
@@ -62,7 +62,7 @@ function allDialogTestIds(): string[] {
 }
 
 beforeEach(() => {
-  useAnywhereDialogStore.setState({ dialog: null, agentRequestId: null, platform: null });
+  useAnywhereDialogStore.setState({ dialog: null, agentRequestId: null, platform: null, peer: null });
   viewerKind = 'root-session';
   fetchMock = vi.fn((input: string | URL | Request) => {
     const url = input.toString();
@@ -85,7 +85,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  useAnywhereDialogStore.setState({ dialog: null, agentRequestId: null, platform: null });
+  useAnywhereDialogStore.setState({ dialog: null, agentRequestId: null, platform: null, peer: null });
   toastInfo.mockClear();
   cleanup();
   vi.unstubAllGlobals();
@@ -128,15 +128,27 @@ describe('AnywhereDialogHost', () => {
     openAnywhereDialog('connect-bot', { platform: 'grok-bot' });
     expect(useAnywhereDialogStore.getState()).toMatchObject({ dialog: 'connect-bot', platform: 'grok-bot' });
     useAnywhereDialogStore.getState().close();
-    expect(useAnywhereDialogStore.getState()).toMatchObject({ dialog: null, platform: null });
+    expect(useAnywhereDialogStore.getState()).toMatchObject({ dialog: null, platform: null, peer: null });
     openAnywhereDialog('connect-bot');
-    expect(useAnywhereDialogStore.getState()).toMatchObject({ dialog: 'connect-bot', platform: null });
+    expect(useAnywhereDialogStore.getState()).toMatchObject({ dialog: 'connect-bot', platform: null, peer: null });
   });
 
   it('hands the agent request id to Link a machine (PAN-4942)', () => {
     renderHost();
     act(() => openAnywhereDialog('link-machine', { agentRequestId: 'r1' }));
     expect(screen.getByTestId('dialog-link-machine')).toHaveAttribute('data-agent-request-id', 'r1');
+  });
+
+  it('names a computer until the dialog closes, and none at the next open (PAN-8471)', () => {
+    renderHost();
+    act(() => openAnywhereDialog('link-machine', { peer: { label: 'laptop', url: 'https://mbp.tailnet.ts.net' } }));
+    expect(screen.getByTestId('dialog-link-machine')).toHaveAttribute('data-peer', 'laptop');
+    act(() => screen.getByRole('button', { name: 'close' }).click());
+    act(() => openAnywhereDialog('link-machine'));
+    expect(screen.getByTestId('dialog-link-machine')).toHaveAttribute('data-peer', '');
+    act(() => openAnywhereDialog('link-machine', { peer: { label: 'laptop', url: 'https://mbp.tailnet.ts.net' } }));
+    act(() => openAnywhereDialog('link-machine', { agentRequestId: 'r1' }));
+    expect(screen.getByTestId('dialog-link-machine')).toHaveAttribute('data-peer', '');
   });
 
   it('opens Tailscale setup for a root session', async () => {
