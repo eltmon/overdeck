@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8466",
   "created": "2027-01-02T04:18:15.250Z",
-  "updated": "2027-01-02T04:18:15.250Z",
+  "updated": "2027-01-02T04:29:45.123Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "next-part-door": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8466",
-      "claimedAt": "2027-01-02T04:18:15.250Z"
+      "claimedAt": "2027-01-02T04:18:15.250Z",
+      "doneAt": "2027-01-02T04:29:45.122Z"
+    },
+    "next-part-door.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:29:45.122Z"
+    },
+    "next-part-door.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:29:45.122Z"
+    },
+    "next-part-door.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:29:45.122Z"
+    },
+    "next-part-door.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:29:45.122Z"
+    },
+    "next-part-door.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:29:45.122Z"
     }
   }
 }
