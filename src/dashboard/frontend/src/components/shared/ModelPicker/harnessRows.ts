@@ -1,4 +1,4 @@
-import { getHarnessBehavior } from '@overdeck/contracts';
+import { EFFORT_LEVELS, getHarnessBehavior } from '@overdeck/contracts';
 import type { Harness } from './ModelPicker';
 
 /**
@@ -65,7 +65,7 @@ export function expandHarnessRows<T extends RowBase>(models: T[]): T[] {
   return out;
 }
 
-const GROK_4_EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh'] as const;
+const GROK_4_EFFORT_LEVELS = EFFORT_LEVELS.filter((level) => level !== 'max');
 
 /**
  * Effort-level override for the composer's EffortPicker. The native `kimi`
