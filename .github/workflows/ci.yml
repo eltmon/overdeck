@@ -643,7 +643,10 @@ jobs:
     name: test-e2e-shard (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     needs: dist
-    timeout-minutes: 20
+    # PAN-8498: a normal part takes 12 to 17 minutes, a slow machine longer. Look at this
+    # again when a good run on main passes 22 minutes. More parts are not free: runs wait
+    # for the number of machines that GitHub gives at once, and each part needs its own.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
