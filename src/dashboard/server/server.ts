@@ -119,6 +119,7 @@ import { machinesFleetRouteLayer } from './routes/machines-fleet.js'
 import { machinesPeerRouteLayer } from './routes/machines-peer.js'
 import { phonesRouteLayer } from './routes/phones.js'
 import { connectorsRouteLayer } from './routes/connectors.js'
+import { peerOwnersRouteLayer } from './routes/peer-owners.js'
 import { connectorAccessRequestsRouteLayer } from './routes/connector-access-requests.js'
 import { canAdmitConnectorRequest } from './connector-access-requests.js'
 import { machinesWorkRouteLayer } from './routes/machines-work.js'
@@ -725,6 +726,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   phonesRouteLayer,
   connectorsRouteLayer,
   connectorAccessRequestsRouteLayer,
+  peerOwnersRouteLayer,
   machinesWorkRouteLayer,
   machinesWorkLanesRouteLayer,
   fleetWorkRouteLayer,

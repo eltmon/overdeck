@@ -926,6 +926,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `pairing`
 - `palette`
 - `parked`
+- `peer-owners`
 - `phones`
 - `pipeline`
 - `plan-homes`

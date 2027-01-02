@@ -20,6 +20,7 @@ import {
   revokeMcpSignIn,
   type McpSignIn,
 } from './anywhereApi';
+import { PeerOwnerControl } from './PeerOwnerControl';
 
 /**
  * McpSignInsList — active MCP OAuth sign-ins, with Revoke (PAN-4946, PRD WI-5).
@@ -94,6 +95,7 @@ export function McpSignInsList() {
                   {' · '}last used {signIn.lastUsedAt ? formatRelativeTime(signIn.lastUsedAt) : '—'}
                   {' · '}expires {expiresInText(signIn.refreshExpiresAt)}
                 </p>
+                <PeerOwnerControl peer={`oauth:${signIn.clientId}`} name={signIn.clientName} note="All sign-ins of this app share this." />
               </div>
               <button
                 type="button"

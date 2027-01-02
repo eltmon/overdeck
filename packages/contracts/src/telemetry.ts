@@ -846,6 +846,7 @@ const TELEMETRY_CLIENT_ROUTE_AREAS = [
   "pairing",
   "palette",
   "parked",
+  "peer-owners",
   "phones",
   "pipeline",
   "plan-homes",
