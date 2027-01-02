@@ -95,6 +95,8 @@ BARE_PATH_ENTRIES=6
 WINDOW_SECS=30
 SETTLE_SECS=20
 HEALTH_TIMEOUT_SECS=120
+# PAN-8521: how long the start-up installations may take before the settle time.
+INSTALLS_LIMIT_SECS=180
 CHURN_SECS=20
 # PAN-5361 (review cycles fa257f60/8f9a2499): min-of-3 was not immune to a
 # single burst. Live calibration traces showed why: at SETTLE_SECS=20, idle
@@ -150,6 +152,8 @@ R_PANUP_PASS=false
 R_IDLE_BOOTED=false
 R_IDLE_STAYED_UP=false
 R_ENOENT_PASS=false
+# PAN-8521: "<state> <waitedMs>" from bare-host-smoke/start-installs.mjs.
+R_START_INSTALLS=''
 # PAN-5361: one entry per window, space separated, appended by take_windows().
 # R_IDLE_FROM/R_IDLE_TO are stamped for the idle side only. R_IDLE_TREE stays
 # empty until WI-3 adds the /proc snapshot.
@@ -357,7 +361,7 @@ take_windows() {
 
 write_result() {
   export R_SETUP_ERROR R_PANUP_RC R_PANUP_HEALTHY R_PANUP_PASS R_IDLE_BOOTED R_IDLE_STAYED_UP \
-    R_BASELINE_WINDOWS R_IDLE_WINDOWS R_IDLE_FROM R_IDLE_TO R_IDLE_TREE R_IDLE_SPAWNER_MS R_ENOENT_PASS
+    R_BASELINE_WINDOWS R_IDLE_WINDOWS R_IDLE_FROM R_IDLE_TO R_IDLE_TREE R_IDLE_SPAWNER_MS R_ENOENT_PASS R_START_INSTALLS
   R_OS="$OS_NAME" R_SUBJECT="$SUBJECT" R_BUDGET="$BUDGET" R_WATCH="$WATCH" R_WINDOW="$WINDOW_SECS" R_OUT="$OUT" \
     R_FORBIDDEN_FILE="$WORK_DIR/forbidden-lines.txt" R_ENOENT_FILE="$WORK_DIR/enoent-counts.txt" \
     R_TRACE_FILE="$WORK_DIR/spawn-trace.log" R_PATH_ENTRIES="$BARE_PATH_ENTRIES" \
@@ -686,7 +690,7 @@ sample_churn() {
 }
 
 measure_idle() {
-  local server waited=0 node_options
+  local server waited=0 node_options installs_open=false
   sample_churn
   echo "== baseline window(s) (${WINDOWS_PER_SIDE} x ${WINDOW_SECS} s, no Overdeck process)"
   take_windows baseline
@@ -710,15 +714,24 @@ measure_idle() {
   done
 
   if [ "$R_IDLE_BOOTED" = true ]; then
-    sleep "$SETTLE_SECS"
-    take_windows idle "$server"
-    echo "idle new PIDs per window: $R_IDLE_WINDOWS (the verdict is in the summary below)"
+    # PAN-8521: an install that still works is not idle cost.
+    R_START_INSTALLS="$(node "$SCRIPT_DIR/bare-host-smoke/start-installs.mjs" \
+      http://127.0.0.1:3011/api/prereqs/installs "$INSTALLS_LIMIT_SECS")"
+    echo "start-up installations: $R_START_INSTALLS"
+    case "$R_START_INSTALLS" in
+      'ended '* | 'no-report '*)
+        sleep "$SETTLE_SECS"
+        take_windows idle "$server"
+        echo "idle new PIDs per window: $R_IDLE_WINDOWS (the verdict is in the summary below)"
+        ;;
+      *) installs_open=true ;;
+    esac
     # A dashboard that died during the window spawns nothing, so an empty
     # trace would pass: it must still be running and healthy afterwards.
     if kill -0 "$server" 2>/dev/null && curl -sf --max-time 5 -o /dev/null http://127.0.0.1:3011/api/health; then
       R_IDLE_STAYED_UP=true
     else
-      echo "the dashboard stopped or stopped answering /api/health during the idle window; see $WORK_DIR/server.log"
+      echo "the dashboard stopped or stopped answering /api/health before the end of the idle measure; see $WORK_DIR/server.log"
     fi
   else
     echo "dashboard never answered /api/health within ${HEALTH_TIMEOUT_SECS} s; see $WORK_DIR/server.log"
@@ -730,6 +743,11 @@ measure_idle() {
   kill_work_processes TERM
   sleep 3
   kill_work_processes KILL
+
+  # After the stop, because die_setup exits at once. A dashboard that died is a failed check.
+  if [ "$installs_open" = true ] && [ "$R_IDLE_STAYED_UP" = true ]; then
+    die_setup "the start-up installations did not end within ${INSTALLS_LIMIT_SECS} s"
+  fi
 }
 
 scan_enoent() {

@@ -31,7 +31,7 @@ import { ensureHerdr, isHerdrSetupSkipped } from './herdr-setup/ensure.js';
 import { installHerdrBinary } from './herdr-setup/binary.js';
 import { ensureSocatInstalled } from './isolation-prereqs/socat.js';
 import { downloadSizeText } from './managed-tools/download.js';
-import { ensureManagedTool, managedToolUsable, planManagedTools, repairToolLinks, type InstallableTool, type ManagedToolDeps } from './managed-tools/install.js';
+import { ensureManagedTool, managedToolUsable, planManagedTools, repairToolLinks, type InstallableTool, type ManagedToolDeps, type OwnToolLookups } from './managed-tools/install.js';
 import { MANAGED_TOOLS, managedToolAsset } from './managed-tools/pins.js';
 import { isConnectionFailure } from './network/failure.js';
 import { downloadOllamaModels } from './ollama-setup.js';
@@ -74,8 +74,9 @@ export interface SetupInstallsReport {
 export interface SetupInstallerDeps {
   readonly platform: NodeJS.Platform;
   /** Resolves when the target is installed and usable; throws an Error whose message the card shows. */
-  readonly run: Record<SetupInstallTarget, (onLine: (line: string) => void) => Promise<void>>;
-  readonly missing: (target: SetupInstallTarget) => Promise<SetupInstallMissing | null>;
+  /** `lookups` is one map for `run` and both `missing` calls of a try, and a new one for the next try. */
+  readonly run: Record<SetupInstallTarget, (onLine: (line: string) => void, lookups: OwnToolLookups) => Promise<void>>;
+  readonly missing: (target: SetupInstallTarget, lookups: OwnToolLookups) => Promise<SetupInstallMissing | null>;
   /** A metered link: a job nobody asked for does not try again on it. */
   readonly isLowData: () => boolean;
   /** An attempt ended, also one that will be tried again. */
@@ -126,8 +127,8 @@ export function createSetupInstaller(deps: SetupInstallerDeps): SetupInstaller {
     if (job.state === 'running') jobs[target] = { ...job, ...change };
   };
 
-  const readMissing = (target: SetupInstallTarget): Promise<SetupInstallMissing | null> =>
-    deps.missing(target).catch((error: unknown) => {
+  const readMissing = (target: SetupInstallTarget, lookups: OwnToolLookups): Promise<SetupInstallMissing | null> =>
+    deps.missing(target, lookups).catch((error: unknown) => {
       deps.warn(`[setup] Could not find out what ${target} still needs`, error);
       return null;
     });
@@ -157,17 +158,19 @@ export function createSetupInstaller(deps: SetupInstallerDeps): SetupInstaller {
   };
 
   const runJob = async (target: SetupInstallTarget, attempt: SetupInstallAttempt, tries: number): Promise<void> => {
-    updateRunning(target, { missing: await readMissing(target) });
+    // One try looks for the user's own tools once; the user may install one before the next try.
+    const lookups: OwnToolLookups = new Map();
+    updateRunning(target, { missing: await readMissing(target, lookups) });
     const output = setupOutputTracker();
     try {
       await deps.run[target]((line) => {
         const text = output.line(line);
         if (text !== null) updateRunning(target, { detail: text.slice(0, MAX_DETAIL_LENGTH) });
-      });
+      }, lookups);
       jobs[target] = { state: 'succeeded', ...attempt, finishedAt: isoAt(deps.now()) };
     } catch (error) {
       if (isConnectionFailure(error)) {
-        wait(target, attempt, tries, 'offline', await readMissing(target));
+        wait(target, attempt, tries, 'offline', await readMissing(target, lookups));
         attemptEnded(target);
         return;
       }
@@ -254,21 +257,24 @@ async function installSocat(): Promise<void> {
   throw new Error(outcome.message || 'socat could not be installed.');
 }
 
+type SetupInstallRunners = Record<SetupInstallTarget, (onLine: (line: string) => void, lookups?: OwnToolLookups) => Promise<void>>;
+
 /** The real installs. */
-export function defaultSetupInstallRunners(managed: ManagedToolDeps = {}): SetupInstallerDeps['run'] {
+export function defaultSetupInstallRunners(managed: ManagedToolDeps = {}): SetupInstallRunners {
+  const of = (lookups: OwnToolLookups | undefined): ManagedToolDeps => ({ ...managed, lookups });
   return {
-    tools: () => installFirstStartTools(managed),
-    herdr: () => installHerdr(managed),
-    tmux: () => installManaged(['tmux'], managed),
-    gh: () => installManaged(['gh'], managed),
+    tools: (_, lookups) => installFirstStartTools(of(lookups)),
+    herdr: (_, lookups) => installHerdr(of(lookups)),
+    tmux: (_, lookups) => installManaged(['tmux'], of(lookups)),
+    gh: (_, lookups) => installManaged(['gh'], of(lookups)),
     socat: installSocat,
     claude: (onLine) => installCodingAgent('claude', onLine),
     codex: (onLine) => installCodingAgent('codex', onLine),
     pi: (onLine) => installCodingAgent('pi', onLine),
     opencode: (onLine) => installCodingAgent('opencode', onLine),
     agy: async (onLine) => void await installAntigravity(onLine),
-    ollama: (onLine) => installManaged(['ollama'], {
-      ...managed,
+    ollama: (onLine, lookups) => installManaged(['ollama'], {
+      ...of(lookups),
       onProgress: (received, total) => onLine(`${downloadSizeText(received)} of ${downloadSizeText(total)}`),
     }),
     'ollama-model': downloadOllamaModels,

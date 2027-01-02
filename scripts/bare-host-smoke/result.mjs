@@ -13,6 +13,8 @@
  *                       per idle window (an entry may be missing or empty
  *                       until WI-3 lands, or for a non-Linux OS).
  *   R_IDLE_SPAWNER_MS   --idle-spawner-ms value, or empty.
+ *   R_START_INSTALLS    "<state> <waitedMs>" from start-installs.mjs, or empty
+ *                       (PAN-8521).
  *   R_WATCH             Linux watch line, or empty (PAN-5836).
  *   R_SETUP_ERROR, R_PANUP_RC, R_PANUP_HEALTHY, R_PANUP_PASS, R_IDLE_BOOTED,
  *   R_IDLE_STAYED_UP, R_ENOENT_PASS, R_OS, R_SUBJECT, R_BUDGET, R_WINDOW,
@@ -162,12 +164,20 @@ export function watchNotice(idle, watch) {
 const show = (value) => (value === null || value === undefined ? 'n/a' : String(value));
 const verdict = (ok) => (ok ? 'PASS' : 'FAIL');
 
+/** PAN-8521: what the wait for the start-up installations found. */
+function installsText({ state, waitedMs }) {
+  if (state === 'no-report') return 'this build does not report them';
+  if (state === 'limit') return `still at work after ${Math.round(waitedMs / 1000)} s`;
+  return `ended after ${(waitedMs / 1000).toFixed(1)} s`;
+}
+
 export function renderLines(result) {
   const { os, subject, setupError, panUp, idle, enoent } = result;
   const lines = [`bare-host smoke: ${setupError ? 'SETUP ERROR' : verdict(result.pass)} (${show(os)}, ${show(subject)})`];
   if (setupError) lines.push(`  setup error: ${setupError}`);
   lines.push(`  pan up:  ${verdict(panUp.pass)} rc=${show(panUp.rc)} healthy=${panUp.healthy} forbidden-tool lines=${panUp.forbiddenToolLines.length}`);
   for (const line of panUp.forbiddenToolLines) lines.push(`           ${line}`);
+  if (result.startInstalls) lines.push(`  installs: ${installsText(result.startInstalls)}`);
   lines.push(`  idle:    ${verdict(idle.pass)} booted=${idle.booted} stayedUp=${idle.stayedUp} rule=${idle.rule} value=${show(idle.value)} budget=${show(idle.budget)}`);
   const baselineList = idle.baselineWindows.join(',') || 'n/a';
   const idleList = idle.idleWindows.map((w) => w.new).join(',') || 'n/a';
@@ -238,6 +248,7 @@ if (isMain) {
   const num = (value) => (value === undefined || value === '' ? null : Number(value));
   const bool = (value) => value === 'true';
   const parseNums = (value) => (value ? value.trim().split(/\s+/).filter(Boolean).map(Number) : []);
+  const [installsState, installsWaited] = (e.R_START_INSTALLS || '').trim().split(/\s+/);
 
   const baselineWindows = parseNums(e.R_BASELINE_WINDOWS);
   const idleCounts = parseNums(e.R_IDLE_WINDOWS);
@@ -291,6 +302,7 @@ if (isMain) {
     os: e.R_OS || null,
     subject: e.R_SUBJECT || null,
     panUp: { rc: num(e.R_PANUP_RC), healthy: bool(e.R_PANUP_HEALTHY), forbiddenToolLines: readLines(e.R_FORBIDDEN_FILE), pass: bool(e.R_PANUP_PASS) },
+    startInstalls: installsState ? { state: installsState, waitedMs: num(installsWaited) } : null,
     idle,
     enoent: { repeats, pass: bool(e.R_ENOENT_PASS) },
     pass: false,

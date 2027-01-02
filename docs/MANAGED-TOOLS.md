@@ -56,6 +56,10 @@ Install jobs run in the dashboard server (`src/lib/setup-installer.ts`):
 Without a network the job waits and tries again after 15 s, 30 s, 60 s and then every 5 minutes. On a
 metered connection an automatic install waits, and a button starts it at once.
 
+Each try looks for the user's own tools once: finding out what is missing and installing it share the
+answers. The next try looks again, because the user may have installed a tool while the job waited
+(PAN-8521).
+
 ## On Windows
 
 Windows needs administrator rights for a link to a file. So `tools\bin\<tool>` is a junction, a link to a
