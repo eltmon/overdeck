@@ -23,6 +23,7 @@ import { OllamaPanel } from './OllamaPanel';
 import { CliproxyAccountsPanel } from './CliproxyAccountsPanel';
 import { OpenRouterPage } from '../OpenRouterPage';
 import { MODELS_BY_PROVIDER } from '../modelCatalog';
+import { useUnavailableModels } from '../useModelAccess';
 import { GEMINI_ANTIGRAVITY_ONLY_REASON } from '../../../../../../lib/antigravity-models.js';
 import type { Harness, HarnessOverride, Provider, SettingsConfig } from '../types';
 import { nextSecretInput, settingsPlaceLabel } from '@overdeck/contracts';
@@ -163,6 +164,7 @@ export function ProviderManagementSection({
   onSettingsChange,
   focusRequest,
 }: ProviderManagementSectionProps) {
+  const unavailable = useUnavailableModels();
   const [showApiKey, setShowApiKey] = useState<Record<string, boolean>>({});
   const [testingProvider, setTestingProvider] = useState<string | null>(null);
   const [testResults, setTestResults] = useState<Record<string, TestApiKeyResult | null>>({});
@@ -704,6 +706,9 @@ export function ProviderManagementSection({
                             {model.description && (
                               <p className="text-xs text-muted-foreground mb-2">{model.description}</p>
                             )}
+                            {unavailable[model.id] && (
+                              <p className="text-xs text-warning mb-2" role="alert">{unavailable[model.id]}</p>
+                            )}
                             <div className="flex flex-wrap gap-1">
                               {model.capabilities.map((cap) => (
                                 <span
@@ -729,7 +734,7 @@ export function ProviderManagementSection({
                               Test 2+3
                             </button>
                             {testResult && (
-                              <div className={`flex items-center gap-1 text-xs ${testResult.success ? 'text-success' : 'text-destructive'}`}>
+                              <div title={testResult.error} className={`flex items-center gap-1 text-xs ${testResult.success ? 'text-success' : 'text-destructive'}`}>
                                 {testResult.success ? (
                                   <CheckCircle className="w-3.5 h-3.5" />
                                 ) : (

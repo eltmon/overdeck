@@ -11,11 +11,13 @@ import { loadConfigSync as loadYamlConfig } from './config-yaml.js';
 import { ensureOpenAICompatibleProxyRunning } from './openai-compatible-proxy.js';
 import type { ModelId } from './settings.js';
 import { networkFetch } from './network/outbound.js';
+import { XAI_BETA_MODELS, xaiNotAvailableReason } from './xai-model-access.js';
 
-export type ProbeResultKind = 'quota' | 'auth' | 'timeout' | 'network' | 'server' | 'unknown';
+export type ProbeResultKind = 'quota' | 'auth' | 'access' | 'timeout' | 'network' | 'server' | 'unknown';
 
 export type ProbeResult =
-  | { ok: true }
+  /** `modelIds` is the key's own model list, where the probe read one. */
+  | { ok: true; modelIds?: readonly string[] }
   | { ok: false; kind: ProbeResultKind; status?: number; message: string };
 
 interface CacheEntry {
@@ -202,11 +204,24 @@ async function probeModelsEndpoint(
     }, { lane: 'foreground' });
 
     clearTimeout(timer);
-    if (response.ok) return { ok: true };
+    if (response.ok) {
+      const modelIds = await listedModelIds(response);
+      return modelIds.length > 0 ? { ok: true, modelIds } : { ok: true };
+    }
     return classifyError(response.status, await response.text());
   } catch (err: unknown) {
     clearTimeout(timer);
     return classifyFetchError(err, provider);
+  }
+}
+
+/** The ids of a `GET /models` answer; empty when the body is not one. */
+async function listedModelIds(response: Response): Promise<string[]> {
+  try {
+    const body = await response.json() as { data?: Array<{ id?: unknown }> };
+    return (body.data ?? []).flatMap((entry) => (typeof entry?.id === 'string' ? [entry.id] : []));
+  } catch {
+    return [];
   }
 }
 
@@ -233,6 +248,8 @@ function formatProbeError(provider: ProviderConfig, model: string, result: Probe
       return `${prefix}: quota exhausted — top up credits or switch to a different model`;
     case 'auth':
       return `${prefix}: authentication failed — check your API key in Settings`;
+    case 'access':
+      return `${prefix}: ${result.message} No other model was started.`;
     case 'timeout':
       return `${prefix}: endpoint unreachable (timeout) — the provider may be down`;
     case 'network':
@@ -262,6 +279,27 @@ async function validateProviderHealthBody(
   if (!result.ok) {
     throw new ProviderHealthError(provider, model, result);
   }
+  // PAN-8565: a working key can still lack a beta model; say so before anything starts.
+  const notAvailable = xaiNotAvailableReason(model, result.modelIds);
+  if (notAvailable) {
+    throw new ProviderHealthError(provider, model, { ok: false, kind: 'access', message: notAvailable });
+  }
+}
+
+/**
+ * The beta models the configured xAI key does not offer, each with its reason
+ * (the Settings pickers). Empty when there is no key or its list cannot be read.
+ */
+export async function xaiUnavailableModels(apiKey?: string): Promise<Record<string, string>> {
+  const provider = getProviderForModel(Object.keys(XAI_BETA_MODELS)[0] as ModelId);
+  const key = apiKey ?? resolveApiKey(provider);
+  if (!key) return {};
+  const result = await probeProvider(provider, key, provider.tierModels?.opus ?? '');
+  if (!result.ok) return {};
+  return Object.fromEntries(Object.keys(XAI_BETA_MODELS).flatMap((model) => {
+    const reason = xaiNotAvailableReason(model, result.modelIds);
+    return reason ? [[model, reason]] : [];
+  }));
 }
 
 function resolveApiKey(provider: ProviderConfig): string | undefined {

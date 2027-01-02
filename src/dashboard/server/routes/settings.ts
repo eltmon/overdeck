@@ -35,6 +35,8 @@ import { setUiTheme } from '../../../lib/ui-theme.js';
 import { getCodexAuthPath, getOpenAIAuthStatus } from '../../../lib/openai-auth.js';
 import { FsError } from '../../../lib/errors.js';
 import { PROVIDERS, getKimiAnthropicBaseUrl, getProviderForModel, resolveKimiModelForEndpoint } from '../../../lib/providers.js';
+import { xaiUnavailableModels } from '../../../lib/provider-health.js';
+import { xaiNotAvailableReason } from '../../../lib/xai-model-access.js';
 import { getDashScopeUpstreamBaseUrl } from '../../../lib/openai-compatible-proxy.js';
 import { OpenRouterService, includeOpenRouterFavorites } from '../services/openrouter-service.js';
 import { httpHandler } from './http-handler.js';
@@ -152,6 +154,18 @@ const getOptimalDefaultsRoute = HttpRouter.add(
   '/api/settings/optimal-defaults',
   httpHandler(Effect.try({
     try: () => jsonResponse(getOptimalDefaultsApi()),
+    catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
+  })),
+);
+
+// ─── Route: GET /api/settings/model-access ───────────────────────────────────
+// PAN-8565: the beta models the saved xAI key does not offer, for the Settings pickers.
+
+const getModelAccessRoute = HttpRouter.add(
+  'GET',
+  '/api/settings/model-access',
+  httpHandler(Effect.tryPromise({
+    try: async () => jsonResponse({ unavailable: await xaiUnavailableModels() }),
     catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
   })),
 );
@@ -498,7 +512,7 @@ const postTestApiKeyRoute = HttpRouter.add(
               const ids = ((await resp.json()) as { data?: Array<{ id?: string }> }).data?.map((entry) => entry.id) ?? [];
               success = !model || ids.includes(model);
               response = `${ids.length} models listed`;
-              if (!success) error = `Model not found: ${model}`;
+              if (!success) error = xaiNotAvailableReason(model!, ids.filter((id) => id !== undefined)) ?? `Model not found: ${model}`;
             } else if (resp.status === 401 || resp.status === 403) {
               error = 'Invalid API key';
             } else {
@@ -999,6 +1013,7 @@ export const settingsRouteLayer = Layer.mergeAll(
   getAvailableModelsRoute,
   getOptimalDefaultsRoute,
   getMiniMaxDefaultsRoute,
+  getModelAccessRoute,
   getClaudeAuthRoute,
   getOpenAIAuthRoute,
   postTestApiKeyRoute,

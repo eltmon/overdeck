@@ -9,7 +9,7 @@ vi.mock('../openai-compatible-proxy.js', () => ({
   getOpenAICompatibleProxyBaseUrl: vi.fn((provider: string) => `http://127.0.0.1:12436/${provider}`),
 }));
 
-const { invalidateProbeCache, probeProvider } = await import('../provider-health.js');
+const { invalidateProbeCache, probeProvider, validateProviderHealth, xaiUnavailableModels } = await import('../provider-health.js');
 const { PROVIDERS } = await import('../providers.js');
 
 describe('provider health Nous probe path (PAN-1168)', () => {
@@ -148,5 +148,51 @@ describe('provider health xAI probe path (PAN-6367)', () => {
 
     expect(fetchMock).toHaveBeenCalledWith('https://api.x.ai/v1/models', expect.objectContaining({ method: 'GET' }));
     expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining('/messages'), expect.anything());
+  });
+});
+
+describe('xAI beta model access (PAN-8565)', () => {
+  const listing = (...ids: string[]) => vi.fn(async () => new Response(JSON.stringify({ data: ids.map((id) => ({ id })) }), { status: 200 }));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    invalidateProbeCache('xai');
+    vi.stubEnv('XAI_API_KEY', 'xai-test');
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    invalidateProbeCache('xai');
+    vi.useRealTimers();
+  });
+
+  it('refuses a launch of grok-5-beta when the key does not list it, naming the reason', async () => {
+    vi.stubGlobal('fetch', listing('grok-4.7'));
+
+    await expect(validateProviderHealth('grok-5-beta')).rejects.toMatchObject({
+      model: 'grok-5-beta',
+      probeResult: { kind: 'access' },
+      message: expect.stringContaining('Needs beta access from xAI'),
+    });
+  });
+
+  it('lets a key that lists grok-5-beta start it, and another model on any key', async () => {
+    vi.stubGlobal('fetch', listing('grok-4.7', 'grok-5-beta'));
+    await expect(validateProviderHealth('grok-5-beta')).resolves.toBeUndefined();
+    await expect(xaiUnavailableModels('xai-test')).resolves.toEqual({});
+
+    invalidateProbeCache('xai');
+    vi.stubGlobal('fetch', listing('grok-4.7'));
+    await expect(validateProviderHealth('grok-4.7')).resolves.toBeUndefined();
+    await expect(xaiUnavailableModels('xai-test')).resolves.toEqual({
+      'grok-5-beta': 'Not available for this xAI key. Needs beta access from xAI: the model list of this key does not have grok-5-beta.',
+    });
+  });
+
+  it('calls nothing unavailable when the list cannot be read', async () => {
+    vi.stubGlobal('fetch', listing());
+    await expect(validateProviderHealth('grok-5-beta')).resolves.toBeUndefined();
+    await expect(xaiUnavailableModels('xai-test')).resolves.toEqual({});
   });
 });
