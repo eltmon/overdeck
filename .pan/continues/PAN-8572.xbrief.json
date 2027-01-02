@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8572",
   "created": "2027-01-02T14:38:06.006Z",
-  "updated": "2027-01-02T14:38:06.006Z",
+  "updated": "2027-01-02T14:40:09.743Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -13,6 +13,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-8572",
       "claimedAt": "2027-01-02T14:38:06.006Z"
+    },
+    "release-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8572",
+      "claimedAt": "2027-01-02T14:40:09.742Z"
     }
   }
 }
