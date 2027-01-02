@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
-import { markNoticeSeen, showsToApprove, TO_APPROVE_NOTICE, useToApprove } from '../../lib/toApprove';
+import { markNoticeSeen, showsToApprove, TO_APPROVE_NOTICE, useToApprove, toApproveIntro } from '../../lib/toApprove';
 import { ToApproveList } from './ToApproveList';
 
 const NOTICE_TOAST = 'to-approve-notice';
@@ -79,7 +79,7 @@ export function ToApproveIndicator() {
         >
           <div className="px-1 pt-0.5">
             <h2 className="eyebrow">To approve</h2>
-            <p className="text-xs text-muted-foreground">Messages of other people, and what Overdeck wants to send. No model reads a message before you approve it or its countdown ends.</p>
+            <p className="text-xs text-muted-foreground">{toApproveIntro(feed)}</p>
           </div>
           <ToApproveList feed={feed} />
         </div>

@@ -67,7 +67,7 @@ import type { TieAnswer } from './chat-tie-answer.js';
 import { defaultTieDoors, type TieConversation, type TieDoors } from './chat-tie-doors.js';
 import { lookCommand } from './chat-tie-look.js';
 import { chatStatusLines, type ChatStatusLines, type ChatStatusPost } from './chat-status-line.js';
-import { questionLine, tiedMessage, tieText, type TieLine } from './chat-tie-text.js';
+import { questionLine, tiedMessage, tieText, type TieLine, mixedNotice } from './chat-tie-text.js';
 import { ChatTies, ChatTieStore, answerFileKey, fileKeyOf, type ChatTie, type ChatTieProvider, type EndedTie, type TiedMessage } from './chat-ties.js';
 import type { ChatRelayPost } from './chat-thread-relay.js';
 import type { IntegrationInstalls } from './integration-installs.js';
@@ -125,6 +125,10 @@ export interface ChatTieRunnerDeps {
   readonly holdAnswer: ApprovalGate['holdAnswer'];
   /** Keeps the answer of a turn in which something else spoke, or one with files. False: nobody can send it later. */
   readonly keepAnswer: ApprovalGate['keepAnswer'];
+  /** The operator looks at the answer to this message before it goes out (PAN-8465). */
+  readonly looksFirst: ApprovalGate['looksFirst'];
+  readonly showFirst: ApprovalGate['showFirst'];
+  readonly sendPrepared: ApprovalGate['sendPrepared'];
   /** Keeps a message that a conversation prepared by itself (PAN-8348). */
   readonly keepPrepared: ApprovalGate['keepPrepared'];
   /** Ends what the owner switched on for messages that go out by themselves in this place (PAN-8410). */
@@ -157,8 +161,9 @@ function leftLineOf({ files, left, fileRefs }: TiedMessage): string | null {
 }
 
 /** What the gate keeps with an answer: the files that its conversation named, and whether `raw`, its text before secrets were hidden, had one. */
-function factsToKeep(tie: ChatTie, { id }: TiedMessage, files: ChatFileSet | null, raw: string): KeptAnswer {
+function factsToKeep(tie: ChatTie, { id, conversation }: TiedMessage, files: ChatFileSet | null, raw: string): KeptAnswer {
   return {
+    ...(conversation === null ? {} : { conversation }),
     ...(files === null ? {} : { files: keptFiles(answerFileKey(tie, id), files) }),
     ...(hidesSecret(raw, files?.left ?? []) ? { secret: true } : {}),
   };
@@ -189,9 +194,9 @@ export class ChatTieRunner {
   readonly preparedMessages: PreparedMessages;
 
   constructor(private readonly deps: ChatTieRunnerDeps) {
-    const { ties, doors, answerFiles, files, keepPrepared, now } = deps;
+    const { ties, doors, answerFiles, files, keepPrepared, sendPrepared, showFirst, now } = deps;
     this.preparedMessages = new PreparedMessages({
-      ties, answerFiles, files, keepPrepared, now,
+      ties, answerFiles, files, keepPrepared, sendPrepared, showFirst, now,
       resolve: (name) => doors.resolve(name),
       port: ({ provider }) => this.ports.get(provider) ?? null,
       hintFor: async ({ provider, id }) => {
@@ -237,7 +242,7 @@ export class ChatTieRunner {
     this.running ??= this.work()
       .catch(() => this.deps.log('[chat-ties] pass_failed'))
       .then(async () => {
-        const left = await this.deps.ties.messages().then((jobs) => jobs.length > 0, () => true);
+        const left = await Promise.all([this.deps.ties.messages(), this.deps.ties.notices()]).then(([jobs, notices]) => jobs.length > 0 || notices.length > 0, () => true);
         this.running = null;
         if (this.stopped || !(left || this.woken) || this.timer !== null) return;
         this.woken = false;
@@ -294,12 +299,13 @@ export class ChatTieRunner {
     const jobs = await this.deps.ties.messages();
     this.forget(jobs);
     for (const [provider, port] of this.ports) this.enabled.set(provider, await port.enabled().catch(() => false));
+    const noticed = await this.deliverNotices(jobs);
     const queues = new Map<string, Job[]>();
     for (const job of jobs) {
       const key = this.queueOf(job);
       queues.set(key, [...(queues.get(key) ?? []), job]);
     }
-    await Promise.all([...queues.values()].map((queue) => this.workOn(queue)));
+    await Promise.all([...queues].map(([name, queue]) => this.workOn(queue, noticed.has(name))));
   }
 
   private queueOf({ tie, message }: Job): string {
@@ -307,9 +313,54 @@ export class ChatTieRunner {
     return resolved.kind === 'ok' ? resolved.conversation.name : (message.conversation ?? tie.conversation);
   }
 
-  private async workOn(queue: readonly Job[]): Promise<void> {
+  /**
+   * Hands one waiting notice to each conversation that is free and has no message of a place on its way (PAN-8465).
+   * Gives the conversations that have one, whose next message waits behind it. A notice is taken before it is handed on,
+   * so it never arrives twice.
+   */
+  private async deliverNotices(jobs: readonly Job[]): Promise<ReadonlySet<string>> {
+    const { ties, doors, now } = this.deps;
+    const noticed = new Set<string>();
+    for (const notice of await ties.notices()) {
+      try {
+        const resolved = doors.resolve(notice.conversation);
+        const conversation = resolved.kind === 'ok' ? resolved.conversation : null;
+        if (conversation === null || doors.stoppedOnPurpose(conversation.name) || now() - notice.at >= TIE_GIVE_UP_MS) {
+          await ties.dropNotice(notice.id);
+          continue;
+        }
+        const { name } = conversation;
+        if (noticed.has(name)) continue;
+        noticed.add(name);
+        if (jobs.some(({ message }) => message.conversation === name && (message.state === 'sending' || message.state === 'sent'))) continue;
+        if (await this.isHindered(conversation)) continue;
+        await ties.dropNotice(notice.id);
+        if (!(await doors.alive(conversation))) {
+          const { status } = await doors.resume(name).catch(() => ({ status: 0 }));
+          if (status < 200 || status >= 300) {
+            if (notice.attempts + 1 < TIE_MAX_ATTEMPTS) await ties.keepNotice({ ...notice, attempts: notice.attempts + 1 });
+            continue;
+          }
+          // A resumed session can come up with a menu, which holds the notice up.
+          if (await doors.menuOpen(conversation).catch(() => true)) {
+            await ties.keepNotice(notice);
+            continue;
+          }
+        }
+        const answer = await doors.deliver(name, notice.text).catch(() => null);
+        const status = answer?.status ?? 0;
+        const isBack = status === 409 || (status >= 500 && knownNotTyped(answer?.body));
+        if (isBack && notice.attempts + 1 < TIE_MAX_ATTEMPTS) await ties.keepNotice({ ...notice, attempts: notice.attempts + 1 });
+      } catch {
+        this.deps.log(`[chat-ties] ${notice.id} notice_failed`);
+      }
+    }
+    return noticed;
+  }
+
+  private async workOn(queue: readonly Job[], behindNotice: boolean): Promise<void> {
     /** The messages behind this one wait. */
-    let held = false;
+    let held = behindNotice;
     for (const job of queue) {
       if (this.stopped) return;
       try {
@@ -381,7 +432,8 @@ export class ChatTieRunner {
     const copies = await this.deps.fileDoors.toConversation(this.deps.files, fileKeyOf(tie, message), files, conversation.name);
     const hasTools = await doors.canAttach(conversation);
     const noFiles = this.deps.answerFiles.refusal(message, tie) ?? (hasTools ? null : 'You cannot send files with this answer.');
-    const text = tiedMessage(this.ports.get(tie.provider)!.name, tie, { ...message, files: copies.set.kept.map(({ name }) => name), noFiles, canPrepare: hasTools }) + copies.below;
+    const looked = { answer: this.deps.looksFirst(message.entryId), later: this.deps.showFirst() };
+    const text = tiedMessage(this.ports.get(tie.provider)!.name, tie, { ...message, files: copies.set.kept.map(({ name }) => name), noFiles, canPrepare: hasTools, looked }) + copies.below;
     const answer = await doors.deliver(conversation.name, text).catch(() => null);
     const status = answer?.status ?? 0;
     if (status >= 200 && status < 300) {
@@ -533,8 +585,9 @@ export class ChatTieRunner {
         return true;
       }
       case 'mixed':
-        // Kept first: after a restart in between, the gate knows it by the message's id and keeps it once.
-        await this.close(job, (await this.holdMixed(job, answer.text)) ? 'mixedHeld' : 'mixed');
+        // Kept or noted first: after a restart in between, the gate knows it by the message's id and keeps it once.
+        if (this.deps.looksFirst(job.message.entryId)) await this.close(job, (await this.holdMixed(job, answer.text)) ? 'mixedHeld' : 'mixed');
+        else await this.close(job, (await this.askToSend(job)) ? 'mixedAsked' : 'mixed');
         return true;
       case 'interrupted':
         await this.close(job, 'interrupted');
@@ -551,6 +604,15 @@ export class ChatTieRunner {
         await this.close(job, turn === 'over' ? 'lost' : 'interrupted');
         return true;
     }
+  }
+
+  /** Asks the conversation to send its answer itself, which only one with the chat tools can (PAN-8465). */
+  private async askToSend({ message, tie }: Job): Promise<boolean> {
+    const port = this.ports.get(tie.provider);
+    const conversation = this.deps.doors.conversation(message.conversation!);
+    if (port === undefined || conversation === null || !(await this.deps.doors.canAttach(conversation))) return false;
+    await this.deps.ties.notify(conversation.name, mixedNotice(port.name, tie.placeLabel, message.id, message.thread !== null));
+    return true;
   }
 
   /** Offers the owner the whole post, as it would stand in the place. */
@@ -735,6 +797,9 @@ export class ChatTieRunner {
 export function startChatTies({ installs }: { readonly installs: Pick<IntegrationInstalls, 'get'> }): ChatTieRunner {
   const doors = defaultTieDoors();
   const ties = new ChatTies({ store: new ChatTieStore(), installs, files: chatFiles, queued: () => runner.wake(), now: Date.now, newId: randomUUID });
+  approvalGate.tellConversations((conversation, text) => {
+    void ties.notify(conversation, text).catch(() => console.warn('[chat-ties] notice_not_kept'));
+  });
   const runner: ChatTieRunner = new ChatTieRunner({
     ties,
     doors,
@@ -747,6 +812,9 @@ export function startChatTies({ installs }: { readonly installs: Pick<Integratio
     holdAnswer: approvalGate.holdAnswer,
     keepAnswer: approvalGate.keepAnswer,
     keepPrepared: approvalGate.keepPrepared,
+    sendPrepared: approvalGate.sendPrepared,
+    looksFirst: approvalGate.looksFirst,
+    showFirst: approvalGate.showFirst,
     forgetPlace: approvalGate.forgetPlace,
     refused(provider, name) {
       const conversation = name === null ? null : doors.conversation(name);

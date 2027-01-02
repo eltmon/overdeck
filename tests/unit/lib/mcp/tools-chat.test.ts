@@ -67,17 +67,25 @@ describe('MCP tool: prepare_chat_message (PAN-8348)', () => {
 
 describe('what a conversation reads about sending (PAN-8410)', () => {
   const chat = { source: 'slack', label: 'Slack', place: 'channel' } as ChatName;
-  const message = tiedMessage(chat, { placeLabel: '#web' }, { id: 'id-1', writer: { id: 'U2', name: 'Mia', owner: false }, text: 'the patch, please', files: [], noFiles: null, canPrepare: true });
+  const message = (looked: boolean): string => tiedMessage(chat, { placeLabel: '#web' }, {
+    id: 'id-1', writer: { id: 'U2', name: 'Mia', owner: false }, text: 'the patch, please', files: [], noFiles: null, canPrepare: true, looked: { answer: looked, later: looked },
+  });
 
   it('no text promises a look', () => {
-    for (const text of [...CHAT_TOOLS.map(({ description }) => description), message]) {
-      expect(text).toMatch(/your operator decides whether/i);
+    for (const text of [...CHAT_TOOLS.map(({ description }) => description), message(true), message(false)]) {
       expect(text).not.toMatch(/operator (looks|reads|sees)|before they are sent|waits until your operator/);
     }
-    for (const { description } of CHAT_TOOLS) expect(description).toMatch(/Nobody may check (them|it) again/);
+    for (const { description } of CHAT_TOOLS) {
+      expect(description).toMatch(/your operator chose to look/);
+      expect(description).toMatch(/Nobody may check (them|it) again/);
+    }
+    // PAN-8465: the message says how it is now.
+    expect(message(true)).toMatch(/your operator decides whether/i);
+    expect(message(false)).not.toMatch(/your operator decides/i);
+    expect(message(false)).toContain('It goes out at once.');
   });
 
   it('no text shows that there can be a rule', () => {
-    for (const text of [...CHAT_TOOLS.map(({ description }) => description), message]) expect(text).not.toMatch(/countdown|automatic|by itself|\brule\b/i);
+    for (const text of [...CHAT_TOOLS.map(({ description }) => description), message(true), message(false)]) expect(text).not.toMatch(/countdown|automatic|by itself|\brule\b/i);
   });
 });

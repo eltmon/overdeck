@@ -75,6 +75,11 @@ export interface ForeignMessageContext {
    * secret was found in it. Absent on one from before that, which always waits.
    */
   readonly outgoing?: { readonly person: { readonly id: string; readonly name: string | null } | null; readonly secret?: true };
+  /**
+   * A message of Overdeck that goes out at once (PAN-8465) and is no card: the conversation that wrote it, and the chat
+   * message that it answers, null for one that the conversation prepared.
+   */
+  readonly atOnce?: { readonly conversation: string; readonly messageId: string | null };
 }
 
 /** The event of an answer that waits with its files; `messageId` is the chat message it answers. */
@@ -359,7 +364,7 @@ export function getForeignMessageByEvent(eventKey: string): ForeignMessageRecord
 
 /** The prepared message of this tie that has not ended (PAN-8348). */
 export function livePreparedMessage(tieId: string): ForeignMessageRecord | null {
-  return rows(`SELECT * FROM foreign_messages WHERE kind = 'answer' AND status IN ${LIVE} AND json_extract(context, '$.prepared.tieId') = ?`, tieId)[0] ?? null;
+  return rows(`SELECT * FROM foreign_messages WHERE kind = 'answer' AND status IN ${LIVE} AND json_extract(context, '$.prepared.tieId') = ? AND json_extract(context, '$.atOnce') IS NULL`, tieId)[0] ?? null;
 }
 
 /**
@@ -383,9 +388,17 @@ export function listLiveForeignMessages(): ForeignMessageRecord[] {
   return rows(`SELECT * FROM foreign_messages WHERE status IN ${LIVE} ORDER BY arrived_at, id`);
 }
 
-/** The last ones that ended, newest first. */
+/** The last ones that ended, newest first. Without those that went out at once, which nobody decided. */
 export function listEndedForeignMessages(limit: number): ForeignMessageRecord[] {
-  return rows(`SELECT * FROM foreign_messages WHERE status NOT IN ${LIVE} ORDER BY ended_at DESC, id LIMIT ?`, limit);
+  return rows(`SELECT * FROM foreign_messages WHERE status NOT IN ${LIVE} AND json_extract(context, '$.atOnce') IS NULL ORDER BY ended_at DESC, id LIMIT ?`, limit);
+}
+
+/** How many messages of one conversation went out at once since `sinceMs`, or are being sent (PAN-8465). */
+export function countAtOnceMessages(conversation: string, sinceMs: number): number {
+  return database().prepare(`
+    SELECT COUNT(*) AS n FROM foreign_messages WHERE json_extract(context, '$.atOnce.conversation') = ?
+      AND (status = 'sending' OR (status = 'sent' AND ended_at > ?))
+  `).get<{ n: number }>(conversation, sinceMs)?.n ?? 0;
 }
 
 /** Everything of one writer at one door, as it arrived (PAN-7885). */

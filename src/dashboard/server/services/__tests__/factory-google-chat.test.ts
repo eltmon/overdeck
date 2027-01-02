@@ -1352,6 +1352,14 @@ describe("the owner's first mention in a space (PAN-7895)", () => {
   });
 });
 
+describe('a post that failed (PAN-8465)', () => {
+  it('is tried again after a passing failure, because the same post has the same id', () => {
+    const { mayRepeat } = open().door!;
+    const reasons = ['try_later', 'timeout', 'upstream_unavailable', 'offline', 'unknown_message', 'upload_unanswered'] as const;
+    expect(reasons.filter((reason) => mayRepeat!(new GoogleChatPostError(reason), 'text'))).toEqual(['try_later', 'timeout', 'upstream_unavailable', 'offline']);
+  });
+});
+
 describe('startGoogleChatDelegation', () => {
   afterEach(() => {
     vi.useRealTimers();

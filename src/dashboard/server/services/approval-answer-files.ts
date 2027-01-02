@@ -38,6 +38,8 @@ export interface KeptAnswer {
   /** Its text, or a file that was left out, had something that looks like a secret (PAN-8410). */
   readonly secret?: true;
   readonly files?: ForeignMessageRecord['context']['answerFiles'];
+  /** The conversation that wrote it (PAN-8465). */
+  readonly conversation?: string;
 }
 
 export interface AnswerFile {
