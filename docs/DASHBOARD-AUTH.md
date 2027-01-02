@@ -1908,6 +1908,25 @@ uses `hasFunnelHeader`. Then:
 The gate keys on the Funnel marker, never on `X-Forwarded-*`, because Traefik
 and Tailscale Serve add those for legitimate local and tailnet visitors too.
 
+**Opening and closing the address (PAN-8471).** `src/lib/tailscale/funnel.ts` is
+the one owner of port 8443, which bots (`/mcp`, `/.well-known`, `/oauth`) and
+triggers (`/hooks`) share. `POST /api/tailscale/funnel` with
+`{ surface: "bots" | "triggers", open: boolean }` answers **403** to every
+credential but the root session, the internal token included: agents on this host
+can read that token. `GET` reports the state to any admin credential. The rules:
+
+- a mount is ours only when it proxies the same path of this dashboard's port.
+  Anything else on 8443, a `tailscale` command that still runs in a terminal
+  included, is foreign. Funnel is allowed for a whole port, so opening beside a
+  foreign handler would publish it: the call is refused and names it, and Overdeck
+  never changes it;
+- opening trusts `https://<MagicDNS name>` first, which by itself makes token
+  sign-in necessary, then adds the missing mounts, reads the port again, and for
+  bots turns on `mcp.public.enabled` last. A failure takes back the mounts that
+  the call added;
+- closing bots turns `mcp.public.enabled` off first, unless the overdeck.ai relay
+  uses it, and then removes only the mounts of that surface.
+
 **Public MCP (PAN-4947).** With `mcp.public.enabled` on, rule 0 also admits the
 ten `METHOD path` pairs in `PUBLIC_MCP_SURFACES` (`src/lib/mcp/public-mcp.ts`):
 `POST /mcp`, the three `/.well-known` OAuth documents, the five
@@ -1938,7 +1957,10 @@ stay 404. The switch is read from the operator's global `config.yaml` only
 - `GET`/`PUT /api/mcp/public` (`routes/mcp-public.ts`, internal token or root
   session only) report and set the switch, with the Funnel commands, the
   public `/mcp` URL and the per-client `usage` view from `public-mcp-usage.ts`
-  (PAN-6731).
+  (PAN-6731). Turning the switch off also removes the Funnel mounts of Public
+  MCP, so an internal caller that turns it on again cannot reopen an old address.
+- `GET`/`POST /api/tailscale/funnel` report, open and close the address (see
+  "Opening and closing the address" above).
 - `GET`/`PUT /api/mcp/relay` (`routes/mcp-relay.ts`, internal token or root
   session only, primary dashboard only) report and set the overdeck.ai relay
   switch; enabling claims the relay hostname from the account service. They also

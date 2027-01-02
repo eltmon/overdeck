@@ -20,7 +20,11 @@
  *   call, whatever the result: the origin may be on disk even when Serve or
  *   its self-check failed later.
  *
- * The POST routes change this machine, so only the root session and the
+ * - `GET /api/tailscale/funnel` tells which public addresses on port 8443 are open (`readFunnelStatus`, PAN-8471).
+ * - `POST /api/tailscale/funnel` with `{ surface: 'bots' | 'triggers', open: boolean }` opens or closes one. Only the root
+ *   session may call it: agents on this machine can read the internal token.
+ *
+ * The other POST routes change this machine, so only the root session and the
  * internal token may call them (D-4); a paired device or a scoped token gets
  * 403.
  *
@@ -33,6 +37,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
+import { closeFunnel, openFunnel, readFunnelStatus } from '../../../lib/tailscale/funnel.js';
 import { operatorCommand, resolveInstallPlan, USERSPACE_MODE_AVAILABLE } from '../../../lib/tailscale/installer.js';
 import { startTailscaleLogin } from '../../../lib/tailscale/login.js';
 import { discoverTailnetPeers } from '../../../lib/tailscale/peers.js';
@@ -40,10 +45,12 @@ import { enableTailscaleServe } from '../../../lib/tailscale/serve.js';
 import { readTailscaleState } from '../../../lib/tailscale/state.js';
 import { installUserspaceTailscale, restartUserspaceDaemon } from '../../../lib/tailscale/userspace.js';
 import { jsonResponse } from '../http-helpers.js';
+import { applyMcpRelayConfig } from '../services/mcp-relay-service.js';
 import {
   rejectUnauthorizedDashboardRequest,
   rejectUnsafeDashboardMutationRequest,
   resolveDashboardCredential,
+  resolveRequestCredential,
 } from './dashboard-auth.js';
 import { getTrustedOrigins, invalidateTrustedOriginsCache, type HeaderMap } from './origin-validation.js';
 
@@ -195,10 +202,67 @@ const tailscaleServeRoute = HttpRouter.add(
   }),
 );
 
+const tailscaleFunnelStatusRoute = HttpRouter.add(
+  'GET',
+  '/api/tailscale/funnel',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const authError = rejectUnauthorizedDashboardRequest(request);
+    if (authError) return noStore(authError);
+    return noStore(jsonResponse(yield* Effect.promise(() => readFunnelStatus())));
+  }),
+);
+
+function parseFunnelBody(text: string): { surface: 'bots' | 'triggers'; open: boolean } | null {
+  try {
+    const { surface, open } = JSON.parse(text) as { surface?: unknown; open?: unknown };
+    return (surface === 'bots' || surface === 'triggers') && typeof open === 'boolean' ? { surface, open } : null;
+  } catch {
+    return null;
+  }
+}
+
+const tailscaleFunnelRoute = HttpRouter.add(
+  'POST',
+  '/api/tailscale/funnel',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const authError = rejectUnsafeDashboardMutationRequest(request);
+    if (authError) return noStore(authError);
+    if (resolveRequestCredential(request)?.kind !== 'root-session') {
+      return noStore(jsonResponse({ error: 'Only a browser on this machine can open or close this address.' }, { status: 403 }));
+    }
+    const body = parseFunnelBody(yield* request.text);
+    if (!body) return noStore(jsonResponse({ error: "body must be { surface: 'bots' | 'triggers', open: boolean }" }, { status: 400 }));
+    const { surface, open } = body;
+    const result = yield* Effect.result(Effect.tryPromise({
+      try: () => (open ? openFunnel(surface, { alreadyTrusted: getTrustedOrigins() }) : closeFunnel(surface)),
+      catch: errorText,
+    }));
+    invalidateTrustedOriginsCache();
+    if (surface === 'bots') {
+      yield* Effect.promise(() => applyMcpRelayConfig().catch(() => {
+        console.warn('[mcp-relay] apply failed');
+        return false;
+      }));
+    }
+    if (Result.isFailure(result)) return noStore(jsonResponse({ error: result.failure }, { status: 500 }));
+    const funnel = result.success;
+    if (!funnel.ok) return noStore(jsonResponse(funnel, { status: 409 }));
+    if (funnel.changed) {
+      const message = `${open ? 'Opened' : 'Closed'} the public address for ${surface}${funnel.status.host ? ` at https://${funnel.status.host}:8443` : ''}`;
+      emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'feed', message, details: '{}' });
+    }
+    return noStore(jsonResponse(funnel));
+  }),
+);
+
 export const tailscaleRouteLayer = Layer.mergeAll(
   tailscaleStatusRoute,
   tailscalePeersRoute,
   tailscaleUserspaceRoute,
   tailscaleLoginRoute,
   tailscaleServeRoute,
+  tailscaleFunnelStatusRoute,
+  tailscaleFunnelRoute,
 );

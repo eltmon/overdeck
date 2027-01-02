@@ -3,7 +3,7 @@
  * The switch is `mcp.public.enabled` in the operator's global config.yaml only (a
  * project .pan.yaml can never turn it on). The gate reads it on every Funnel request,
  * so the value is cached until `invalidatePublicMcpConfig()`; a missing or broken
- * file reads as off. Overdeck prints the Funnel commands.
+ * file reads as off. Settings runs the Funnel commands (`tailscale/funnel.ts`, PAN-8471).
  *
  * PAN-5492 W-1: the cache holds the whole `mcp.public` block, relay switch and hostname
  * included, and `isPublicIngressOpen` is the one admission rule for Funnel and relay.
@@ -27,7 +27,7 @@ import {
   type SharedAutoApproveLevel,
 } from '../config-yaml/mcp-config.js';
 import { getOverdeckHome } from '../paths.js';
-import { TRIGGER_FUNNEL_PORT, triggerDashboardPort } from '../triggers/setup.js';
+import { funnelMountArgs, funnelMountOffArgs, TRIGGER_FUNNEL_PORT, triggerDashboardPort } from '../triggers/setup.js';
 
 export const PUBLIC_MCP_FUNNEL_PORT = TRIGGER_FUNNEL_PORT; // 8443, shared with /hooks
 export const PUBLIC_MCP_MOUNTS = ['/mcp', '/.well-known', '/oauth'] as const;
@@ -128,11 +128,9 @@ export function invalidatePublicMcpConfig(): void {
 
 /** D-10: the three Funnel mounts that publish the public surfaces on port 8443. */
 export function publicMcpFunnelCommands(port = triggerDashboardPort()): string[] {
-  return PUBLIC_MCP_MOUNTS.map(
-    (mount) => `tailscale funnel --bg --https=${PUBLIC_MCP_FUNNEL_PORT} --set-path=${mount} http://127.0.0.1:${port}${mount}`,
-  );
+  return PUBLIC_MCP_MOUNTS.map((mount) => ['tailscale', ...funnelMountArgs(mount, port)].join(' '));
 }
 
 export function publicMcpFunnelOffCommands(): string[] {
-  return PUBLIC_MCP_MOUNTS.map((mount) => `tailscale funnel --https=${PUBLIC_MCP_FUNNEL_PORT} --set-path=${mount} off`);
+  return PUBLIC_MCP_MOUNTS.map((mount) => ['tailscale', ...funnelMountOffArgs(mount)].join(' '));
 }

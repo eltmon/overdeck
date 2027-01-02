@@ -1033,6 +1033,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/tailscale/userspace',             kind: 'http', disposition: 'WRITE',       door: 'lib/tailscale/userspace.installUserspaceTailscale / restartUserspaceDaemon (PAN-1254)' },
   { surface: 'POST /api/tailscale/login',                 kind: 'http', disposition: 'WRITE',       door: 'lib/tailscale/login.startTailscaleLogin (PAN-1254)' },
   { surface: 'POST /api/tailscale/serve',                 kind: 'http', disposition: 'WRITE',       door: 'lib/tailscale/serve.enableTailscaleServe (PAN-1254)' },
+  { surface: 'GET /api/tailscale/funnel',                 kind: 'http', disposition: 'AGGREGATE',   door: 'lib/tailscale/funnel.readFunnelStatus (PAN-8471)' },
+  { surface: 'POST /api/tailscale/funnel',                kind: 'http', disposition: 'WRITE',       door: 'lib/tailscale/funnel.openFunnel / closeFunnel (PAN-8471)' },
   { surface: 'GET /api/access-tokens',                    kind: 'http', disposition: 'READ',        door: 'access-tokens.listAccessTokens (kind token)' },
   { surface: 'POST /api/access-tokens',                   kind: 'http', disposition: 'WRITE',       door: 'access-tokens.createAccessToken (kind token)' },
   { surface: 'DELETE /api/access-tokens/:id',             kind: 'http', disposition: 'WRITE',       door: 'access-tokens.revokeAccessToken' },

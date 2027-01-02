@@ -4,7 +4,7 @@
  *
  * - The Funnel command: Tailscale Funnel on port 8443, mounted at `/hooks`
  *   only, so a dashboard served by Tailscale Serve on 443 stays private.
- *   Overdeck prints this command.
+ *   Settings runs it (`tailscale/funnel.ts`, PAN-8471).
  * - The Funnel base URL: `https://<host>:8443` when a trusted origin's host
  *   ends in `.ts.net`, else null (callers show the placeholder).
  * - Target resolution: a conversation is accepted by name or numeric id and
@@ -24,6 +24,8 @@ import type { JiraActor } from '../tracker/jira.js';
 import { listTriggers, type JiraTriggerTarget, type TriggerTarget } from './store.js';
 
 export const TRIGGER_FUNNEL_PORT = 8443;
+/** The paths of port 8443 that triggers need. */
+export const TRIGGER_MOUNTS = ['/hooks'] as const;
 export const TRIGGER_FUNNEL_PLACEHOLDER_BASE = `https://<machine>.<tailnet>.ts.net:${TRIGGER_FUNNEL_PORT}`;
 
 /** The dashboard API port, resolved the way the server resolves it. */
@@ -32,12 +34,21 @@ export function triggerDashboardPort(): number {
   return Number.isNaN(port) ? 3011 : port;
 }
 
+/** Arguments that publish one path of this dashboard on port 8443. `tailscale/funnel.ts` runs them. */
+export function funnelMountArgs(mount: string, port: number): string[] {
+  return ['funnel', '--bg', `--https=${TRIGGER_FUNNEL_PORT}`, `--set-path=${mount}`, `http://127.0.0.1:${port}${mount}`];
+}
+
+export function funnelMountOffArgs(mount: string): string[] {
+  return ['funnel', `--https=${TRIGGER_FUNNEL_PORT}`, `--set-path=${mount}`, 'off'];
+}
+
 export function triggerFunnelCommand(port = triggerDashboardPort()): string {
-  return `tailscale funnel --bg --https=${TRIGGER_FUNNEL_PORT} --set-path=/hooks http://127.0.0.1:${port}/hooks`;
+  return ['tailscale', ...funnelMountArgs(TRIGGER_MOUNTS[0], port)].join(' ');
 }
 
 export function triggerFunnelOffCommand(): string {
-  return `tailscale funnel --https=${TRIGGER_FUNNEL_PORT} --set-path=/hooks off`;
+  return ['tailscale', ...funnelMountOffArgs(TRIGGER_MOUNTS[0])].join(' ');
 }
 
 /** `https://<host>:8443` for the first trusted origin on a `.ts.net` host, else null. */
