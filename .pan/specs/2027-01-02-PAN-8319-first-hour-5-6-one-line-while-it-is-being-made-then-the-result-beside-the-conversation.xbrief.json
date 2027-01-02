@@ -1,0 +1,1008 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T02:03:59Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8319: First hour 5/6: one line while it is being made, then the result beside the conversation",
+    "updated": "2027-01-02T02:04:14.938Z"
+  },
+  "plan": {
+    "id": "pan-8319",
+    "title": "First hour 5/6: one line while it is being made, then the result beside the conversation",
+    "status": "proposed",
+    "uid": "38f2c0be-f746-4e0a-9db8-4886edb82596",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-02T02:03:59Z",
+    "updated": "2027-01-02T02:04:14.938Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8319",
+        "label": "PAN-8319",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "home",
+      "first-hour",
+      "conversation",
+      "browser"
+    ],
+    "narratives": {
+      "Problem": "After the first message a person who has never used Overdeck lands in the full dashboard and has to find out alone what the AI made and where it is.",
+      "Proposal": "The conversation keeps the first screen's simple view, shows one line while the AI works, and then shows the finished page beside the conversation in the existing viewer, closed in its own folder.",
+      "NonGoals": "- The list \"Made so far\" on Home and its pictures (PAN-8320)\n- A new viewer, a new sandbox or an iframe that Overdeck's own address serves\n- Sound in the viewer\n- The page /m and the phone app\n- Linked, vault and project conversations, and conversations from the full view\n- Pictures or files in the box of a change\n- A button that stops the AI in this view\n- Asking for the administrator password of the browser engine\n- A setting, a flag or a database column\n- Higher rows in scripts/file-size-allowlist.txt\n- Release 0.104.0"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The existing viewer stands beside the conversation; nothing else is built for showing.",
+        "rationale": "BrowserStreamView needs only a tab id and is used outside the Browser pane already (PRD D-1)."
+      },
+      {
+        "summary": "The simple page is for conversations that began in the simple view, not for every thing folder.",
+        "rationale": "On Windows other conversations get such folders too (PRD D-2)."
+      },
+      {
+        "summary": "A result may not leave its folder even after a click; its links work only in the person's own browser.",
+        "rationale": "Documents allow one exit for each click, and a player clicks all the time (PRD D-6)."
+      },
+      {
+        "summary": "allow-forms joins the sandbox list of all documents.",
+        "rationale": "Without it submit does not fire, so a made quiz looks broken; form-action 'self' still confines it (PRD D-7)."
+      },
+      {
+        "summary": "In the person's own browser the page is not confined by Overdeck.",
+        "rationale": "The issue asks for that fallback; a file:// page cannot read or change anything at Overdeck (PRD D-8)."
+      },
+      {
+        "summary": "Play sends Enter to the game, and the AI is told that a game waits for Enter or a click.",
+        "rationale": "One press must start the game, as in the mockup (PRD D-9)."
+      },
+      {
+        "summary": "The download of the viewer starts after the first start of a simple conversation has finished, on all systems.",
+        "rationale": "All parts of the first answer are there then, and the rules for costly connections stay (PRD D-11)."
+      },
+      {
+        "summary": "\"Show details\" is a plain list and not today's timeline.",
+        "rationale": "The timeline is full of commands, which this view must not show (PRD D-14)."
+      },
+      {
+        "summary": "A permission request shows the command it asks for.",
+        "rationale": "A person must see what they allow; this is more important than the rule on words (PRD D-17)."
+      },
+      {
+        "summary": "The suggestions of \"Change something\" are general words.",
+        "rationale": "Those of the mockup fit only its example (PRD D-18)."
+      },
+      {
+        "summary": "\"Try again\" sends the last message again, and two equal messages without an answer show as one.",
+        "rationale": "A restarted session alone would wait for a message (PRD D-16)."
+      },
+      {
+        "summary": "When the words name no game and no page, the screen says \"Making it…\", \"It is ready.\" and \"Open\".",
+        "rationale": "A wish in another language must not get a wrong word (PRD D-4)."
+      },
+      {
+        "summary": "The page /m stays as it is; the phone state is the normal page at 390 px.",
+        "rationale": "The issue names the conversation page of step 1, and /m has its own view (PRD FR-1)."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The routes, the page and the trials only work together, and the issue is already step 5 of 6 of its epic. Many of the files are single rows in route lists, their contract tests, and pages of documentation.",
+      "expectedBehaviors": [
+        {
+          "id": "one-line",
+          "expected": "While the AI works the person sees their sentence, one line and a closed \"Show details\"",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "While it works: their sentence and one line, \"Making your game…\". \"Show details\" opens what happens."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "simple-page",
+            "criterion": "simple-page.ac1"
+          }
+        },
+        {
+          "id": "ready",
+          "expected": "When it is done the thing stands beside the conversation with its sentences and buttons",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the thing itself beside the conversation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "simple-page",
+            "criterion": "simple-page.ac2"
+          }
+        },
+        {
+          "id": "change",
+          "expected": "A change shows up in the same place",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The box below asks \"What should be different?\", and a change shows up in the same place."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "simple-page",
+            "criterion": "simple-page.ac3"
+          }
+        },
+        {
+          "id": "phone",
+          "expected": "On a phone the result stands below the conversation",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "On a phone the result stands below the conversation."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "journeys",
+            "criterion": "journeys.ac4"
+          }
+        },
+        {
+          "id": "nothing-lost",
+          "expected": "After \"Show everything\" the same conversation looks as today, and no message is lost",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "After \"Show everything\", the same conversation looks as today. No message is lost in either."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "simple-page",
+            "criterion": "simple-page.ac4"
+          }
+        },
+        {
+          "id": "told",
+          "expected": "The AI makes a page complete in itself and asks for no command, in these conversations only",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "never ask the person to run a command"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ai-instruction",
+            "criterion": "ai-instruction.ac1"
+          }
+        },
+        {
+          "id": "no-page",
+          "expected": "Without an index.html the person sees the answer and \"Show the files\"",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the person sees the answer and \"Show the files\", and no empty place"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "simple-page",
+            "criterion": "simple-page.ac5"
+          }
+        },
+        {
+          "id": "own-folder-only",
+          "expected": "A made page reaches neither Overdeck, nor files outside its folder, nor the internet",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A made page that calls Overdeck's address, reads a file outside its folder or loads from the internet is refused"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "journeys",
+            "criterion": "journeys.ac2"
+          }
+        },
+        {
+          "id": "late-viewer",
+          "expected": "The viewer is downloaded after the needed parts, and without it Play opens the person's own browser",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "While it is missing or cannot run, \"Play\" opens the page in the person's own browser"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "journeys",
+            "criterion": "journeys.ac3"
+          }
+        },
+        {
+          "id": "question",
+          "expected": "A question of the AI stands in the conversation with its answers",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A question of the AI shows as a question with its answers, not as a window of its own."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "questions-failures",
+            "criterion": "questions-failures.ac1"
+          }
+        },
+        {
+          "id": "failure",
+          "expected": "A failure says that the message is saved and offers \"Try again\"",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "This did not work, and it is not your fault. Your message is saved."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "questions-failures",
+            "criterion": "questions-failures.ac3"
+          }
+        },
+        {
+          "id": "proof",
+          "expected": "The whole way runs in CI on Windows and Linux",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the whole way runs in CI on Windows and Linux: message, working, ready, play, change, changed result"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "windows-trial",
+            "criterion": "windows-trial.ac1"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "thing result",
+          "owner": "journeys",
+          "check": "The page, driven by the real routes and the real viewer, shows the title, the live page and the changed version of a game that a stand-in account wrote"
+        },
+        {
+          "interface": "viewer download",
+          "owner": "windows-trial",
+          "check": "In the packed app the viewer is missing at the first message, its download starts after that message has gone out, and the result opens in it"
+        }
+      ],
+      "canonicalFilename": "2027-01-02-PAN-8319-first-hour-5-6-one-line-while-it-is-being-made-then-the-result-beside-the-conversation.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "result-server",
+        "title": "The server finds the page of a thing and shows it in the viewer, closed in its folder",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T02:03:59Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8319",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "simple-page",
+            "journeys",
+            "windows-trial"
+          ],
+          "files_scope": [
+            "packages/contracts/src/thing-result.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/thing-result.test.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/lib/overdeck/thing-folder.ts",
+            "src/lib/overdeck/thing-result.ts",
+            "src/lib/overdeck/__tests__/thing-result.test.ts",
+            "src/lib/browser/documents/document-grants.ts",
+            "src/lib/browser/documents/document-address.ts",
+            "src/lib/browser/documents/document-exit.ts",
+            "src/lib/browser/documents/document-route.ts",
+            "src/lib/browser/documents/document-reader.ts",
+            "src/lib/browser/__tests__/document-route.test.ts",
+            "src/lib/browser/__tests__/document-address.test.ts",
+            "src/lib/browser/__tests__/document-reader.test.ts",
+            "src/dashboard/server/services/thing-result-tab.ts",
+            "src/dashboard/server/services/__tests__/thing-result-tab.test.ts",
+            "src/dashboard/server/routes/conversation-result.ts",
+            "src/dashboard/server/routes/conversation-files.ts",
+            "src/dashboard/server/routes/__tests__/conversation-result.test.ts",
+            "src/dashboard/server/routes/__tests__/origin-validation.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/isolated-agent-fence.ts",
+            "src/dashboard/server/link-fence.ts",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/thing-result.test.ts src/lib/overdeck/__tests__/thing-result.test.ts src/dashboard/server/services/__tests__/thing-result-tab.test.ts src/dashboard/server/routes/__tests__/conversation-result.test.ts src/dashboard/server/routes/__tests__/conversation-files.test.ts src/dashboard/server/routes/__tests__/origin-validation.test.ts",
+            "npx vitest run src/lib/browser/__tests__/document-route.test.ts src/lib/browser/__tests__/document-address.test.ts src/lib/browser/__tests__/document-reader.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/engine-connections.slow.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "the connection test of PAN-8201 passes",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "interfaces": [
+            {
+              "name": "thing result",
+              "expects": "GET /api/conversations/:name/result answers ThingResult of packages/contracts/src/thing-result.ts or 404 for a conversation that is not a simple thing; POST …/result/tab answers { tabId }; POST …/result/open answers 204 or 409"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8319.md: add the shared type, the reader, the grant that stays, the tab service and the three routes."
+        },
+        "items": [
+          {
+            "id": "result-server.ac1",
+            "title": "Given a simple thing with an index.html, when GET /api/conversations/:name/result is called, then it returns the kind, the title from the file, a version and the state of the viewer, and no path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "result-server.ac2",
+            "title": "Given a thing of the full view, a linked conversation or an index.html that is a link to another place, when the result is asked for, then the route returns 404 for the first two and page null for the third",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "result-server.ac3",
+            "title": "Given a page whose grant stays, when its script sets location.href within two seconds after a click of the person, then the tab keeps the page; a document without the mark leaves as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "result-server.ac4",
+            "title": "Given two calls of POST …/result/tab at once, when they end, then both return the same tab, which is hidden, incognito and streamed; after a change of the files the next call reloads it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "result-server.ac5",
+            "title": "Given a caller who does not sit at this computer, or a request with Origin null, when POST …/result/open is called, then it is rejected and no program starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ai-instruction",
+        "title": "The AI is told to make one page that opens by itself",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T02:03:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8319",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/context-layers/simple-thing.ts",
+            "src/lib/context-layers/materialize.ts",
+            "src/lib/context-layers/__tests__/simple-thing.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/context-layers/__tests__/simple-thing.test.ts tests/unit/lib/context-layers/launch-sources-tools-block.test.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8319.md: add the section to the launch context of the folders of simple things."
+        },
+        "items": [
+          {
+            "id": "ai-instruction.ac1",
+            "title": "Given the folder of a conversation that began in the simple view, when the launch context is rendered for claude-code, codex and antigravity, then each contains the section \"What to make here\" exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ai-instruction.ac2",
+            "title": "Given a thing folder of a conversation from the full view, a project folder or the home folder, when the launch context is rendered, then it contains no such section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewer-download",
+        "title": "The viewer is downloaded after the parts that the first answer needs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T02:03:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8319",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/viewer-download.ts",
+            "src/dashboard/server/services/__tests__/viewer-download.test.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/services/kept-start-service.ts",
+            "src/lib/overdeck/kept-start-driver.ts",
+            "src/lib/overdeck/__tests__/kept-start-driver.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/viewer-download.test.ts src/lib/overdeck/__tests__/kept-start-driver.test.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "viewer download",
+              "expects": "startAtBoot of the engine installer runs once after the first start of a conversation from the simple view has finished, and not at boot before that while the view is simple and nothing was answered"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8319.md: move the automatic download behind the first finished start while the view is simple."
+        },
+        "items": [
+          {
+            "id": "viewer-download.ac1",
+            "title": "Given the simple view without an answered conversation, when the desktop app's server boots, then no download of the viewer starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-download.ac2",
+            "title": "Given that state, when the first message of a conversation from the simple view has gone out, then exactly one download starts, on a server without the desktop app too",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-download.ac3",
+            "title": "Given a connection that costs money, root or OVERDECK_PUBLIC_LINK_ONLY=1, when that start has finished, then the download is held or does not start, as today at boot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-download.ac4",
+            "title": "Given the full view or an answered conversation, when the desktop app's server boots without the viewer, then the download starts as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "simple-page",
+        "title": "The conversation in the simple view: one line, then the result beside it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T02:03:59Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8319",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "questions-failures",
+            "journeys"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/AppRoutes.tsx",
+            "src/dashboard/frontend/src/App/useSimpleConversation.ts",
+            "src/dashboard/frontend/src/App/__tests__/useSimpleConversation.test.tsx",
+            "src/dashboard/frontend/src/components/home/simple/conversationPhase.ts",
+            "src/dashboard/frontend/src/components/home/simple/SimpleConversation.tsx",
+            "src/dashboard/frontend/src/components/home/simple/WorkSteps.tsx",
+            "src/dashboard/frontend/src/components/home/simple/ChangeBox.tsx",
+            "src/dashboard/frontend/src/components/home/simple/ThingResult.tsx",
+            "src/dashboard/frontend/src/components/home/simple/useThingResult.ts",
+            "src/dashboard/frontend/src/components/home/simple/SimpleHome.tsx",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/conversationPhase.test.ts",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/SimpleConversation.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App/__tests__/useSimpleConversation.test.tsx src/components/home/simple/__tests__/conversationPhase.test.ts src/components/home/simple/__tests__/SimpleConversation.test.tsx src/components/home/simple/__tests__/SimpleHome.test.tsx"
+          ],
+          "expected_outputs": [
+            "the four test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "thing result",
+              "expects": "GET /api/conversations/:name/result answers ThingResult of packages/contracts/src/thing-result.ts or 404 for a conversation that is not a simple thing; POST …/result/tab answers { tabId }; POST …/result/open answers 204 or 409"
+            }
+          ],
+          "owns": [
+            "layout, phases and result column of the simple conversation"
+          ],
+          "excludes": [
+            "SimpleQuestion.tsx and SimpleFailure.tsx"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8319.md: hold the frame for these conversations and show working, ready, play, change and files."
+        },
+        "items": [
+          {
+            "id": "simple-page.ac1",
+            "title": "Given a wish for a game in the simple view, when the AI works, then the page renders the person's sentence, \"Making your game…\" and a closed \"Show details\", and none of the dashboard's frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "simple-page.ac2",
+            "title": "Given a finished turn with an index.html, when the page shows it, then it renders \"Your game is ready.\", the AI's sentences, the title, the frame and the buttons Play, Change something and Show the files",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "simple-page.ac3",
+            "title": "Given a change was sent from the box, when it is made, then the page shows \"Changing it…\" with the old result in place, and afterwards the new version in the same frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "simple-page.ac4",
+            "title": "Given \"Show everything\" is pressed, when the same address shows again, then it renders today's page with every message; a conversation that is not a simple thing always renders it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "simple-page.ac5",
+            "title": "Given an answer without a page or a viewer that is missing, when the turn ends, then the page shows the answer with \"Show the files\" and no result column, or the result with a sentence and a Play that opens the person's own browser",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "questions-failures",
+        "title": "Questions and failures stand in the same place",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T02:03:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8319",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/simple/SimpleQuestion.tsx",
+            "src/dashboard/frontend/src/components/home/simple/SimpleFailure.tsx",
+            "src/dashboard/frontend/src/components/home/simple/SimpleConversation.tsx",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/SimpleQuestion.test.tsx",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/SimpleFailure.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/simple/__tests__/SimpleQuestion.test.tsx src/components/home/simple/__tests__/SimpleFailure.test.tsx"
+          ],
+          "expected_outputs": [
+            "both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1"
+          ],
+          "owns": [
+            "SimpleQuestion.tsx and SimpleFailure.tsx"
+          ],
+          "excludes": [
+            "layout, phases and result column of the simple conversation"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8319.md: add the question and the failure state to the simple conversation."
+        },
+        "items": [
+          {
+            "id": "questions-failures.ac1",
+            "title": "Given the AI asks a question with answers, when the page shows it, then the question and its answers render in the conversation, no dialog opens, and the chosen answer is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "questions-failures.ac2",
+            "title": "Given a permission request, when the page shows it, then it renders what is asked for before the buttons; a request of an unknown kind renders the button \"Show everything\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "questions-failures.ac3",
+            "title": "Given a turn that failed or a session that ended without an answer, when the page shows it, then it renders \"This did not work, and it is not your fault. Your message is saved.\" and \"Try again\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "questions-failures.ac4",
+            "title": "Given \"Try again\" is pressed, when the session is dead, then the session is resumed and the last message is sent once; when it lives, then only the message is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "journeys",
+        "title": "The whole way in CI on Linux, the refusals, and the pictures",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T02:03:59Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-8319",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/stand-in-accounts.ts",
+            "src/dashboard/frontend/tests/pan-8319-result.spec.ts",
+            "src/dashboard/frontend/tests/pan-8319-pictures.spec.ts",
+            "docs/design/pan-8158/step-5/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8319-result.spec.ts tests/pan-8318-own-folder.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8319-pictures.spec.ts",
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts"
+          ],
+          "expected_outputs": [
+            "the specs pass in an isolated browser",
+            "the pictures exist at 1440 and 390 px"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-7",
+            "FR-8",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "thing result",
+              "expects": "GET /api/conversations/:name/result answers ThingResult of packages/contracts/src/thing-result.ts or 404 for a conversation that is not a simple thing; POST …/result/tab answers { tabId }; POST …/result/open answers 204 or 409"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8319.md: teach the stand-ins to make a game, and prove the way with the real viewer."
+        },
+        "items": [
+          {
+            "id": "journeys.ac1",
+            "title": "Given a stand-in account and a Playwright run with its own browser, HOME and OVERDECK_HOME, when a person asks for a game, then the spec observes working, ready, play (the live title becomes Playing), a change and the changed result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journeys.ac2",
+            "title": "Given a made page that calls Overdeck's address, reads a file outside its folder and loads from another server, each with fetch, with a picture and by leaving after a click, when it runs in the viewer, then every try is refused and the servers count no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journeys.ac3",
+            "title": "Given a server without the viewer, when Play is pressed, then the page opens as a file:// address in the person's own browser and no download starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journeys.ac4",
+            "title": "Given the states working, ready, playing, changed with files, a web page, no page, question, failure and no viewer, when the picture spec runs at 1440 and 390 px, then it creates one picture of each, without cut or overlapping texts and without a word that NFR-1 forbids",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "windows-trial",
+        "title": "The whole way in the packed app on Windows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T02:03:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8319",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/windows/stand-in-api.mjs",
+            "scripts/windows/first-conversation.mjs",
+            ".github/workflows/windows-conversation.yml",
+            "docs/WINDOWS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check scripts/windows/first-conversation.mjs",
+            "node --check scripts/windows/stand-in-api.mjs",
+            "gh workflow run windows-conversation.yml --ref feature/pan-8319",
+            "pan ci wait feature/pan-8319 --timeout 90m"
+          ],
+          "expected_outputs": [
+            "both files parse",
+            "the run of Windows conversation is green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "FR-8"
+          ],
+          "interfaces": [
+            {
+              "name": "thing result",
+              "expects": "GET /api/conversations/:name/result answers ThingResult of packages/contracts/src/thing-result.ts or 404 for a conversation that is not a simple thing; POST …/result/tab answers { tabId }; POST …/result/open answers 204 or 409"
+            },
+            {
+              "name": "viewer download",
+              "expects": "startAtBoot of the engine installer runs once after the first start of a conversation from the simple view has finished, and not at boot before that while the view is simple and nothing was answered"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8319.md: extend the trial with the game, the viewer, play and the change."
+        },
+        "items": [
+          {
+            "id": "windows-trial.ac1",
+            "title": "Given the packed app on a Windows runner, when the trial asks for a game, then it observes working, the result with its title, a tab of the viewer, the title Playing after Enter, and a new version in the same tab after a change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-trial.ac2",
+            "title": "Given the same run, when the trial opens the result in the person's own browser, then the route returns 204 and a browser starts with the file:/// address",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-trial.ac3",
+            "title": "Given a change of the new server files or of the document code on main, when it is pushed, then the workflow starts, and it ends within its time limit with the download of the viewer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The documentation, the picture page, and a game and a web page with a real account",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T02:03:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8319",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "features/conversations.mdx",
+            "quickstart.mdx",
+            "configuration/browser.mdx",
+            "features/browser.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "docs/design/pan-8158/step-5/README.md",
+            "docs/design/pan-8158/step-5/*.png",
+            "changelog.d/pan-8319.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-8319.md: describe what the person sees and what holds where, and try it with a real account."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given features/dashboard-views.mdx, when a person reads it, then it names the states of the page, where the files are, and that the page in the frame makes no sound",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given docs/BROWSER-ARCHITECTURE.md, when a developer reads it, then it states that a result never leaves its folder in the viewer, and which of these rules do not hold in the person's own browser",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given docs/design/pan-8158/step-5/README.md, when a reviewer opens it, then it shows each picture at 1440 and 390 px next to the mockup's, each difference with its reason, and the list of words that nobody has approved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given a real account on this Linux computer, when one game and one web page are made, then docs/design/pan-8158/step-5/README.md shows a picture of both and a table of system and step with \"tried\" or \"not tried\", and names no account",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "result-server",
+        "to": "ai-instruction",
+        "type": "blocks"
+      },
+      {
+        "from": "result-server",
+        "to": "simple-page",
+        "type": "blocks"
+      },
+      {
+        "from": "simple-page",
+        "to": "questions-failures",
+        "type": "blocks"
+      },
+      {
+        "from": "questions-failures",
+        "to": "journeys",
+        "type": "blocks"
+      },
+      {
+        "from": "result-server",
+        "to": "windows-trial",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-download",
+        "to": "windows-trial",
+        "type": "blocks"
+      },
+      {
+        "from": "journeys",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "windows-trial",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "ai-instruction",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
