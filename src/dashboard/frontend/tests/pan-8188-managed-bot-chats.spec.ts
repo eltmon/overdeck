@@ -60,6 +60,9 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
   test(`${name}: home, side chats, pending and cancel at ${width} px`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width, height: 900 } });
     const page = await context.newPage();
+    // The page asks again every 2 to 5 seconds. Its clock moves there at once where a step waits for that.
+    await page.clock.install();
+    const nextPoll = () => page.clock.fastForward(5_000);
     const isPhone = width < 768;
     const shot = (step: string) => page.screenshot({ path: join(SHOT_DIR, `${width}-${step}.png`) });
     const inbox = page.getByTestId('bot-chats');
@@ -86,6 +89,7 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await page.keyboard.press('Enter');
     await expect(thread.getByRole('heading', { name: 'Check the changelog' })).toBeVisible();
     await drive();
+    await nextPoll();
     await expect(thread.getByText('Waiting for Laptop. It is offline. The message goes out once it is back.')).toBeVisible({ timeout: 15_000 });
     await expect(field).toBeFocused();
     await page.keyboard.type('Drop this one');
@@ -124,6 +128,7 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     } else {
       await list.getByRole('button', { name: 'Home' }).focus();
     }
+    await nextPoll();
     await expect(list.getByRole('button', { name: /^Unread/ })).toBeVisible({ timeout: 15_000 });
     await shot('unread');
     await list.getByRole('button', { name: 'Home' }).focus();
@@ -153,6 +158,7 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await expect(field).toBeVisible();
 
     await context.setOffline(true);
+    await nextPoll();
     await expect(thread.getByText(/^This chat may be old\./)).toBeVisible({ timeout: 20_000 });
     await expect(thread.getByText('The changelog is right.')).toBeVisible();
     await shot('offline');
