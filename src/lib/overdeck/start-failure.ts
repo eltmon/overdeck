@@ -52,7 +52,9 @@ async function readHostErrors(session: string, since: number): Promise<string> {
   return (await stat(file)).mtimeMs >= since - 1_000 ? await readFile(file, 'utf8') : '';
 }
 
-/** What the tool wrote last in the launch that began at `since`; '' when it left nothing. Never throws. */
+const redact = (text: string): string => redactBundleText(text, { kind: 'text', home: homedir() });
+
+/** What the tool wrote last in the launch that began at `since`, without secrets; '' when it left nothing. Never throws. */
 export async function readLaunchOutput(
   session: string,
   since: number,
@@ -61,14 +63,15 @@ export async function readLaunchOutput(
   const none = () => '';
   const errors = await Promise.all([readHostErrors(session, since).catch(none), readCodexErrors(session, since).catch(none)]);
   const text = errors.filter((part) => part.trim()).join('\n') || await readPane(session, MAX_LINES).catch(none);
-  const lines = stripVTControlCharacters(text).split('\n').map((line) => line.trimEnd()).filter(Boolean);
+  // Redacted before it is cut: half a token no longer looks like one.
+  const lines = redact(stripVTControlCharacters(text)).split('\n').map((line) => line.trimEnd()).filter(Boolean);
   return lines.slice(-MAX_LINES).join('\n').slice(-MAX_CHARS);
 }
 
 /** The text for `spawn_error`, without secrets and without the name of the user's folder. */
 export function startFailureText(cause: string, output: string): string {
   const text = output && !cause.includes('Last output:') ? `${cause}\n\n${output}` : cause;
-  return redactBundleText(text, { kind: 'text', home: homedir() });
+  return redact(text);
 }
 
 export interface StartFailure {
@@ -84,10 +87,16 @@ interface Cause {
   readonly final?: true;
 }
 
+/** A module of Overdeck itself: one of its host programs, or one that its own code imports. Not one of the person's hooks. */
+const MISSING_PART = new RegExp([
+  String.raw`Cannot find module '[^'\n]*[\\/]dist[\\/](?:codex-app-server|acp|prime-agent)-host\.js'`,
+  String.raw`Cannot find (?:module|package) '[^'\n]*' imported from [^\n]*(?:@overdeck[\\/]core|Overdeck[\\/]resources)[\\/]dist[\\/]`,
+].join('|'), 'i');
+
 /** The first match wins. */
 const CAUSES: readonly Cause[] = [
   {
-    pattern: /Cannot find (?:module|package) |ERR_MODULE_NOT_FOUND|a part of Overdeck is missing/i,
+    pattern: MISSING_PART,
     says: (tool) => `${tool} did not start, because a part of Overdeck is missing. Install Overdeck again.`,
     final: true,
   },
@@ -100,7 +109,7 @@ const CAUSES: readonly Cause[] = [
     says: (tool) => `${tool} did not start, because the disk is full. Free some space, then try again.`,
   },
   {
-    pattern: /is unsupported; upgrade to|requires .{1,40} or newer/i,
+    pattern: /Codex CLI \S+ is unsupported; upgrade to|(?:requires|needs) (?:Claude Code|Codex CLI) \S+ or newer/i,
     says: (tool) => `${tool} did not start, because it is too old. Update it, then try again.`,
     final: true,
   },

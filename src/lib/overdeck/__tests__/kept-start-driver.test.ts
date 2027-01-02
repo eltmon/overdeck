@@ -399,7 +399,7 @@ describe('a launch that fails', () => {
   });
 
   it('is tried once when another try cannot help, and says why also after a restart of Overdeck', async () => {
-    world.launchError = "Codex exited before readiness.\n\nError: Cannot find module 'codex-app-server-host.js'";
+    world.launchError = "Codex exited before readiness.\n\nError: Cannot find module '/app/dist/codex-app-server-host.js'";
     const { deps } = await drive();
     create();
     await pass(10 * 60_000);

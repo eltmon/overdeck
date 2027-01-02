@@ -31,6 +31,9 @@ describe('explainStartFailure', () => {
   const exited = 'Codex app-server session conv-x exited before readiness.';
   it.each([
     [`${exited}\n\nError: Cannot find module 'C:\\x\\dist\\codex-app-server-host.js'`, 'a part of Overdeck is missing', true],
+    [`${exited}\n\nError [ERR_MODULE_NOT_FOUND]: Cannot find package 'ws' imported from /app/node_modules/@overdeck/core/dist/acp-host.js`, 'a part of Overdeck is missing', true],
+    ["Timed out waiting for Codex.\n\nError: Cannot find module '/home/j/hooks/dist/notify.js'\n  code: 'ERR_MODULE_NOT_FOUND'", 'did not answer in time', false],
+    ['Timed out waiting for Codex.\n\nmy-plugin requires Node.js 24 or newer', 'did not answer in time', false],
     [`${exited}\n\nError loading config.toml: too few unicode value digits`, 'cannot read its settings file', false],
     [`${exited}\n\nError: Codex CLI 0.100.0 is unsupported; upgrade to 0.144.0 or newer.`, 'it is too old', true],
     ['Error: model claude-x requires Claude Code 2.1.255 or newer', 'it is too old', true],
@@ -70,6 +73,14 @@ describe('readLaunchOutput', () => {
 
   it('reads the pane of a tool that draws its own screen', async () => {
     expect(await readLaunchOutput(SESSION, STARTED, async () => 'zsh: killed\n')).toBe('zsh: killed');
+  });
+
+  it('hides a secret that the cut goes through', async () => {
+    const secret = `ghp_${'a1B2'.repeat(9)}`;
+    for (let rest = 1_960; rest < 2_000; rest += 1) {
+      writeStderr(`token ${secret}${' '.repeat(rest - 30)}${'x'.repeat(29)}.`);
+      expect(await readLaunchOutput(SESSION, STARTED, noPane)).not.toMatch(/a1B2/);
+    }
   });
 
   it('keeps the last 20 lines, and answers nothing when there is nothing', async () => {
