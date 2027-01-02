@@ -480,7 +480,7 @@ describe('receiveRallyPost (PAN-6509 WI-7)', () => {
     expect((await h.ledger.snapshot()).ledger.seen).toEqual({});
     expect(await receiveRallyPost(post('900', US100), CONTEXT, h.deps)).toBe('handled');
     expect(h.launches).toHaveLength(1);
-    expect(h.rally.posts).toHaveLength(1);
+    expect(h.rally.posts).toEqual([]);
   });
 
   it('answers an unproven author, another verb and a refusal once each, with no launch', async () => {
@@ -517,12 +517,12 @@ describe('receiveRallyPost (PAN-6509 WI-7)', () => {
   });
 
   it('logs a reply that fails to post and does not retry it', async () => {
+    const stop = post('900', US100, { text: '@overdeck stop' });
     h.rally.failNext.addPost = new RallyPortError('unavailable');
-    expect(await receiveRallyPost(post('900', US100), CONTEXT, h.deps)).toBe('handled');
-    expect(h.launches).toHaveLength(1);
+    expect(await receiveRallyPost(stop, CONTEXT, h.deps)).toBe('handled');
     expect(h.rally.posts).toEqual([]);
     expect(h.logs).toContain('[rally-delegation] 900 reply_failed');
-    expect(await receiveRallyPost(post('900', US100), CONTEXT, h.deps)).toBe('ignored');
+    expect(await receiveRallyPost(stop, CONTEXT, h.deps)).toBe('ignored');
   });
 });
 

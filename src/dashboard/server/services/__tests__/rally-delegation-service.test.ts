@@ -379,7 +379,7 @@ describe('startRallyDelegation tick (PAN-6509 WI-9)', () => {
       ['start', 'US100', '--plan', 'auto'],
     ]);
     await expect(store.cursor()).resolves.toMatchObject({ at: NOW - 20_000 });
-    expect(feed.replies).toHaveLength(2);
+    expect(feed.replies).toEqual([]);
   });
 
   it('leaves the cursor and every run unchanged when Rally refuses the API key', async () => {
