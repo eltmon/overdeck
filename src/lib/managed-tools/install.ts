@@ -41,6 +41,9 @@ export const HELD_FOLDER = { codes: ['EPERM', 'EBUSY', 'EACCES'], retries: 20, w
  */
 export type InstallableTool = Exclude<ManagedTool, 'cliproxy' | 'agy'>;
 
+/** What one install try found out about the user's own tools, so that its steps look only once (PAN-8521). */
+export type OwnToolLookups = Map<InstallableTool, Promise<{ path: string; onPath: boolean } | null>>;
+
 export interface ManagedToolDeps {
   /** Default `getOverdeckHome()`. */
   home?: string;
@@ -61,6 +64,8 @@ export interface ManagedToolDeps {
   findOwn?: (tool: InstallableTool, pathValue: string) => Promise<string | null>;
   /** Tests only; default `MANAGED_TOOLS`. */
   specs?: Readonly<Record<ManagedTool, ManagedToolSpec>>;
+  /** Answers about the user's own tools that the caller's other steps share. Without it every call looks. */
+  lookups?: OwnToolLookups;
 }
 
 export type ManagedToolResult =
@@ -145,7 +150,16 @@ function isOnPath(dir: string, pathValue: string, platform: NodeJS.Platform): bo
 }
 
 /** The user's good enough tool, and whether the dashboard's own PATH leads to it. */
-async function findUserTool(context: Context): Promise<{ path: string; onPath: boolean } | null> {
+function findUserTool(context: Context): Promise<{ path: string; onPath: boolean } | null> {
+  const { tool, deps } = context;
+  const known = deps.lookups?.get(tool);
+  if (known) return known;
+  const look = lookForUserTool(context);
+  deps.lookups?.set(tool, look);
+  return look;
+}
+
+async function lookForUserTool(context: Context): Promise<{ path: string; onPath: boolean } | null> {
   const { tool, path: pathValue, binDir, home, platform } = context;
   const resolve = (value: string) => findOwnTool(context, value);
   const usable = async (path: string | null): Promise<string | null> =>

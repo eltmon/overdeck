@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   refreshHostTools: vi.fn(),
   resetFirstRunCheckMemo: vi.fn(),
   invalidatePrerequisiteCatalog: vi.fn(),
+  setupInstallMissing: vi.fn<(target: string, managed: { lookups: unknown }) => Promise<null>>(),
 }));
 
 vi.mock('../../../src/lib/setup-installer.js', async (original) => {
@@ -17,7 +18,7 @@ vi.mock('../../../src/lib/setup-installer.js', async (original) => {
     ...(await original<typeof import('../../../src/lib/setup-installer.js')>()),
     defaultSetupInstallRunners: () => ({ herdr: mocks.herdr, tools: unexpected, tmux: unexpected, gh: unexpected, socat: unexpected, agy: unexpected }),
     // The real one looks for Herdr on this computer.
-    setupInstallMissing: () => Promise.resolve(null),
+    setupInstallMissing: mocks.setupInstallMissing,
   };
 });
 vi.mock('../../../src/lib/host-tools.js', async (original) => ({
@@ -43,7 +44,8 @@ const herdrState = () => sharedSetupInstaller().report().targets.herdr.job.state
 const cacheResets = [mocks.refreshHostTools, mocks.resetFirstRunCheckMemo, mocks.invalidatePrerequisiteCatalog];
 
 beforeEach(() => {
-  for (const mock of [mocks.herdr, ...cacheResets]) mock.mockReset();
+  for (const mock of [mocks.herdr, mocks.setupInstallMissing, ...cacheResets]) mock.mockReset();
+  mocks.setupInstallMissing.mockResolvedValue(null);
 });
 
 describe('sharedSetupInstaller (PAN-6557)', () => {
@@ -63,6 +65,16 @@ describe('sharedSetupInstaller (PAN-6557)', () => {
     await flush();
     expect(herdrState()).toBe('succeeded');
     for (const reset of cacheResets) expect(reset).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the lookups of the try to the size question (PAN-8521)', async () => {
+    mocks.herdr.mockResolvedValue();
+    sharedSetupInstaller().start('herdr', 'button');
+    await flush();
+    const [, lookups] = mocks.herdr.mock.calls[0] as unknown as [unknown, unknown];
+    expect(lookups).toBeInstanceOf(Map);
+    expect(mocks.setupInstallMissing.mock.calls[0]![0]).toBe('herdr');
+    expect(mocks.setupInstallMissing.mock.calls[0]![1].lookups).toBe(lookups);
   });
 
   it('clears them after a failed job too: a failed install can leave part of the tool', async () => {
