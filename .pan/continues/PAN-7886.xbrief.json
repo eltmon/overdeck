@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7886",
   "created": "2027-01-02T02:43:57.333Z",
-  "updated": "2027-01-02T02:49:26.305Z",
+  "updated": "2027-01-02T02:49:27.055Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "peer-fact.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T02:49:26.305Z"
+    },
+    "peer-fence": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7886",
+      "claimedAt": "2027-01-02T02:49:27.055Z"
     }
   }
 }
