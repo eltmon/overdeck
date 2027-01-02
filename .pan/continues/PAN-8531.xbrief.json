@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8531",
   "created": "2027-01-02T12:20:23.528Z",
-  "updated": "2027-01-02T12:23:16.019Z",
+  "updated": "2027-01-02T12:23:18.467Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "toast-clear-of-dialog.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T12:23:16.019Z"
+    },
+    "health-specs-in-ci": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8531",
+      "claimedAt": "2027-01-02T12:23:18.467Z"
     }
   }
 }
