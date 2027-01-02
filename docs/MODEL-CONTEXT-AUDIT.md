@@ -222,8 +222,10 @@ the signed-in CLI reports. No turn with Grok 5 ran during this change, because
 there is no beta access.
 
 CLI 2.0.31 keeps its sign-in under the `auth.json` scope `cursor::session` and
-reads no 1.x scope, so `readGrokSignIn` follows the installed version. A
-signed-in 2.x turn is not tested.
+reads no 1.x scope, so `readGrokSignIn` follows the installed version. Signed in
+(2027-01-02), its `initialize` listed 60 models of several vendors and no
+Grok 5, and `grok-4.7` offered `contextWindows` of 256,000 and 500,000 with
+256,000 in use. Its turn usage carries no `costUsdTicks`.
 
 **When the beta ends,** check these on xAI's pages and change them:
 

@@ -1133,10 +1133,22 @@ CLI 2.x needs its own sign-in: it does not use the sign-in of CLI 1.x, so run
 signed out, `pan doctor` says why, and a launch stops with
 `Grok sign-in is required. Run grok login, then retry.`
 
-**What is tested with 2.x** (2.0.31, without a sign-in): the version check, the
-ACP start and `initialize`, and that signed-out error. A signed-in 2.x turn is
-not tested yet: model and effort selection, usage, cost and resume.
-See [xAI's release notes](https://docs.grok.com/build/whats-new).
+A signed-in 2.x differs from 1.x in three ways:
+
+- **It offers other vendors' models too**, such as Claude, GPT and Gemini
+  models. The pickers list each one that Overdeck does not know as
+  `<name> — Grok Build`, and it runs on your Grok Build sign-in. Right after a
+  new sign-in the CLI may report `Auto` only, until it has fetched its list.
+- **It reports no cost for a turn.** Overdeck computes the cost of a Grok 4.x
+  turn from its own price table. It records **no cost** for a model that has no
+  price there, which includes every non-Grok model and `Auto`.
+- **It shows no plan usage in Overdeck.** Overdeck does not send the 2.x token
+  to the Grok usage endpoint.
+
+**What is tested with 2.x** (2.0.31): the version check, the signed-out error,
+and, signed in, the model list, one turn with `grok/grok-4.7` at effort `low`
+with its token usage, and resume. No turn with a non-Grok model and no turn with
+Grok 5 ran. See [xAI's release notes](https://docs.grok.com/build/whats-new).
 
 **Sign-in.** Run `grok login` on the host. Grok Build saves the sign-in in
 `~/.grok/auth.json`, and Overdeck reuses it: the ACP host authenticates with
@@ -1149,7 +1161,7 @@ environment; the turn is billed to your Grok Build sign-in, never to an API key.
 `grok/grok-4.7`, `grok/grok-4.7-build-fast`, `grok/grok-4.6` and
 `grok/grok-4.5`. The pickers also list every other model that your signed-in
 CLI reports, as `grok/<the CLI's id>` under the CLI's own name, without a price
-(the cost of a turn comes from Grok). All `grok/` models run only on the `grok`
+in the picker (CLI 1.x reports the cost of each turn; for CLI 2.x see above). All `grok/` models run only on the `grok`
 harness, and the `grok` harness runs only `grok/` models; any other combination
 fails before launch.
 

@@ -464,7 +464,7 @@ model discovery, resume behavior, and current transport limitations.
 
 Overdeck supports xAI's Grok Build CLI as the `grok` harness, with persistent
 ACP sessions on the operator's Grok Build sign-in. Verified versions: 1.0.77,
-and one turn with 1.0.122. A signed-in turn with CLI 2.x is not tested yet.
+one turn with 1.0.122, and one turn and a resume with 2.0.31.
 See [Grok Build CLI setup](/configuration/harnesses#grok-build-cli) for sign-in,
 models, effort, cost and known behavior.
 
@@ -483,8 +483,9 @@ models, effort, cost and known behavior.
 - **Transport:** persistent `grok agent --always-approve --no-leader stdio`,
   verified with session creation, model and reasoning-effort options, message
   delivery, `session/load` resume, and per-turn usage with the turn cost.
-- **Cost:** each prompt result reports usage and `costUsdTicks`; Overdeck
-  imports one cost event per turn.
+- **Cost:** each prompt result reports usage, and CLI 1.x adds `costUsdTicks`;
+  Overdeck imports one cost event per turn. CLI 2.x sends no cost: Overdeck
+  uses its price table, and records 0 for a model without a price.
 
 ### Goose (Block): Not supported (strongest "bundle" primitive)
 
