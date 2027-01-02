@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8428",
   "created": "2027-01-02T08:33:42.199Z",
-  "updated": "2027-01-02T09:07:59.452Z",
+  "updated": "2027-01-02T09:07:59.940Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "shown-words-main.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T09:07:59.452Z"
+    },
+    "shown-words-rest": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8428",
+      "claimedAt": "2027-01-02T09:07:59.940Z"
     }
   }
 }
