@@ -4,17 +4,17 @@
     "created": "2027-01-02T08:33:07Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8428: Accessibility: names for controls, labels for fields",
-    "updated": "2027-01-02T08:33:08.418Z"
+    "updated": "2027-01-02T08:33:34.879Z"
   },
   "plan": {
     "id": "pan-8428",
     "title": "Accessibility: names for controls, labels for fields",
-    "status": "proposed",
+    "status": "running",
     "uid": "fc0199bb-4740-4c75-89ca-dd086d3fc938",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-02T08:33:07Z",
-    "updated": "2027-01-02T08:33:08.418Z",
+    "updated": "2027-01-02T08:33:34.879Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8428",
@@ -782,5 +782,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
