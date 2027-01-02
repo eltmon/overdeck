@@ -4,17 +4,17 @@
     "created": "2027-01-02T02:03:59Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8319: First hour 5/6: one line while it is being made, then the result beside the conversation",
-    "updated": "2027-01-02T02:04:14.938Z"
+    "updated": "2027-01-02T02:04:50.738Z"
   },
   "plan": {
     "id": "pan-8319",
     "title": "First hour 5/6: one line while it is being made, then the result beside the conversation",
-    "status": "proposed",
+    "status": "running",
     "uid": "38f2c0be-f746-4e0a-9db8-4886edb82596",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-02T02:03:59Z",
-    "updated": "2027-01-02T02:04:14.938Z",
+    "updated": "2027-01-02T02:04:50.738Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8319",
@@ -1004,5 +1004,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
