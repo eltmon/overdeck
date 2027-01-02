@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8503",
+  "created": "2027-01-02T04:09:08.353Z",
+  "updated": "2027-01-02T04:09:08.353Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "silent-ask": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8503",
+      "claimedAt": "2027-01-02T04:09:08.353Z"
+    }
+  }
+}
