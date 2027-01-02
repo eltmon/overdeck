@@ -956,7 +956,7 @@ describe('claims', () => {
     slack.postFailure = new SlackApiError('refused', 'Slack refused the request');
     action = 'running';
     agent = 'agent-pan-123';
-    await say({ text: 'fix PAN-123' });
+    await say({ text: 'fix PAN-123', files: 1 });
     expect(messages).toHaveLength(1);
     expect(logs.some((line) => line.endsWith(' post_permanent'))).toBe(true);
   });
