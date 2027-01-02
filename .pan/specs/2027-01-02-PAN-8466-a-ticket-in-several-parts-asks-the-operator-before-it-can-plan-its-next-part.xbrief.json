@@ -1,0 +1,761 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T04:11:59Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8466: A ticket in several parts asks the operator before it can plan its next part",
+    "updated": "2027-01-02T04:17:39.685Z"
+  },
+  "plan": {
+    "id": "pan-8466",
+    "title": "A ticket in several parts asks the operator before it can plan its next part",
+    "status": "proposed",
+    "uid": "cbca9efc-ec45-4af2-9941-33a2a2bc7506",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-02T04:11:59Z",
+    "updated": "2027-01-02T04:17:39.685Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8466",
+        "label": "PAN-8466",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "planning",
+      "work-agent",
+      "issue-state",
+      "pipeline"
+    ],
+    "narratives": {
+      "Problem": "A work agent whose ticket goes on after a merged part has no way to get the next part planned, so it asks the operator for something nobody has to decide.",
+      "Proposal": "One command, pan plan next-part, checks the merged part, ends the work session and starts the planner with what is merged, after which the work agent starts again by itself and the issue page names both parts.",
+      "NonGoals": "- No new label, database table or tracker field for parts; the journal entry is the only record.\n- No change to the rule that a work agent finalizes only its first plan, and no way for it to finalize a later one.\n- No support for spanning issues, polyrepo projects, GitLab, remote workspaces or projects that stay local; the door refuses them.\n- No automatic detection that a ticket goes on: a merge alone never starts a planner.\n- No change to epics, to ordinary re-planning with pan plan, to the reopen, or to the automatic close-out.\n- No change to shouldSkipDispatchAsMerged, and so no review of a merged ticket without an open PR.\n- No button in the dashboard for the door, and no scope for linked machines or access tokens.\n- No new budget of plan critic rounds for a next part."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The command is pan plan next-part with an optional ID, and it has one fixed file for the prepared plan",
+        "rationale": "PRD D-10; the issue itself names this command as the example"
+      },
+      {
+        "summary": "The journal holds the record of a requested part",
+        "rationale": "PRD D-1 and D-2"
+      },
+      {
+        "summary": "Part numbers count the requests made through the door",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The work agent starts part 2 in a fresh session and keeps its model and its origin",
+        "rationale": "PRD D-4 and D-8"
+      },
+      {
+        "summary": "A pause that the merge did not set is never cleared",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Main is merged into the branch before the work session ends",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "The new plan replaces the spec, and merged items live on in the continue file",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "Only tickets in one GitHub repository on this machine are supported",
+        "rationale": "PRD D-11"
+      },
+      {
+        "summary": "While a next part goes on, the ticket counts as planned backlog and not as waiting after a merge",
+        "rationale": "PRD WI-3, membership; otherwise the page would say Merged"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "one-door",
+          "expected": "A work agent whose ticket goes on after a merged part runs one command and the rest follows by itself",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "it ends the work session, starts the planner with the prepared plan, and the work agent starts again by itself after the plan is final"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "next-part-door",
+            "criterion": "next-part-door.ac2"
+          }
+        },
+        {
+          "id": "no-question",
+          "expected": "Nobody has to answer a question on the way",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No question to the operator."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "next-part-door",
+            "criterion": "next-part-door.ac1"
+          }
+        },
+        {
+          "id": "planner-knows-parts",
+          "expected": "The next plan holds nothing that is merged",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The planner is told which parts are merged and does not plan them again."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "planner-knows-parts",
+            "criterion": "planner-knows-parts.ac1"
+          }
+        },
+        {
+          "id": "page-names-part",
+          "expected": "The issue page says which part is merged and which is planned",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The issue page names it: \"Part 1 is merged. Part 2 is being planned\", with the words from `ISSUE_WORDS`."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "page-names-part",
+            "criterion": "page-names-part.ac1"
+          }
+        },
+        {
+          "id": "role-names-door",
+          "expected": "The instructions of the work agent name the command",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The role text of the work agent names this door, so that it does not ask."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "whole-way-and-docs",
+            "criterion": "whole-way-and-docs.ac4"
+          }
+        },
+        {
+          "id": "one-part-unchanged",
+          "expected": "A ticket with one part behaves as before",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one that a ticket with one part behaves as before"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "whole-way-and-docs",
+            "criterion": "whole-way-and-docs.ac3"
+          }
+        },
+        {
+          "id": "merged-items-closed",
+          "expected": "The items of the merged part stay closed",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one that the merged part's items stay closed"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "whole-way-and-docs",
+            "criterion": "whole-way-and-docs.ac2"
+          }
+        },
+        {
+          "id": "merged-parts-known-to-planner",
+          "expected": "The planner knows which parts have merged and does not plan them again.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The planner is told which parts are merged and does not plan them again."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "planner-knows-parts",
+            "criterion": "planner-knows-parts.ac1"
+          }
+        },
+        {
+          "id": "part-planning-page-status",
+          "expected": "The issue page shows that part 1 merged and part 2 is being planned, using ISSUE_WORDS wording.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The issue page names it: \"Part 1 is merged. Part 2 is being planned\", with the words from `ISSUE_WORDS`."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "page-names-part",
+            "criterion": "page-names-part.ac1"
+          }
+        },
+        {
+          "id": "work-role-names-door",
+          "expected": "The work agent's role text names the next-part planning door so the agent uses it without asking the operator.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The role text of the work agent names this door, so that it does not ask."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "whole-way-and-docs",
+            "criterion": "whole-way-and-docs.ac4"
+          }
+        },
+        {
+          "id": "single-part-unchanged",
+          "expected": "A ticket with one part behaves as before.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one that a ticket with one part behaves as before"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "whole-way-and-docs",
+            "criterion": "whole-way-and-docs.ac3"
+          }
+        },
+        {
+          "id": "merged-items-stay-closed",
+          "expected": "Items from the merged part stay closed while the next part is planned and worked.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one that the merged part's items stay closed"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "planner-knows-parts",
+            "criterion": "planner-knows-parts.ac4"
+          }
+        }
+      ],
+      "sizeJustification": "One command crosses the CLI, the server, the derived state and the page. Without the page and the clean-up guards the door would show a wrong state and lose a running stack, so the parts cannot ship as separate issues. Many of the files are one-line rows, generated lists, tests and docs.",
+      "integrationChecks": [
+        {
+          "interface": "part.next-requested entry",
+          "owner": "whole-way-and-docs",
+          "check": "In the journey test the entry that the door writes is read by the planner prompt and by the state loader; a merge.completed entry appended after it ends the next part for both"
+        }
+      ],
+      "canonicalFilename": "2027-01-02-PAN-8466-a-ticket-in-several-parts-asks-the-operator-before-it-can-plan-its-next-part.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "next-part-door",
+        "title": "The command pan plan next-part and the door behind it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T04:11:59Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8466",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/planning/next-part.ts",
+            "src/lib/planning/__tests__/next-part.test.ts",
+            "src/lib/overdeck/next-part-door.ts",
+            "src/lib/overdeck/__tests__/next-part-door.test.ts",
+            "src/lib/cloister/pipeline-journal.ts",
+            "src/lib/flywheel/board.ts",
+            "src/dashboard/server/routes/issues.ts",
+            "src/dashboard/server/services/self-cli-verbs/planning.ts",
+            "src/dashboard/server/__tests__/self-cli-route.test.ts",
+            "src/dashboard/server/__tests__/self-cli-coverage.test.ts",
+            "src/dashboard/server/routes/__tests__/homeless-ticket-routes.test.ts",
+            "src/cli/index.ts",
+            "src/cli/commands/plan-register.ts",
+            "src/cli/commands/plan-next-part.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "tests/unit/dashboard/routes/issues-no-loss.test.ts",
+            "cli/pipeline-commands.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/planning/__tests__/next-part.test.ts src/lib/overdeck/__tests__/next-part-door.test.ts src/dashboard/server/__tests__/self-cli-route.test.ts src/dashboard/server/__tests__/self-cli-coverage.test.ts src/dashboard/server/routes/__tests__/homeless-ticket-routes.test.ts tests/unit/dashboard/routes/issues-no-loss.test.ts tests/unit/docs/cli-pages.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The eight named test files pass",
+            "Type-check ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-8"
+          ],
+          "foundationFor": [
+            "planner-knows-parts",
+            "page-names-part",
+            "cleanup-spares-part",
+            "whole-way-and-docs"
+          ],
+          "interfaces": [
+            {
+              "name": "part.next-requested entry",
+              "expects": "The data of the newest entry is a NextPart (part, mergedPart, mergedPr, mergedPrUrl, closedItems, notes); readNextPart answers null when there is no entry or when a later merge.completed entry exists"
+            }
+          ],
+          "parallelSafeReason": "It is the first item; nothing else runs beside it."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8466.md: add the journal entry and its readers, the door with its checks and its steps after the answer, the route, the command and the row for isolated agents."
+        },
+        "items": [
+          {
+            "id": "next-part-door.ac1",
+            "title": "Given a ticket whose newest PR is merged and says Part of, with every plan item completed, when its work agent runs pan plan next-part, then the door records one part.next-requested entry with the part number, the merged PR and the closed item IDs, and answers 202 without any question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "next-part-door.ac2",
+            "title": "After the answer the server stops the work session and confirms that it is gone, then starts the planner with auto and autoStart, and only after the planner started it clears the post-merge pause, the session pointers and the completion markers, in this order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "next-part-door.ac3",
+            "title": "Given any refusal case in the table of WI-1, the door returns the listed code and status with the next step for the agent and stops no session; this includes a merged PR whose body finishes the ticket while the listing holds no body, a PR body that cannot be read, and a journal entry that cannot be read back",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "next-part-door.ac4",
+            "title": "When the planner does not start in three tries, the server resumes the work agent from its saved session with the reason, and a second run by that live agent keeps the same part number; when that second request fails too, the server emits one needs-you entry and resumes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "next-part-door.ac5",
+            "title": "When an isolated work agent forwards pan plan next-part, the dashboard accepts it for the agent's own ticket and rejects it for another ticket, and the door refuses a swarm slot agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "planner-knows-parts",
+        "title": "The planner is told the merged parts and cannot reuse their items",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T04:11:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8466",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/planning/next-part.ts",
+            "src/lib/planning/spawn-planning-session.ts",
+            "src/lib/cloister/prompts/planning.md",
+            "src/lib/planning/__tests__/next-part-prompt.test.ts",
+            "src/lib/overdeck/planning-promotion.ts",
+            "src/lib/overdeck/__tests__/planning-promotion-next-part.test.ts",
+            "reference/prompts.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/planning/__tests__/next-part-prompt.test.ts src/lib/planning/__tests__/spawn-planning-session.test.ts src/lib/overdeck/__tests__/planning-promotion-next-part.test.ts"
+          ],
+          "expected_outputs": [
+            "The three named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ],
+          "interfaces": [
+            {
+              "name": "part.next-requested entry",
+              "expects": "The data of the newest entry is a NextPart (part, mergedPart, mergedPr, mergedPrUrl, closedItems, notes); readNextPart answers null when there is no entry or when a later merge.completed entry exists"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8466.md: add the prompt section for a next part and refuse a plan that reuses the ID of a merged item."
+        },
+        "items": [
+          {
+            "id": "planner-knows-parts.ac1",
+            "title": "Given a ticket that goes on after a merged part, when the planner starts, then its prompt contains each merged part with its PR link and item IDs, the instruction not to plan them again, and the path of the prepared plan when that file exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planner-knows-parts.ac2",
+            "title": "Given a ticket without a part.next-requested entry, the planning prompt contains no next-part section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planner-knows-parts.ac3",
+            "title": "When a plan for the next part reuses the ID of a merged item, completePlanningArtifacts rejects it with the rule merged-item-reused, and the old spec file is preserved unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planner-knows-parts.ac4",
+            "title": "When a plan for the next part has new item IDs, it replaces the spec, and the continue file still records every item and criterion of the merged part as completed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planner-knows-parts.ac5",
+            "title": "Given a ticket without the entry, a new plan with the same item IDs is accepted as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-names-part",
+        "title": "The issue page says which part is merged and which is planned",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T04:11:59Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8466",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/derived-issue-state.ts",
+            "packages/contracts/src/issue-words.ts",
+            "src/lib/overdeck/derived-issue-state.ts",
+            "src/lib/overdeck/derived-next-part.ts",
+            "src/lib/overdeck/__tests__/derived-next-part.test.ts",
+            "src/lib/pipeline-membership.ts",
+            "src/lib/pipeline-membership-gather.ts",
+            "src/lib/__tests__/pipeline-membership.test.ts",
+            "src/dashboard/frontend/src/lib/issueStateWords.ts",
+            "src/dashboard/frontend/src/lib/issueStateWords.test.ts",
+            "docs/ISSUE-VIEW.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/derived-next-part.test.ts tests/unit/lib/overdeck/derived-issue-state.test.ts src/lib/__tests__/pipeline-membership.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/lib/issueStateWords.test.ts",
+            "npm run lint:state-words"
+          ],
+          "expected_outputs": [
+            "The four named test files pass",
+            "lint:state-words reports no word outside ISSUE_WORDS"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-8"
+          ],
+          "interfaces": [
+            {
+              "name": "part.next-requested entry",
+              "expects": "The data of the newest entry is a NextPart (part, mergedPart, mergedPr, mergedPrUrl, closedItems, notes); readNextPart answers null when there is no entry or when a later merge.completed entry exists"
+            }
+          ],
+          "parallelSafeReason": "It shares no file with the prompt item or the clean-up item."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8466.md: derive the next part in both state loaders and show its headline with words from ISSUE_WORDS."
+        },
+        "items": [
+          {
+            "id": "page-names-part.ac1",
+            "title": "Given part 1 is merged and the planner of part 2 is live, the headline shows \"Part 1 is merged. Part 2 is being planned\", built from ISSUE_WORDS, and the row shows the word Planning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-names-part.ac2",
+            "title": "With a live work agent the headline shows that part 2 is being built, and with no live agent that part 2 waits for its agent; a refused or failed work start of part 2 is shown as it is for a first part",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-names-part.ac3",
+            "title": "Given the same facts, the single-issue loader and the batch loader return the same mergedSlice.nextPart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-names-part.ac4",
+            "title": "When the entry names another PR than the merged one, when the issue is closed, or when a later merge.completed entry exists, no nextPart is returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-names-part.ac5",
+            "title": "Given a merged ticket without the entry, the derived state is still merged, the membership is still post_merge_limbo, and the page shows the same words as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cleanup-spares-part",
+        "title": "Clean-up of merged issues leaves the next part alone",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T04:11:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8466",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/merged-docker-reconcile.ts",
+            "src/lib/cloister/merged-docker-cleanup-worker.ts",
+            "src/lib/cloister/crashed-work-resume.ts",
+            "src/lib/cloister/__tests__/merged-docker-reconcile.test.ts",
+            "src/lib/cloister/__tests__/merged-docker-cleanup-worker.test.ts",
+            "tests/unit/lib/cloister/crashed-work-resume.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/merged-docker-reconcile.test.ts src/lib/cloister/__tests__/merged-docker-cleanup-worker.test.ts tests/unit/lib/cloister/crashed-work-resume.test.ts"
+          ],
+          "expected_outputs": [
+            "The three named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ],
+          "interfaces": [
+            {
+              "name": "part.next-requested entry",
+              "expects": "The data of the newest entry is a NextPart (part, mergedPart, mergedPr, mergedPrUrl, closedItems, notes); readNextPart answers null when there is no entry or when a later merge.completed entry exists"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8466.md: keep the merged-Docker clean-up and the merged check of the crash recovery away from a ticket that goes on."
+        },
+        "items": [
+          {
+            "id": "cleanup-spares-part.ac1",
+            "title": "Given a ticket whose next part is planned or built, the merged-Docker reconcile queues no clean-up for it, and an entry queued earlier is removed from the queue without a teardown, so its containers survive",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cleanup-spares-part.ac2",
+            "title": "When the work agent of part 2 crashes before part 2 has a PR, the crash recovery resumes it and sends no merged refusal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cleanup-spares-part.ac3",
+            "title": "When part 2 is merged as another PR and no merge.completed entry was stored, the clean-up still removes the stack, because the facts name another PR than the entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cleanup-spares-part.ac4",
+            "title": "Given a merged ticket without the entry, its Docker stack is still torn down and its crashed work agent still fails the merged check, so it stays stopped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "whole-way-and-docs",
+        "title": "The whole way in one test, the role text and the docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T04:11:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8466",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/__tests__/next-part-journey.test.ts",
+            "roles/work.md",
+            "sync-sources/skills/pan-flywheel/SKILL.md",
+            "sync-sources/skills/pan-plan/SKILL.md",
+            "cli/pipeline-commands.mdx",
+            "features/planning.mdx",
+            "docs/AGENT-ISOLATION.md",
+            "docs/XBRIEF.md",
+            "changelog.d/pan-8466.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/next-part-journey.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "next-part-journey.test.ts passes",
+            "lint:docs ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-8",
+            "FR-9"
+          ],
+          "interfaces": [
+            {
+              "name": "part.next-requested entry",
+              "expects": "The data of the newest entry is a NextPart (part, mergedPart, mergedPr, mergedPrUrl, closedItems, notes); readNextPart answers null when there is no entry or when a later merge.completed entry exists"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8466.md: prove both kinds of ticket from merge to second work start, and name the command in the role text, the skills and the docs."
+        },
+        "items": [
+          {
+            "id": "whole-way-and-docs.ac1",
+            "title": "Given a ticket in two parts with part 1 merged and its agent paused by the merge, when the journey test runs the door, the planner prompt, the second plan and the automatic start through the real POST /api/agents handler, then plan integrity passes for the new spec and exactly one new work session is launched with the new plan",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "whole-way-and-docs.ac2",
+            "title": "At the end of that journey the continue file still records the items of part 1 as completed and the items of part 2 as not completed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "whole-way-and-docs.ac3",
+            "title": "Given a ticket with one part, after its merge it derives merged, its agent stays paused, and no part.next-requested entry is stored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "whole-way-and-docs.ac4",
+            "title": "When a work agent reads roles/work.md, a section on tickets in several parts shows the command pan plan next-part, the file .overdeck/next-part.md, the \"Part of #<n>\" line of the PR, and the rule not to ask the operator for the next plan",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "whole-way-and-docs.ac5",
+            "title": "The pan-flywheel row for a merged ticket that is not closed out contains pan plan next-part for a part, and cli/pipeline-commands.mdx shows every refusal code of the door with its next step",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "next-part-door",
+        "to": "planner-knows-parts",
+        "type": "blocks"
+      },
+      {
+        "from": "next-part-door",
+        "to": "page-names-part",
+        "type": "blocks"
+      },
+      {
+        "from": "next-part-door",
+        "to": "cleanup-spares-part",
+        "type": "blocks"
+      },
+      {
+        "from": "next-part-door",
+        "to": "whole-way-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "planner-knows-parts",
+        "to": "whole-way-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "page-names-part",
+        "to": "whole-way-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
