@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8474",
   "created": "2027-01-02T06:05:36.217Z",
-  "updated": "2027-01-02T06:21:43.845Z",
+  "updated": "2027-01-02T06:29:20.789Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -61,6 +61,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-8474",
       "claimedAt": "2027-01-02T06:21:43.845Z"
+    },
+    "channels-bridge-removed": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8474",
+      "claimedAt": "2027-01-02T06:29:20.789Z"
     }
   }
 }
