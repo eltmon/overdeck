@@ -1,6 +1,7 @@
 import { exitCli } from '../exit.js';
 import chalk from 'chalk';
 import { operatorPushWorkflowRefusal } from '../../lib/projects/push-policy.js';
+import { closableGitHubIssue } from '../../lib/closing-reference.js';
 import { issuesRepoStop, isSplitProject } from '../../lib/projects/issues-repo.js';
 import { PRIVATE_TICKET_RULE } from '../../lib/projects/ticket-text.js';
 import { prepareTicketsWorkspace } from '../../lib/workspace-manager/tickets-workspace.js';
@@ -101,22 +102,6 @@ async function registeredWorktreeBranch(projectRoot: string, workspace: string):
 }
 
 /**
- * The GitHub issue number a strike PR may close, or undefined.
- *
- * `resolveGitHubIssueSync` maps a prefix to a repo, not to a tracker: a project
- * with `github_repo` and `tracker: linear` (lexerra) resolves `LEX-12` to
- * `eltmon/lexerra#12`, an unrelated GitHub issue. A closing keyword is only
- * safe when the project's issues live in GitHub Issues (tracker unset or
- * `github`) and the id resolves to the project's own repo.
- */
-function closableGithubIssue(config: ProjectConfig | null, github: IssueResolution): number | undefined {
-  if (!config?.github_repo || !github.isGitHub) return undefined;
-  if (config.tracker !== undefined && config.tracker !== 'github') return undefined;
-  if (`${github.owner}/${github.repo}`.toLowerCase() !== config.github_repo.toLowerCase()) return undefined;
-  return github.number;
-}
-
-/**
  * Resolve the strike workspace path for an issue. Strike workspaces live next
  * to normal feature workspaces but use the suffix `-strike` so they cannot
  * collide with a long-running pipeline workspace for the same issue.
@@ -132,7 +117,7 @@ function planStrike(issueId: string, deps: PlanStrikeDeps = defaultPlanStrikeDep
   const forge = (config ? inferProjectForge(config) : null) ?? (config?.tracker === 'gitlab' ? 'gitlab' : null);
   const hasConfiguredBase = Boolean(config?.workspace?.pr_target || config?.workspace?.default_branch);
   const github = deps.resolveGitHubIssue(issueId);
-  const closesGithubIssue = closableGithubIssue(config, github);
+  const closesGithubIssue = closableGitHubIssue(config, github);
   return {
     issueId: issueId.toUpperCase(),
     workspace,
@@ -274,11 +259,9 @@ function openRequestLines(plan: StrikePlan, issueReference: string): string[] {
 }
 
 function buildStrikePrompt(plan: StrikePlan): string {
-  // A closing keyword is deliberate here. Pipeline PRs use a non-closing
-  // reference (see buildPullRequestText) because close-out owns closing their
-  // issues; a strike has no xBRIEF and never calls `pan done`, so nothing else
-  // closes its issue. PR #3972 closed PAN-3963 this way. It is emitted only
-  // for a GitHub-tracked issue on the PR's own repo (see closableGithubIssue).
+  // A strike has no xBRIEF and never calls `pan done`, so only this keyword
+  // closes its issue. PR #3972 closed PAN-3963 this way. It is emitted only for
+  // a GitHub-tracked issue on the PR's own repo (see closableGitHubIssue).
   const issueReference = plan.forge === 'github' && plan.closesGithubIssue !== undefined
     ? `Closes #${plan.closesGithubIssue}`
     : `Issue: ${plan.issueId}`;

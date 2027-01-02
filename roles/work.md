@@ -99,7 +99,7 @@ mechanically rejects agent code pushes to main.
 
 ## A ticket in several parts
 
-A pull request that does not finish the ticket says "Part of #<n>" in its text and no closing word such as "Closes" before the number. Overdeck then leaves the ticket open after the merge.
+A pull request that does not finish the ticket says "Part of #<n>" in its text and no closing word such as "Closes" before the number. Overdeck then leaves the ticket open after the merge. Overdeck writes that line when `.overdeck/next-part.md` exists as it opens the pull request. If the pull request is open already, replace its line `Closes #<n>` with `Part of #<n>` yourself: else GitHub closes the ticket at the merge, and `pan plan next-part` refuses with `ticket-finished`.
 
 1. Before `pan done` of such a part, write to `.overdeck/next-part.md` what is left and how you would build it. The merge pauses you and ends your session, so this file must hold whatever the next agent must know. Git ignores it, and the planner reads it first.
 2. When you run again after the merge and the ticket still asks for more, run `pan plan next-part <ISSUE-ID>`. Do not ask the operator for the next plan or for a new agent.
