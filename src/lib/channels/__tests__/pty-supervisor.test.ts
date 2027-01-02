@@ -739,7 +739,7 @@ describe('steer submit (PAN-4292)', () => {
   });
 });
 
-describe.skipIf(isBun)('time of turn-started (PAN-8540)', () => {
+describe('time of turn-started (PAN-8540)', () => {
   const CONFIRMATION_MS = 3_000;
 
   afterEach(() => {
