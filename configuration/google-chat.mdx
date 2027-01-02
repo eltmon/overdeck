@@ -312,7 +312,7 @@ Only you can answer.
 
 **What others in the space see:** nothing at first. When your answer takes more than 4 hours, the thread gets one sentence, once for each agent or conversation: "This waits for a decision by the person who runs Overdeck. You do not need to do anything." If you answer before that, nobody notices. For work that you started in your direct messages with Overdeck, no such line comes.
 
-**To let others read the questions,** set `integrations.outgoing.questions_in_shared_places: true` in `~/.overdeck/config.yaml`. It is off until you do that. Then each question is posted in the thread at once, with its choices and the line that only you can answer. A permission request never shows its command there.
+**To let others read the questions,** open Settings → Anywhere → Integrations and switch on **Show questions for me in shared chats and issues**. The key is `integrations.outgoing.questions_in_shared_places` in `~/.overdeck/config.yaml`. It is off until you do that. Then each question is posted in the thread at once, with its choices and the line that only you can answer. A permission request never shows its command there.
 
 If a thread only joins an agent that already runs, its questions do not come to Google Chat.
 

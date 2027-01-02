@@ -745,3 +745,58 @@ describe('the add-people target (PAN-7895)', () => {
     expect(screen.queryByText(UNKNOWN)).toBeNull();
   });
 });
+
+describe('questions in shared places (PAN-8481)', () => {
+  const LABEL = 'Show questions for me in shared chats and issues';
+  const OFF = 'Off: questions of your agents come to you in Overdeck, on your phone and in your private chat with the bot. Others see one sentence when an answer takes more than 4 hours.';
+  const ON = 'Questions of work from a chat or an issue are posted there, where others can read them. Only you can answer.';
+  let saves: unknown[];
+  let answer: () => Response;
+
+  function serve(list: IntegrationsResponse) {
+    saves = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      if (input.toString() !== '/api/anywhere/integrations/questions') return jsonResponse(200, list);
+      saves.push([init?.method, JSON.parse(String(init?.body))]);
+      return answer();
+    }));
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('is off above the connections, and a click saves it', async () => {
+    answer = () => jsonResponse(200, { questionsInSharedPlaces: true });
+    serve(response({ questionsInSharedPlaces: false }));
+    renderPanel();
+    const toggle = await screen.findByRole('switch', { name: LABEL });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText(OFF)).toBeInTheDocument();
+    expect(toggle.compareDocumentPosition(installRow('ws-acme')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await userEvent.click(toggle);
+    expect(await screen.findByText(ON)).toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(saves).toEqual([['POST', { inSharedPlaces: true }]]);
+  });
+
+  it.each([
+    ['the server refuses it', () => jsonResponse(422, { error: 'config.yaml does not load' }), 'Could not save: config.yaml does not load'],
+    ['the server is gone', () => { throw new Error('Failed to fetch'); }, 'Could not save: Failed to fetch'],
+  ])('shows the error and the earlier position when %s', async (_name, fails, text) => {
+    answer = fails;
+    serve(response({ questionsInSharedPlaces: false }));
+    renderPanel();
+    await userEvent.click(await screen.findByRole('switch', { name: LABEL }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    expect(screen.getByRole('switch', { name: LABEL })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText(OFF)).toBeInTheDocument();
+  });
+
+  it('is absent with an older server', async () => {
+    serve(response());
+    renderPanel();
+    await screen.findByText('Acme');
+    expect(screen.queryByRole('switch', { name: LABEL })).toBeNull();
+  });
+});

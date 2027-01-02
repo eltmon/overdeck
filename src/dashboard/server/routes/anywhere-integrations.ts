@@ -22,7 +22,8 @@
  * people of one Slack channel or Google Chat space only. `POST …/allowlist`
  * sends one `integration-allowlist` frame after the D-9 checks; its answer refills the installs cache,
  * so the intake's next decision uses the new list (FR-4). `DELETE …/:provider/:workspaceId`
- * uninstalls (FR-5).
+ * uninstalls (FR-5). `POST /api/anywhere/integrations/questions` (PAN-8481) says whether questions of agents show in
+ * shared chats and issues of every provider; the list answers the same as `questionsInSharedPlaces`.
  *
  * `GET` and `POST …/slack/:workspaceId/channels` (PAN-6603) read and set the default project of a Slack
  * channel. The map is in this machine's config, and only the install's target machine reads it, so both
@@ -57,6 +58,7 @@ import { readAccount } from '../../../lib/account/store.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { saveGoogleChatSpaceProject, turnOnGoogleChatDelegation } from '../../../lib/integrations/google-chat-settings.js';
+import { saveQuestionsInSharedPlaces, showsQuestionsInSharedPlaces } from '../../../lib/integrations/outgoing-settings.js';
 import { IntegrationsConfigError, saveSlackChannelProject, turnOnSlackDelegation } from '../../../lib/integrations/slack-settings.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
 import { canonicalJiraSite, JiraBindingConflictError, jiraBindingsSnapshot, markDisconnected, selectBinding } from '../../../lib/tracker/jira-bindings.js';
@@ -97,12 +99,18 @@ export interface IntegrationsResponse {
   readonly requests: readonly IntegrationRequestRow[];
   /** What this machine runs instead of only recording it. */
   readonly delegation: { readonly linear: boolean; readonly slack: boolean; readonly googleChat: boolean };
+  /** PAN-8481: questions of agents show in the chats and issues that their work came from. */
+  readonly questionsInSharedPlaces: boolean;
   /** PAN-8485: the Slack workspaces that were connected without the right to react, by their ids. */
   readonly slackWithoutReactions: readonly string[];
   /** PAN-6924 D-1: the last known answer; `unknown` while signed out. */
   readonly jiraSignIn: JiraSignInAvailability;
   /** Which grant each Jira site uses on this machine; null when the local file cannot be read. */
   readonly jiraBindings: JiraBindingsView | null;
+}
+
+export interface QuestionPlacesResponse {
+  readonly questionsInSharedPlaces: boolean;
 }
 
 export interface JiraBindingsView {
@@ -333,6 +341,7 @@ export async function buildIntegrationsResponse(fresh: boolean): Promise<Integra
     installsError,
     requests: await recordedRequests(),
     delegation: await delegationOptIns(),
+    questionsInSharedPlaces: showsQuestionsInSharedPlaces(),
     slackWithoutReactions: await slackWithoutReactions(installs ?? []),
     jiraSignIn: await jiraSignIn,
     jiraBindings: readableJiraBindings(),
@@ -583,6 +592,26 @@ const saveChannelRoute = HttpRouter.add(
     const body = parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => '')));
     return yield* Effect.promise(() =>
       saveChannelAnswer(params.workspaceId, body).catch((error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/slack/:workspaceId/channels', 'slack')),
+    );
+  }),
+);
+
+/** PAN-8481: the body is exactly `{ inSharedPlaces }`. */
+const saveQuestionsRoute = HttpRouter.add(
+  'POST',
+  '/api/anywhere/integrations/questions',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refused = refuse(request, true);
+    if (refused) return refused;
+    const body = parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => '')));
+    const wanted = isRecord(body) && Object.keys(body).length === 1 ? body['inSharedPlaces'] : undefined;
+    if (typeof wanted !== 'boolean') return json({ error: 'The body must be { "inSharedPlaces": true } or { "inSharedPlaces": false }', code: 'bad_request' }, 400);
+    return yield* Effect.promise(() =>
+      saveQuestionsInSharedPlaces(wanted).then(
+        () => json({ questionsInSharedPlaces: wanted } satisfies QuestionPlacesResponse),
+        (error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/questions'),
+      ),
     );
   }),
 );
@@ -861,4 +890,4 @@ const uninstallRoute = HttpRouter.add(
   }),
 );
 
-export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, membersRoute, channelsRoute, saveChannelRoute, spacesRoute, saveSpaceRoute, allowlistRoute, uninstallRoute, activateJiraRoute, jiraRequestRoute);
+export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, saveQuestionsRoute, membersRoute, channelsRoute, saveChannelRoute, spacesRoute, saveSpaceRoute, allowlistRoute, uninstallRoute, activateJiraRoute, jiraRequestRoute);

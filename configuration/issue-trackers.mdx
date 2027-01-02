@@ -165,7 +165,7 @@ When the agent asks a question, Alice gets it in Overdeck and answers there. Oth
 - This waits for a decision by the person who runs Overdeck. You do not need to do anything.
 ```
 
-**To see questions in the issue,** set `integrations.outgoing.questions_in_shared_places: true` in `~/.overdeck/config.yaml`. It is off until you do that, and it holds for GitHub, Jira, Linear and the chats. Overdeck then posts a single question of a run that Alice started as a separate comment. A question of a run that Mia started never shows.
+**To see questions in the issue,** open Settings → Anywhere → Integrations and switch on **Show questions for me in shared chats and issues**. The key is `integrations.outgoing.questions_in_shared_places` in `~/.overdeck/config.yaml`. It is off until you do that, and it holds for GitHub, Jira, Linear and the chats. Overdeck then posts a single question of a run that Alice started as a separate comment. A question of a run that Mia started never shows.
 
 ```text
 @alice the agent working on WEB-42 has a question:
@@ -813,7 +813,7 @@ When Dana, who is on the trigger's list, adds the label instead, nothing starts 
 
 **Questions of the agent** come to you in Overdeck. Others can read the issue, so it shows nothing at first. When your answer takes more than 4 hours, the status comment gets the line `This waits for a decision by the person who runs Overdeck. You do not need to do anything.`, and it goes away when you have answered.
 
-To see questions in the issue, set `integrations.outgoing.questions_in_shared_places: true` in `~/.overdeck/config.yaml`. It is off until you do that. Overdeck then posts a question of a run that you started as a comment. In the example, you comment `/overdeck 1`, and the agent gets Postgres as its answer. A question of a run that Dana started never shows.
+To see questions in the issue, open Settings → Anywhere → Integrations and switch on **Show questions for me in shared chats and issues**. The key is `integrations.outgoing.questions_in_shared_places` in `~/.overdeck/config.yaml`. It is off until you do that. Overdeck then posts a question of a run that you started as a comment. In the example, you comment `/overdeck 1`, and the agent gets Postgres as its answer. A question of a run that Dana started never shows.
 
 If the agent does not start after planning, the status comment says so instead. Comment `/overdeck start` to try again, after fixing what the dashboard shows.
 
