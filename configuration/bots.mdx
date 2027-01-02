@@ -496,9 +496,23 @@ or its sign-in.
 ### Check that it works for you
 
 Overdeck keeps a list of everything a managed bot can do, with the proof of each line:
-[what is proved](https://github.com/eltmon/overdeck/blob/main/docs/managed-bots/parity.md). It also lists what nobody has tried with the real service
-yet, such as a notification on a real phone or Messages on a real Mac. **"Tested with stand-ins" means that Overdeck's part works. It does not mean that
-your Slack, your Google account or your phone was tried.** So do a small trial before you rely on a bot.
+[what is proved](https://github.com/eltmon/overdeck/blob/main/docs/managed-bots/parity.md). Two words in it matter:
+
+- **Tested with stand-ins** means that Overdeck's part works. It does not mean that your Slack, your Google account or your phone was tried.
+- **Verified live** means that it worked in one trial with the real thing. It is no promise for your account, your project or another model.
+
+**What was tried live:** on 1 January 2027, bots worked with a real Claude Code (version 2.1.358, model Claude Haiku 5.5) on one Linux computer.
+They answered in chats, used a tool, waited for an approval across a restart, ran rules at their times, tidied their notes and did each ready-made job
+once. With a repository on GitHub, they gave work to two workers, heard about a failed check and ran a rule when a pull request was opened.
+
+- **Jobs that need an account**, such as the mail digest, had none. That trial only shows that the bot says what is missing.
+- **Two of these jobs gave a poor first answer** and a good one in a new chat. Ask again before you give up on a job.
+- **One problem is open:** if Overdeck reaches GitHub only through the sign-in of `gh`, it cannot read the text of an issue that you send to a bot
+  ([#8469](https://github.com/eltmon/overdeck/issues/8469)).
+- **Nobody has tried** Slack, Google, other chat services, a real phone, Messages on a real Mac, or two real computers. On GitHub, nobody has tried a rule
+  for a failed check with a real event, or a bot that answers in an issue.
+
+So do a small trial before you rely on a bot.
 
 **Before you start:** Overdeck runs, Claude Code is signed in, and you have one project. You need no other account for the first two steps.
 

@@ -1,0 +1,138 @@
+{
+  "version": "1",
+  "issueId": "PAN-8445",
+  "created": "2027-01-01T21:36:41.847Z",
+  "updated": "2027-01-01T23:59:42.830Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2027-01-01T23:59Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2027-01-01T23:59:42.830Z"
+    }
+  ],
+  "items": {
+    "bot-tools-connect": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8445",
+      "claimedAt": "2027-01-01T21:36:41.847Z",
+      "doneAt": "2027-01-01T21:39:00.170Z"
+    },
+    "live-evidence-shape": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8445",
+      "claimedAt": "2027-01-01T21:38:47.230Z",
+      "doneAt": "2027-01-01T21:40:13.349Z"
+    },
+    "bot-tools-connect.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:39:00.170Z"
+    },
+    "bot-tools-connect.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:39:00.170Z"
+    },
+    "bot-tools-connect.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:39:00.170Z"
+    },
+    "live-evidence-shape.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:40:13.349Z"
+    },
+    "live-evidence-shape.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:40:13.349Z"
+    },
+    "live-evidence-shape.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:40:13.349Z"
+    },
+    "live-evidence-shape.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:40:13.349Z"
+    },
+    "live-evidence-shape.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:40:13.349Z"
+    },
+    "try-claude-code": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8445",
+      "claimedAt": "2027-01-01T21:40:14.056Z",
+      "doneAt": "2027-01-01T22:57:36.449Z"
+    },
+    "try-claude-code.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:57:36.449Z"
+    },
+    "try-claude-code.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:57:36.449Z"
+    },
+    "try-claude-code.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:57:36.449Z"
+    },
+    "try-claude-code.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:57:36.449Z"
+    },
+    "try-claude-code.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:57:36.449Z"
+    },
+    "try-forge": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8445",
+      "claimedAt": "2027-01-01T22:57:37.060Z",
+      "doneAt": "2027-01-01T22:58:03.463Z"
+    },
+    "try-forge.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:58:03.463Z"
+    },
+    "try-forge.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:58:03.463Z"
+    },
+    "try-forge.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:58:03.463Z"
+    },
+    "try-forge.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:58:03.463Z"
+    },
+    "tell-what-was-tried": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8445",
+      "claimedAt": "2027-01-01T22:58:04.138Z",
+      "doneAt": "2027-01-01T22:58:31.850Z"
+    },
+    "tell-what-was-tried.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:58:31.850Z"
+    },
+    "tell-what-was-tried.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:58:31.850Z"
+    },
+    "tell-what-was-tried.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T22:58:31.850Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2027-01-01T23:59:42Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8445\n\nPull request: https://github.com/eltmon/overdeck/pull/8487 (head `6c9d08cb`)\n\nSource: check_run:test-frontend (3/3)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-frontend (3/3)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164804337519/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/53218398250/job/164804337519  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/Agents/directory/__tests__/queue-controls.test.tsx\u001b[2m > \u001b[22mcontrols.ac1: the place in the line, and who can cancel\u001b[2m > \u001b[22mshows each waiting job with its place and its end, and follows the line\n\u001b[31m\u001b[1mTestingLibraryElementError\u001b[22m\u001b[39m: Unable to find an element with the text: /^Next in line for phone, 1 of 1 at work\\. It waits until \\d/. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.\n\nIgnored nodes: comments, script, style\n\u001b[36m<body>\u001b[39m\n  \u001b[36m<div>\u001b[39m\n    \u001b[36m<div\u001b[39m\n      \u001b[33maria-label\u001b[39m=\u001b[32m\"Waiting work\"\u001b[39m\n      \u001b[33mclass\u001b[39m=\u001b[32m\"text-[12px] focus:outline-none\"\u001b[39m\n      \u001b[33mdata-component\u001b[39m=\u001b[32m\"queue-controls\"\u001b[39m\n      \u001b[33mrole\u001b[39m=\u001b[32m\"group\"\u001b[39m\n      \u001b[33mtabindex\u001b[39m=\u001b[32m\"-1\"\u001b[39m\n    \u001b[36m>\u001b[39m\n      \u001b[36m<div\u001b[39m\n        \u001b[33mclass\u001b[39m=\u001b[32m\"mx-auto max-w-[760px]\"\u001b[39m\n      \u001b[36m>\u001b[39m\n        \u001b[36m<ul\u001b[39m\n          \u001b[33mclass\u001b[39m=\u001b[32m\"max-h-40 overflow-y-auto\"\u001b[39m\n        \u001b[36m>\u001b[39m\n          \u001b[36m<li\u001b[39m\n            \u001b[33mclass\u001b[39m=\u001b[32m\"flex items-center gap-3 border-t border-border py-1.5\"\u001b[39m\n            \u001b[33mdata-component\u001b[39m=\u001b[32m\"waiting-job\"\u001b[39m\n          \u001b[36m>\u001b[39m\n            \u001b[36m<span\u001b[39m\n              \u001b[33mclass\u001b[39m=\u001b[32m\"min-w-0 flex-1 [overflow-wrap:anywhere]\"\u001b[39m\n            \u001b[36m>\u001b[39m\n              \u001b[36m<span\u001b[39m\n                \u001b[33mclass\u001b[39m=\u001b[32m\"line-clamp-1 text-foreground\"\u001b[39m\n                \u001b[33mtitle\u001b[39m=\u001b[32m\"Brief of first.\"\u001b[39m\n              \u001b[36m>\u001b[39m\n                \u001b[0mBrief of first.\u001b[0m\n              \u001b[36m</span>\u001b[39m\n              \u001b[36m<span\u001b[39m\n                \u001b[33mclass\u001b[39m=\u001b[32m\"block text-muted-foreground\"\u001b[39m\n              \u001b[36m>\u001b[39m\n                \u001b[0mNext in line for pho\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m565 passed\u001b[39m\u001b[22m\u001b[90m (566)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

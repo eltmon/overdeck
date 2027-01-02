@@ -7,6 +7,7 @@ import { type BotDirectoryEntry, EMPTY_MANAGED_BOT_LAYOUT, type ManagedBotChatVi
 vi.mock('../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })) }));
 
 import { DialogProvider } from '../../DialogProvider';
+import { NO_ACCESS } from '../../../lib/teammateRefusal';
 import { BotsPage } from '../BotsPage';
 import { goToBots, MANAGED_BOT_CHATS_QUERY_KEY } from '../managedBotChatsApi';
 import { NavigationManagedBotSurfaces } from '../surfaces-navigation';
@@ -46,6 +47,8 @@ let rooms: ManagedBotRoomSummary[];
 let unreachable: string[];
 let saved: ManagedBotLayoutView;
 let refusal: number | null;
+/** The team member fence refuses every route of the bots. */
+let isTeammate: boolean;
 let isDown: boolean;
 /** While it is set, the list of bots answers only when the test says so. */
 let held: Promise<void> | null;
@@ -57,6 +60,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   const { pathname } = new URL(String(input), 'http://localhost');
   if (pathname === '/api/managed-bots' && held) await held;
   if (isDown) throw new TypeError('Failed to fetch');
+  if (isTeammate && pathname.startsWith('/api/managed-bots')) return json({ error: "A teammate's access reaches only the shared-project routes", code: 'team-route-not-shared' }, 403);
   if (refusal !== null && pathname.startsWith('/api/managed-bots')) return json({ error: 'You may not do this.', code: 'not-allowed' }, refusal);
   if (pathname === '/api/managed-bots/layout') {
     if (init?.method !== 'POST') return json(saved);
@@ -115,6 +119,7 @@ beforeEach(() => {
   unreachable = [];
   saved = { layout: layoutWith(), revision: 1 };
   refusal = null;
+  isTeammate = false;
   isDown = false;
   held = null;
   other = null;
@@ -410,6 +415,13 @@ describe('access', () => {
     await slowPoll(isStill);
     expect(await screen.findByText('The page')).toBeInTheDocument();
     await waitFor(() => expect(row('Docs')).toBeInTheDocument());
+  });
+
+  it.each(['/bots?bot=mb_ops', '/m/bots?bot=mb_ops'])('tells a teammate at %s in one sentence that they have no access (PAN-8446)', async (address) => {
+    isTeammate = true;
+    show(address);
+    expect((await screen.findByRole('alert')).textContent).toBe(NO_ACCESS);
+    expect(document.body.textContent).not.toContain('shared-project routes');
   });
 
   it('removes the work, the session and the rules that were read about a lost bot', async () => {

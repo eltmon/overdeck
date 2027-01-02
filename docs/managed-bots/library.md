@@ -30,6 +30,7 @@ any of them. The specialists ask for a sensitive step through the same approval 
 - A note without a heading has only its text as its name. When the source changes it, for example an entry in the memory of Hermes, the next import offers it as a new note, and the old one stays. Delete the old one yourself.
 - **Unverified live:** the layouts of OpenClaw, Hermes and OpenBot come from their public documentation, read at the end of 2026. The tests use folders that were made up after it. No real installation, account or provider took
   part. What is not as expected is listed as left out.
+- A running Claude Code did each of the 24 jobs once in a [live trial](../../.pan/uat/pan-8445/claude-code.md) (2027-01-01). The 11 jobs that need an account had none, so they only showed that the bot says what is missing.
 
 ## State ownership
 

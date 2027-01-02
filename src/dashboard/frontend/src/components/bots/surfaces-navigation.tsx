@@ -497,7 +497,7 @@ export function NavigationManagedBotSurfaces({ children }: { children: ReactNode
   const isPhone = isPhonePage();
   const isListShown = isPhone ? Object.values(address).every((value) => value === null) : isWide || isListOpen;
   const page = refused
-    ? <Missing title="You cannot see the bots here"><p role="alert" className="mt-2 text-sm text-foreground">{refusal} What this browser had read about them is gone from it.</p><button type="button" className={`${BUTTON} mt-3`} onClick={() => void directory.refetch()}>Try again</button></Missing>
+    ? <Missing title="You cannot see the bots here"><p role="alert" className="mt-2 text-sm text-foreground">{refusal}</p><p className="mt-2 text-sm text-foreground">What this browser had read about them is gone from it.</p><button type="button" className={`${BUTTON} mt-3`} onClick={() => void directory.refetch()}>Try again</button></Missing>
     : isMissing
       ? <Missing key={address.bot} title="This bot is not here"><p className="mt-2 text-sm text-foreground">There is no such bot on this Overdeck, or you may not see it any more.</p><button type="button" className={`${BUTTON} mt-3`} onClick={() => go({})}>Show your bots</button></Missing>
       : children;

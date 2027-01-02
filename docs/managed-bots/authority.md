@@ -25,7 +25,7 @@ approver: no text, task sender, task ownership, schedule, relay identity, parent
 - A bot has three built-in tools, `Read`, `Glob` and `Grep`. The settings of its launch let them read its working
   directory and its own attachment folder, and nothing else (`src/lib/agent-isolation/claude-settings.ts`), because a teammate
   can be the requester. The Claude project directory of the session is denied too: Claude Code keeps the transcripts of all
-  sessions with the same working directory there. So a bot cannot read a tool result that Claude Code has put into a file. The tests check the generated settings. No test ran them in a live Claude Code.
+  sessions with the same working directory there. So a bot cannot read a tool result that Claude Code has put into a file. The tests check the generated settings. In a [live trial](../../.pan/uat/pan-8445/claude-code.md) on Linux (2027-01-01, Claude Code 2.1.358), Claude Code refused to read `config.yaml` of the Overdeck home and had no shell. It adds two tools of its own, `advisor` and `mcp__easel__chart`. The attachment folder and the transcripts were not tried there.
 - A connected bot (OAuth client) keeps its sign-in, tokens and tasks. Being connected gives no right to
   ask a managed bot.
 

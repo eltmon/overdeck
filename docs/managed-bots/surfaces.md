@@ -62,6 +62,9 @@ Rules:
 | Teammate, chat sender, outside caller | no | no | no | no |
 | Session of a bot, its workers, a linked computer | no | no | no | no |
 
+A teammate who opens `/bots` or `/m/bots` reads "You have no access to this page. Ask the person who runs this Overdeck." The page names no bot and no
+work. `src/dashboard/frontend/src/lib/teammateRefusal.ts` holds the sentence for both.
+
 The route scopes are in `src/dashboard/server/route-scopes.ts`. The services check the person again at each call, through `identify` in
 `authority-admission.ts`. The page only hides what would be refused.
 

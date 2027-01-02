@@ -38,6 +38,7 @@ import { GitHubStateReader, HELD_PULSE_MS, type GitHubStateReaderDeps } from '..
 import { reduceGitHubWebhook, type GitHubStateSink } from '../../../lib/github-state/reducers.js';
 import { readSavedState, type SavedState, StateSaver } from '../../../lib/github-state/saved.js';
 import { GitHubStateStore } from '../../../lib/github-state/store.js';
+import { listStandingManagedBotItems } from '../../../lib/overdeck/managed-bot-item-records.js';
 import { listPullRequestWatches } from '../../../lib/overdeck/pull-request-watches.js';
 import { firstAnswer, firstAnswerCame } from '../../../lib/network/first-answer.js';
 import { asAsked, isDeliberate } from '../../../lib/network/network-call.js';
@@ -84,6 +85,10 @@ function followedPullRequests(): ReturnType<typeof followedOpenPullRequests> {
     return [];
   }
 }
+
+/** An item of a bot that waits for a pull request goes on when its checks are over, whatever its branch is called (PAN-8445). */
+const awaitedByBots = (repository: string): number[] => listStandingManagedBotItems().flatMap(({ wait, pullRequest }) =>
+  (wait?.on.kind === 'pull-request' && pullRequest?.host === 'github.com' && pullRequest.repository.toLowerCase() === repository ? [pullRequest.number] : []));
 
 export interface GitHubStateServiceDeps {
   readMode?: () => Promise<GitHubReaderMode>;
@@ -229,7 +234,7 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
       const watches = (await watched()).filter((watch) => watch.repository.toLowerCase() === repository).map((watch) => watch.number);
       const pipeline = store.listOpenPrs(repository).filter((record) => !record.fromFork && isPipelineBranch(record.headBranch)).map((record) => record.key.number);
       const followed = followedPullRequests().filter((key) => key.repository.toLowerCase() === repository).map((key) => key.number);
-      return new Set([...interest.heldNumbers(repository), ...watches, ...pipeline, ...followed]);
+      return new Set([...interest.heldNumbers(repository), ...watches, ...pipeline, ...followed, ...awaitedByBots(repository)]);
     },
     heldPullRequests: (repository) => interest.heldNumbers(repository),
     heldRepositories: async () => [...interest.heldRepositories(), ...(await watched()).map((watch) => watch.repository)],

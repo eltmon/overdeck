@@ -5,13 +5,15 @@
  * read from its own code), and the recorded evidence (`delivery-evidence.json`). It decides nothing by itself and touches nothing.
  *
  * A capability has one standing:
- * - `live-verified`: its tests passed, and each of its live checks has evidence.
+ * - `live-verified`: its tests passed, and each of its live checks passed for it.
+ * - `live-failed`: its tests passed, and it failed when somebody tried it. A ticket names the cause.
  * - `fixture-only`: its tests passed with stand-ins. At least one live check is open, so nobody may call it verified.
  * - `blocked`: its own tests passed, and something that it needs does not work.
  * - `unproved`: a test is missing, failed or was not run.
  * - `unsupported`: Overdeck does not have it, and a page says so.
  *
- * Parity fails with one or more `problems`. An open live check is no problem. It is listed, because a stand-in is not the real service.
+ * Parity fails with one or more `problems`. An open or failed live check is no problem. It is listed, because a stand-in is not the real service.
+ * Live evidence counts only for the capabilities it names, and of the entries for one capability and check only the newest counts.
  * See docs/managed-bots/delivery.md.
  */
 import { redactSensitiveText } from '../../../src/lib/secret-redaction.js';
@@ -28,11 +30,16 @@ import {
 } from './delivery-matrix-rows.js';
 
 export type FixtureResult = 'passed' | 'failed' | 'not-run';
-export type CapabilityStanding = 'live-verified' | 'fixture-only' | 'blocked' | 'unproved' | 'unsupported';
+export type CapabilityStanding = 'live-verified' | 'live-failed' | 'fixture-only' | 'blocked' | 'unproved' | 'unsupported';
 
 /** What somebody saw with the real service. It names no person and holds no text of theirs. */
 export interface LiveEvidence {
   readonly check: string;
+  /** The rows it was tried for. Each one names this check. */
+  readonly capabilities: readonly string[];
+  readonly result: 'passed' | 'failed';
+  /** The issue with the cause of a failure, such as `#8460`. */
+  readonly ticket?: string;
   /** The system and version it ran on, such as `macOS 26.1`. */
   readonly host: string;
   readonly at: string;
@@ -86,8 +93,9 @@ export interface MatrixRow extends ManagedBotCapability {
   readonly fixture: FixtureResult;
   /** One command for each place the tests run from. */
   readonly verify: readonly string[];
+  /** The newest entry for each of its live checks. */
   readonly evidence: readonly LiveEvidence[];
-  /** The live checks that nobody has done. */
+  /** The live checks without a passed result. */
   readonly open: readonly string[];
 }
 
@@ -121,10 +129,19 @@ function fixtureOf(proofs: readonly string[], { fixtures }: ManagedBotEvidence, 
   return proofs.some((path) => fixtures[path]!.failed > 0) ? 'failed' : 'passed';
 }
 
+/** The newest entry for this capability and check. Of two with the same time, the later one in the file. */
+function newestFor(live: readonly LiveEvidence[], key: string, check: string): LiveEvidence | undefined {
+  return live.filter((entry) => entry.check === check && entry.capabilities.includes(key))
+    .reduce<LiveEvidence | undefined>((newest, entry) => (newest === undefined || Date.parse(entry.at) >= Date.parse(newest.at) ? entry : newest), undefined);
+}
+
 /** Why an entry does not count as evidence, or null. */
-function whyNotEvidence(entry: LiveEvidence): string | null {
+function whyNotEvidence(entry: LiveEvidence, byKey: ReadonlyMap<string, ManagedBotCapability>): string | null {
   if (LIVE_CHECKS[entry.check] === undefined) return 'there is no such check';
   if (!entry.host.trim() || !entry.evidence.trim() || entry.operations.length === 0 || Number.isNaN(Date.parse(entry.at))) return 'it has to name the host, the time, what was done and where the evidence is';
+  if (!entry.capabilities?.length || !entry.capabilities.every((key) => byKey.get(key)?.live.includes(entry.check))) return 'it has to name the capabilities it was tried for, and each of them needs this check';
+  if (entry.result !== 'passed' && entry.result !== 'failed') return 'its result is neither "passed" nor "failed"';
+  if (entry.result === 'failed' && !/^#\d+$/.test(entry.ticket ?? '')) return 'it failed, and it names no ticket such as #8460';
   if (NEEDS_CONSENT.includes(entry.check) && entry.ownerAgreed !== true) return 'it does not say that the owner of the device agreed';
   const text = [entry.host, entry.evidence, ...entry.operations].join('\n');
   return MAIL.test(text) || redactSensitiveText(text) !== text ? 'it holds a credential or an address of a person' : null;
@@ -137,7 +154,7 @@ export function matrixManagedBotDelivery(input: ManagedBotMatrixInput): ManagedB
   const byKey = new Map(capabilities.map((capability) => [capability.key, capability]));
 
   const live = evidence.live.filter((entry) => {
-    const why = whyNotEvidence(entry);
+    const why = whyNotEvidence(entry, byKey);
     if (why !== null) problem('bad-live-evidence', entry.check, `This entry does not count: ${why}.`);
     return why === null;
   });
@@ -157,8 +174,8 @@ export function matrixManagedBotDelivery(input: ManagedBotMatrixInput): ManagedB
   const rows = capabilities.map((capability): MatrixRow => {
     const { key, needs, agents, hosts, proofs, unsupported } = capability;
     const fixture = fixtureOf(proofs, evidence, hasProof);
-    const seen = live.filter(({ check }) => capability.live.includes(check));
-    const open = capability.live.filter((check) => !seen.some((entry) => entry.check === check));
+    const seen = capability.live.flatMap((check) => newestFor(live, key, check) ?? []);
+    const open = capability.live.filter((check) => !seen.some((entry) => entry.check === check && entry.result === 'passed'));
     const row = { ...capability, fixture, verify: verifyCommands(proofs), evidence: seen, open };
     if (unsupported !== undefined) {
       if (!hasPage(unsupported.page)) problem('undocumented-difference', key, `No page tells that Overdeck does not have this: ${unsupported.page}`);
@@ -174,6 +191,7 @@ export function matrixManagedBotDelivery(input: ManagedBotMatrixInput): ManagedB
       return { ...row, standing: 'unproved' };
     }
     if (!needs.every((need) => isWorking(need))) return { ...row, standing: 'blocked' };
+    if (seen.some(({ result }) => result === 'failed')) return { ...row, standing: 'live-failed' };
     return { ...row, standing: capability.live.length > 0 && open.length === 0 ? 'live-verified' : 'fixture-only' };
   });
 
@@ -194,7 +212,7 @@ export function matrixManagedBotDelivery(input: ManagedBotMatrixInput): ManagedB
 
   const issues = Object.entries(MANAGED_BOT_ISSUES).map(([issue, title]) => ({ issue, title, rows: rows.filter((row) => row.issue === issue) }));
   for (const { issue, title, rows: own } of issues) {
-    if (!own.some(({ standing }) => standing === 'fixture-only' || standing === 'live-verified')) problem('issue-without-evidence', issue, `No working capability shows that Overdeck can ${title}.`);
+    if (!own.some(({ standing }) => standing === 'fixture-only' || standing === 'live-failed' || standing === 'live-verified')) problem('issue-without-evidence', issue, `No working capability shows that Overdeck can ${title}.`);
   }
   for (const { key, issue } of rows) if (MANAGED_BOT_ISSUES[issue] === undefined) problem('undocumented-change', key, `${issue} is no issue of this campaign.`);
 
@@ -204,7 +222,7 @@ export function matrixManagedBotDelivery(input: ManagedBotMatrixInput): ManagedB
 }
 
 const STANDING_WORDS: Readonly<Record<CapabilityStanding, string>> = {
-  'live-verified': 'Verified live', 'fixture-only': 'Tested with stand-ins, not verified live', blocked: 'Blocked', unproved: 'Not proved', unsupported: 'Not supported',
+  'live-verified': 'Verified live', 'live-failed': 'Failed live', 'fixture-only': 'Tested with stand-ins, not verified live', blocked: 'Blocked', unproved: 'Not proved', unsupported: 'Not supported',
 };
 const HOST_WORDS: Readonly<Record<CapabilityHost, string>> = { linux: 'Linux', macos: 'macOS', windows: 'Windows', linked: 'a linked computer' };
 const cell = (text: string): string => text.replaceAll('|', '\\|');
@@ -212,14 +230,15 @@ const table = (head: readonly string[], lines: readonly (readonly string[])[]): 
   [head, head.map(() => '---'), ...lines].map((cells) => `| ${cells.map(cell).join(' | ')} |`).join('\n');
 
 /** The matrix as a page. `docs/managed-bots/parity.md` is exactly this. */
-export function managedBotMatrixPage(matrix: ManagedBotMatrix, { recorded }: ManagedBotEvidence): string {
+export function managedBotMatrixPage(matrix: ManagedBotMatrix, { recorded, live }: ManagedBotEvidence): string {
   const count = (standing: CapabilityStanding): number => matrix.rows.filter((row) => row.standing === standing).length;
   const pageLink = (link: string): string => `[${link.split('#')[0]}](../../${link})`;
+  const ticketLink = (ticket: string): string => `[${ticket}](https://github.com/eltmon/overdeck/issues/${ticket.slice(1)})`;
   return [
     '# Managed bots: what is proved',
     'This page is made by `tests/integration/managed-bots/__tests__/delivery-matrix.test.ts`. Do not edit it. What the words mean and how to make it again is in [Managed bot delivery](delivery.md).',
     `The tests ran on ${recorded.at.slice(0, 10)} on ${recorded.host}, at commit \`${recorded.commit.slice(0, 12)}\`. The reference is the public documentation of Orca Bots, v${REFERENCE.version}, read on ${REFERENCE.readOn}.`,
-    `**${matrix.isParity ? 'No required behavior is missing' : 'Parity is not reached'}.** Of ${matrix.rows.length} capabilities, ${count('live-verified')} are verified live, ${count('fixture-only')} are tested with stand-ins only, ${count('blocked')} are blocked, ${count('unproved')} are not proved and ${count('unsupported')} are not supported.`,
+    `**${matrix.isParity ? 'No required behavior is missing' : 'Parity is not reached'}.** Of ${matrix.rows.length} capabilities, ${count('live-verified')} are verified live, ${count('live-failed')} failed when they were tried live, ${count('fixture-only')} are tested with stand-ins only, ${count('blocked')} are blocked, ${count('unproved')} are not proved and ${count('unsupported')} are not supported.`,
     ...(matrix.problems.length === 0 ? [] : ['## Problems', table(['About', 'Problem'], matrix.problems.map(({ about, code, says }) => [`\`${about}\``, `\`${code}\`: ${says}`]))]),
     '## Capabilities',
     ...matrix.issues.flatMap(({ issue, title, rows }) => [
@@ -230,8 +249,15 @@ export function managedBotMatrixPage(matrix: ManagedBotMatrix, { recorded }: Man
         row.open.map((check) => `\`${check}\``).join(', ') || 'none',
       ])),
     ]),
+    '## What was tried live',
+    ...(live.length === 0 ? ['Nobody has tried anything live yet.'] : [
+      'Somebody tried these with the real thing. A result counts only for the capabilities in its line.',
+      table(['Check', 'Capabilities', 'Result', 'Where and when', 'What was done', 'Evidence'], live.map(({ check, capabilities, result, ticket, host, at, operations, evidence }) => [
+        `\`${check}\``, capabilities.map((key) => `\`${key}\``).join(', '), result === 'passed' ? 'Passed' : `Failed: ${ticketLink(ticket ?? '#0')}`, `${host}, ${at.slice(0, 10)}`, operations.join('; '), `\`${evidence}\``,
+      ])),
+    ]),
     '## Live checks that are open',
-    'Until somebody does a check and records it, every capability in its row stays unverified.',
+    'Until somebody does a check for a capability and records that it passed, the capability stays unverified.',
     table(['Check', 'What has to be tried', 'Capabilities'], matrix.open.map(({ check, says, capabilities }) => [`\`${check}\``, says, `${capabilities.length}`])),
     '## Differences from the reference',
     table(['The reference', 'Overdeck', 'Page'], matrix.behaviors.flatMap(({ says, answeredBy, difference }) => {

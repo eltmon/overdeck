@@ -252,6 +252,14 @@ describe('specialists.ac1', () => {
     expect(all(await read(botId))[1]!.says).toBe('Failed: test at commit 7777777.');
   });
 
+  it('CI Doctor and Chief of Staff: checks that were never read are not checks that pass (PAN-8445)', async () => {
+    pullRequests = { 'example/site': [pullRequest('example/site', 7, { checksRead: false })] };
+    expect(await read(await make('ci-doctor'))).toMatchObject({ headline: 'No failed check is known, but not everything could be read.', unread: ['the checks of some repositories'] });
+    expect(await read(await make('chief-of-staff'))).toMatchObject({ unread: ['some records of site'] });
+    pullRequests = { 'example/site': [pullRequest('example/site', 7, { checks: 'pending' })] };
+    expect(await read(await make('ci-doctor'))).toMatchObject({ headline: 'No check fails.', unread: [] });
+  });
+
   it('CI Doctor: takes it itself when nobody works there, and refuses what has changed since', async () => {
     pullRequests = { 'example/site': [pullRequest('example/site', 7, { ...RED, headBranch: 'feature/site-7' })] };
     const botId = await make('ci-doctor');

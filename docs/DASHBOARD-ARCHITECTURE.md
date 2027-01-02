@@ -3277,7 +3277,10 @@ stops and starts a server and compares every position.
   string `status` field, at any HTTP status. `/api/health` answers 503 with
   JSON in its "incoherent" states, and the server is still up then. A network
   error, a 3 s timeout, or a non-JSON body (a proxy's 502/503/504 HTML page) is
-  *unreachable*. Two sources write reachability: the App's `/api/version`
+  *unreachable*. A 403 `team-route-not-shared` for `/api/version` also counts as
+  an answer (PAN-8446): a teammate's credential does not reach that route, so a
+  teammate never sees the first-load screen for it, and `/bots` says that they
+  have no access. Two sources write reachability: the App's `/api/version`
   poll (2 failed polls mean unreachable, one success means reachable; every 60 s
   while the stream is live, because the stream then proves that the server answers,
   and every 5 s while the stream is down, the server is marked unreachable or the last

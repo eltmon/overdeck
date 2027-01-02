@@ -287,6 +287,37 @@ test('a link shows nothing to a teammate without access, to a device that was re
     }
   }
   await device.close();
+
+  // PAN-8446: the teammate reads that they have no access, and at no moment that the server cannot be reached.
+  const NO_ACCESS = 'You have no access to this page. Ask the person who runs this Overdeck.';
+  const refusalIn = (page: Page) => page.getByTestId('bots-missing').getByRole('alert');
+  for (const width of [1440, 390]) {
+    const page = await teammate.desk.newPage();
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    // The page is right before the second refusal and again at each poll, so the screen of a lost server is watched for all the time.
+    await page.addInitScript(() => {
+      new MutationObserver(() => { if (document.body?.textContent?.includes("Can't reach the Overdeck server")) (window as unknown as { saidUnreachable?: true }).saidUnreachable = true; })
+        .observe(document, { subtree: true, childList: true, characterData: true });
+    });
+    let refusals = 0;
+    let lostProbes = 0;
+    page.on('response', (response) => { if (new URL(response.url()).pathname === '/api/version' && response.status() === 403) refusals += 1; });
+    page.on('requestfailed', (request) => { if (new URL(request.url()).pathname === '/api/health') lostProbes += 1; });
+    await open(page, `/bots?${links.step}`);
+    await expect.poll(() => refusals, { timeout: 30_000 }).toBeGreaterThanOrEqual(3);
+    // A probe that got no answer shows that screen rightly (docs/TESTING.md, PAN-7000).
+    if (lostProbes === 0) expect(await page.evaluate(() => (window as unknown as { saidUnreachable?: true }).saidUnreachable ?? false), `${width} px`).toBe(false);
+    await expect(refusalIn(page)).toHaveText(NO_ACCESS);
+    expect(await isTooWide(page), `${width} px`).toBeLessThanOrEqual(0);
+    expect(await leaks(page), `${width} px`).toEqual([]);
+    await page.screenshot({ path: join(SHOT_DIR, `teammate-no-access-${width}.png`) });
+    await page.close();
+  }
+  const phonePage = await teammate.phone.newPage();
+  await open(phonePage, `/m/bots?${links.step}`);
+  await expect(refusalIn(phonePage)).toHaveText(NO_ACCESS);
+  await phonePage.screenshot({ path: join(SHOT_DIR, 'teammate-no-access-phone.png') });
+
   await teammate.desk.close();
   await teammate.phone.close();
 

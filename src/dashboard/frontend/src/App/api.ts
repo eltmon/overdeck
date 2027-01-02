@@ -1,5 +1,6 @@
 import type { ClaudeChannelPermissionBehavior } from '@overdeck/contracts';
 import { postPermissionAnswer } from '../lib/latePermission';
+import { isTeammateRefusal, TeammateRefusedError } from '../lib/teammateRefusal';
 import type { ConversationPaletteOpenRequest } from '../components/palette-conversation-hits';
 
 export interface TrackerStatusItem {
@@ -91,6 +92,7 @@ export function getCachedSupervisorUrl(): string | null {
 /** `newerVersion` (PAN-7787) is missing on an older server. */
 export async function fetchBackendHealth(): Promise<{ version: string; isDev?: boolean; newerVersion?: string | null }> {
   const res = await fetch('/api/version');
+  if (res.status === 403 && isTeammateRefusal(res.status, await res.json().catch(() => null))) throw new TeammateRefusedError();
   if (!res.ok) throw new Error(`Backend returned ${res.status}`);
   const data = await res.json();
   if (data.supervisorUrl) cachedSupervisorUrl = data.supervisorUrl;

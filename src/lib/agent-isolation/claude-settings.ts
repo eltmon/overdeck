@@ -69,7 +69,8 @@ export function transcriptReadRules(root: string, own: readonly string[]): strin
     const next = new Set(names.filter((name) => name.length > prefix.length && name.startsWith(prefix)).map((name) => name[prefix.length]!));
     return [
       `Read(/${literal(root)}/${literal(prefix)}${classWithout(next)}*)`,
-      ...(prefix === '' || names.includes(prefix) ? [] : [`Read(/${literal(root)}/${literal(prefix)})`]),
+      // `.` and `..` name no file. Claude Code resolves them, so a rule for `/home/op/.` would hide all of `/home/op` from Glob and Grep.
+      ...(['', '.', '..', ...names].includes(prefix) ? [] : [`Read(/${literal(root)}/${literal(prefix)})`]),
     ];
   });
 }
