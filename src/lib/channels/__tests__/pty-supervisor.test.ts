@@ -208,7 +208,7 @@ describe.skipIf(isBun)('injectPtyMessage', () => {
     fake.emit('[32mhello world[0m');
     await vi.advanceTimersByTimeAsync(400);
 
-    await expect(delivered).resolves.toBeUndefined();
+    await expect(delivered).resolves.toEqual(expect.any(String));
     expect(fake.writes).toEqual(['hello   world', '\r']);
   });
 
@@ -226,7 +226,7 @@ describe.skipIf(isBun)('injectPtyMessage', () => {
     fake.emit('last line');
     await vi.advanceTimersByTimeAsync(400);
 
-    await expect(delivered).resolves.toBeUndefined();
+    await expect(delivered).resolves.toEqual(expect.any(String));
     expect(fake.writes).toEqual([sanitized, '\r']);
   });
 
@@ -251,7 +251,7 @@ describe.skipIf(isBun)('injectPtyMessage', () => {
     expect(fake.writes).toEqual(['retry dropped Enter', '\r', '\r']);
     await vi.advanceTimersByTimeAsync(INPUT_SUBMIT_CONFIRM_INTERVAL_MS);
 
-    await expect(delivered).resolves.toBeUndefined();
+    await expect(delivered).resolves.toEqual(expect.any(String));
     expect(readPayloadPresence).toHaveBeenCalledTimes(2);
   });
 
@@ -305,7 +305,7 @@ describe.skipIf(isBun)('injectPtyMessage', () => {
     fake.emit('│ Ok please fix it immediat │\r\n│ ely here on main and veri │\r\n│ fy the result             │');
     await vi.advanceTimersByTimeAsync(400);
 
-    await expect(delivered).resolves.toBeUndefined();
+    await expect(delivered).resolves.toEqual(expect.any(String));
     expect(fake.writes).toEqual([content, '\r']);
   });
 
@@ -318,7 +318,7 @@ describe.skipIf(isBun)('injectPtyMessage', () => {
     fake.emit('[Pasted text #1 +3 lines]');
     await vi.advanceTimersByTimeAsync(400);
 
-    await expect(delivered).resolves.toBeUndefined();
+    await expect(delivered).resolves.toEqual(expect.any(String));
     expect(fake.writes).toEqual([content, '\r']);
   });
 
@@ -334,7 +334,7 @@ describe.skipIf(isBun)('injectPtyMessage', () => {
     fake.emit('late echo');
     await vi.advanceTimersByTimeAsync(400);
 
-    await expect(delivered).resolves.toBeUndefined();
+    await expect(delivered).resolves.toEqual(expect.any(String));
     expect(fake.writes).toEqual([content, purge, content, '\r']);
   });
 
@@ -356,7 +356,7 @@ describe.skipIf(isBun)('injectPtyMessage', () => {
     fake.emit(echoedPrefix);
     await vi.advanceTimersByTimeAsync(3_500);
 
-    await expect(delivered).resolves.toBeUndefined();
+    await expect(delivered).resolves.toEqual(expect.any(String));
     expect(fake.writes).toEqual([content, '\r']);
   });
 
@@ -659,7 +659,7 @@ describe('steer submit (PAN-4292)', () => {
     fake.emit('steer now');
     await vi.advanceTimersByTimeAsync(400);
 
-    await expect(delivered).resolves.toBeUndefined();
+    await expect(delivered).resolves.toEqual(expect.any(String));
     expect(fake.writes).toEqual(['steer now', '\x18\x13']);
     expect(fake.writes).not.toContain('\r');
   });
@@ -681,7 +681,7 @@ describe('steer submit (PAN-4292)', () => {
     await vi.advanceTimersByTimeAsync(400);
     await vi.advanceTimersByTimeAsync(INPUT_SUBMIT_CONFIRM_INTERVAL_MS * 2);
 
-    await expect(delivered).resolves.toBeUndefined();
+    await expect(delivered).resolves.toEqual(expect.any(String));
     expect(fake.writes).toEqual(['steer retry', '\x18\x13', '\x18\x13']);
   });
 
@@ -693,7 +693,7 @@ describe('steer submit (PAN-4292)', () => {
     fake.emit('plain');
     await vi.advanceTimersByTimeAsync(400);
 
-    await expect(delivered).resolves.toBeUndefined();
+    await expect(delivered).resolves.toEqual(expect.any(String));
     expect(fake.writes).toEqual(['plain', '\r']);
   });
 
@@ -736,5 +736,85 @@ describe('steer submit (PAN-4292)', () => {
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+});
+
+describe.skipIf(isBun)('time of turn-started (PAN-8540)', () => {
+  const CONFIRMATION_MS = 3_000;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function deliver(
+    agentId: string,
+    readPayloadPresence: () => Promise<'present' | 'absent'>,
+    extra: { dedupKey?: string },
+    advanceMs: number,
+  ) {
+    const token = await writePtyToken(agentId);
+    const fake = createFakePty();
+    const enterTimes: string[] = [];
+    const write = fake.child.write.bind(fake.child);
+    fake.child.write = (data) => {
+      if (data === '\r') enterTimes.push(new Date().toISOString());
+      write(data);
+    };
+    const posts: Array<{ event: string; at: string }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      posts.push(JSON.parse(String(init.body)) as { event: string; at: string });
+      return { ok: true };
+    }));
+    const server = createPtySupervisorServer(agentId, fake.child, { readPayloadPresence });
+    const socketPath = join(tmpHome, 'sockets', `pty-${agentId}.sock`);
+    mkdirSync(join(tmpHome, 'sockets'), { recursive: true, mode: 0o700 });
+    await new Promise<void>((resolve) => server.listen(socketPath, () => resolve()));
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    vi.setSystemTime(new Date('2027-01-02T10:00:00.000Z'));
+    try {
+      const responded = postToUnixSocket(socketPath, token, { content: 'make a game', echo: false, ...extra });
+      await vi.waitFor(() => expect(fake.writes).toEqual(['make a game']), { interval: 1 });
+      fake.emit('make a game');
+      await vi.advanceTimersByTimeAsync(advanceMs);
+      const result = await responded;
+      if (result.status === 200) await vi.waitFor(() => expect(posts).toHaveLength(1), { interval: 1 });
+      return { status: result.status, writes: fake.writes, enterTimes, posts };
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  }
+
+  const slowlyAbsent = () => new Promise<'absent'>((resolve) => {
+    setTimeout(() => resolve('absent'), CONFIRMATION_MS);
+  });
+
+  it.each([
+    ['without a dedupKey', {}],
+    ['with a dedupKey', { dedupKey: 'first-message' }],
+  ])('is the time of the Enter, not of its slow confirmation, %s', async (_label, extra) => {
+    const { status, enterTimes, posts } = await deliver('agent-enter-time', slowlyAbsent, extra, 10_000);
+
+    expect(status).toBe(200);
+    expect(posts).toEqual([expect.objectContaining({ event: 'turn-started', at: enterTimes[0] })]);
+  });
+
+  it('is the time of the first Enter when a second one sends the message', async () => {
+    const readPayloadPresence = vi.fn<() => Promise<'present' | 'absent'>>()
+      .mockResolvedValueOnce('present')
+      .mockResolvedValueOnce('absent');
+
+    const { writes, enterTimes, posts } = await deliver('agent-two-enters', readPayloadPresence, {}, 10_000);
+
+    expect(writes).toEqual(['make a game', '\r', '\r']);
+    expect(enterTimes[1]! > enterTimes[0]!).toBe(true);
+    expect(posts).toEqual([expect.objectContaining({ event: 'turn-started', at: enterTimes[0] })]);
+  });
+
+  it('is not posted when the delivery is not confirmed', async () => {
+    const { status, posts } = await deliver('agent-never-sent', async () => 'present', {}, 20_000);
+
+    expect(status).toBe(502);
+    expect(posts).toEqual([]);
   });
 });

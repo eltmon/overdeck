@@ -394,7 +394,7 @@ export async function postAgentLifecycleEvent(
 }
 
 /** Fire-and-forget emission — never awaited, never throws. */
-function emitLifecycleEvent(agentId: string, event: AgentLifecycleEventName, details: { exitCode?: number } = {}): void {
+function emitLifecycleEvent(agentId: string, event: AgentLifecycleEventName, details: { at?: string; exitCode?: number } = {}): void {
   void postAgentLifecycleEvent(agentId, event, details).catch(() => undefined);
 }
 
@@ -504,12 +504,17 @@ export interface InjectPtyMessageDeps {
   readPayloadPresence?: (content: string) => Promise<ComposerPayloadPresence>;
 }
 
+/**
+ * Returns the ISO time of the first Enter (or steer chord) of the message: the
+ * time its turn began. The confirmation of that Enter takes seconds, and a
+ * turn can end in them (PAN-8540).
+ */
 export async function injectPtyMessage(
   child: pty.IPty,
   agentId: string,
   payload: PtySupervisorPayload,
   deps: InjectPtyMessageDeps = {},
-): Promise<void> {
+): Promise<string> {
   // Claude Code's TUI distinguishes "pasted text" from "Submit keystroke" by
   // whether bytes arrive in the same PTY read. Writing content + `\r`
   // back-to-back means the kernel batches them into one read and the `\r`
@@ -561,6 +566,7 @@ export async function injectPtyMessage(
     const submitBytes = payload.submit === 'steer' ? STEER_PTY_BYTES : '\r';
     const submitName = payload.submit === 'steer' ? 'steer chord' : 'Enter';
     await sleep(inputSettleMs(trimmed.length));
+    const submittedAt = new Date().toISOString();
     child.write(submitBytes);
 
     if (deps.readPayloadPresence) {
@@ -592,6 +598,7 @@ export async function injectPtyMessage(
     // best-effort observability and must not hold the supervisor response open
     // past the shared client deadline after the message has already submitted.
     socketWriteLogQueue.enqueue(agentId, payload);
+    return submittedAt;
   } finally {
     subscription.dispose();
   }
@@ -674,9 +681,9 @@ export function createPtySupervisorServer(
       inFlightDedupKeys.set(key, { promise, settle });
 
       try {
-        await injectPtyMessage(child, agentId, payload, deps);
+        const at = await injectPtyMessage(child, agentId, payload, deps);
         // A confirmed injection starts a turn (PAN-3849 W33).
-        emitLifecycleEvent(agentId, 'turn-started');
+        emitLifecycleEvent(agentId, 'turn-started', { at });
         // Completed only after a confirmed injection, inside the
         // supervisor's own crash boundary — the dashboard cannot interrupt
         // this ordering.
@@ -695,9 +702,9 @@ export function createPtySupervisorServer(
     }
 
     try {
-      await injectPtyMessage(child, agentId, payload, deps);
+      const at = await injectPtyMessage(child, agentId, payload, deps);
       // A confirmed injection starts a turn (PAN-3849 W33).
-      emitLifecycleEvent(agentId, 'turn-started');
+      emitLifecycleEvent(agentId, 'turn-started', { at });
       writeJson(res, 200, deliveredBody(payload));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

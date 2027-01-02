@@ -1787,7 +1787,9 @@ door that does not exist; a real record read door would be a separate change.
   regression check is `src/dashboard/frontend/tests/pan-4497-timeline-overlap.spec.ts`.
 - The PTY supervisor reports what it observes about its harness to
   `POST /api/agents/:id/lifecycle`, authenticated by the session's pty-token. It emits
-  `session-started`, `turn-started` (on a confirmed injection) and `exited`. The route
+  `session-started`, `turn-started` (on a confirmed injection) and `exited`. The `at`
+  of `turn-started` is the time of the first Enter of the message, not of its
+  confirmation, which can come after the turn has ended (PAN-8540). The route
   also accepts `turn-ended`, but the supervisor does not emit it: it sees only the PTY
   byte stream. A turn's `idle` comes from the harness's own hook (claude-code's Stop
   hook), so a hookless harness stays `working` until its next edge. Each post carries
