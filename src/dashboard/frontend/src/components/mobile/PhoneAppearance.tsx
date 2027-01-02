@@ -7,6 +7,8 @@
  * theme that is already there stays. It reads and writes no server setting: the theme picker and
  * its storage are PAN-7975.
  *
+ * Its class `phone-page` marks the phone's page for the field rule of phoneTokens.css (PAN-8568).
+ *
  * `PhoneStatus` shows one state as a colored dot and a word, never as a color alone.
  */
 import { DEFAULT_DESIGN_LANGUAGE } from '@overdeck/contracts';
@@ -25,7 +27,7 @@ export function PhoneAppearance({ name, children }: { name: string; children: Re
   return (
     // app-viewport-shell: pinned to the visual viewport (PAN-5585), so the shell never makes the
     // document overflow and the iOS keyboard never pushes the header off-screen.
-    <div data-component={name} className="phone-surface app-viewport-shell flex flex-col bg-background text-foreground">
+    <div data-component={name} className="phone-page phone-surface app-viewport-shell flex flex-col bg-background text-foreground">
       {children}
     </div>
   );

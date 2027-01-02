@@ -387,6 +387,13 @@ The shell and the `/m` screens share one look and one set of parts (PAN-7942), i
   theme tokens. A phone component takes its color, font and corner from a token and never names a
   theme. `src/main.tsx` loads the three theme sheets in the dashboard's order.
 - `PhoneAppearance.tsx` is the root of both shells. `PhoneStatus` in it shows a status as a color and a word.
+- A field needs no text size of its own (PAN-8568). iOS zooms the page into a field whose text is smaller
+  than 16 px, and in the app the reader cannot undo that zoom. `PhoneAppearance` puts the class `phone-page`
+  on the page, and one rule in `phoneTokens.css`, which starts with `:root:has(.phone-page)`, gives every
+  `input`, `textarea`, `select` and editable field at least 16 px, also in a sheet or dialog that renders
+  into `<body>`. The message box of a conversation stays at a fixed 16 px. As a second guard, the `viewport`
+  tag of `apps/mobile/index.html` has `maximum-scale=1`. The web page `/m` does not, so a reader can zoom it.
+  `src/dashboard/frontend/tests/pan-8568-phone-fields.spec.ts` checks every phone screen with a field.
 - `PhonePrimitives.tsx` has the page header, the list row, the sheet, the confirmation sheet and what a
   list says while it loads, when it is empty and when it failed. They hold no data and call no route,
   so they give the phone no right that the screen around them does not have.

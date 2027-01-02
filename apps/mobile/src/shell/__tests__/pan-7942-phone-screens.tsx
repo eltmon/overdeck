@@ -24,6 +24,7 @@ import { SignInScreen } from '../SignInScreen';
 import { barSurface } from '../systemBars';
 import type { PairedMachine } from '../types';
 import { DialogProvider } from '../../../../../src/dashboard/frontend/src/components/DialogProvider';
+import { MobileBrowserBar } from '../../../../../src/dashboard/frontend/src/components/mobile/browser/MobileBrowserBar';
 import { MobileSheet, SheetItem } from '../../../../../src/dashboard/frontend/src/components/mobile/browser/MobileSheet';
 import MobileApp from '../../../../../src/dashboard/frontend/src/components/mobile/MobileApp';
 import { MobilePairScreen } from '../../../../../src/dashboard/frontend/src/components/mobile/MobilePairScreen';
@@ -89,6 +90,10 @@ const SHELL: Record<string, () => ReactNode> = {
     />
   ),
   'web-pair': () => <MobilePairScreen />,
+  // The address field of a browser tab needs a live stream on `/m`, so the bar stands alone here (PAN-8568).
+  'browser-bar': () => (
+    <MobileBrowserBar url="https://example.com/a/page" controlling loading={false} canGoBack={false} canGoForward={false} onBack={none} onForward={none} onReload={none} onStop={none} onGo={none} />
+  ),
   primitives: () => (
     <div className="phone-scroll-column flex min-h-0 flex-1 flex-col overflow-y-auto">
       <PhoneBackHeader title="A page with a title that is longer than one line" onBack={none} />

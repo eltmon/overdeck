@@ -110,3 +110,19 @@
 .phone-status[data-status='waiting'] > .phone-dot { background-color: var(--phone-waiting); }
 .phone-status[data-status='failed'] > .phone-dot { background-color: var(--phone-failed); }
 .phone-status[data-status='completed'] > .phone-dot { background-color: var(--phone-completed); }
+
+/*
+ * iOS zooms the page into a field whose text is smaller than 16 px, and in the app the reader cannot undo
+ * that zoom. So every field of the phone's page has at least 16 px (PAN-8568), also in a sheet or dialog that
+ * renders into <body>. A field needs no text size of its own. The desktop never has the class `phone-page`.
+ */
+:root:has(.phone-page) :is(input, textarea, select) {
+  font-size: max(16px, 1rem);
+}
+/*
+ * The message box of a conversation stays at a fixed 16 px: with 200% text a larger placeholder would be
+ * cut off. The class names reach the box while it is locked or still loading, and so not editable.
+ */
+:root:has(.phone-page) :is([contenteditable]:not([contenteditable='false']), [class*='composerEditable'], [class*='composerPlaceholder']) {
+  font-size: 16px;
+}
