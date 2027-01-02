@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8472",
   "created": "2027-01-02T07:33:07.976Z",
-  "updated": "2027-01-02T07:53:04.629Z",
+  "updated": "2027-01-02T07:53:12.839Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -128,14 +128,35 @@
       "doneAt": "2027-01-02T07:50:27.925Z"
     },
     "closes-rule": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8472",
-      "claimedAt": "2027-01-02T07:50:28.724Z"
+      "claimedAt": "2027-01-02T07:50:28.724Z",
+      "doneAt": "2027-01-02T07:53:12.838Z"
     },
     "min-agents-removal": {
       "status": "in_progress",
       "claimedBy": "agent-pan-8472",
       "claimedAt": "2027-01-02T07:53:04.629Z"
+    },
+    "closes-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:53:12.838Z"
+    },
+    "closes-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:53:12.838Z"
+    },
+    "closes-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:53:12.838Z"
+    },
+    "closes-rule.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:53:12.838Z"
+    },
+    "closes-rule.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:53:12.838Z"
     }
   }
 }
