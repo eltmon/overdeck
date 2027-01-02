@@ -230,8 +230,8 @@ in `C:\ProgramData\OpenAI\Codex\config.toml`, which Codex reads too. The steps:
     clean-up asked for `ps`, which Windows does not have.
 13. Herdr and Codex live on after the app ends.
 
-[Run 53188478351](https://github.com/eltmon/overdeck/actions/runs/53188478351) of
-2027-01-01 passed all of this except steps 8 and 12 with `codex.exe` 0.180.0. Earlier runs found two faults:
+[Run 53220491607](https://github.com/eltmon/overdeck/actions/runs/53220491607) of
+2027-01-02 passed all of this with `codex.exe` 0.180.0. Earlier runs found two faults:
 the packed app lacked the program that hosts Codex, and the sandbox refused the first
 file in the user's whole profile.
 
