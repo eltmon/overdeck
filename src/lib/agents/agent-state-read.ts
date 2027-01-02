@@ -29,6 +29,7 @@ import { getOverdeckHome } from '../paths.js';
 import { createAgentStateChangeReader } from './agent-state-changes.js';
 import { normalizeAgentId } from './identity.js';
 import { isRole, type Role } from './role.js';
+import { storedDeliveryMethod } from './stored-delivery-method.js';
 
 /**
  * Why an agent transitioned to `stopped` (PAN-3324).
@@ -280,11 +281,6 @@ export function getAgentDir(agentId: string): string {
 
 export function getAgentStateFilePath(agentId: string): string {
   return join(getOverdeckHome(), 'agents', assertSafeAgentId(agentId), 'state.json');
-}
-
-/** PAN-8474: older state can hold `channels`, a transport that is gone; it means `auto`. */
-export function storedDeliveryMethod<T extends string | null | undefined>(method: T): Exclude<T, 'channels'> | 'auto' {
-  return method === 'channels' ? 'auto' : method as Exclude<T, 'channels'>;
 }
 
 export function cleanAgentState(raw: AgentState): AgentState {

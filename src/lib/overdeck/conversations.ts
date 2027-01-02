@@ -25,7 +25,7 @@ import { getOverdeckDatabase } from './infra.js';
 import { sharedConversationRows } from './conversation-shared-rows.js';
 import { parseSkillOverridesColumn } from './conversation-launch-context.js';
 import { retireConversationName, vacateConversationName } from './conversation-replace.js';
-import { storedDeliveryMethod } from '../agents/agent-state-read.js';
+import { storedDeliveryMethod } from '../agents/stored-delivery-method.js';
 import { resolveWorkspaceForCwd } from '../workspaces/resolver.js';
 import { getEventStore } from '../../dashboard/server/event-store.js';
 import { ensureDiscoveredSessionsSchema } from './discovered-sessions.js';
