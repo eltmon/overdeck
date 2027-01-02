@@ -6,7 +6,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { runAxe } from './fixtures/axe.js';
 import type { IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { tabPage, TABS } from './fixtures/tab-pages.js';
-import { SIMPLE_PAGES, startLookDashboard, THEME_PAGES, withLookPage, type ThemePage } from './fixtures/theme-pages.js';
+import { SIMPLE_PAGES, startLookDashboard, THEME_PAGES, waitForMainHeading, withLookPage, type ThemePage } from './fixtures/theme-pages.js';
 
 const RULES = ['heading-order', 'landmark-one-main', 'landmark-main-is-top-level', 'landmark-no-duplicate-main', 'landmark-banner-is-top-level'];
 
@@ -60,4 +60,22 @@ test('a second main area and a skipped level are reported with the page and the 
   expect(found).toContain('probe: 2 main areas, not 1');
   expect(found).toContain('probe: landmark-no-duplicate-main');
   expect(found).toContain('probe: heading-order');
+});
+
+test('a heading that comes late is counted, because the page is read only then', async ({ browser }) => {
+  const late: ThemePage = {
+    id: 'late', viewport: { width: 1280, height: 720 },
+    open: (page) => page.setContent(`<html lang="en"><title>x</title><main></main>
+      <script>setTimeout(() => document.querySelector('main').innerHTML = '<h1>Late</h1>', 500)</script>`),
+  };
+  expect(await check(browser, late)).toEqual([]);
+});
+
+test('no main heading and two of them are reported after the wait', async ({ page }) => {
+  await page.setContent('<html lang="en"><title>x</title><main></main>');
+  await waitForMainHeading(page, 100);
+  expect((await problemsOf('none', page)).join('\n')).toBe('none: 0 level 1 headings, not 1: ');
+  await page.setContent('<html lang="en"><title>x</title><main><h1>One</h1><h1>Two</h1></main>');
+  await waitForMainHeading(page);
+  expect((await problemsOf('two', page)).join('\n')).toBe('two: 2 level 1 headings, not 1: One | Two');
 });
