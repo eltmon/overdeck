@@ -9228,7 +9228,16 @@ viewport, regardless of what transforms sit between its call site and
 top — document order among equal z-index siblings is what puts a confirm
 dialog opened from the drawer above it. Giving such a dialog a higher z-index
 than 100 would hide any confirm it later opens, since the confirm renders at
-the same `z-[100]` tier.
+the same `z-[100]` tier. A popover that opens a dialog stays below 100, or it
+covers its own question: the System health popover is `z-[90]`.
+
+**Toasts and dialogs:** at 600 px and less the shared `Modal` is a sheet at the
+bottom of the window, where toasts also stand. While one is open there,
+`PageToaster` (`components/shared/PageToaster.tsx`) puts toasts at the top and
+writes the height that they need there to `--toast-room` on the root element
+(`0px` without a toast at the top). `Modal.module.css` ends a tall sheet below
+that height. A new bottom sheet must use `--toast-room` too. Without an open
+dialog, and on a wider page, toasts stand where they stood before.
 
 ## Settings places and paths (PAN-7826)
 

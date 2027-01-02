@@ -221,9 +221,11 @@ plain text.
   lightbox cannot show and that has no place in the Stage uses it. A file
   outside the home folder and the projects has `OutsideFileNotice` instead,
   which asks and has the same two buttons.
-- **Toasts.** `main.tsx` mounts the only `Toaster`, so a save shows its
-  message in every window. Do not mount a second one: each toast would show
-  twice. On the phone it stands at the top, so it does not cover the composer.
+- **Toasts.** `PageToaster`, which `main.tsx` mounts, is the only `Toaster`, so
+  a save shows its message in every window. Do not mount a second one: each
+  toast would show twice. On the phone it stands at the top, so it does not
+  cover the composer. On a narrow screen it also goes to the top while a dialog
+  is open.
 - **The phone** starts no program on the computer. `lib/phonePage.ts`
   `isPhonePage()` answers from the address (`/m`) and the native shell, not
   from a React context, because the overlay is outside `MobileApp`. There the

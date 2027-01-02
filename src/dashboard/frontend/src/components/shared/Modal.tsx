@@ -5,12 +5,13 @@
  * dismissal (D6) so every dialog built on it gets the same accessible
  * behavior without re-implementing it.
  */
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type ReactPortal } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type ReactPortal } from 'react';
 import type { DesignLanguage } from '@overdeck/contracts';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { focusableElements, wrapTab } from '../../lib/focusables';
 import { IssueDrawerAvailableContext } from '../drawer/issueDrawerAvailableContext';
+import { noteModalOpen } from './modalOpen';
 import styles from './Modal.module.css';
 
 export type ModalSize = 'narrow' | 'default' | 'wide' | 'xl';
@@ -96,6 +97,9 @@ export function Modal({
   // effect moves focus into the panel (PAN-4756 FR-1).
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
   const [layer] = useState(() => ++modalLayerSeq);
+
+  // Layout effect: a toast that has to move does so in the same frame as the dialog (PAN-8531).
+  useLayoutEffect(() => noteModalOpen(), []);
 
   useEffect(() => {
     const restore = () => {

@@ -945,8 +945,10 @@ This keeps slow Ubuntu mirrors out of the usual browser setup.
 CI runs `npm run test:playwright` in `src/dashboard/frontend`, which now runs
 `scripts/run-playwright-ci.mjs`. The runner selects every `tests/**/*.spec.ts`
 file under the frontend's `tests/` directory — a spec is a CI spec by
-default. A spec that needs a local setup CI does not provide (a seeded git
-repository, a `dist` server, a one-time UAT capture) opts out by making
+default. CI restores the build, so a spec that needs its own dashboard server
+uses `startIsolatedDashboard` (`tests/fixtures/isolated-dashboard.ts`). A spec
+that needs a local setup CI does not provide (a seeded git repository, a
+one-time UAT capture) opts out by making
 `// playwright-ci: exclude <reason>` its first line. A malformed marker, or
 one that is not on line 1, fails the run loudly instead of silently dropping
 a spec. Run a single spec by hand with `npx playwright test tests/<file>.spec.ts`

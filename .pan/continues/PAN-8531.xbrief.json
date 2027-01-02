@@ -1,0 +1,65 @@
+{
+  "version": "1",
+  "issueId": "PAN-8531",
+  "created": "2027-01-02T12:20:23.528Z",
+  "updated": "2027-01-02T12:25:46.094Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "toast-clear-of-dialog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8531",
+      "claimedAt": "2027-01-02T12:20:23.528Z",
+      "doneAt": "2027-01-02T12:23:16.019Z"
+    },
+    "toast-clear-of-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T12:23:16.019Z"
+    },
+    "toast-clear-of-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T12:23:16.019Z"
+    },
+    "toast-clear-of-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T12:23:16.019Z"
+    },
+    "toast-clear-of-dialog.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T12:23:16.019Z"
+    },
+    "toast-clear-of-dialog.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T12:23:16.019Z"
+    },
+    "health-specs-in-ci": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8531",
+      "claimedAt": "2027-01-02T12:23:18.467Z",
+      "doneAt": "2027-01-02T12:25:46.094Z"
+    },
+    "health-specs-in-ci.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T12:25:46.094Z"
+    },
+    "health-specs-in-ci.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T12:25:46.094Z"
+    },
+    "health-specs-in-ci.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T12:25:46.094Z"
+    },
+    "health-specs-in-ci.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T12:25:46.094Z"
+    },
+    "health-specs-in-ci.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T12:25:46.094Z"
+    }
+  }
+}

@@ -1,0 +1,307 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T12:20:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8531: Three browser specs outside CI fail on main",
+    "updated": "2027-01-02T12:20:18.335Z"
+  },
+  "plan": {
+    "id": "pan-8531",
+    "title": "Three browser specs outside CI fail on main: health-page, system-health-pill and pan-8207 on the phone",
+    "status": "running",
+    "uid": "3e6c37dc-710b-4692-8e47-8aaf8bedcf2b",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2027-01-02T12:20:00Z",
+    "updated": "2027-01-02T12:20:18.335Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8531",
+        "label": "PAN-8531",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "playwright",
+      "ci",
+      "toast",
+      "dialog",
+      "health"
+    ],
+    "narratives": {
+      "Problem": "Three Playwright specs that CI does not run fail on main, and behind them are two faults of the page: a toast covers the buttons of a dialog on a narrow screen, and the System health popover covers its own question.",
+      "Proposal": "Move toasts to the top while a shared Modal is open at 600 px and less, put the popover below dialogs, run the health specs on the isolated dashboard's real answers, and take all three specs into CI.",
+      "NonGoals": "- No guards or error boundaries in AnywhereStatusCard, DeaconStatus or HealthDashboard for answers without their fields (PRD D-3).\n- No change of where toasts stand when no shared Modal is open, or on a page wider than 600 px.\n- No change to views that are not the shared Modal: the issue drawer, the phone page's own sheet (PhoneSheet, which already leaves 15% of the screen free at the top), the Plan window, the emergency stop, the image viewer and the sign-in screen.\n- No change to the plan usage popover, which is also z-[200]; whether it covers its dialogs is a separate question.\n- No other spec with a playwright-ci marker is taken into CI.\n- No added test skip, and no longer timeout to get past a covered button."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Health does not get guards for answers without their fields; only the specs change.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Toasts go to the top only while a shared Modal is open at 600 px and less, and a tall sheet gets shorter.",
+        "rationale": "PRD D-1 and D-2"
+      },
+      {
+        "summary": "The health specs use the real answers of their own dashboard instead of stubs for each new route.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "All three specs run in CI.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "The System health popover goes below dialogs as part of this issue.",
+        "rationale": "PRD D-6: a health spec cannot pass without it."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "specs-pass",
+          "expected": "Every test in the three spec files passes",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "All three specs pass."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "health-specs-in-ci",
+            "criterion": "health-specs-in-ci.ac1"
+          }
+        },
+        {
+          "id": "toast-clear-of-dialog",
+          "expected": "On a 375 px screen a toast lies over no button of an open dialog",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "On a 375 px screen the toast does not cover the buttons of an open dialog."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "toast-clear-of-dialog",
+            "criterion": "toast-clear-of-dialog.ac1"
+          }
+        },
+        {
+          "id": "specs-in-ci",
+          "expected": "CI runs the three specs",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The specs run in CI, or the header of each one says why they cannot."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "health-specs-in-ci",
+            "criterion": "health-specs-in-ci.ac3"
+          }
+        },
+        {
+          "id": "odd-answer-decided",
+          "expected": "It is decided whether Health survives an answer without its fields",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Please also decide whether the page should survive such an answer."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Decided: no guards. Page and server come from one build, both routes always send these fields, and a failed request already shows \"unavailable\" (PRD D-3)."
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-02-PAN-8531-three-browser-specs-outside-ci-fail-on-main-health-page-system-health-pill-and-pan-8207-on-the-phone.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "toast-clear-of-dialog",
+        "title": "A toast stays clear of an open dialog on a narrow screen",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T12:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8531",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/shared/modalOpen.ts",
+            "src/dashboard/frontend/src/components/shared/PageToaster.tsx",
+            "src/dashboard/frontend/src/components/shared/__tests__/PageToaster.test.tsx",
+            "src/dashboard/frontend/src/components/shared/Modal.tsx",
+            "src/dashboard/frontend/src/components/shared/Modal.module.css",
+            "src/dashboard/frontend/src/main.tsx",
+            "src/dashboard/frontend/tests/pan-8207-capabilities.spec.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/MARKDOWN-EDITOR-PANE.md",
+            "changelog.d/pan-8531.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/shared/__tests__/PageToaster.test.tsx src/components/shared/__tests__/Modal.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8207-capabilities.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8026-issue-top.spec.ts tests/pan-8031-small-panels.spec.ts tests/pan-8032-why-it-waits.spec.ts tests/pan-8036-work-merge.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "PageToaster.test.tsx and Modal.test.tsx pass",
+            "the build completes",
+            "all tests of pan-8207-capabilities.spec.ts pass, desktop and phone",
+            "the four specs that look at toasts on a 390 px page still pass",
+            "lint:docs reports no error"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8531.md: while a shared Modal is open at 600 px and less, put toasts at the top and make a tall sheet end below them."
+        },
+        "items": [
+          {
+            "id": "toast-clear-of-dialog.ac1",
+            "title": "Given a visible toast on a 375x667 page, when a Modal opens, then the toast renders at the top and its box overlaps no button of the dialog.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toast-clear-of-dialog.ac2",
+            "title": "Given a dialog too tall to fit under the toast (375x220), when the toast shows, then the sheet renders below the toast, and its Close button and footer buttons overlap nothing and stay inside the window.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toast-clear-of-dialog.ac3",
+            "title": "Given no open Modal, or a page wider than 600 px, when a toast shows, then it renders at the bottom as before; closing one of two nested dialogs on a narrow page preserves the top position.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toast-clear-of-dialog.ac4",
+            "title": "Every test in pan-8207-capabilities.spec.ts passes with a phone size of 375x667, and `node scripts/run-playwright-ci.mjs --dry-run` returns the file under `specs`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toast-clear-of-dialog.ac5",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md names `--toast-room` and where a toast renders while a dialog is open, docs/MARKDOWN-EDITOR-PANE.md names PageToaster as the only Toaster, and changelog.d/pan-8531.md has a Fixed bullet that `npm run lint:docs` accepts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "health-specs-in-ci",
+        "title": "The two health specs pass and run in CI, and the System health popover lies below its question",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T12:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8531",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/health-page.spec.ts",
+            "src/dashboard/frontend/tests/system-health-pill.spec.ts",
+            "src/dashboard/frontend/src/components/SystemHealthPill.tsx",
+            "docs/TESTING.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-8531.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/health-page.spec.ts tests/system-health-pill.spec.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/SystemHealthPill.test.tsx",
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts",
+            "cd src/dashboard/frontend && node scripts/run-playwright-ci.mjs --dry-run",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the build completes",
+            "all three Health tests and all four pill tests pass, none skipped",
+            "SystemHealthPill.test.tsx passes",
+            "run-playwright-ci.test.ts passes",
+            "the JSON lists health-page, system-health-pill and pan-8207-capabilities under specs",
+            "lint:docs reports no error"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8531.md: run both health specs on the isolated-dashboard fixture with its real answers, take them into CI, and put the popover below dialogs."
+        },
+        "items": [
+          {
+            "id": "health-specs-in-ci.ac1",
+            "title": "Given a build of the branch and Playwright started in src/dashboard/frontend, when health-page.spec.ts and system-health-pill.spec.ts run, then the run exits 0 with all seven tests passed and none skipped.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-specs-in-ci.ac2",
+            "title": "Given the open System health popover at 1280x720, when a person clicks Kill on a consumer, then the question renders above the popover, its Kill button accepts the click, and the popover stays open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-specs-in-ci.ac3",
+            "title": "`node scripts/run-playwright-ci.mjs --dry-run` returns both health specs under `specs`, and neither file has a playwright-ci marker, serial mode, a `**/api/**` stub or its own server launcher.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-specs-in-ci.ac4",
+            "title": "The pill spec ignores only console errors of `/api/page-status`; an error of any other address still fails the test and its message names the error.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-specs-in-ci.ac5",
+            "title": "docs/TESTING.md says that CI restores the build and names startIsolatedDashboard for a spec that needs its own server, docs/DASHBOARD-ARCHITECTURE.md says that a popover which opens a dialog stays below z-index 100, and changelog.d/pan-8531.md has a Fixed bullet about the popover.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "toast-clear-of-dialog",
+        "to": "health-specs-in-ci",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

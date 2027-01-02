@@ -1,107 +1,10 @@
-// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
-import { type ChildProcessByStdio, spawn } from 'node:child_process';
-import { mkdtemp } from 'node:fs/promises';
-import { createServer } from 'node:net';
-import { resolve } from 'node:path';
-import type { Readable } from 'node:stream';
-
 import { expect, test, type Page } from '@playwright/test';
-import { ownTestHome, removeTestHome } from '../../../../tests/helpers/test-tmux-servers.js';
+import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { pollStatusRoutes } from './fixtures/page-status.js';
 
 const GIB = 1024 ** 3;
 
-interface ThrowawayDashboard {
-  baseUrl: string;
-  child: ChildProcessByStdio<null, Readable, Readable>;
-  overdeckHome: string;
-}
-
-let dashboard: ThrowawayDashboard;
-
-async function openPort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const server = createServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      if (!address || typeof address === 'string') {
-        server.close();
-        reject(new Error('Failed to allocate a throwaway dashboard port.'));
-        return;
-      }
-      server.close((error) => error ? reject(error) : resolvePort(address.port));
-    });
-  });
-}
-
-async function startThrowawayDashboard(): Promise<ThrowawayDashboard> {
-  const port = await openPort();
-  const overdeckHome = await mkdtemp(resolve('.tmp-pan-2647-health-page-'));
-  ownTestHome(overdeckHome);
-  const baseUrl = `http://127.0.0.1:${port}`;
-  const child = spawn(process.execPath, [resolve('dist/dashboard/server.js')], {
-    cwd: process.cwd(),
-    env: {
-      ...process.env,
-      API_PORT: String(port),
-      DASHBOARD_URL: baseUrl,
-      HOST: '127.0.0.1',
-      OVERDECK_DISABLE_DEACON: '1',
-      OVERDECK_HOME: overdeckHome,
-      OVERDECK_NO_RESUME: '1',
-      // fix10: never let a UAT host reach a Herdr session.
-      OVERDECK_TERMINAL_BACKEND: 'tmux',
-      // PAN-5084: test servers are not installs.
-      OVERDECK_TELEMETRY: '0',
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-
-  let output = '';
-  child.stdout.on('data', (chunk) => { output += chunk.toString(); });
-  child.stderr.on('data', (chunk) => { output += chunk.toString(); });
-  const instance = { baseUrl, child, overdeckHome };
-
-  try {
-    const deadline = Date.now() + 120_000;
-    while (Date.now() < deadline) {
-      if (child.exitCode !== null) {
-        throw new Error(`Throwaway dashboard exited during boot (${child.exitCode}).\n${output}`);
-      }
-      try {
-        const response = await fetch(`${baseUrl}/api/health`, {
-          signal: AbortSignal.timeout(1_000),
-        });
-        if (response.ok) {
-          await response.body?.cancel();
-          return instance;
-        }
-      } catch {
-        // The listener is not ready yet.
-      }
-      await new Promise((resolveWait) => setTimeout(resolveWait, 100));
-    }
-
-    throw new Error(`Throwaway dashboard did not listen within 120 seconds.\n${output}`);
-  } catch (error) {
-    await stopThrowawayDashboard(instance);
-    throw error;
-  }
-}
-
-async function stopThrowawayDashboard(instance: ThrowawayDashboard | undefined): Promise<void> {
-  if (!instance) return;
-  if (instance.child.exitCode === null) {
-    instance.child.kill('SIGTERM');
-    await Promise.race([
-      new Promise<void>((resolveExit) => instance.child.once('exit', () => resolveExit())),
-      new Promise<void>((resolveWait) => setTimeout(resolveWait, 5_000)),
-    ]);
-  }
-  if (instance.child.exitCode === null) instance.child.kill('SIGKILL');
-  removeTestHome(instance.overdeckHome);
-}
+let dashboard: IsolatedDashboard;
 
 function systemHealthFixture() {
   return {
@@ -176,9 +79,8 @@ function systemHealthFixture() {
 }
 
 async function mockHealthPage(page: Page, agents: unknown[] = []): Promise<void> {
-  await page.route('**/api/**', async (route) => {
-    await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
-  });
+  // Every route without a stub here reaches the isolated dashboard, so each card gets an answer
+  // with the fields that the server sends (PAN-8531).
   await pollStatusRoutes(page);
   await page.route('**/api/deploy/staleness', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: 'null' });
@@ -192,22 +94,6 @@ async function mockHealthPage(page: Page, agents: unknown[] = []): Promise<void>
   });
   await page.route('**/api/health/agents', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(agents) });
-  });
-  await page.route('**/api/deacon/status', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        isRunning: true,
-        config: { patrolIntervalMs: 60_000 },
-        state: {
-          specialists: {},
-          patrolCycle: 1,
-          lastPatrol: '2026-07-17T04:00:00.000Z',
-        },
-        lastPatrol: null,
-      }),
-    });
   });
   await page.route('**/api/specialists/projects', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
@@ -241,15 +127,13 @@ async function mockHealthPage(page: Page, agents: unknown[] = []): Promise<void>
 }
 
 test.describe('PAN-2647 Health page', () => {
-  test.describe.configure({ mode: 'serial' });
-
   test.beforeAll(async () => {
-    test.setTimeout(150_000);
-    dashboard = await startThrowawayDashboard();
+    test.setTimeout(180_000);
+    dashboard = await startIsolatedDashboard({ env: { HOST: '127.0.0.1' } });
   });
 
   test.afterAll(async () => {
-    await stopThrowawayDashboard(dashboard);
+    await dashboard?.stop();
   });
 
   test('keeps host and Deacon visible with zero agents', async ({ page }) => {
