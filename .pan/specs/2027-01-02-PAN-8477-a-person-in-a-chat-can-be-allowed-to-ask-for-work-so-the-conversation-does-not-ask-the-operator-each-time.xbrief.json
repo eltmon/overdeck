@@ -4,17 +4,17 @@
     "created": "2027-01-02T05:48:15.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8477: A person in a chat can be allowed to ask for work, so the conversation does not ask the operator each time",
-    "updated": "2027-01-02T05:48:17.500Z"
+    "updated": "2027-01-02T05:48:41.152Z"
   },
   "plan": {
     "id": "pan-8477",
     "title": "A person in a chat can be allowed to ask for work, so the conversation does not ask the operator each time",
-    "status": "proposed",
+    "status": "running",
     "uid": "42a4e996-524c-4bf0-9bbe-f9b8564c9c98",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-02T05:48:15.000Z",
-    "updated": "2027-01-02T05:48:17.500Z",
+    "updated": "2027-01-02T05:48:41.152Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8477",
@@ -474,5 +474,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
