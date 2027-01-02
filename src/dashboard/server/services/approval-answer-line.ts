@@ -6,13 +6,12 @@
  * A message that a conversation prepared has no line, because its place hears nothing before it is sent.
  */
 import type { ForeignMessageRecord } from '../../../lib/overdeck/foreign-message-records.js';
-import type { GateStatus } from './approval-gate.js';
 
 export const answerWaitsText = (owner: string | null): string => `The answer waits for ${owner ?? 'the owner'}'s approval.`;
 
 type Entry = Pick<ForeignMessageRecord, 'id' | 'door' | 'payload'>;
 
-export function makeAnswerLine(tell: (id: string, door: string, payload: unknown, text: string, status: GateStatus) => void) {
+export function makeAnswerLine(tell: (id: string, door: string, payload: unknown, text: string, status: 'answerWaits' | 'answerOver') => void) {
   return {
     waits({ id, door, payload }: Entry, ownerName: string | null): void {
       tell(id, door, payload, answerWaitsText(ownerName), 'answerWaits');
