@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import type { ManagedBotItemThreadDoor, ManagedBotRouteProvider } from '@overdeck/contracts';
 
 import { createIssueComment, createReviewNotes, deleteIssueComment, deleteReviewComment, GitHubIssueApiError, type GitHubReviewNote, hasBotPost, replyToReviewComment } from '../../../../lib/github-issue-comments.js';
-import { redactSensitiveText } from '../../../../lib/secret-redaction.js';
+import { redactMessageText, redactSensitiveText } from '../../../../lib/secret-redaction.js';
 import { chatRoomsOf, type ChatRoomFileSent, type ChatRoomSent } from '../chat-rooms.js';
 import type { ChatStatusPost } from '../chat-status-line.js';
 import { safeGoogleChatText } from '../google-chat-text.js';
@@ -107,7 +107,7 @@ function fileAsText({ name, bytes, title }: RouteFile): string | null {
 }
 
 const SAFE_OF: Readonly<Record<ManagedBotItemThreadDoor, (text: string) => string>> = {
-  slack: safeAnswer, 'google-chat': safeGoogleChatText, telegram: safeTelegramText, discord: safeDiscordText, feishu: safeLarkText, lark: safeLarkText, imessage: redactSensitiveText,
+  slack: safeAnswer, 'google-chat': safeGoogleChatText, telegram: safeTelegramText, discord: safeDiscordText, feishu: safeLarkText, lark: safeLarkText, imessage: redactMessageText,
 };
 
 function chatRoom(door: ManagedBotItemThreadDoor): RouteRoomPort | null {

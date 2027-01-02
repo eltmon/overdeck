@@ -125,6 +125,18 @@ describe('startFailureText', () => {
     expect(output).toMatch(/^first\n[^]*\nlast$/);
   });
 
+  const WORDS = ['correct', 'horse', 'battery'].join('-');
+  it.each([
+    `Authorization: Bearer ${WORDS}`,
+    `{"password":"{${OPAQUE}"}`,
+    `{"token":"$${OPAQUE}"}`,
+    `unknown argument; got --api-key ${OPAQUE}`,
+  ])('keeps no secret in %s', (line) => {
+    const text = startFailureText(line, '');
+    expect(text).not.toContain(OPAQUE);
+    expect(text).not.toContain(WORDS);
+  });
+
   it('leaves text without a secret as it is', () => {
     const text = 'HTTP 401: bearer auth is off\n{"error":"no such model","tokens":12}\nauthorization failed';
     expect(startFailureText(text, '')).toBe(text);

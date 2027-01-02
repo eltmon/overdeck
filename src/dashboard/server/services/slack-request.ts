@@ -12,7 +12,7 @@
  */
 import { parseTrackerIssueMention, type DelegationCommand } from '@overdeck/contracts';
 
-import { redactSensitiveText } from '../../../lib/secret-redaction.js';
+import { redactMessageText } from '../../../lib/secret-redaction.js';
 import { askView, CHAT_ASK_DETAILS_MAX_CHARS, CHAT_ASK_TEXT, closedAskView, type ChatAskView } from './chat-ask-message.js';
 import * as chat from './chat-request.js';
 import type { GitHubProjectLookups } from './factory-github.js';
@@ -118,7 +118,7 @@ export function projectButtons(choiceId: string, projects: readonly ProjectEntry
 
 /** D-12: an answer that shows no secret and notifies nobody, within Slack's limit. */
 export function safeAnswer(text: string): string {
-  return redactSensitiveText(text)
+  return redactMessageText(text)
     .replace(/<(?=[!@#])/g, '<\u200b')
     .slice(0, SLACK_ANSWER_MAX_CHARS);
 }

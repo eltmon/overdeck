@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findSecretMatches, redactSensitiveText } from '../../../src/lib/secret-redaction.js';
+import { findSecretMatches, redactMessageText, redactSensitiveText } from '../../../src/lib/secret-redaction.js';
 
 const GITHUB_TOKEN = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789';
 const AWS_KEY = 'AKIAIOSFODNN7EXAMPLE';
@@ -116,5 +116,92 @@ describe('Semgrep Platform token', () => {
     ['long', `semgrep_token=${'a'.repeat(65)}`],
   ])('does not match %s text', (_name, text) => {
     expect(findSecretMatches(text).filter((match) => match.pattern === 'semgrep-token')).toEqual([]);
+  });
+});
+
+describe('a secret that only its name tells (PAN-8501)', () => {
+  // No known shape, and assembled at runtime.
+  const VALUE = ['f3A9kQ7z', 'Lm2XvB8n'].join('');
+  const WORD = ['hun', 'ter'].join('');
+  const WORDS = ['correct', 'horse', 'battery'].join('-');
+
+  it.each([
+    `--api-key ${VALUE}`,
+    `--api-key=${VALUE}`,
+    `--api-key "${VALUE}"`,
+    `--api-key='${VALUE}'`,
+    `--apiKey ${VALUE}`,
+    `-token ${VALUE}`,
+    `--auth-token ${VALUE} --verbose`,
+    `--client-secret ${VALUE} was refused`,
+    `--secret-access-key ${VALUE}`,
+    `--password ${WORD}`,
+    `--password ${WORD} mydb`,
+    `--password ${WORD} --host db`,
+    `--password=${WORD} is wrong`,
+    `--password "${WORD} and more" next`,
+    `--passwd \\"${VALUE}\\"`,
+    `--token "${VALUE}\\"${VALUE}"`,
+    `--token "${VALUE}`,
+    `--token --password ${VALUE}`,
+    `--token or --password ${VALUE}`,
+    `Command failed: tool --token ${VALUE}\n    at run`,
+    `Authorization: Bearer ${VALUE}`,
+    `Authorization: Bearer ${WORDS}`,
+    `Authorization: ${WORD}`,
+    `the server refused bearer ${VALUE}.`,
+    `Bearer ${WORDS}`,
+    `{"api_key":"${VALUE}"}`,
+    `{"password":"{${VALUE}"}`,
+    `{"token":"$${VALUE}"}`,
+  ])('hides the value in %s', (text) => {
+    const hidden = redactMessageText(text);
+    expect(hidden).not.toContain(VALUE);
+    expect(hidden).not.toContain(WORD);
+    expect(hidden).not.toContain(WORDS);
+    expect(hidden).toContain('[REDACTED]');
+    expect(redactMessageText(hidden)).toBe(hidden);
+    expect(findSecretMatches(text)).toEqual([]);
+  });
+
+  it('hides only the value', () => {
+    expect(redactMessageText(`run --api-key "${VALUE}" --model m`)).toBe('run --api-key "[REDACTED]" --model m');
+  });
+
+  it.each([
+    'error: --api-key',
+    'the --token option is missing',
+    'error: --api-key requires a value',
+    'error: --api-key required',
+    'error: missing --api-key option',
+    'error: missing required option --api-key or --token',
+    'The tool needs --api-key or --token to start.',
+    'Pass --token first.',
+    'Use --password to sign in',
+    'Set `--api-key` first',
+    'set --generate-passphrase  # a switch',
+    '--api-key <key> (--token <token>)',
+    '--token "$TOKEN" --secret ${SECRET} --password -',
+    '--token --verbose',
+    'the token limit is 8000',
+    '--token-limit 8000 --max-tokens 4096 --password-stdin ci',
+    'the re-token step failed',
+    'the server uses bearer authentication.',
+    'headers: { Authorization: `Bearer ${token}` }',
+    'curl -H "Authorization: Bearer <your token>"',
+    'Authorization: Bearer $API_KEY',
+    '{"token":""}',
+    '{"password":"","user":"bob"}',
+  ])('leaves %s as it is', (text) => {
+    expect(redactMessageText(text)).toBe(text);
+  });
+
+  it.each([
+    `{"nextPageToken": "09876543210987654321", "syncToken": "${VALUE}"}`,
+    'The tool needs --api-key or --token to start.',
+    `run it with --api-key ${VALUE}`,
+    `{"client_secret":"${VALUE}"}`,
+  ])('is not looked for in other text, as a tool result or a memory fact: %s', (text) => {
+    expect(redactSensitiveText(text)).toBe(text);
   });
 });

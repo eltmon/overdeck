@@ -23,7 +23,7 @@ import {
   type SlackRequest,
   type SlackRequestLookups,
 } from '../slack-request.js';
-import type { GivenAnswer } from '../chat-ask-message.js';
+import { askedInPlace, type GivenAnswer } from '../chat-ask-message.js';
 import type { ChatAskOutcome } from '../chat-ask-store.js';
 import type { PendingAsk } from '../slack-ask-sources.js';
 import type { SlackDirectMessage, SlackThread } from '../slack-web-api.js';
@@ -290,6 +290,16 @@ describe('askMessage (PAN-6602)', () => {
     expect(message.details).not.toContain(secret);
     expect(labels(message)).toEqual(['Deny']);
     expect(message.headline).toContain('Part of it is hidden here. Open it in Overdeck to allow it.');
+  });
+
+  it('hides a key after an option in a question that others read, and in its choices (PAN-8481)', () => {
+    const [key, other] = [['plain', 'word', '1'].join(''), ['plain', 'word', '2'].join('')];
+    const options = [{ label: 'Yes', description: `deploy --api-key ${other}` }];
+    const text = askedInPlace({ kind: 'question', questions: [{ header: '', question: `Run deploy --api-key ${key} now?`, options, multiSelect: false }] } as never, 'Alice');
+    expect(text).toContain('Run deploy --api-key');
+    expect(text).toContain('Only Alice can answer this.');
+    expect(text).not.toContain(key);
+    expect(text).not.toContain(other);
   });
 
   it('says that a text from the screen may be incomplete', () => {
