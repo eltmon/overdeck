@@ -767,7 +767,7 @@ await page.getByTestId('sync-with-main-btn').click();
 
 ### Writing e2e specs (PAN-7016)
 
-Assert on an observable ready state for anything async: a data load, a restore after reload, a dialog or menu closing after a request, a toast or row after an action, or a poll. Never assert after a fixed delay, and never fix a flake with a longer timeout, `retries` or `.skip`.
+Assert on an observable ready state for anything async: a data load, a restore after reload, a dialog or menu closing after a request, a toast or row after an action, or a poll. Never assert after a fixed delay, and never fix a flake with a longer timeout (one exception, below), `retries` or `.skip`.
 
 Ready signals, best first:
 - the response to the request that produced the state (`nextResponse` from `src/dashboard/frontend/tests/fixtures/next-response.ts`);
@@ -798,7 +798,7 @@ For a swipe, send `Input.dispatchTouchEvent` over a CDP session (`touchStart`, `
 
 `page.waitForTimeout` is only for a negative window, which proves that something does not happen. Wait for a count to reach its value first, then re-check it after the window.
 
-A fix adds no new `timeout:` value; removing one is fine.
+A fix adds no new `timeout:` value; removing one is fine. The one exception, until PAN-8513 makes that page fast: the first expectation after the first page load of a fresh dashboard may wait 30 s, because a busy runner needs more than 5 s for it. For the same reason `expect` waits 15 s on CI; locally it waits 5 s.
 
 A test that times something in God View calls `stopAurora(page)` first (`tests/fixtures/god-view.ts`, PAN-8264). The aurora, its WebGL background, is drawn in every frame, and Playwright lets Chromium draw it on the processor where there is no graphics card (CI). The page then draws a few frames a second, and the drawer can come more than 5 s after a click that hit.
 

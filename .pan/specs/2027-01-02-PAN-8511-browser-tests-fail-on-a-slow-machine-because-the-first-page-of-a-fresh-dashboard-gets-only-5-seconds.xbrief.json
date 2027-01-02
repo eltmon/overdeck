@@ -1,0 +1,316 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T04:43:46Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8511: Browser tests fail on a slow machine because the first page of a fresh dashboard gets only 5 seconds",
+    "updated": "2027-01-02T04:50:13.628Z"
+  },
+  "plan": {
+    "id": "pan-8511",
+    "title": "Browser tests fail on a slow machine because the first page of a fresh dashboard gets only 5 seconds",
+    "status": "running",
+    "uid": "dd788788-e3bc-4ba5-95dc-71c55e95abfc",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2027-01-02T04:43:46Z",
+    "updated": "2027-01-02T04:50:13.628Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8511",
+        "label": "PAN-8511",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8513",
+        "label": "PAN-8513",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "ci",
+      "playwright",
+      "tests"
+    ],
+    "narratives": {
+      "Problem": "The first page of a fresh test dashboard can take longer than 5 s on a slow CI machine, so main and pull requests turn red although nothing is broken.",
+      "Proposal": "The default limit of expect in the Playwright config goes to 15 s on CI, and pan-8481 gets 30 s for its first page.",
+      "NonGoals": "- No warm-up in startIsolatedDashboard() and no further measurement (PAN-8513)\n- No change to pan-8465-show-first.spec.ts; its 30 s stay until PAN-8513\n- No change to pan-8026-issue-top.spec.ts or to the issue drawer\n- No retries, no quarantine, no skipped test\n- No change to the test timeout, actionTimeout, the number of CI parts or their limit\n- No change to the local limit of 5 s\n- No change to dashboard server or frontend source code"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Raise the expect limit on CI instead of warming up the fixture",
+        "rationale": "PRD D-1: decision of the Flywheel"
+      },
+      {
+        "summary": "The warm-up, the measurement after it and the removal of special limits move to PAN-8513",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The failure of pan-8026 is reported as another cause and not repaired here",
+        "rationale": "PRD D-4"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "slow-first-page-passes",
+          "expected": "A browser test does not fail on a slow CI machine because the first page of a fresh dashboard takes longer than 5 s",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Every spec that starts its own dashboard can fail like this on a slow runner."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ci-expect-limit",
+            "criterion": "ci-expect-limit.ac1"
+          }
+        },
+        {
+          "id": "snapshot-decides",
+          "expected": "The pull request says what the page of the failed run showed and why this repair was chosen",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Choose by what the snapshot shows, and say why in the pull request."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ci-expect-limit",
+            "criterion": "ci-expect-limit.ac4"
+          }
+        },
+        {
+          "id": "no-retries",
+          "expected": "No retries and no quarantine are added",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No retries, no quarantine."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ci-expect-limit",
+            "criterion": "ci-expect-limit.ac2"
+          }
+        },
+        {
+          "id": "docs-sentence",
+          "expected": "The docs about browser tests name the limit",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It needs one sentence in the docs about browser tests."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ci-expect-limit",
+            "criterion": "ci-expect-limit.ac3"
+          }
+        },
+        {
+          "id": "measured",
+          "expected": "The first page is measured before and after, with the processor slowed down",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Measure the first page before and after, with the processor slowed down."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "The page does not get faster here, so there is no after. The slowed measurement of today is in the PRD; the one after the warm-up moved to PAN-8513 by decision of the Flywheel."
+          }
+        },
+        {
+          "id": "special-limit",
+          "expected": "The special limit of PAN-8498 goes when it is not needed any more",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Take the special limit of PAN-8498 out again if it is not needed any more."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "It is still needed: the first page stays slow until PAN-8513, which takes it out."
+          }
+        },
+        {
+          "id": "ci-expect-limit",
+          "expected": "Browser assertions in CI allow 15 seconds before timing out.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "first a small repair (15 s for `expect` on CI"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "ci-expect-limit",
+            "criterion": "ci-expect-limit.ac1"
+          }
+        },
+        {
+          "id": "questions-first-page-limit",
+          "expected": "The first page assertion in pan-8481-questions-switch allows 30 seconds.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "30 s for the first page of this spec"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "ci-expect-limit",
+            "criterion": "ci-expect-limit.ac2"
+          }
+        },
+        {
+          "id": "warmup-separate-ticket",
+          "expected": "The dashboard fixture warm-up and its slowed-processor measurements are tracked in a separate ticket.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the warm-up of the fixture with its measurements in a ticket of its own"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "excluded",
+            "reason": "NonGoal: - No warm-up in startIsolatedDashboard() and no further measurement (PAN-8513)"
+          }
+        },
+        {
+          "id": "older-special-limit",
+          "expected": "The earlier special 30-second limit is removed if the general CI limit makes it unnecessary.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Take the special limit of PAN-8498 out again if it is not needed any more."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "excluded",
+            "reason": "NonGoal: - No change to pan-8465-show-first.spec.ts; its 30 s stay until PAN-8513"
+          }
+        },
+        {
+          "id": "pr-cause-and-marker",
+          "expected": "The pull request explains the loading-page evidence and chosen repair, and contains the words Repairs main.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Choose by what the snapshot shows, and say why in the pull request. The pull request text must contain \"Repairs main\"."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "ci-expect-limit",
+            "criterion": "ci-expect-limit.ac4"
+          }
+        },
+        {
+          "id": "browser-test-docs",
+          "expected": "The documentation includes one sentence about browser tests.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It needs one sentence in the docs about browser tests."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "ci-expect-limit",
+            "criterion": "ci-expect-limit.ac3"
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-02-PAN-8511-browser-tests-fail-on-a-slow-machine-because-the-first-page-of-a-fresh-dashboard-gets-only-5-seconds.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "ci-expect-limit",
+        "title": "Give expect 15 s on CI and the first page of pan-8481 30 s",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T04:43:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-8511",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/playwright.config.ts",
+            "src/dashboard/frontend/tests/pan-8481-questions-switch.spec.ts",
+            "tests/unit/scripts/playwright-config.test.ts",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/playwright-config.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "playwright-config.test.ts passes, with the new test of the expect limit",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8511.md: raise the limit of expect on CI, give pan-8481 its first page 30 s, and say so in the docs and the pull request."
+        },
+        "items": [
+          {
+            "id": "ci-expect-limit.ac1",
+            "title": "Given CI is set, the Playwright config returns an expect timeout of 15000 ms; without CI it returns 5000 ms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-expect-limit.ac2",
+            "title": "pan-8481-questions-switch.spec.ts accepts up to 30 s for its first expectation after page.goto, and the change adds no retry, no skip and no 'playwright-ci: exclude' marker to any spec",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-expect-limit.ac3",
+            "title": "docs/TESTING.md, section 'Writing e2e specs', shows that the first expectation on a fresh dashboard is the one exception to the rule against longer timeouts, and that expect waits 15 s on CI and 5 s locally",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-expect-limit.ac4",
+            "title": "The pull request text contains 'Repairs main', names the failed runs with what their pages showed, and returns the reason for choosing the higher limit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-expect-limit.ac5",
+            "title": "The pull request text shows one sentence on pan-8026-issue-top.spec.ts:284 that names another cause: the page was loaded, and the drawer was still open after the press on Close issue drawer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}
