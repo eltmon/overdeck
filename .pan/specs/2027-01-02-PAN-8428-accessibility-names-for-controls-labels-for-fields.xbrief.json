@@ -1,0 +1,786 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T08:33:07Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8428: Accessibility: names for controls, labels for fields",
+    "updated": "2027-01-02T08:33:08.418Z"
+  },
+  "plan": {
+    "id": "pan-8428",
+    "title": "Accessibility: names for controls, labels for fields",
+    "status": "proposed",
+    "uid": "fc0199bb-4740-4c75-89ca-dd086d3fc938",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-02T08:33:07Z",
+    "updated": "2027-01-02T08:33:08.418Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8428",
+        "label": "PAN-8428",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "accessibility",
+      "dashboard",
+      "frontend"
+    ],
+    "narratives": {
+      "Problem": "A screen reader meets 44 controls in Settings and a message box without a name, reads a conversation row as about 50 words, and a voice command with the words on a button often does not hit it.",
+      "Proposal": "Tie every caption to its field or group, start every name with the shown words, name a conversation row by title and state, and let the browser tests keep it so.",
+      "NonGoals": "- No visible change: no other words, sizes, places or colors.\n- No change to the roles of rows and the buttons inside them, and no repair of aria-command-name, aria-required-children, aria-required-parent or nested-interactive (#8429).\n- No change to contrast (#8430), click targets and text size (#8433), forced colors and the look of switches (#8434) or phone headings (#8435).\n- No new state attribute such as aria-pressed on the filter and effort buttons.\n- No VoiceOver, NVDA or JAWS test (#8436).\n- No cost, model or time in the name or description of a conversation row.\n- No new ESLint rule and no raised count or added path in scripts/a11y-baseline.txt or eslint-a11y-allowlist.json.\n- No change to the names of drawings, avatars, plan usage rings and the context meter, whose text is a value and no label.\n- No change to the words of placeholders."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The plan covers all fields and buttons of the dashboard, not only Settings and the six examples of the issue.",
+        "rationale": "PRD D-4. The issue says \"Every control has a name\"."
+      },
+      {
+        "summary": "Conversation rows and issue rows are measured by their title in the axe helper.",
+        "rationale": "PRD D-3. Measured: a short name and axe's rule for shown words exclude each other on a row that also shows cost, model and time."
+      },
+      {
+        "summary": "The message box is called \"Message\" when its host gives no name.",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "Words come first in a name, then a colon and the object.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "The row name leaves out cost, model, time and lane verdict.",
+        "rationale": "PRD D-6. The issue asks for title and state."
+      },
+      {
+        "summary": "The agents button has no aria-label but one hidden text with the name of today.",
+        "rationale": "PRD WI-3. Its shown parts change with the width, so no fixed aria-label contains them all."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One rule is applied to one or a few lines in each of about 90 files: a name that contains the shown words, or a caption tied to its field. No file changes behavior, and the list of known problems can only be emptied when all of its rows are repaired together, as the issue asks. Sibling issues would edit the same baseline and the same audit page five times.",
+      "expectedBehaviors": [
+        {
+          "id": "settings-names",
+          "expected": "In Settings, a screen reader says the name of every list, field and switch.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A screen reader says \"combo box\" or \"switch\" without saying which one: 26 lists, 13 fields, 5 switches."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "settings-captions",
+            "criterion": "settings-captions.ac1"
+          }
+        },
+        {
+          "id": "every-field-named",
+          "expected": "Every other field of the dashboard has a name too.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Every control has a name, and the name contains the words that stand on it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "message-box-and-fields",
+            "criterion": "message-box-and-fields.ac3"
+          }
+        },
+        {
+          "id": "message-box-name",
+          "expected": "A screen reader names the message box, not its grey hint.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The message box has no name. A screen reader reads the grey hint, which changes from page to page."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "message-box-and-fields",
+            "criterion": "message-box-and-fields.ac1"
+          }
+        },
+        {
+          "id": "words-in-name",
+          "expected": "A voice command with the words on a button hits that button.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Every control has a name, and the name contains the words that stand on it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "shown-words-main",
+            "criterion": "shown-words-main.ac1"
+          }
+        },
+        {
+          "id": "captions-tied",
+          "expected": "A caption over a field or a row of buttons is read with it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Every caption of a field or a row of buttons is tied to it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "settings-captions",
+            "criterion": "settings-captions.ac2"
+          }
+        },
+        {
+          "id": "short-rows",
+          "expected": "A conversation in the list is read as title and state.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A conversation in the list is read by its title and state, not with all of its buttons."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "conversation-rows",
+            "criterion": "conversation-rows.ac1"
+          }
+        },
+        {
+          "id": "lists-shorter",
+          "expected": "The lists of known problems lose the rows that the issue names.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Rows that go away"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "shorter-lists",
+            "criterion": "shorter-lists.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-02-PAN-8428-accessibility-names-for-controls-labels-for-fields.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "settings-captions",
+        "title": "Captions and names in Settings, the search filters and the effort picker",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T08:33:07Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8428",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/primitives/SettingsRow.tsx",
+            "src/dashboard/frontend/src/components/Settings/DesktopSettingsSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/OpenRouterPage.tsx",
+            "src/dashboard/frontend/src/components/Settings/OpenRouterModelBrowser.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/SharingSwitches.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/BackgroundAiSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/CloisterSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ColorThemeEditor.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ConversationSearchSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ConversationSettingsSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/CreateAccessTokenDialog.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/CurrencySection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/DiffSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/HarnessesSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/JevSettingsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/MemorySection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ProviderManagementSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/RemoteSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/RequireTokenMintRow.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/SessionVaultSetupForm.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/TerminalSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/TtsConfigurationSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/VoiceSettingsSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/__tests__/OpenRouterPage.test.tsx",
+            "src/dashboard/frontend/src/components/conversations/FacetPanel.tsx",
+            "src/dashboard/frontend/src/components/conversations/__tests__/FacetPanel.test.tsx",
+            "src/dashboard/frontend/src/components/PlanEffortPicker.tsx",
+            "src/dashboard/frontend/src/components/__tests__/PlanEffortPicker.test.tsx",
+            "eslint-a11y-allowlist.json"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/conversations/__tests__/FacetPanel.test.tsx src/components/Settings/__tests__/OpenRouterPage.test.tsx src/components/__tests__/PlanEffortPicker.test.tsx",
+            "npx vitest run tests/unit/scripts/eslint-a11y-guard.test.ts",
+            "npx eslint --no-inline-config src/dashboard/frontend/src/components/Settings/sections/JevSettingsPanel.tsx src/dashboard/frontend/src/components/Settings/DesktopSettingsSection.tsx src/dashboard/frontend/src/components/Settings/OpenRouterPage.tsx src/dashboard/frontend/src/components/conversations/FacetPanel.tsx src/dashboard/frontend/src/components/PlanEffortPicker.tsx"
+          ],
+          "expected_outputs": [
+            "The four named test files pass",
+            "eslint reports no problem in the five files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6",
+            "NFR-1"
+          ],
+          "readinessReason": "No other item edits one of its files, and no other item uses a name that it changes."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8428.md: tie every caption to its field or row of buttons, name the fields without a caption, and take the five files off the lint list."
+        },
+        "items": [
+          {
+            "id": "settings-captions.ac1",
+            "title": "Given the Settings page is open, when axe runs on it, then it returns no finding of select-name, label or aria-toggle-field-name, and each name contains the words of the visible caption.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-captions.ac2",
+            "title": "Given the search filters, then Time range, Workspace path, Model, Tag, Tool and File touched each return a field by that label, and Source, Harness, Workspace cost, Cost ranges and Enrichment levels each return a group of buttons by that name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-captions.ac3",
+            "title": "Given the plan dialog, then the effort buttons render inside a group named \"Effort\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-captions.ac4",
+            "title": "Given the OpenRouter page with a key, then the key field is named \"API Key\", its eye button \"Show key\" or \"Hide key\", and the switch \"Enable OpenRouter\" or \"Disable OpenRouter\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-captions.ac5",
+            "title": "eslint-a11y-allowlist.json no longer contains JevSettingsPanel, DesktopSettingsSection, OpenRouterPage, FacetPanel and PlanEffortPicker, no path is added, and eslint exits with 0 on these five files.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "message-box-and-fields",
+        "title": "A name for the message box and for every other field",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T08:33:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8428",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ComposerPromptEditor.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerPromptEditor.host.test.tsx",
+            "src/dashboard/frontend/src/components/AgentDetailView.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/IssueComposer.tsx",
+            "src/dashboard/frontend/src/components/GodView/ActionBar.tsx",
+            "src/dashboard/frontend/src/components/TerminalView.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/SessionView/TestRemovalWaiverControl.tsx",
+            "src/dashboard/frontend/src/components/LinearMcpAuthBanner.tsx",
+            "src/dashboard/frontend/src/components/PlanApprovalDialog.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/Launcher.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/PlanCard.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/EditorPane.tsx",
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/chat/PlanCard.tsx",
+            "src/dashboard/frontend/src/components/chat/VoiceWidget.tsx",
+            "src/dashboard/frontend/src/components/conversations/ConversationsPage.tsx",
+            "src/dashboard/frontend/src/components/workspace/WorkspaceActionBand.tsx",
+            "src/dashboard/frontend/tests/pan-8432-structure.spec.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/ComposerPromptEditor.host.test.tsx src/components/LinearMcpAuthBanner.test.tsx src/components/conversations/__tests__/ConversationsPage.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-8432-structure.spec.ts && npx playwright test tests/pan-7942-phone-themes.spec.ts -g PAN-7927"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "pan-8432-structure.spec.ts passes with the four field rules in RULES",
+            "The phone axe test prints that the aria-input-field-name row of conv-2 can go"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8428.md: give the message box the name \"Message\" when its host gives none, name the other fields, and let the test of every desktop page refuse a field without a name."
+        },
+        "items": [
+          {
+            "id": "message-box-and-fields.ac1",
+            "title": "Given a conversation, an issue, the home page in Simple mode or the phone view is open, when axe runs, then it returns no finding of aria-input-field-name and the message box is named \"Message\" or by the name that its host gives.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-box-and-fields.ac2",
+            "title": "Given a host passes aria.labelledBy without a label, then the editable element renders aria-labelledby and no aria-label.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-box-and-fields.ac3",
+            "title": "Each field in the table of WI-2 returns the name of that table to a query by role or label, and its grey hint is preserved.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-box-and-fields.ac4",
+            "title": "Given any desktop page of the structure test shows a list, field, switch or text box without a name, then that test fails and its message contains the page and the rule; a probe page with a nameless select proves it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shown-words-main",
+        "title": "Names that contain the shown words: top bar, left column, Project home, message box buttons",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T08:33:07Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8428",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/topbar/VersionLink.tsx",
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.tsx",
+            "src/dashboard/frontend/src/App/topbar/ResumeOfferButton.tsx",
+            "src/dashboard/frontend/src/App/topbar/*.test.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.test.tsx",
+            "src/dashboard/frontend/src/components/frame/HelpMenu.tsx",
+            "src/dashboard/frontend/src/components/frame/NewConversationButton.tsx",
+            "src/dashboard/frontend/src/components/frame/ListTabs.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectSwitcher.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectChoiceButton.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/*.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/NeedsYouIndicator.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveIndicator.tsx",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveIndicator.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/conversationProjectGroups.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectGroupHeader.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeFacts.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeActions.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/*.test.tsx",
+            "src/dashboard/frontend/src/components/chat/SendModeMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/EffortPicker.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/SendModeMenu.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/EffortPicker.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerFooter.test.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposer*.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/CommandDeck.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileChrome.test.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/LimitsReadout.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/LimitsReadout.test.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/OrderBookPage.test.tsx",
+            "src/dashboard/frontend/tests/pan-7208-token-rate.spec.ts",
+            "src/dashboard/frontend/tests/pan-7212-notices-in-place.spec.ts",
+            "src/dashboard/frontend/tests/pan-7787-version.spec.ts",
+            "src/dashboard/frontend/tests/pan-5289-work-dock.spec.ts",
+            "src/dashboard/frontend/tests/pan-7687-order-books.spec.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App/topbar/AgentsMenu.test.tsx src/App/topbar/VersionLink.test.tsx src/App/topbar/ResumeOfferButton.test.tsx src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx src/components/chat/__tests__/SendModeMenu.test.tsx src/components/plan-usage/__tests__/LimitsReadout.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7208-token-rate.spec.ts tests/pan-7212-notices-in-place.spec.ts tests/pan-7787-version.spec.ts tests/pan-8332-full-bar.spec.ts tests/pan-6714-composer-toolbar-width.spec.ts tests/pan-5289-work-dock.spec.ts tests/pan-7493-first-message-files.spec.ts tests/pan-7687-order-books.spec.ts"
+          ],
+          "expected_outputs": [
+            "The named unit tests pass",
+            "The eight named browser tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ],
+          "readinessReason": "No other item edits one of its files, and no other item uses a name that it changes."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8428.md: apply the exact repairs of the table, which were measured on the built pages."
+        },
+        "items": [
+          {
+            "id": "shown-words-main.ac1",
+            "title": "Given the example pages and the order books page are open, when axe runs label-content-name-mismatch, then the only elements it returns are conversation rows and issue rows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shown-words-main.ac2",
+            "title": "Given \"New\" is shown on the button, then a query by role returns it as \"New conversation\"; the needs-you button starts with \"Needs you\", the version link contains \"v\" and the version as shown, and the model button contains the model that it shows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shown-words-main.ac3",
+            "title": "Given the bar is narrow and hides the words of the agents button, then its name still returns the count, \"agents working\" and, when known, the tokens per minute.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shown-words-main.ac4",
+            "title": "Given the send button shows its short word such as \"normal\", then its name is \"Send: normal\"; given it shows the long words, then its name is \"Send: normally\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shown-words-main.ac5",
+            "title": "Given the widths of the existing tests pan-7208, pan-7212, pan-7787, pan-8332 and pan-6714, then the sizes and places that they check are preserved.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shown-words-rest",
+        "title": "Names that contain the shown words: bots, Settings crews, and single buttons",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T08:33:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8428",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Agents/directory/serve-grants.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/SessionView/SessionPanel.tsx",
+            "src/dashboard/frontend/src/components/drawer/DrawerAgentSession.tsx",
+            "src/dashboard/frontend/src/components/DiffCompareBar.tsx",
+            "src/dashboard/frontend/src/components/GodView/TopBar.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/TieredExecutionSection.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.tsx",
+            "src/dashboard/frontend/src/components/dock/WorkDock.tsx",
+            "src/dashboard/frontend/src/components/epics/EpicFound.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelConversationPane.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelNeedsYouCards.tsx",
+            "src/dashboard/frontend/src/components/home/NotificationPauseButton.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserBar.tsx",
+            "src/dashboard/frontend/src/components/search/SearchResults.tsx",
+            "src/dashboard/frontend/src/components/bots/*.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/*.test.tsx",
+            "src/dashboard/frontend/src/components/__tests__/DiffCompareBar.test.tsx",
+            "src/dashboard/frontend/src/components/dock/__tests__/WorkDock.test.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/NotificationPauseButton.test.tsx",
+            "src/dashboard/frontend/src/components/epics/__tests__/EpicFound.test.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/__tests__/*.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/TieredExecutionSection.test.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ConversationPanel.test.tsx",
+            "src/dashboard/frontend/src/components/search/PaletteIssues.test.tsx",
+            "src/dashboard/frontend/tests/hide-tool-calls.spec.ts",
+            "src/dashboard/frontend/tests/pan-4503-diff-compare.spec.ts",
+            "src/dashboard/frontend/tests/pan-8194-bot-accounts.spec.ts",
+            "src/dashboard/frontend/tests/pan-8193-bot-upkeep.spec.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/__tests__/DiffCompareBar.test.tsx src/components/dock/__tests__/WorkDock.test.tsx src/components/home/__tests__/NotificationPauseButton.test.tsx src/components/epics/__tests__/EpicFound.test.tsx src/components/bots/__tests__/upkeep-look.test.tsx src/components/bots/__tests__/upkeep-tidy.test.tsx src/components/bots/__tests__/routes-connections.test.tsx src/components/bots/__tests__/items-board.test.tsx src/components/bots/__tests__/automation-history.test.tsx src/components/bots/__tests__/work-send.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/hide-tool-calls.spec.ts tests/pan-4503-diff-compare.spec.ts tests/pan-8194-bot-accounts.spec.ts tests/pan-8193-bot-upkeep.spec.ts tests/pan-8039-search.spec.ts"
+          ],
+          "expected_outputs": [
+            "The ten named unit test files pass",
+            "The five named browser tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8428.md: apply decision D-1 to the buttons of the table and of the list for bots/."
+        },
+        "items": [
+          {
+            "id": "shown-words-rest.ac1",
+            "title": "Given a button of the table or the list of WI-4 is shown, then its accessible name contains its shown words as one run, and still names the object that the old name had.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shown-words-rest.ac2",
+            "title": "Given the words of a button change with its state, such as More and Less or Show answers and Hide answers, then the name returns the words of the present state.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shown-words-rest.ac3",
+            "title": "Given two bots, requests or people are in one list, then their equal buttons return different names.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shown-words-rest.ac4",
+            "title": "Given the change, then every shown text is preserved, and the start cards of bots/identity-create.tsx still return the title of the card as their name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversation-rows",
+        "title": "Conversation rows are read by title and state",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T08:33:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8428",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "shorter-lists"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/conversationRowName.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationRowName.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRowContent.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationThreadRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileConversationThreads.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileConversations.test.tsx",
+            "src/dashboard/frontend/tests/fixtures/axe.ts",
+            "src/dashboard/frontend/tests/pan-7927-axe.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/conversationRowName.test.ts src/components/CommandDeck/__tests__/ConversationRow.test.tsx src/components/mobile/__tests__/MobileConversations.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7927-axe.spec.ts tests/pan-7135-unread-mark.spec.ts tests/pan-7110-conversation-thread.spec.ts && npx playwright test tests/pan-7942-phone-themes.spec.ts -g PAN-7927"
+          ],
+          "expected_outputs": [
+            "The three named unit test files pass",
+            "The three named browser tests and the phone axe test pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8428.md: add conversationRowName, use it for the three kinds of row, and measure rows by their title in the axe helper."
+        },
+        "items": [
+          {
+            "id": "conversation-rows.ac1",
+            "title": "Given a conversation works, when a screen reader reaches its row, then the name of the row is its title and \"Working\", without cost, model, time or the names of its buttons; an idle row returns \"Idle\" and an archived row \"Archived\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-rows.ac2",
+            "title": "Given a conversation has something new, then its row name starts with \"Unread. \", and with \"Unread conversation inside. \" when the news is in a folded conversation below it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-rows.ac3",
+            "title": "Given a builder and its critic share a lane key, then their rows return different names, because each name contains the role and the iteration.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-rows.ac4",
+            "title": "Given the phone view shows the list, then its rows return names of the same form.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-rows.ac5",
+            "title": "Given two rows with own controls, one named by its title and one whose name lacks the title, when runAxe checks them, then it returns a label-content-name-mismatch for the second only; for any other element the rule is unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shorter-lists",
+        "title": "Shorter list of known problems, docs and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T08:33:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8428",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/a11y-baseline.txt",
+            "docs/ACCESSIBILITY.md",
+            "docs/audits/pan-7927-accessibility.md",
+            "docs/audits/pan-7927/screen-readers.md",
+            "features/accessibility.mdx",
+            "changelog.d/pan-8428.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7927-axe.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7942-phone-themes.spec.ts -g PAN-7927",
+            "git diff origin/main -- scripts/a11y-baseline.txt",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Both browser tests pass and print no row to lower",
+            "The diff of the baseline has no added row and no higher count",
+            "lint:docs exits with 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8428.md: write the baseline again on the built page and bring the docs up to the new state."
+        },
+        "items": [
+          {
+            "id": "shorter-lists.ac1",
+            "title": "scripts/a11y-baseline.txt contains no row of aria-input-field-name, select-name, label, aria-toggle-field-name or label-content-name-mismatch, and its diff against origin/main only removes rows or lowers counts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shorter-lists.ac2",
+            "title": "Given the built page, when pan-7927-axe.spec.ts and the PAN-7927 test of pan-7942-phone-themes.spec.ts run without PAN_A11Y_WRITE, then both exit with 0 and print no row to lower.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shorter-lists.ac3",
+            "title": "docs/ACCESSIBILITY.md shows how a name gets the shown words, how a caption is tied to a field and to a row of buttons, and that rows with own controls are measured by their title.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shorter-lists.ac4",
+            "title": "docs/audits/pan-7927-accessibility.md shows A11Y-08, A11Y-12, A11Y-15, A11Y-22 and A11Y-23 as repaired with the earlier finding behind \"Before:\", and its summary shows a count of open findings that matches the table.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shorter-lists.ac5",
+            "title": "features/accessibility.mdx no longer lists #8428 under what does not work and says what works now, and changelog.d/pan-8428.md renders the change for users.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "settings-captions",
+        "to": "message-box-and-fields",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-captions",
+        "to": "shorter-lists",
+        "type": "blocks"
+      },
+      {
+        "from": "message-box-and-fields",
+        "to": "shorter-lists",
+        "type": "blocks"
+      },
+      {
+        "from": "shown-words-main",
+        "to": "shorter-lists",
+        "type": "blocks"
+      },
+      {
+        "from": "shown-words-rest",
+        "to": "shorter-lists",
+        "type": "blocks"
+      },
+      {
+        "from": "conversation-rows",
+        "to": "shorter-lists",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
