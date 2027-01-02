@@ -35,6 +35,8 @@ const SIGN_MS = 24 * 3_600_000;
 const READ_ROWS = 200;
 
 export type ReactionStep = 'seen' | 'started';
+/** For the services that take the emoji itself. */
+export const REACTION_EMOJI = { seen: '👀', started: '👍' } as const;
 
 /** `place`: only where the event id does not name it (Discord: channel, GitHub: owner/repo). */
 export interface ReactionTarget {

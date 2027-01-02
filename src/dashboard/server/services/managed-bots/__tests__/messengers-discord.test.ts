@@ -13,6 +13,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 
 import { eventually } from '../../../../../../tests/helpers/eventually.js';
 import type { DashboardCredential } from '../../../routes/dashboard-auth.js';
+import type { ReactionPort } from '../../chat-reactions.js';
 
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-8195-discord-'));
 vi.stubEnv('OVERDECK_HOME', TEST_HOME);
@@ -142,6 +143,7 @@ const posts = (): Call[] => calls.filter(({ path, method }) => method === 'POST'
 // ---- Overdeck ----
 
 let logs: string[];
+let reactionPort: ReactionPort;
 let stopped: string[];
 let messengers: ReturnType<typeof discordManagedBotMessengers>;
 let gate: ReturnType<typeof makeApprovalGate>;
@@ -154,7 +156,7 @@ const routes = threadManagedBotRoutes(admission, { ...defaultManagedBotChatsDeps
 function makeMessengers(): void {
   gate = makeApprovalGate({ showFirst: () => true, saveShowFirst: async () => undefined, now: () => now, newId: () => `m-${++counter}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), people: { members: async () => null, isOutside: async () => false }, log: (line) => { logs.push(line); } });
   messengers = discordManagedBotMessengers({
-    api: { ...createDiscordApi(discord), isResting: () => false }, gate, store: new MessengerThreadStore('discord'), files: new ChatFiles(), routes: () => routes, noteEvent: async () => undefined, now: () => now, log: (line) => { logs.push(line); },
+    api: { ...createDiscordApi(discord), isResting: () => false }, gate, store: new MessengerThreadStore('discord'), files: new ChatFiles(), routes: () => routes, reactions: { register: (_provider, port) => { reactionPort = port; return () => undefined; }, seen: () => undefined, startsWhen: () => undefined }, noteEvent: async () => undefined, now: () => now, log: (line) => { logs.push(line); },
     connect: (url) => { sockets.push(new FakeSocket(url)); return socket(); },
   });
 }
@@ -457,5 +459,28 @@ describe('posts', () => {
     expect(safeDiscordText(`@everyone ${TOKEN}`)).toBe('@\u200beveryone [REDACTED_TOKEN]');
     expect(redactSensitiveText(TOKEN)).toBe('[REDACTED_TOKEN]');
     expect(splitDiscordText('a '.repeat(3_000)).every((part) => part.length <= 2_000)).toBe(true);
+  });
+});
+
+describe('the reactions on a message (PAN-8485)', () => {
+  const target = { provider: 'discord', installationId: BOT, eventId: `msg:${snowflake(700)}`, place: GENERAL };
+  const noContent = () => ({ path: /\/reactions\//, answer: () => new Response(null, { status: 204 }) });
+
+  it('are a PUT with the encoded emoji, and an answer without a body is a yes', async () => {
+    await ready();
+    answers.push(noContent(), noContent());
+    await reactionPort.react(target, 'seen');
+    await reactionPort.react(target, 'started');
+    const pathOf = (emoji: string): string => `/channels/${GENERAL}/messages/${snowflake(700)}/reactions/${emoji}/@me`;
+    expect(calls.filter(({ method }) => method === 'PUT').map(({ path }) => path)).toEqual([pathOf('%F0%9F%91%80'), pathOf('%F0%9F%91%8D')]);
+  });
+
+  it('need a right that the link of the bot asks for, and without it post nothing', async () => {
+    await ready();
+    const { link } = await createDiscordApi(discord).me(TOKEN);
+    expect(BigInt(new URL(link).searchParams.get('permissions')!) & (1n << 6n)).toBe(1n << 6n);
+    answers.push({ path: /\/reactions\//, answer: () => Response.json({ code: 50_013 }, { status: 403 }) });
+    await expect(reactionPort.react(target, 'seen')).rejects.toMatchObject({ code: 'refused' });
+    expect(posts()).toEqual([]);
   });
 });

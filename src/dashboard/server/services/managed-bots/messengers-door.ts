@@ -38,6 +38,7 @@ import { getOverdeckHome } from '../../../../lib/paths.js';
 import { type AccountFacts, type ApprovalGate, type ApprovedMessage, type GateDoor, isPassed, NO_MODEL, type Passed, type RunResult, type WrittenMessage } from '../approval-gate.js';
 import { approvedWriter } from '../approved-writer.js';
 import { allLeft, chatFileKey, type ChatFileLoader, chatFileRefs, type ChatFiles, firstFiles, hasLoadableFile, NO_CHAT_FILES } from '../chat-files.js';
+import { type ChatReactions, chatReactions, type ReactionStep, type ReactionTarget } from '../chat-reactions.js';
 import { approvedQuote, botRequest, CHAT_TEXT, leftOutLine, waitingQuote, type ChatName } from '../chat-request.js';
 import { type ChatRoomPort, makeChatRooms } from '../chat-rooms.js';
 import { noteChatForRules } from '../chat-rule-events.js';
@@ -110,6 +111,8 @@ export interface MessengerApi {
   send(ref: ManagedBotMessengerRef, to: MessengerAddress, part: string): Promise<string>;
   sendFile(ref: ManagedBotMessengerRef, to: MessengerAddress, file: { readonly name: string; readonly bytes: Buffer; readonly words: string }, signal: AbortSignal): Promise<string>;
   loadFile(ref: ManagedBotMessengerRef, file: ChatFileRef): ReturnType<ChatFileLoader>;
+  /** Puts 👀 or 👍 on the message of a person (PAN-8485). Without it the service shows nothing. */
+  react?(ref: ManagedBotMessengerRef, target: ReactionTarget, step: ReactionStep): Promise<void>;
   /** The service was not reached lately, and the next try is not due. */
   isResting(): boolean;
   /** The words without a secret and without anything that notifies people. */
@@ -161,6 +164,8 @@ export interface MessengerDoorDeps {
   /** Whether Overdeck listens to this person there now. Rejects when nobody can say. */
   mayWrite(message: MessengerMessage): Promise<boolean>;
   noteEvent?(event: ManagedBotIncomingEvent): Promise<void>;
+  /** Default: the one of this process. */
+  readonly reactions?: Pick<ChatReactions, 'register' | 'seen' | 'startsWhen'>;
   now(): number;
   log(line: string): void;
 }
@@ -195,7 +200,7 @@ export const forgetMessengerAccount = (gate: Pick<ApprovalGate, 'forgetAccount'>
   gate.forgetAccount(provider, installationId, factsOf(provider));
 
 export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
-  const { provider, name, api, store, now } = deps;
+  const { provider, name, api, store, now, reactions = chatReactions } = deps;
   const refOf = (installationId: string): ManagedBotMessengerRef => ({ provider, installationId });
   const facts = factsOf(provider);
   const threads = new DeliveryQueue();
@@ -285,6 +290,9 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
 
   // ---- coming in ----
 
+  const reactionTarget = ({ installationId, eventId, to }: MessengerMessage): ReactionTarget => ({ provider, installationId, eventId, place: to.chat });
+  const isQuiet = (installationId: string): boolean => (quietUntil.get(installationId) ?? 0) > now() || api.isResting();
+
   const resolve = async (message: MessengerMessage, as?: ApprovedMessage): Promise<ManagedBotRouteMatch | ManagedBotRouteRefusal | null> => {
     const routes = deps.routes();
     if (routes === null) throw new Error('this server takes no messages for bots');
@@ -308,6 +316,7 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
     const writer = as === undefined ? null : approvedWriter(name.label, as.writer);
     const textWith = (files: readonly string[], threadLost: boolean): string => botRequest(name, { text: message.words, requester: person.id, thread: null, quote: message.quote, writer, files, threadLost });
     const { turnId, replayed, needsThread } = await routes.accept(match, { eventId, entryId: passed.entryId ?? null, roomKey: key, title: message.words, text: textWith([], true) });
+    reactions.startsWhen(reactionTarget(message), { kind: 'turn', turnId });
     log(eventId, replayed ? 'bot_repeated' : 'bot_claimed');
     follow(threads.run(key, async () => {
       const refs = chatFileRefs(message);
@@ -415,13 +424,26 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
             };
           },
         });
+        if (isPassed(admission) || 'waits' in admission) reactions.seen(reactionTarget(message));
         if (!isPassed(admission)) return log(message.eventId, 'waits' in admission ? 'waits' : admission.refused);
         await carryOut(message, match, admission);
       });
     },
     tell,
     rooms,
-    register: () => deps.gate.register(door),
+    register() {
+      const fromGate = deps.gate.register(door);
+      const react = api.react?.bind(api);
+      const fromReactions = react && reactions.register(provider, {
+        async react(target, step) {
+          if (!isQuiet(target.installationId)) await react(refOf(target.installationId), target, step);
+        },
+      });
+      return () => {
+        fromReactions?.();
+        fromGate();
+      };
+    },
     async idle() {
       while (pending.size > 0) await Promise.all([...pending]);
     },

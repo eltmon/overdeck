@@ -41,6 +41,8 @@ import { type ManagedBotMessengers, MESSENGER_TEXT, messengerReceivers, type Mes
 import { isOnMessengerList, MESSENGER_STALE_MS, messengerDoor, type MessengerDoorDeps, MessengerError, type MessengerMessage, MessengerThreadStore } from './messengers-door.js';
 import { currentManagedBotRoutes } from './routes-port.js';
 
+/** Names from the list of the service, which has no eyes. */
+const LARK_REACTIONS = { seen: 'GLANCE', started: 'THUMBSUP' } as const;
 /** The service brings an event five times at most. */
 const TRIES_MAX = 5;
 const NAMES_MAX = 1_000;
@@ -53,6 +55,7 @@ export interface LarkLocalchatDeps {
   readonly store: MessengerDoorDeps['store'];
   readonly files: Pick<ChatFiles, 'load' | 'read' | 'forget'>;
   readonly routes: MessengerDoorDeps['routes'];
+  readonly reactions?: MessengerDoorDeps['reactions'];
   connect(url: string): LarkSocket;
   /** This computer. */
   selfId(): Promise<string>;
@@ -83,12 +86,14 @@ export function larkManagedBotLocalchat(region: LarkRegion, given: Partial<LarkL
   }
 
   const door = messengerDoor({
-    provider: region, name: { source: region, label, place: 'group' }, store: deps.store, files: deps.files, gate: deps.gate, routes: deps.routes, noteEvent: deps.noteEvent, now, log: deps.log,
+    provider: region, name: { source: region, label, place: 'group' }, store: deps.store, files: deps.files, gate: deps.gate, routes: deps.routes, reactions: deps.reactions, noteEvent: deps.noteEvent, now, log: deps.log,
     mayWrite: async ({ installationId, person }) => isOnMessengerList({ provider: region, installationId }, person.id),
     api: {
       split: splitLarkText, safe: safeLarkText, isResting: api.isResting,
       send: (ref, to, part) => withToken(ref, (token) => api.send(token, to, part)),
       sendFile: (ref, to, file, signal) => withToken(ref, (token) => api.sendFile(token, to, file, signal)),
+      // `msg:<message>`.
+      react: (ref, { eventId }, step) => withToken(ref, (token) => api.react(token, eventId.slice('msg:'.length), LARK_REACTIONS[step])),
       async loadFile(ref, { ref: id }) {
         try {
           return await withToken(ref, (token) => api.file(token, id!));

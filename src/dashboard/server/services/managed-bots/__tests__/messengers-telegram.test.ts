@@ -12,6 +12,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 
 import { eventually } from '../../../../../../tests/helpers/eventually.js';
 import type { DashboardCredential } from '../../../routes/dashboard-auth.js';
+import type { ReactionPort } from '../../chat-reactions.js';
 
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-8195-telegram-'));
 vi.stubEnv('OVERDECK_HOME', TEST_HOME);
@@ -113,6 +114,7 @@ const said = (): string[] => callsOf('sendMessage').map(({ text }) => text as st
 
 let now: number;
 let logs: string[];
+let reactionPort: ReactionPort;
 let stopped: string[];
 let messengers: ReturnType<typeof telegramManagedBotMessengers>;
 let gate: ReturnType<typeof makeApprovalGate>;
@@ -125,7 +127,7 @@ const routes = threadManagedBotRoutes(admission, { ...defaultManagedBotChatsDeps
 function makeMessengers(): void {
   const api = createTelegramApi(telegram);
   gate = makeApprovalGate({ showFirst: () => true, saveShowFirst: async () => undefined, now: () => now, newId: () => `m-${++counter}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), people: { members: async () => null, isOutside: async () => false }, log: (line) => { logs.push(line); } });
-  messengers = telegramManagedBotMessengers({ api: { ...api, isResting: () => false }, gate, store: new MessengerThreadStore('telegram'), files: new ChatFiles(), routes: () => routes, noteEvent: async () => undefined, now: () => now, log: (line) => { logs.push(line); } });
+  messengers = telegramManagedBotMessengers({ api: { ...api, isResting: () => false }, gate, store: new MessengerThreadStore('telegram'), files: new ChatFiles(), routes: () => routes, reactions: { register: (_provider, port) => { reactionPort = port; return () => undefined; }, seen: () => undefined, startsWhen: () => undefined }, noteEvent: async () => undefined, now: () => now, log: (line) => { logs.push(line); } });
 }
 
 async function call(method: string, path: string, body: unknown = {}, credential: DashboardCredential = OWNER): Promise<{ status: number; json: Record<string, any> }> {
@@ -498,5 +500,23 @@ describe('posts', () => {
   it('formats only what Telegram can show, and keeps the rest as text', () => {
     expect(telegramHtml('## Title\n**bold** `a<b` [x](https://e.example/?a=1&b=2) <i>\n- item\n```ts\nif (a < b) **c**\n```'))
       .toBe('<b>Title</b>\n<b>bold</b> <code>a&lt;b</code> <a href="https://e.example/?a=1&amp;b=2">x</a> &lt;i&gt;\n• item\n<pre>if (a &lt; b) **c**</pre>');
+  });
+});
+
+describe('the reactions on a message (PAN-8485)', () => {
+  it('are one emoji each time, so the second takes the place of the first', async () => {
+    await ready();
+    const target = { provider: 'telegram', installationId: String(BOT_ID), eventId: 'msg:-100500:77', place: '-100500' };
+    await reactionPort.react(target, 'seen');
+    await reactionPort.react(target, 'started');
+    const expected = (emoji: string) => ({ chat_id: -100500, message_id: 77, reaction: [{ type: 'emoji', emoji }] });
+    expect(callsOf('setMessageReaction')).toEqual([expected('👀'), expected('👍')]);
+  });
+
+  it('that Telegram refuses post nothing', async () => {
+    await ready();
+    answers['setMessageReaction'] = [() => refusal(400, 'Bad Request: REACTION_INVALID')];
+    await expect(reactionPort.react({ provider: 'telegram', installationId: String(BOT_ID), eventId: 'msg:1001:5', place: '1001' }, 'seen')).rejects.toMatchObject({ code: 'refused' });
+    expect(said()).toEqual([]);
   });
 });

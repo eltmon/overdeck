@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { GateDoor } from '../../approval-gate.js';
+import type { ReactionPort, ReactionTarget, StartSign } from '../../chat-reactions.js';
 import type { MessengerMessage } from '../messengers-door.js';
 import type { ManagedBotRoutePort } from '../routes-port.js';
 
@@ -34,6 +35,12 @@ let whileSending: (what: string) => void | Promise<void>;
 let door: ReturnType<typeof messengerDoor>;
 /** What the gate calls. */
 let atGate: GateDoor<MessengerMessage>;
+let admission: object;
+let isResting: boolean;
+/** What the door told the reactions, and what its port asked the service for. */
+let marks: [string, ReactionTarget, StartSign?][];
+let reactionPort: ReactionPort | null;
+let react: ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<void>>>;
 
 const op = () => ({ id: `operation-${++counter}`, fingerprint: 'f' });
 const connectedAt = (): number => getManagedBotMessenger(REF)!.createdAtMs;
@@ -68,24 +75,39 @@ const routes: Pick<ManagedBotRoutePort, 'resolve' | 'accept' | 'deliver' | 'stop
   accept: async () => ({ turnId: 't1', replayed: true, needsThread: false }), deliver: async () => null, stop: async () => false,
 };
 
-beforeEach(() => {
-  [now, counter, sent, whileSending] = [Date.parse('2027-01-02T12:00:00.000Z'), 0, [], () => undefined];
-  closeOverdeckDatabase();
-  rmSync(TEST_HOME, { recursive: true, force: true });
-  door = messengerDoor({
-    provider: 'telegram', name: { source: 'telegram', label: 'Telegram', place: 'group' }, store: new MessengerThreadStore('telegram'), files: new ChatFiles(), routes: () => routes, mayWrite: async () => true, now: () => now, log: () => undefined,
+/** The real door over the made-up service. */
+function makeDoor(canReact: boolean, mayWrite = true): ReturnType<typeof messengerDoor> {
+  return messengerDoor({
+    provider: 'telegram', name: { source: 'telegram', label: 'Telegram', place: 'group' }, store: new MessengerThreadStore('telegram'), files: new ChatFiles(), routes: () => routes, mayWrite: async () => mayWrite, now: () => now, log: () => undefined,
     gate: {
-      admit: async () => ({ by: 'owner' }) as never,
+      admit: async () => admission as never,
       register(given) {
         atGate = given as unknown as GateDoor<MessengerMessage>;
         return () => undefined;
       },
     },
+    reactions: {
+      register(provider, port) {
+        expect(provider).toBe('telegram');
+        reactionPort = port;
+        return () => { reactionPort = null; };
+      },
+      seen: (target) => { marks.push(['seen', target]); },
+      startsWhen: (target, sign) => { marks.push(['sign', target, sign]); },
+    },
     api: {
-      split: (markdown) => markdown.split('\n'), safe: (text) => text, isResting: () => false, loadFile: async () => ({ why: 'not_loaded' }),
-      send: (_ref, _to, part) => post(part), sendFile: (_ref, _to, { name }) => post(name),
+      split: (markdown) => markdown.split('\n'), safe: (text) => text, isResting: () => isResting, loadFile: async () => ({ why: 'not_loaded' }),
+      send: (_ref, _to, part) => post(part), sendFile: (_ref, _to, { name }) => post(name), ...(canReact ? { react } : {}),
     },
   });
+}
+
+beforeEach(() => {
+  [admission, isResting, marks, reactionPort, react] = [{ by: 'owner' }, false, [], null, vi.fn(async () => undefined)];
+  [now, counter, sent, whileSending] = [Date.parse('2027-01-02T12:00:00.000Z'), 0, [], () => undefined];
+  closeOverdeckDatabase();
+  rmSync(TEST_HOME, { recursive: true, force: true });
+  door = makeDoor(true);
   door.register();
   connect();
 });
@@ -148,5 +170,60 @@ describe('the connection of a post', () => {
     letGo();
     await idle;
     expect(order).toEqual(['told', 'idle']);
+  });
+});
+
+describe('the reactions of a message (PAN-8485)', () => {
+  const targetOf = ({ eventId }: MessengerMessage): ReactionTarget => ({ ...REF, eventId, place: '1001' });
+
+  it('marks what the gate lets pass and stores the turn, and marks what it holds without one', async () => {
+    const [passed, held] = [messageOf(), messageOf()];
+    await door.receive(passed);
+    await door.idle();
+    expect(marks).toEqual([['seen', targetOf(passed)], ['sign', targetOf(passed), { kind: 'turn', turnId: 't1' }]]);
+    marks = [];
+    admission = { waits: 'entry-1' };
+    await door.receive(held);
+    expect(marks).toEqual([['seen', targetOf(held)]]);
+    // The operator lets it through, and now it has a turn.
+    expect(await atGate.run({ ...held, connectedAtMs: connectedAt() }, { text: held.words, writer: { id: '1001', name: 'Ada' }, context: {}, target: { projectKey: null, bot: { id: 'b1' } } } as never, { by: 'operator' } as never)).toEqual({ ok: true });
+    await door.idle();
+    expect(marks.slice(1)).toEqual([['sign', targetOf(held), { kind: 'turn', turnId: 't1' }]]);
+  });
+
+  it('marks nothing that is refused, dropped or from somebody who is not on the list', async () => {
+    admission = { refused: 'list_full' };
+    await door.receive(messageOf());
+    admission = { by: 'owner' };
+    const resolve = vi.spyOn(routes, 'resolve').mockResolvedValue(null);
+    await door.receive(messageOf({ isReply: true }));
+    resolve.mockRestore();
+    await makeDoor(true, false).receive(messageOf());
+    expect(marks).toEqual([]);
+  });
+
+  it('asks the service, but not while it rests, and not after the door is closed', async () => {
+    const close = door.register();
+    const target = targetOf(messageOf());
+    await reactionPort!.react(target, 'seen');
+    expect(react.mock.calls).toEqual([[REF, target, 'seen']]);
+    isResting = true;
+    await reactionPort!.react(target, 'started');
+    expect(react).toHaveBeenCalledOnce();
+    close();
+    expect(reactionPort).toBeNull();
+  });
+
+  it('registers nothing for a service without reactions, and its bots still get every message', async () => {
+    reactionPort = null;
+    door = makeDoor(false);
+    door.register();
+    expect(reactionPort).toBeNull();
+    const accept = vi.spyOn(routes, 'accept');
+    await door.receive(messageOf());
+    await door.idle();
+    expect(accept).toHaveBeenCalledOnce();
+    accept.mockRestore();
+    expect(sent).toEqual([]);
   });
 });
