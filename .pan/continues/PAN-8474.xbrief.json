@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8474",
   "created": "2027-01-02T06:05:36.217Z",
-  "updated": "2027-01-02T06:29:20.789Z",
+  "updated": "2027-01-02T06:33:30.419Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -63,9 +63,30 @@
       "claimedAt": "2027-01-02T06:21:43.845Z"
     },
     "channels-bridge-removed": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8474",
-      "claimedAt": "2027-01-02T06:29:20.789Z"
+      "claimedAt": "2027-01-02T06:29:20.789Z",
+      "doneAt": "2027-01-02T06:33:30.418Z"
+    },
+    "channels-bridge-removed.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:33:30.418Z"
+    },
+    "channels-bridge-removed.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:33:30.418Z"
+    },
+    "channels-bridge-removed.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:33:30.418Z"
+    },
+    "channels-bridge-removed.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:33:30.418Z"
+    },
+    "channels-bridge-removed.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:33:30.418Z"
     }
   }
 }
