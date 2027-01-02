@@ -28,11 +28,17 @@ const home = await vi.hoisted(async () => {
     path: ${dir}/demo
     issue_prefix: DEMO
     github_repo: o/demo
+    workspace:
+      docker:
+        compose_template: template
 `);
   return dir;
 });
 const world = vi.hoisted(() => ({
   live: new Set<string>(),
+  /** Whether the Docker stack of the workspace runs. */
+  stack: true,
+  mergedPr: 0,
   launch: vi.fn(async (_command: { args: string[] }) => 'activity-1'),
 }));
 
@@ -52,7 +58,7 @@ vi.mock('../../../../lib/tmux.js', async (importOriginal) => {
 // The forge.
 vi.mock('../../../../lib/cloister/pr-facts.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/cloister/pr-facts.js')>()),
-  getPrFacts: async () => ({ merged: true, changesRequested: false }),
+  getPrFacts: async () => ({ merged: true, number: world.mergedPr, changesRequested: false }),
 }));
 // The host: its model providers, its load and its containers.
 vi.mock('../../../../lib/agents.js', async (importOriginal) => ({
@@ -67,12 +73,20 @@ vi.mock('../../../../lib/cloister/cpu-pressure.js', () => ({ assessCpuPressure: 
 vi.mock('../../services/system-health-service.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/system-health-service.js')>()), getSystemHealthSnapshot: async () => ({}),
 }));
-vi.mock('../../../../lib/workspace/stack-restore.js', () => ({ restoreReclaimedStackForSpawn: async () => null }));
+// The stack gate and the guard of the rebuild are real. Docker's own work begins with the stack lock.
+vi.mock('../../../../lib/workspace/stack-restore.js', () => ({
+  restoreReclaimedStackForSpawn: async () => null,
+  stackLockPath: () => 'lock',
+  withStackLock: async () => { world.stack = true; return { success: true }; },
+}));
+vi.mock('../../../../lib/workspace/disk-cost.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/workspace/disk-cost.js')>()), resolveIssueStackDiskHold: async () => null,
+}));
 vi.mock('../../../../lib/workspace/stack-health.js', async (importOriginal) => {
   const { Effect: E } = await import('effect');
   return {
     ...(await importOriginal<typeof import('../../../../lib/workspace/stack-health.js')>()),
-    getWorkspaceStackHealth: () => E.succeed({ healthy: true, reasons: [] }),
+    getWorkspaceStackHealth: () => E.sync(() => (world.stack ? { healthy: true, reasons: [] } : { healthy: false, reasons: ['No Docker containers found'] })),
   };
 });
 vi.mock('../agents/shared.js', async (importOriginal) => ({
@@ -159,6 +173,8 @@ async function merge(prNumber: number): Promise<void> {
     number: prNumber, url: `https://github.com/o/demo/pull/${prNumber}`, state: 'MERGED', mergedAt: '2026-12-27T12:00:00Z',
     headRefName: `feature/${issue.toLowerCase()}`, headRefOid: git(ws, 'rev-parse', 'HEAD'), mergeable: 'UNKNOWN', statusCheckRollup: [],
   } as GhPrRow;
+  world.mergedPr = prNumber;
+  world.stack = false;
   appendPipelineEntry(ws, { type: 'merge.completed', issueId: issue });
   await releaseMergedIssueAgents(issue, () => undefined);
 }
@@ -208,6 +224,7 @@ beforeEach(async () => {
   ws = join(project, 'workspaces', `feature-demo-${number}`);
   git(project, 'worktree', 'add', '-q', '-b', `feature/demo-${number}`, ws, 'main');
   world.live = new Set([agentId]);
+  world.stack = true;
   saveAgentStateSync({
     id: agentId, issueId: issue, workspace: ws, role: 'work', model: 'test', harness: 'codex', status: 'running',
     startedAt: '2026-12-27T10:00:00Z', sessionId: 'session-of-part-1', startedBy: 'operator:cli:pan-start',
@@ -256,9 +273,11 @@ describe('a ticket in several parts (PAN-8466)', () => {
     });
     expect((await state()).nextPart).toMatchObject({ phase: 'waiting' });
 
-    // The automatic start reaches the launch of a new session.
+    // The automatic start gets back the stack that the merge removed, and reaches the launch of a new session.
+    expect(world.stack).toBe(false);
     const started = await completePlanningAutoSpawn({ issueId: issue, autoSpawn: true, fetchImpl: postAgents as unknown as typeof fetch, dashboardOrigin: 'http://localhost:1' });
     expect(started).toMatchObject({ workAgentSpawned: true, workAgentSession: agentId });
+    expect(world.stack).toBe(true);
     expect(world.launch).toHaveBeenCalledTimes(1);
     expect(world.launch.mock.calls[0]![0].args).toEqual(expect.arrayContaining(['start', issue]));
     expect(readLatestIndexedSessionId(agentId)).toBeNull();
@@ -285,5 +304,6 @@ describe('a ticket in several parts (PAN-8466)', () => {
     const refused = await completePlanningAutoSpawn({ issueId: issue, autoSpawn: true, fetchImpl: postAgents as unknown as typeof fetch, dashboardOrigin: 'http://localhost:1' });
     expect(refused).toMatchObject({ workAgentSpawned: false });
     expect(world.launch).not.toHaveBeenCalled();
+    expect(world.stack).toBe(false);
   }, 60_000);
 });
