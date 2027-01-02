@@ -214,6 +214,10 @@ when tiered execution is off, whose provider is not enabled.
 Google models run only on `antigravity`. Any other explicit pick or saved
 provider default is refused with the reason, and nothing falls back.
 
+OpenAI models run on `codex`, `pi`, `ohmypi` and `prime-agent` with a ChatGPT
+sign-in or an OpenAI API key, and on `claude-code` only with a ChatGPT sign-in.
+See [Which tools take an OpenAI API key](/configuration/harnesses#which-tools-take-an-openai-api-key).
+
 If the chosen harness is denied by policy for the model, an explicit pick
 fails loudly. A provider-default pick falls back to `claude-code` only for
 models native to `claude-code`, and otherwise fails the same way.

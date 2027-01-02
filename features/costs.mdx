@@ -326,7 +326,7 @@ it), because the figure is what the requests would have cost at API prices, not 
 
 The Claude Code hook decides the value from the session's environment when it records the event.
 A sweep that recovers events later cannot see that environment, so Claude transcripts it imports
-are `unknown`; Codex sessions are `codex:native`, and Pi sessions on the `openai-codex` provider
+are `unknown`; Codex sessions are `codex:native`, or `api` when the agent signs in with an OpenAI API key, and Pi sessions on the `openai-codex` provider
 are `codex:native`. Events recorded before this change have no value at all; the Usage page
 treats them as not recorded, which is different from `unknown`. Overdeck does not know which pool
 account served a pooled request, only that the pool did.

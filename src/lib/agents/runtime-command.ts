@@ -27,7 +27,7 @@ import { createOhmypiFifo, ohmypiFifoPaths, OhmypiNotReady, writeOhmypiCommandSy
 import { piFifoPaths, PiNotReady, writePiCommand } from '../runtimes/pi-fifo.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { requireModelOverride, shellQuoteModelId } from '../model-validation.js';
-import { getOpenAIAuthStatus } from '../openai-auth.js';
+import { codexApiKey, openAiRoute } from '../openai-route.js';
 import { getOverdeckHome, packageRoot } from '../paths.js';
 import { getPiFamilyProfile, type PiFamilyHarness } from '../runtimes/pi-family.js';
 import { getProviderForModel, resolveKimiCodeModelAlias } from '../providers.js';
@@ -180,14 +180,14 @@ export function getKimiCodeLauncherFields(model: string, effort?: string): {
   };
 }
 
-export function getCodexLauncherFields(agentId: string, model: string, workspacePath?: string, role?: Role, effort?: string, overdeckMcpServers: Record<string, CodexMcpServerDef> = {}, gitGuardMode?: 'default' | 'read-only'): {
+export async function getCodexLauncherFields(agentId: string, model: string, workspacePath?: string, role?: Role, effort?: string, overdeckMcpServers: Record<string, CodexMcpServerDef> = {}, gitGuardMode?: 'default' | 'read-only'): Promise<{
   harness: 'codex';
   codexMode: 'app-server' | 'work-tui';
   codexEffort: string;
   codexHome: string;
   codexSessionDir: string;
   model: string;
-} {
+}> {
   const codexHome = join(homedir(), '.overdeck', 'agents', agentId, 'codex-home-v2');
   const codexConfig = loadYamlConfig().config.codex;
   // Match conversation permissions and pre-trust the workspace to avoid onboarding prompts.
@@ -206,6 +206,7 @@ export function getCodexLauncherFields(agentId: string, model: string, workspace
       ? (workerMayCommit(agentId, gitGuardMode) ? codexWorkerCommitSandbox(sandboxMode, workspacePath) : undefined)
       : codexBranchPushSandbox(role, sandboxMode, workspacePath),
     mcpServers: { ...(role ? parseRoleMcpServers(roleAgentDefinitionPath(role)) : {}), ...overdeckMcpServers },
+    openaiApiKey: await codexApiKey(model),
   });
   return {
     harness: 'codex',
@@ -642,11 +643,9 @@ export async function getProviderAuthMode(model: string): Promise<AuthMode | und
   }
 
   if (provider.name === 'openai') {
-    const { config } = loadYamlConfig();
-    const authStatus = await getOpenAIAuthStatus();
-    return authStatus.loggedIn
-      ? 'subscription'
-      : (config.providerAuth?.openai ?? 'api-key');
+    const { kind } = await openAiRoute(model);
+    if (kind === 'none') return loadYamlConfig().config.providerAuth?.openai ?? 'api-key';
+    return kind === 'chatgpt' ? 'subscription' : 'api-key';
   }
 
   if (provider.name === 'google') {

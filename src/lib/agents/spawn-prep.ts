@@ -760,7 +760,7 @@ export async function buildAgentLaunchConfig(opts: {
     ? await getOhmypiLauncherFields(opts.agentId, model, opts.effort, opts.harness)
     : {};
   const codexLauncherFields = behavior.usesCodexHome
-    ? getCodexLauncherFields(opts.agentId, model, opts.workspace, launchRole, opts.effort, await prepareCodexOverdeckMcp({ agentId: opts.agentId, agentKind: 'agent', role: launchRole, harness: opts.harness ?? 'claude-code', cwd: opts.workspace }))
+    ? await getCodexLauncherFields(opts.agentId, model, opts.workspace, launchRole, opts.effort, await prepareCodexOverdeckMcp({ agentId: opts.agentId, agentKind: 'agent', role: launchRole, harness: opts.harness ?? 'claude-code', cwd: opts.workspace }))
     : {};
   const museLauncherFields = opts.harness === 'muse' ? await getMuseLauncherFields({
     agentId: opts.agentId, model, workspace: opts.workspace, role: launchRole, effort: opts.effort,

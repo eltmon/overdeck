@@ -18,7 +18,7 @@
  * per-home discovery location.
  */
 
-import { existsSync, readFileSync, statSync, writeFileSync, readdirSync, mkdirSync, chmodSync, copyFileSync, lstatSync, readlinkSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync, readdirSync, mkdirSync, lstatSync, readlinkSync, symlinkSync } from 'node:fs'
 import { runtimeLaunchIsolation, wrapCommandWithIsolation } from '../agent-isolation/runtime-launch.js'
 import { getManagedTmuxSocketName } from '../tmux.js';
 import { basename, dirname, join, win32 } from 'node:path'
@@ -39,7 +39,8 @@ import type {
   Agent,
 } from './types.js'
 import { CODEX_BEHAVIOR } from './behavior.js'
-import { syncCodexAuthCopy } from '../codex/auth-sync.js'
+import { seedCodexAuth } from '../codex/api-key-auth.js'
+import { codexApiKey } from '../openai-route.js'
 import { syncCodexSkillsIntoHome } from './codex-skills.js'
 import { parse as parseToml } from '@iarna/toml'
 import { codexHookStateToml, mergeCodexHookState, readCodexHookState } from '../codex/hook-trust.js'
@@ -283,6 +284,8 @@ export interface InitCodexHomeOpts {
   /** PAN-5567: `[sandbox_workspace_write]`, which Codex applies only while the sandbox is `workspace-write`. */
   sandboxWorkspaceWrite?: { networkAccess: boolean; writableRoots: string[] }
   mcpServers?: Record<string, CodexMcpServerDef>
+  /** PAN-8474: Codex signs in with this key instead of the user's ChatGPT sign-in. */
+  openaiApiKey?: string
   /** Windows gets a copied sign-in, junctions and a sandbox setting of its own (test seam; defaults to this system). */
   platform?: NodeJS.Platform
 }
@@ -425,14 +428,13 @@ export function initCodexHome(codexHomeDir: string, opts: InitCodexHomeOpts): vo
   // The codex CLI saves a refresh through a new file and a rename onto the target
   // of the symlink, so the global file is updated and the symlink survives: all
   // agents share one refresh chain and a global `codex login` heals everyone. On
-  // Windows the file is a copy instead (`seedCodexAuthCopy`). Best-effort: if the user has never signed in
+  // Windows the file is a copy instead, and with an OpenAI API key a file of its own (`codex/api-key-auth.ts`). Best-effort: if the user has never signed in
   // to Codex globally there is nothing to link, and onboarding will (correctly)
   // prompt for a real first-time login.
   const globalCodexHome = codexDefaultHome()
   const homeAuthPath = join(codexHomeDir, 'auth.json')
   const globalAuthPath = join(globalCodexHome, 'auth.json')
-  if (windows) seedCodexAuthCopy(homeAuthPath, globalAuthPath)
-  else seedCodexAuthSymlink(homeAuthPath, globalAuthPath)
+  seedCodexAuth(homeAuthPath, globalAuthPath, { windows, apiKey: opts.openaiApiKey })
 
   // Managed sessions use an isolated CODEX_HOME, so Codex would otherwise skip
   // the user's native execpolicy layer at ~/.codex/rules and ask again in every
@@ -447,70 +449,6 @@ export function initCodexHome(codexHomeDir: string, opts: InitCodexHomeOpts): vo
     join(codexHomeDir, 'skills'),
   )
 
-}
-
-/**
- * Point a per-agent CODEX_HOME/auth.json at the global ~/.codex/auth.json via a
- * symlink so every agent shares one OAuth refresh-token family (PAN-2285).
- *
- * Idempotent and migration-safe:
- *   - global auth.json missing        → do nothing (onboarding prompts, as before)
- *   - home auth.json already the right → nothing
- *     symlink to global
- *   - home auth.json a regular-file    → remove the stale disposable copy and
- *     copy or a wrong symlink            replace it with the symlink (this is the
- *                                        in-place migration for already-deployed
- *                                        homes; removing a per-agent copy loses
- *                                        nothing — the global file is the source
- *                                        of truth)
- *
- * Exported for unit testing over temp dirs. Privacy: a symlink's permissions
- * follow its target (the global file is 0600), so no chmod is needed here.
- */
-function seedCodexAuthSymlink(homeAuthPath: string, globalAuthPath: string): void {
-  if (!existsSync(globalAuthPath)) return
-
-  // If the home path is already a symlink pointing at the global file, we're done.
-  let currentLink: string | null = null
-  try {
-    if (lstatSync(homeAuthPath).isSymbolicLink()) {
-      currentLink = readlinkSync(homeAuthPath)
-    }
-  } catch {
-    currentLink = null
-  }
-  if (currentLink === globalAuthPath) return
-
-  // Anything else present at homeAuthPath (a stale copy or a wrong symlink) is a
-  // disposable per-agent artifact — remove it so we can install the symlink.
-  try {
-    if (existsSync(homeAuthPath) || currentLink !== null) {
-      unlinkSync(homeAuthPath)
-    }
-  } catch {
-    // If we cannot remove it, fall through: the symlink create below will throw
-    // and we swallow it, leaving the existing file in place (no worse than today).
-  }
-
-  try {
-    symlinkSync(globalAuthPath, homeAuthPath)
-  } catch {
-    // Best-effort: if the symlink cannot be created (permissions, race), leave the
-    // home without auth.json — codex onboarding prompts, which is the safe default.
-  }
-}
-
-/** Windows: bring the copy in step before Codex starts. Without a global sign-in the copy goes, so a sign-out counts. */
-function seedCodexAuthCopy(homeAuthPath: string, globalAuthPath: string): void {
-  if (existsSync(globalAuthPath)) {
-    syncCodexAuthCopy(homeAuthPath, globalAuthPath)
-    return
-  }
-  try {
-    rmSync(homeAuthPath, { force: true })
-  } catch {
-    // Windows holds the file; the next start tries again.
-  }
 }
 
 /**
@@ -746,7 +684,7 @@ export class CodexRuntimeSync implements AgentRuntimeSync {
     const sandbox = isolation && requestedSandbox === 'danger-full-access' ? 'workspace-write' : requestedSandbox
 
     // 1. Create the private CODEX_HOME structure (config + sessions; no AGENTS.md).
-    initCodexHome(codexHomeDir, { effort: resolveEffort({ explicit: config.effort, model: config.model, harness: 'codex' }).effort, ...(isolation ? { sandboxMode: sandbox } : {}) })
+    initCodexHome(codexHomeDir, { effort: resolveEffort({ explicit: config.effort, model: config.model, harness: 'codex' }).effort, ...(isolation ? { sandboxMode: sandbox } : {}), openaiApiKey: await codexApiKey(config.model) })
 
     // 2. Build the codex exec command — shell-quote every interpolated value.
     const tokens: string[] = [shellQuote(harnessLaunch.binaryPath), 'exec']

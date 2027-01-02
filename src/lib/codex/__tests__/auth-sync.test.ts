@@ -141,6 +141,23 @@ describe('startCodexAuthSync', () => {
     stop();
   });
 
+  it('leaves an API key of its own alone, and syncs one that the native file holds too (PAN-8474)', () => {
+    const keyFile = JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: ['sk', 'sync'].join('-') });
+    writeFileSync(native, signIn(1));
+    writeFileSync(copy, keyFile);
+    startCodexAuthSync(copy, native)();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(read(copy)).toBe(keyFile);
+    expect(read(native)).toBe(signIn(1));
+
+    writeFileSync(native, keyFile);
+    const stop = startCodexAuthSync(copy, native);
+    writeFileSync(native, signIn(2));
+    vi.advanceTimersByTime(1_000);
+    expect(read(copy)).toBe(signIn(2));
+    stop();
+  });
+
   it('has nothing to do for a Codex in the native home', () => {
     writeFileSync(native, signIn(1));
     startCodexAuthSync(native, native)();

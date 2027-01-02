@@ -24,6 +24,7 @@ import { classifyNativeCodexAuth } from './codex-auth.js';
 import { readCodexAuthFile } from './diagnostics/harness.js';
 import { ANTIGRAVITY_AUTH_REQUIRED, readAntigravityAuthStatus, type AntigravityAuthMethod } from './antigravity-auth.js';
 import { readGrokSignIn } from './grok-sign-in.js';
+import { openAiRoute } from './openai-route.js';
 import { getPiCodexAuthStatus } from './pi-codex-auth.js';
 
 export type CodingAgentSignIn = 'ok' | 'missing' | 'unchecked';
@@ -68,6 +69,8 @@ export interface CodingAgentDeps {
   readGrokSignIn: () => Promise<{ signedIn: boolean; reason: string }>;
   readAntigravityAuth: () => Promise<{ ready: boolean; method: AntigravityAuthMethod | null }>;
   piCodexAuth: () => Promise<{ status: string }>;
+  /** This agent's launch on the model would use an OpenAI API key (PAN-8474). */
+  usesOpenAiKey: (harness: RuntimeName, model: string | undefined) => Promise<boolean>;
 }
 
 export interface SignInContext {
@@ -78,6 +81,8 @@ export interface SignInContext {
   isDefault: boolean;
   /** Provider name of the default model, or null when unknown. */
   defaultProvider: string | null;
+  /** The default model itself; absent when the caller names only a provider. */
+  defaultModel?: string;
 }
 
 export interface SignInResult {
@@ -100,12 +105,15 @@ function providerDisplayName(provider: string): string {
   return (PROVIDERS as Record<string, { displayName: string } | undefined>)[provider]?.displayName ?? provider;
 }
 
+const OPENAI_KEY_SET: SignInResult = { ok: true, detail: 'OpenAI API key set', commands: [], hint: null };
+
 async function piSignIn(ctx: SignInContext): Promise<SignInResult | null> {
   // Pi serves many providers; only the default model's provider is knowable (D1).
   if (!ctx.isDefault || !ctx.defaultProvider) return null;
   const provider = ctx.defaultProvider;
   if (provider === 'openai') {
     const ok = (await ctx.deps.piCodexAuth()).status === 'ok';
+    if (!ok && await ctx.deps.usesOpenAiKey('pi', ctx.defaultModel)) return OPENAI_KEY_SET;
     return { ok, detail: ok ? 'Signed in to OpenAI' : 'Not signed in to OpenAI', commands: ['pi auth login openai-codex'], hint: null };
   }
   if (provider === 'ollama') {
@@ -151,6 +159,7 @@ export const CODING_AGENT_SETUP: readonly CodingAgentSetup[] = [
       // The launch goes on with a file that nobody can read, so this is no "not signed in" either (PAN-8316).
       if (auth.status === 'unknown') return null;
       const ok = auth.status === 'valid';
+      if (!ok && await ctx.deps.usesOpenAiKey('codex', ctx.isDefault ? ctx.defaultModel : undefined)) return OPENAI_KEY_SET;
       // Only a ChatGPT sign-in has an access token that expires; an API key counts as signed in too.
       const signedIn = auth.expiresAt ? 'Signed in with ChatGPT' : 'Signed in';
       return { ok, detail: ok ? signedIn : 'Not signed in', commands: ['codex login'], hint: null };
@@ -247,6 +256,7 @@ const defaultDeps: CodingAgentDeps = {
   readGrokSignIn: () => readGrokSignIn(),
   readAntigravityAuth: () => readAntigravityAuthStatus(),
   piCodexAuth: () => getPiCodexAuthStatus(),
+  usesOpenAiKey: async (harness, model) => (await openAiRoute(model, harness)).kind === 'api-key',
 };
 
 async function agentStatus(
@@ -299,6 +309,7 @@ export async function checkCodingAgents(
       force: options.force ?? false,
       isDefault: setup.harness === defaultHarness,
       defaultProvider,
+      defaultModel: defaultModel ?? undefined,
     });
   }));
 

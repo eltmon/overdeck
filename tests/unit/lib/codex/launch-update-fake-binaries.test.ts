@@ -18,7 +18,7 @@ vi.mock('../../../../src/lib/fleet/harness-auto-update.js', async (importOrigina
   ...(await importOriginal<typeof import('../../../../src/lib/fleet/harness-auto-update.js')>()),
   isHarnessAutoUpdateEnabled: mocks.autoUpdate,
 }));
-vi.mock('../../../../src/lib/openai-auth.js', () => ({ getOpenAIAuthStatus: async () => ({ loggedIn: true }) }));
+vi.mock('../../../../src/lib/openai-auth.js', () => ({ getOpenAIAuthStatus: async () => ({ loggedIn: true }), readCodexAuthApiKey: async () => null }));
 vi.mock('../../../../src/lib/activity-logger.js', () => ({ emitActivityEntryPortable: mocks.emit }));
 
 import { prepareHarnessLaunch } from '../../../../src/lib/harness-binary.js';

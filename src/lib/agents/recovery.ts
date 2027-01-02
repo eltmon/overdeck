@@ -853,7 +853,7 @@ export async function recoverAgent(
   }
 
   const recoveryCodexFields = recoveryHarness === 'codex'
-    ? getCodexLauncherFields(normalizedId, launchModel, state.workspace, recoveryRole, relaunchEffort.effort, await prepareCodexOverdeckMcp({ agentId: normalizedId, agentKind: 'agent', role: recoveryRole, harness: recoveryHarness, cwd: state.workspace, issueId: state.issueId }))
+    ? await getCodexLauncherFields(normalizedId, launchModel, state.workspace, recoveryRole, relaunchEffort.effort, await prepareCodexOverdeckMcp({ agentId: normalizedId, agentKind: 'agent', role: recoveryRole, harness: recoveryHarness, cwd: state.workspace, issueId: state.issueId }))
     : {};
   const recoveryLauncherContent = generateLauncherScript({
     role: recoveryRole,

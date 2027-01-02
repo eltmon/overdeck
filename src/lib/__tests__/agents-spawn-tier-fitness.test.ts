@@ -253,6 +253,7 @@ function mockSpawnDependencies(): void {
   }));
   vi.doMock('../openai-auth.js', () => ({
     getOpenAIAuthStatus: vi.fn(async () => ({ loggedIn: true, hasOpenAIApiKey: false })),
+    readCodexAuthApiKey: vi.fn(async () => null),
   }));
   vi.doMock('../cliproxy.js', async (importOriginal) => ({
     ...((await importOriginal()) as typeof import('../cliproxy.js')),

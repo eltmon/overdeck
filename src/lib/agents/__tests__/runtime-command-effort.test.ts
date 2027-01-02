@@ -29,7 +29,7 @@ vi.mock('../../claude-permissions.js', async (importOriginal) => ({
 vi.mock('../../config-yaml.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   loadConfigSync: vi.fn(() => ({
-    config: { roles: { review: mocks.roleConfig }, tieredExecution: { tiers: {} } },
+    config: { apiKeys: {}, roles: { review: mocks.roleConfig }, tieredExecution: { tiers: {} } },
   })),
 }));
 
@@ -146,10 +146,10 @@ describe('getCodexLauncherFields --effort (PAN-4260 F2)', () => {
     mocks.roleConfig = {};
   });
 
-  it('resolves once and passes the same value to initCodexHome and codexEffort', () => {
+  it('resolves once and passes the same value to initCodexHome and codexEffort', async () => {
     mocks.roleConfig = { effort: 'low' };
 
-    const fields = getCodexLauncherFields('agent-x', 'gpt-5.6-sol', '/tmp/ws', 'review');
+    const fields = await getCodexLauncherFields('agent-x', 'gpt-5.6-sol', '/tmp/ws', 'review');
 
     expect(fields.codexEffort).toBe('low');
     expect(initCodexHomeMock).toHaveBeenCalledWith(

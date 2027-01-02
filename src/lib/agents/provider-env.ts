@@ -3,12 +3,13 @@ import { loadConfigSync as loadYamlConfig, resolveModel } from '../config-yaml.j
 import { readCavemanVariant } from '../caveman/workspace.js';
 import { getCliproxyClientEnv } from '../cliproxy.js';
 import { normalizeModelOverride, requireModelOverride } from '../model-validation.js';
-import { getOpenAIAuthStatus } from '../openai-auth.js';
+import { SUBSCRIPTION_ONLY_OPENAI_MODELS } from '../openai-auth-models.js';
 import { ensureOpenAICompatibleProxyRunning } from '../openai-compatible-proxy.js';
+import { openAiRoute } from '../openai-route.js';
 import { validateProviderHealth } from '../provider-health.js';
 import { getProviderEnv, getProviderForModel } from '../providers.js';
 import { GEMINI_ANTIGRAVITY_ONLY_REASON } from '../antigravity-models.js';
-import { GeminiHarnessError, googleHarnessRefusal } from '../harness-policy.js';
+import { CLAUDE_CODE_OPENAI_KEY_REASON, GeminiHarnessError, googleHarnessRefusal } from '../harness-policy.js';
 import { restrictOwner } from '../fleet/owner-restrict.js';
 import { launchGateway } from '../fleet/gateway-launch.js';
 import { isGatewayModel } from '../fleet/gateway-model-id.js';
@@ -33,7 +34,7 @@ export class ProviderKeyMissingError extends Error {
   }
 }
 
-/** OpenAI models run on the ChatGPT sign-in of Codex, whatever the harness, and nobody is signed in. */
+/** The launch needs the ChatGPT sign-in of Codex: nobody is signed in, and no API key that this harness takes helps. */
 export class ChatGptSignInMissingError extends Error {
   override readonly name = 'ChatGptSignInMissingError';
 }
@@ -94,8 +95,8 @@ export async function getProviderEnvForModel(
   const apiKey = config.apiKeys[provider.name as keyof typeof config.apiKeys];
 
   if (provider.name === 'openai') {
-    const authStatus = await getOpenAIAuthStatus();
-    if (authStatus.loggedIn) {
+    const route = await openAiRoute(model, harness);
+    if (route.kind === 'chatgpt') {
       // PAN-8322: Codex uses its own sign-in, so on Windows no launch downloads CLIProxy for it.
       if (platform === 'win32' && getHarnessBehavior(harness).capabilities.planAccountRoute === 'codex-native') return {};
       // Route through the local CLIProxyAPI sidecar using the user's
@@ -103,11 +104,17 @@ export async function getProviderEnvForModel(
       // Anthropic-compatible endpoint and never needs an API key.
       return await getCliproxyClientEnv();
     }
-
-    const configuredKey = apiKey || authStatus.hasOpenAIApiKey;
+    // PAN-8474: Codex reads its key from the agent's own auth.json (codex/api-key-auth.ts), never from the environment.
+    const { usesCodexHome, launchCommandKind } = getHarnessBehavior(harness);
+    const readsKeyFromEnv = launchCommandKind === 'ohmypi-rpc';
+    if (route.kind === 'api-key') {
+      if (usesCodexHome) return {};
+      if (readsKeyFromEnv) return { OPENAI_API_KEY: route.key };
+      throw new ChatGptSignInMissingError(CLAUDE_CODE_OPENAI_KEY_REASON);
+    }
     throw new ChatGptSignInMissingError(
-      configuredKey
-        ? `OpenAI API-key routing is no longer supported for model "${model}" because api.openai.com does not expose an Anthropic-compatible /v1/messages endpoint. Sign in with a Codex/ChatGPT subscription in Settings → Providers → OpenAI.`
+      (usesCodexHome || readsKeyFromEnv) && !SUBSCRIPTION_ONLY_OPENAI_MODELS.has(model)
+        ? `OpenAI model "${model}" needs a ChatGPT subscription sign-in or an OpenAI API key. Add one under Settings → Providers → OpenAI.`
         : `Codex/ChatGPT subscription login required for OpenAI model "${model}". Sign in under Settings → Providers → OpenAI.`,
     );
   }

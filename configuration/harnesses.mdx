@@ -567,6 +567,11 @@ Stored conversations with `harness: pi` read as pi. They all predate the
   GPT-6.1 Sol/Terra, GPT-5.6 Sol/Terra/Luna) with ChatGPT-subscription or
   API-key auth. Older GPT-5.x selections migrate to GPT-6.2 Sol, GPT-6.1 Terra or
   GPT-6 Luna.
+- Without a ChatGPT sign-in, Codex starts with your OpenAI API key from
+  Settings → Providers → OpenAI. Overdeck writes the key into the `auth.json` of
+  that agent's own Codex home (mode `0600`), never into `~/.codex/auth.json`, and
+  a later ChatGPT sign-in is used again at the next start. See
+  [Which tools take an OpenAI API key](#which-tools-take-an-openai-api-key).
 - `gpt-6.2-sol` is the default OpenAI model surfaced by this harness, with
   `gpt-6.1-terra` as the middle and `gpt-6-luna` as the small tier. GPT-5.6 Sol and
   GPT-5.6 Terra (also their `[372k]` variants) need an OpenAI API key: a ChatGPT
@@ -1705,12 +1710,31 @@ or DashScope model, Overdeck injects the native provider env var
 `DASHSCOPE_API_KEY`, etc.) automatically from your dashboard Settings or
 `~/.overdeck.env`.
 
-OpenAI subscription (ChatGPT/Codex) models need omp's own `openai-codex` login:
-run `pan ohmypi-auth login` (or `/login` inside omp). When Overdeck finds no such
-login, a new conversation keeps your message and says "Overdeck finds no ChatGPT
+OpenAI models start with omp's own `openai-codex` (ChatGPT) login:
+run `pan ohmypi-auth login` (or `/login` inside omp). Without that login, omp starts
+with your OpenAI API key. oh-my-pi 17.4.1 lists the GPT-6 models only after it asked
+OpenAI for the models of your key; when a model is missing there, it stops with its own
+error, and Overdeck chooses no other model. When Overdeck finds neither a login nor a key, a new conversation keeps your message and says "Overdeck finds no ChatGPT
 sign-in for Oh My Pi. Use another coding agent for this model". Anthropic models on
 oh-my-pi need Anthropic API-key auth; subscription auth is blocked (see
 [ToS rules](#tos-rules)).
+
+### Which tools take an OpenAI API key
+
+Add the key under Settings → Providers → OpenAI. Overdeck also finds it in the
+`OPENAI_API_KEY` of the dashboard's environment and in `~/.codex/auth.json`, in that order.
+
+| Tool | OpenAI API key | What starts |
+| --- | --- | --- |
+| Codex | ✅ | the model, signed in through the agent's own `auth.json` |
+| Pi, oh-my-pi | ✅ | `openai/<model>` instead of `openai-codex/<model>` |
+| Prime Agent | ✅ | `openai`; it looks for its key [in its own order](#credentials) |
+| Claude Code | 🚫 | needs a ChatGPT subscription sign-in, because OpenAI's API has no endpoint that it speaks |
+
+A ChatGPT sign-in wins over the key. The key is used although you are signed in for
+GPT-5.6 Sol and GPT-5.6 Terra, which ChatGPT no longer serves, and for Pi and oh-my-pi
+when that tool's own ChatGPT login is missing or expired. GPT-5.5 and GPT-5.6 Luna run
+only on a subscription, so Overdeck never tries the key for them.
 
 ## Where you pick the harness
 
@@ -1796,7 +1820,7 @@ everything else is allowed:
 | --- | --- | --- | --- |
 | antigravity | Google models that `agy` serves | any | ✅ |
 | every harness except antigravity | Google | any | 🚫 |
-| claude-code | any except Google, `grok/*`, `opencode/*`, `opencode-go/*` and Muse | any | ✅ |
+| claude-code | any except Google, `grok/*`, `opencode/*`, `opencode-go/*` and Muse; OpenAI only with a ChatGPT sign-in | any | ✅ |
 | pi | non-Anthropic, non-Google (xAI/OpenRouter/MiniMax/DashScope/...) | any | ✅ |
 | pi | Anthropic | API key | ✅ |
 | pi | Anthropic | subscription | 🚫 |
@@ -1830,7 +1854,8 @@ gate only pins `grok/*` models to the `grok` harness and back. In the same way
 it pins OpenCode Go and Zen models to `opencode`, Muse models to `muse`, and
 Kimi models to the harnesses that can run them, and keeps Ollama models on
 `claude-code`. Subscription-only OpenAI models are refused under API-key auth
-on every harness.
+on every harness, and `claude-code` is refused for every OpenAI model under
+API-key auth (see [Which tools take an OpenAI API key](#which-tools-take-an-openai-api-key)).
 
 Antigravity has no ToS gate. The gate pins the two sides to each other. Google
 models run only on `antigravity`: every other harness is refused with "Gemini

@@ -123,6 +123,17 @@ describe('CostWriter.reconcile — codex per-turn update-on-growth', () => {
     expect(globalEvents.every((event) => event.effort === null)).toBe(true);
   });
 
+  it('books an agent that signs in with an API key as pay-as-you-go (PAN-8474)', async () => {
+    seedCodexAgent(odb, { input: 12000, cached: 4000, output: 800 });
+    const keys = async () => (await collectCodexCostEvents({ agentIds: ['agent-pan-9999'] })).events.map((event) => event.accountKey);
+    expect(await keys()).toEqual(['codex:native']);
+
+    const codexHome = join(odb.home, 'agents', 'agent-pan-9999', 'codex-home-v2');
+    mkdirSync(codexHome, { recursive: true });
+    writeFileSync(join(codexHome, 'auth.json'), JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: ['sk', 'cost'].join('-') }));
+    expect(await keys()).toEqual(['api']);
+  });
+
   it('records a council member without an issue under its council id', async () => {
     seedCodexAgent(odb, { input: 12000, cached: 4000, output: 800 }, 'agent-council_overdeck-worker-2');
     const result = await collectCodexCostEvents({ agentIds: ['agent-council_overdeck-worker-2'] });

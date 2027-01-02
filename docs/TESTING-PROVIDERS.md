@@ -9,7 +9,7 @@ Guide for testing Overdeck's provider routing with both the Claude Code and Pi h
 | Anthropic | Direct (native) | ✅ Always works | Default provider |
 | Kimi (Moonshot) | Direct | ✅ Tested 2026-01-28 | Anthropic-compatible endpoint; Pi native |
 | GLM (Z.AI) | Direct | ✅ Tested 2026-01-28 | Anthropic-compatible endpoint; Pi native |
-| OpenAI | CLIProxy sidecar | ✅ Tested | Subscription via Codex CLI / CLIProxy |
+| OpenAI | CLIProxy sidecar, or direct with an API key | ✅ Tested | Claude Code: ChatGPT subscription only. Codex, Pi, Oh My Pi and Prime Agent: subscription or API key |
 | Google Gemini | Antigravity harness only | ✅ Tested | `agy` with a Google sign-in; no other harness runs Gemini |
 | MiniMax | Direct | ✅ Tested | Anthropic-compatible endpoint; Pi native |
 | MiMo | Direct | ✅ Tested | Anthropic-compatible endpoint; Pi native |
@@ -26,7 +26,8 @@ Guide for testing Overdeck's provider routing with both the Claude Code and Pi h
 
 ### For CLIProxy Providers (OpenAI)
 
-- OpenAI: Codex/ChatGPT subscription (OAuth) or OpenAI API key
+- OpenAI on Claude Code: Codex/ChatGPT subscription (OAuth). An OpenAI API key does not work there, because `api.openai.com` has no Anthropic-compatible endpoint
+- OpenAI on Codex, Pi, Oh My Pi and Prime Agent: the subscription or an OpenAI API key; these tools do not need CLIProxy with a key
 - CLIProxyAPI sidecar runs automatically with the dashboard
 
 ### For Google Gemini
@@ -237,6 +238,11 @@ pan start PAN-995 --model gpt-5.4
 
 ### CLIProxy Provider Issues
 
+**Problem:** "Claude Code runs OpenAI models only with a ChatGPT subscription sign-in"
+- Only an OpenAI API key is set. Sign in with ChatGPT, or start with `--harness codex`, `pi`, `ohmypi` or `prime-agent`
+- To check the key route of Codex: `~/.overdeck/agents/<id>/codex-home-v2/auth.json` is a file with `"auth_mode":"apikey"`; with a ChatGPT sign-in it is a link to `~/.codex/auth.json`
+- To check Pi or Oh My Pi: the launcher starts `openai/<model>` with a key and `openai-codex/<model>` with a ChatGPT login
+
 **Problem:** CLIProxy not responding
 ```bash
 # Check if CLIProxy is running
@@ -268,7 +274,7 @@ pan down && pan up
 ### CLIProxy Provider Testing
 ```
 [ ] CLIProxy running (check dashboard startup)
-[ ] Auth configured (Codex login or API key)
+[ ] Auth configured (Codex login)
 [ ] Agent spawning with provider works
 [ ] Provider dashboard shows usage
 [ ] Error handling works

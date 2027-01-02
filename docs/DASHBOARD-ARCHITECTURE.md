@@ -5607,7 +5607,7 @@ root renders so App's first tab is already `usage`.
   `codex:native`, `codex:pool`, `api` or `unknown`; legacy events have none.
   The Claude Code hook and background-AI calls decide it from the env
   (`accountKeyFromEnv`); collectors use fixed rules (Claude reconciler
-  `unknown`, Codex `codex:native`, Pi `openai-codex` `codex:native`). It is
+  `unknown`, Codex `codex:native` (`api` with an API key in the agent's Codex home), Pi `openai-codex` `codex:native`). It is
   stored as `cost_events.account_key` and kept by every copy
   (`toCostArchiveEvent`, both `toOverdeckCostEvent`, `insertCostEvent`,
   `CostWriter.record`). The four plan keys drive the PLAN badge.

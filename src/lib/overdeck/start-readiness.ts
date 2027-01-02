@@ -27,6 +27,7 @@ import { checkHostBackend, forgetClaudeLogin } from '../first-run-checks.js';
 import { configuredHarnessBinaryPath, harnessBinaryName, resolveHarnessBinary } from '../harness-binary.js';
 import { isLowData } from '../network/data-mode.js';
 import { getOhmypiCodexAuthStatus } from '../ohmypi-codex-auth.js';
+import { openAiRoute } from '../openai-route.js';
 import { getPiCodexAuthStatus } from '../pi-codex-auth.js';
 import { getProviderForModel, PROVIDERS } from '../providers.js';
 import type { RuntimeName } from '../runtimes/types.js';
@@ -103,9 +104,14 @@ async function claudeSignInGap(model: string | null, folder: SessionFolder): Pro
   return null;
 }
 
-async function codexSignInGap(): Promise<CredentialGap | null> {
+/** An OpenAI API key that this launch uses counts as signed in (PAN-8474). */
+const usesOpenAiKey = async (model: string | null, harness: RuntimeName): Promise<boolean> =>
+  (await openAiRoute(model ?? undefined, harness)).kind === 'api-key';
+
+async function codexSignInGap(model: string | null): Promise<CredentialGap | null> {
   const { status } = classifyNativeCodexAuth(await readCodexAuthFile());
-  return status === 'missing' || status === 'expired' ? SIGN_IN : null;
+  if (status !== 'missing' && status !== 'expired') return null;
+  return await usesOpenAiKey(model, 'codex') ? null : SIGN_IN;
 }
 
 async function grokSignInGap(): Promise<CredentialGap | null> {
@@ -121,6 +127,7 @@ async function antigravitySignInGap(): Promise<CredentialGap | null> {
 }
 
 async function piSignInGap(model: string | null): Promise<CredentialGap | null> {
+  if (providerOf(model) === 'openai' && await usesOpenAiKey(model, 'pi')) return null;
   const signIn = await readCodingAgentSignIn('pi', providerOf(model), {
     // A token that Pi can renew is no gap.
     piCodexAuth: () => getPiCodexAuthStatus({ refreshIfExpired: true }),
@@ -129,9 +136,9 @@ async function piSignInGap(model: string | null): Promise<CredentialGap | null> 
   return signIn && !signIn.ok && signIn.commands.length > 0 ? SIGN_IN : null;
 }
 
-/** Oh My Pi keeps its own ChatGPT sign-in, and the launch refuses an OpenAI model without it. */
+/** Oh My Pi keeps its own ChatGPT sign-in, and the launch refuses an OpenAI model without it or an API key. */
 async function ohmypiSignInGap(model: string | null): Promise<CredentialGap | null> {
-  if (providerOf(model) !== 'openai') return null;
+  if (providerOf(model) !== 'openai' || await usesOpenAiKey(model, 'ohmypi')) return null;
   const { status } = await getOhmypiCodexAuthStatus({ refreshIfExpired: true });
   return status === 'missing' || status === 'expired' ? { kind: 'unavailable-sign-in' } : null;
 }

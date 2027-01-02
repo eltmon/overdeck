@@ -19,7 +19,11 @@ import {
 
 const ompStatus = vi.hoisted(() => vi.fn());
 vi.mock('../../ohmypi-codex-auth.js', () => ({ getOhmypiCodexAuthStatus: ompStatus }));
-beforeEach(() => { ompStatus.mockReset().mockResolvedValue({ status: 'missing' }); });
+beforeEach(() => {
+  ompStatus.mockReset().mockResolvedValue({ status: 'missing' });
+  vi.stubEnv('OPENAI_API_KEY', '');
+});
+afterEach(() => { vi.unstubAllEnvs(); });
 
 const NOW = Date.parse('2026-12-30T12:00:00.000Z');
 const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
@@ -371,6 +375,16 @@ describe('the sign-in of Claude Code', () => {
         line: 'Your message goes out as soon as you are signed in',
         action: { kind: 'sign-in', terminal: 'codex', label: 'Sign in to Codex' },
       });
+    });
+
+    it.each(['codex', 'pi', 'ohmypi'] as const)('starts %s with an OpenAI API key and no sign-in (PAN-8474)', async (harness) => {
+      vi.stubEnv('OPENAI_API_KEY', ['sk', 'ready'].join('-'));
+      expect(await checkGpt(harness)).toEqual({ ready: true });
+    });
+
+    it('still asks for the sign-in under Claude Code when there is only a key', async () => {
+      vi.stubEnv('OPENAI_API_KEY', ['sk', 'ready'].join('-'));
+      expect(waitOf(await checkGpt('claude-code'))?.action).toEqual({ kind: 'sign-in', terminal: 'codex', label: 'Sign in to Codex' });
     });
 
     it('installs Codex first, because the sign-in is its command', async () => {

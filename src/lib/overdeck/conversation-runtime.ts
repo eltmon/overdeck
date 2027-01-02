@@ -71,6 +71,8 @@ import type { ConversationStartOrigin } from './conversation-started-by.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { piFifoPaths } from '../runtimes/pi-fifo.js';
 import { generateLauncherScript } from '../launcher-generator.js';
+import { exportsOpenAiKey } from '../launcher-pi-command.js';
+import { codexApiKey } from '../openai-route.js';
 import { launchWorkspaceEnv } from '../fleet/owner-restrict.js';
 import { waitForClaudeReady } from './claude-readiness.js';
 import { piFamilyNotReadyMessage, waitForPiTuiReady } from './conversation-pi-readiness.js';
@@ -563,7 +565,7 @@ export async function spawnConversationSession(
     providerExportsStr = (await getProviderExportsForModel(model, harness)).trim();
     if (behavior.launchCommandKind === 'ohmypi-rpc') {
       const piProfile = getPiFamilyProfile(harness);
-      if (piProfile.checksOmpCodexAuth && getProviderForModel(model).name === 'openai') {
+      if (piProfile.checksOmpCodexAuth && getProviderForModel(model).name === 'openai' && !exportsOpenAiKey(providerExportsStr)) {
         const auth = await getOhmypiCodexAuthStatus({ refreshIfExpired: true });
         if (auth.status === 'missing' || auth.status === 'expired') {
           throw new Error(
@@ -606,6 +608,7 @@ export async function spawnConversationSession(
         sandboxMode: codexSandboxMode,
         approvalsReviewer: codexApprovalsReviewer,
         mcpServers: tokenRow ? await prepareCodexOverdeckMcp({ agentId: tokenRow.name, agentKind: 'conversation', role: conversationTokenRole(tokenRow, role, tmuxSession), harness, dir: stateDir, cwd, issueId, skillConversation: tmuxSession }) : undefined,
+        openaiApiKey: await codexApiKey(model),
       });
       const resumeSessionId = resume
         ? await resolveCodexRolloutPath(tmuxSession, { agentsDirOverride: join(getOverdeckHome(), 'agents') })

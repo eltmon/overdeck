@@ -215,7 +215,7 @@ async function spawnRunWithoutConsentClaim(
   const isAcp = harnessBehavior.launchCommandKind === 'acp-host';
   const harnessLaunch = await prepareHarnessLaunch(resolvedHarness, { model: selectedModel });
   // PAN-2285/PAN-5633: reject fresh Codex launches when native auth would wedge in a 401 loop.
-  await assertCodexNativeAuthForSpawn(resolvedHarness, () => import('../codex/auth-failure-scan.js').then((scan) => scan.scanCodexAuthFailures()));
+  await assertCodexNativeAuthForSpawn(resolvedHarness, () => import('../codex/auth-failure-scan.js').then((scan) => scan.scanCodexAuthFailures()), selectedModel);
   await ensureLifecycleHooksBeforeLaunch(agentId, resolvedHarness);
   await assertCliproxyReadyForModel(selectedModel, 'role run');
 
@@ -312,7 +312,7 @@ async function spawnRunWithoutConsentClaim(
     ? await getOhmypiLauncherFields(agentId, selectedModel, options.effort, resolvedHarness)
     : {};
   const codexLauncherFields = resolvedHarness === 'codex'
-    ? getCodexLauncherFields(agentId, selectedModel, workspace, role, options.effort, await prepareCodexOverdeckMcp({ agentId, agentKind: 'agent', role, harness: resolvedHarness, cwd: workspace, issueId, subRole: options.subRole }), options.gitGuardMode)
+    ? await getCodexLauncherFields(agentId, selectedModel, workspace, role, options.effort, await prepareCodexOverdeckMcp({ agentId, agentKind: 'agent', role, harness: resolvedHarness, cwd: workspace, issueId, subRole: options.subRole }), options.gitGuardMode)
     : {};
   const acpLauncherFields = isAcp
     ? await getAcpLauncherFields(
@@ -681,7 +681,7 @@ async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' 
   const promptHostTransport = hostTransportFor(resolvedHarness);
   const harnessLaunch = await prepareHarnessLaunch(resolvedHarness, { model: selectedModel });
   // PAN-2285/PAN-5633: reject fresh Codex launches when native auth would wedge in a 401 loop.
-  await assertCodexNativeAuthForSpawn(resolvedHarness, () => import('../codex/auth-failure-scan.js').then((scan) => scan.scanCodexAuthFailures()));
+  await assertCodexNativeAuthForSpawn(resolvedHarness, () => import('../codex/auth-failure-scan.js').then((scan) => scan.scanCodexAuthFailures()), selectedModel);
   await ensureLifecycleHooksBeforeLaunch(agentId, resolvedHarness);
   const startedBy = resolveAgentStartedBy(options.startedBy);
   const state: AgentState = {

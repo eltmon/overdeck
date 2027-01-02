@@ -572,8 +572,7 @@ export function getProviderEnv(
 ): Record<string, string> {
   if (provider.name === 'openai') {
     // OpenAI never receives provider-native or Anthropic token env here.
-    // getProviderEnvForModel routes subscription launches through CLIProxy and
-    // rejects API-key launches before env construction.
+    // getProviderEnvForModel decides between CLIProxy and an API key itself.
     return {};
   }
 
