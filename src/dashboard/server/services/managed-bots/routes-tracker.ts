@@ -33,8 +33,9 @@ import { trackerCommentRef } from '../../../../lib/tracker/foreign-comments.js';
 import { buildTrackerTextEnvelope } from '../../../../lib/tracker/untrusted-text.js';
 import type { WebhookPayload } from '../../../../lib/webhook-handlers.js';
 import { type ApprovalGate, approvalGate, type GateDoor, isPassed, NO_MODEL, type RunResult, type WrittenMessage } from '../approval-gate.js';
+import { type ChatReactions, chatReactions, type ReactionTarget } from '../chat-reactions.js';
 import { BOT_ANSWER_RULE, BOT_REQUEST_DATA } from '../chat-request.js';
-import { githubProjectLookups, type GitHubProjectLookups, type GitHubWaiting, mapGitHubIssue } from '../factory-github.js';
+import { githubProjectLookups, gitHubReactionTarget, type GitHubProjectLookups, type GitHubWaiting, mapGitHubIssue } from '../factory-github.js';
 import { githubOwner } from '../gate-owners.js';
 import { asOutsideRequest } from '../outside-request.js';
 import { type GitHubRoom, gitHubRoomKey, gitHubRoomOf } from './routes-rooms.js';
@@ -82,6 +83,7 @@ export interface TrackerManagedBotRoutesDeps {
   readonly gate: Pick<ApprovalGate, 'admit'>;
   readonly owner: typeof githubOwner;
   readonly projects: GitHubProjectLookups;
+  readonly reactions: Pick<ChatReactions, 'seen' | 'startsWhen'>;
   /** Writes as the App. */
   readonly say: (room: GitHubRoom, text: string) => Promise<void>;
   /** Something changed in what is shown of these requests. */
@@ -209,6 +211,8 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
     return { ...asked, head: pull?.head ?? null, title: asked.title || (pull?.title ?? '') };
   }
 
+  const reactionOn = ({ room, source }: Asked): ReactionTarget | null => gitHubReactionTarget(room.installationId, room.repository, room.number, source);
+
   /** Stores the request and gives it to the bot. */
   async function handOn(asked: Asked, match: ManagedBotRouteMatch, words: string, entryId: string | null): Promise<void> {
     const bots = deps.bots()!;
@@ -218,6 +222,8 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
     const text = requestText(asked, words, head);
     const subject = `${room.repository}#${room.number}`;
     const { turnId, replayed } = await bots.accept(match, { eventId: asked.eventId, entryId, roomKey: gitHubRoomKey(room), subject, head, title: `${subject}: ${title}`, text });
+    const target = reactionOn(asked);
+    if (target !== null) deps.reactions.startsWhen(target, { kind: 'turn', turnId });
     if (replayed) return deps.log(`[github-bot] ${asked.eventId} duplicate`);
     const failed = await bots.deliver(turnId, text, []);
     if (failed !== null) await deps.say(room, failed);
@@ -253,6 +259,8 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
         door: 'github', eventKey: `github-bot:${asked.room.installationId}:${asked.eventId}:${match.botId}`, payload: waiting,
         writer: { id: asked.person.id, name: asked.person.login }, owner: await deps.owner(), read: async () => (match.isStop ? NO_MODEL : written(waiting, match)),
       });
+      const target = reactionOn(asked);
+      if (target !== null && (isPassed(admission) || 'waits' in admission)) deps.reactions.seen(target);
       if (!isPassed(admission)) return deps.log(`[github-bot] ${asked.eventId} waits`);
       if (match.isStop) return deps.say(asked.room, await stopped(match));
       // Somebody took the bot away in between: the delivery comes again and is refused then.
@@ -377,6 +385,7 @@ export function defaultTrackerManagedBotRoutesDeps(say: TrackerManagedBotRoutesD
     gate: approvalGate,
     owner: githubOwner,
     projects: githubProjectLookups,
+    reactions: chatReactions,
     say,
     changed,
     log: (line) => console.log(line),

@@ -45,6 +45,8 @@ let comments: Map<number, string>;
 let launch: ReturnType<typeof vi.fn<GitHubDelegationDeps['launch']>>;
 let message: ReturnType<typeof vi.fn<GitHubDelegationDeps['messageAgent']>>;
 let commentId = 100;
+/** What the reactions were told (PAN-8485). */
+let marks: unknown[][];
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'github-door-'));
@@ -57,6 +59,7 @@ beforeEach(async () => {
   owner = { id: '1', name: 'Eddy' };
   permission = 'write';
   launchFails = false;
+  marks = [];
   comments = new Map();
   launch = vi.fn<GitHubDelegationDeps['launch']>(async () => {
     if (launchFails) throw new Error('no launcher');
@@ -78,6 +81,7 @@ beforeEach(async () => {
     readIssue: async () => issue,
     ledger: () => ledger,
     store: () => store,
+    reactions: { seen: (target) => { marks.push(['seen', target]); }, startsWhen: (target, sign) => { marks.push([sign.kind, target]); }, startFailed: () => undefined },
     projects: {
       repos: () => [{ owner: 'acme', repo: 'web', prefix: 'WEB' }],
       trackerOf: () => 'github',
@@ -169,6 +173,16 @@ it('keeps a delegation of a person with write access and says so in the status c
   await send(assigned());
   expect((await approval.entries()).map(({ text }) => text)).toEqual(['use SQLite', 'Start WEB-42 (assigned to @acme-overdeck).']);
   expect(comments.size).toBe(1);
+});
+
+it('marks a comment that waits, and looks for its agent after the yes (PAN-8485)', async () => {
+  await send(comment('@overdeck-agent use SQLite'));
+  const target = { provider: 'github', installationId: '9001', place: 'acme/web', eventId: `comment:${commentId}` };
+  expect(marks).toEqual([['seen', target]]);
+  await approve();
+  expect(launch).toHaveBeenCalledOnce();
+  // The module keeps the first sign of a message.
+  expect(marks.slice(1)).toEqual([['agent', target], ['message', target]]);
 });
 
 it("starts the owner's at once", async () => {

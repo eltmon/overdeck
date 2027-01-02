@@ -48,6 +48,8 @@ let permission: Record<string, 'admin' | 'write' | 'read' | 'none'>;
 let isDown: boolean;
 let pull: { head: string; checks: 'green' | 'red' | 'pending' | null };
 let textNow: string | null;
+/** What the reactions were told (PAN-8485). */
+let marks: unknown[][];
 
 const admission = admissionManagedBotAuthority({ now: () => now, selfId: async () => HERE, jobOfSession: () => null, messageOrigin: () => null });
 const bots = threadManagedBotRoutes(admission, { ...defaultManagedBotChatsDeps(() => undefined), now: () => now, selfId: async () => HERE }, async (id) => { stopped.push(id); });
@@ -58,7 +60,8 @@ const tracker = trackerManagedBotRoutes({
   permissionOf: async (_owner, _repo, login) => permission[login] ?? 'none',
   readText: async () => textNow, readIssue: async () => ({ body: '', state: 'open', assignees: ['acme-overdeck'] }), readPullRequest: async () => ({ head: pull.head, title: 'Faster' }),
   knownPullRequest: () => pull, gate: { admit: (message) => approval.gate.admit(message) }, owner: async () => ({ id: String(ADA.id), name: 'Ada' }),
-  projects, say: async ({ repository, number, discussion }, text) => { said.push(`${repository}#${number}${discussion === null ? '' : `/r${discussion}`}: ${text}`); }, changed: (ids) => { changed.push([...ids]); }, log: () => undefined,
+  projects, reactions: { seen: (target) => { marks.push(['seen', target]); }, startsWhen: (target, sign) => { marks.push(['sign', target, sign]); } },
+  say: async ({ repository, number, discussion }, text) => { said.push(`${repository}#${number}${discussion === null ? '' : `/r${discussion}`}: ${text}`); }, changed: (ids) => { changed.push([...ids]); }, log: () => undefined,
 });
 
 function github(event: string, top: Body, sender: Body = ADA): Promise<boolean> {
@@ -92,7 +95,7 @@ function connect(botId: string, provider: ManagedBotRouteProvider, installationI
 let unregister = (): void => undefined;
 beforeEach(() => {
   unregister();
-  [now, counter, said, changed, stopped] = [T0, 0, [], [], []];
+  [now, counter, said, changed, stopped, marks] = [T0, 0, [], [], [], []];
   permission = { ada: 'admin', bob: 'write', eve: 'read' };
   [isDown, textNow] = [false, null];
   pull = { head: HEAD, checks: 'pending' };
@@ -283,6 +286,37 @@ describe('tracker.ac2', () => {
   it('leaves a repository without a bot to the delegation, which asks GitHub for nothing there', async () => {
     const receipt = await delegateGitHub({ event: 'issue_comment', body: '{}', payload: { repository: { full_name: 'acme/web' } } as never, verified: true }, { config: async () => ({ repositories: [], assignee: null }), newId: () => 'id', log: () => undefined } as never);
     expect(receipt).toEqual({ kind: 'ignored', reason: 'not_enabled' });
+  });
+});
+
+describe('the reactions on a request (PAN-8485)', () => {
+  const on = (eventId: string) => ({ provider: 'github', installationId: '9001', place: 'acme/web', eventId });
+  const turn = { kind: 'turn', turnId: expect.any(String) };
+
+  it('marks a review comment and stores the turn of the bot', async () => {
+    await reviewComment('@overdeck-agent bot:ops why fast?');
+    const target = on(`review-comment:${8000 + counter}`);
+    expect(marks.map(([what, at]) => [what, at])).toEqual([['seen', target], ['sign', target]]);
+    expect(marks[1]![2]).toEqual(turn);
+  });
+
+  it('marks the issue for an assignment', async () => {
+    await assign();
+    expect(marks).toEqual([['seen', on('issue:42')], ['sign', on('issue:42'), turn]]);
+  });
+
+  it('marks no review, which has no reactions, and still asks the bot', async () => {
+    await github('pull_request_review', { action: 'submitted', pull_request: { number: 7, title: 'Faster', html_url: 'https://github.com/acme/web/pull/7', head: { sha: HEAD } }, review: { id: 9001, user: ADA, body: '@overdeck-agent bot:ops look', commit_id: HEAD } });
+    expect(turns()).toHaveLength(1);
+    expect(marks).toEqual([]);
+  });
+
+  it('marks what waits for the owner, a stop without a turn, and nothing of somebody who cannot write', async () => {
+    await comment('@overdeck-agent bot:ops merge it', EVE);
+    expect(marks).toEqual([]);
+    await comment('@overdeck-agent bot:ops merge it', BOB);
+    await comment('@overdeck-agent bot:ops stop');
+    expect(marks.map(([what]) => what)).toEqual(['seen', 'seen']);
   });
 });
 

@@ -17,7 +17,8 @@ import { currentGitHubEvent } from '../../../../lib/github-quota/event.js';
 import type { GitHubRepoPermission } from '../../../../lib/github-issue-comments.js';
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
-import { delegateGitHub, endLostChecks, GitHubDelegationRuntime, githubStartInFlight, idle, type GitHubDelegationDeps, type GitHubDelivery, type GitHubReceipt } from '../factory-github.js';
+import { ChatReactions, markerOf } from '../chat-reactions.js';
+import { delegateGitHub, endLostChecks, GitHubDelegationRuntime, gitHubReactionPort, githubStartInFlight, idle, type GitHubDelegationDeps, type GitHubDelivery, type GitHubReceipt } from '../factory-github.js';
 import { GitHubDelegationStore, type GitHubDelegationRecord } from '../github-delegations.js';
 import { startGitHubMirror, type GitHubMirror } from '../github-mirror-service.js';
 import { IntegrationLedgerStore } from '../integration-ledger.js';
@@ -96,6 +97,9 @@ class World {
   readonly permissionCalls: number[] = [];
   readonly refreshed: string[] = [];
   readonly lines: string[] = [];
+  /** What the reactions were told (PAN-8485). */
+  readonly marks: unknown[][] = [];
+  gate: GitHubDelegationDeps['gate'] = OPEN_GATE;
   runtime = new GitHubDelegationRuntime();
   ledger: IntegrationLedgerStore;
   store: GitHubDelegationStore;
@@ -128,7 +132,12 @@ class World {
         if (this.permissionFails) throw new Error('GitHub access lookup failed: 502');
         return this.permissions[login] ?? 'none';
       },
-      gate: OPEN_GATE,
+      gate: this.gate,
+      reactions: {
+        seen: (target) => { this.marks.push(['seen', target]); },
+        startsWhen: (target, sign) => { this.marks.push(['sign', target, sign]); },
+        startFailed: (target) => { this.marks.push(['failed', target]); },
+      },
       owner: async () => ({ id: null, name: null }),
       readComment: async () => null,
       readIssue: async () => null,
@@ -622,6 +631,87 @@ describe('GitHub replies and stop', () => {
     expect(world.message).not.toHaveBeenCalled();
     await world.launches[0]!.exit(code);
     expect(world.message).toHaveBeenCalledTimes(code ? 0 : 1);
+  });
+});
+
+describe('the reactions on a request (PAN-8485)', () => {
+  const on = (eventId: string) => ({ provider: 'github', installationId: '9001', place: 'acme/web', eventId });
+  const onComment = () => on(`comment:${commentId}`);
+  const AGENT = { kind: 'agent', issueId: 'WEB-42' };
+
+  it('marks a comment and stores the agent that is launched, and forgets it when the command fails', async () => {
+    await world.deliver(mention());
+    expect(world.marks).toEqual([['seen', onComment()], ['sign', onComment(), AGENT]]);
+    await world.launches[0]!.exit(1);
+    expect(world.marks.slice(2)).toEqual([['failed', onComment()]]);
+    expect(world.message).not.toHaveBeenCalled();
+  });
+
+  it('marks the issue for an assignment, also when the agent runs already', async () => {
+    world.agentAction = 'running';
+    await world.deliver(assignment());
+    expect(world.marks).toEqual([['seen', on('issue:42')], ['sign', on('issue:42'), AGENT]]);
+  });
+
+  it('marks what waits for the owner, and nothing that is refused, denied or sent again', async () => {
+    world.gate = { admit: async () => ({ waits: 'entry-1' }) };
+    await world.deliver(mention());
+    expect(world.marks).toEqual([['seen', onComment()]]);
+    world.marks.length = 0;
+    world.gate = { admit: async () => ({ refused: 'list_full' }) };
+    await world.deliver(mention());
+    await world.deliver(mention(undefined, MALLORY));
+    world.gate = OPEN_GATE;
+    const body = mention();
+    await world.deliver(body);
+    const before = world.marks.length;
+    await expect(world.deliver(body)).resolves.toEqual({ kind: 'duplicate' });
+    expect(before).toBe(2);
+    expect(world.marks).toHaveLength(before);
+  });
+
+  it.each([
+    ['sent', { delivered: true, queuedToMail: false }, 1], ['saved as mail', { delivered: false, queuedToMail: true }, 0], ['not delivered', { delivered: false, queuedToMail: false }, 0],
+  ] as const)('looks for the envelope of a comment for a running agent that was %s', async (_how, outcome, signs) => {
+    world.agentAction = 'running';
+    world.message.mockResolvedValue(outcome);
+    await world.deliver(mention('@overdeck-agent use SQLite'));
+    await idle(world.runtime);
+    const marker = markerOf(world.message.mock.calls[0]![1]);
+    expect(marker).toMatch(/^[0-9a-f]{16}$/);
+    expect(world.marks.slice(1)).toEqual(signs === 0 ? [] : [['sign', onComment(), { kind: 'message', to: 'agent', name: 'agent-web-42', marker }]]);
+  });
+
+  it('marks a stop, which starts nothing', async () => {
+    await world.deliver(mention('@overdeck-agent stop'));
+    expect(world.marks).toEqual([['seen', onComment()]]);
+  });
+
+  it('asks GitHub as work of the repository, for an issue, a comment and a review comment', async () => {
+    const asked: unknown[] = [];
+    const port = gitHubReactionPort(async (...args) => { asked.push([...args, currentGitHubEvent()?.kind]); });
+    await port.react(on('issue:42'), 'seen');
+    await port.react(on('comment:8001'), 'started');
+    await port.react(on('review-comment:8002'), 'seen');
+    expect(asked).toEqual([
+      ['acme', 'web', { kind: 'issue', id: 42 }, 'eyes', 'issue-write'],
+      ['acme', 'web', { kind: 'comment', id: 8001 }, '+1', 'issue-write'],
+      ['acme', 'web', { kind: 'review-comment', id: 8002 }, 'eyes', 'issue-write'],
+    ]);
+  });
+
+  it('starts the agent and says nothing on the issue when GitHub refuses the reaction', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const reactions = new ChatReactions({ path: () => join(home, 'reactions.json') });
+    const react = vi.fn(async () => { throw new Error('GitHub reaction failed: 403'); });
+    reactions.register('github', gitHubReactionPort(react));
+    await expect(delegateGitHub(delivery(mention()), { ...world.deps(), reactions })).resolves.toMatchObject({ outcome: 'started' });
+    await reactions.idle();
+    expect(react).toHaveBeenCalledOnce();
+    expect(warn.mock.calls).toEqual([[`[chat-reactions] github comment:${commentId} seen failed`]]);
+    warn.mockRestore();
+    expect(world.commands()).toEqual([['start', 'WEB-42', '--plan', 'auto']]);
+    expect(await world.record()).toMatchObject({ state: 'started', note: 'starting' });
   });
 });
 

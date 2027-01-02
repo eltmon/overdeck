@@ -53,7 +53,8 @@ import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { loadGitHubAppConfig, resolveAppBotLogin } from '../../../lib/github-app.js';
 import { resolveRepoInstallationId } from '../../../lib/github-app-installations.js';
-import { readIssueComment, readIssueRequest, repoPermission, type GitHubRepoPermission } from '../../../lib/github-issue-comments.js';
+import { addReaction, readIssueComment, readIssueRequest, repoPermission, type GitHubReactionPlace, type GitHubRepoPermission, type GitHubTextSource } from '../../../lib/github-issue-comments.js';
+import { withGitHubEvent } from '../../../lib/github-quota/event.js';
 import { missingHomeForOutside } from '../../../lib/issue-home.js';
 import { loadProjectsConfigSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { isIssueOurs } from '../../../lib/projects/responsible.js';
@@ -61,6 +62,7 @@ import { parseGitHubRepos, resolveGitHubIssue, resolveTrackerType } from '../../
 import type { WebhookPayload } from '../../../lib/webhook-handlers.js';
 import { type ApprovalGate, approvalGate, type ApprovedMessage, type GateDoor, isPassed, NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { approvedWriter } from './approved-writer.js';
+import { type ChatReactions, chatReactions, markerOf, type ReactionPort, type ReactionTarget } from './chat-reactions.js';
 import {
   answerableFromTracker,
   answerFor,
@@ -179,6 +181,7 @@ export interface GitHubDelegationDeps {
   ledger(): Pick<IntegrationLedgerStore, 'apply' | 'record' | 'release'> | null;
   store(): Pick<GitHubDelegationStore, 'get' | 'update' | 'openCheck' | 'closeCheck'> | null;
   readonly projects: GitHubProjectLookups;
+  readonly reactions: Pick<ChatReactions, 'seen' | 'startsWhen' | 'startFailed'>;
   runningAgent: typeof runningAgentOf;
   pendingQuestions: typeof pendingQuestionsOf;
   answerQuestion: typeof answerQuestionAsOperator;
@@ -238,6 +241,7 @@ function defaultDeps(): GitHubDelegationDeps {
     ledger: currentIntegrationLedger,
     store: currentGitHubDelegations,
     projects: githubProjectLookups,
+    reactions: chatReactions,
     runningAgent: runningAgentOf,
     pendingQuestions: pendingQuestionsOf,
     answerQuestion: answerQuestionAsOperator,
@@ -279,6 +283,26 @@ export function mapGitHubIssue(repository: string, number: number, lookups: GitH
   return { ok: true, issueId, projectKey: project.projectKey, projectPath: project.projectPath };
 }
 
+/** What 👀 and 👍 stand on (PAN-8485): the comment, or the issue when the request is in its text or an assignment. Null for a review, which has no reactions. */
+export function gitHubReactionTarget(
+  installationId: string, repository: string, number: number, source: { readonly kind: GitHubTextSource['kind'] | 'assigned'; readonly id?: number },
+): ReactionTarget | null {
+  const { kind, id } = source;
+  if (kind === 'review') return null;
+  return { provider: 'github', installationId, place: repository, eventId: kind === 'comment' || kind === 'review-comment' ? `${kind}:${id}` : `issue:${number}` };
+}
+
+/** Reacts as the App. */
+export function gitHubReactionPort(react: typeof addReaction = addReaction): ReactionPort {
+  return {
+    async react({ place = '', eventId }, step) {
+      const [owner = '', repo = ''] = place.split('/');
+      const [kind, id] = eventId.split(':') as [GitHubReactionPlace['kind'], string];
+      await withGitHubEvent('issue-write', place, () => react(owner, repo, { kind, id: Number(id) }, step === 'seen' ? 'eyes' : '+1'));
+    },
+  };
+}
+
 type Obj = Readonly<Record<string, unknown>>;
 
 /** A nested object of the payload, or an empty one: every field is read defensively. */
@@ -303,6 +327,7 @@ interface RequestFacts {
   /** Null when the request is no comment. */
   readonly commentedAt: number | null;
   readonly issueUrl: string;
+  readonly source: RequestSource;
 }
 
 /** A request that the gate has not seen yet. */
@@ -327,7 +352,6 @@ type RequestSource =
 /** A start as the gate keeps it. */
 export interface GitHubWaiting extends RequestFacts {
   readonly command: Start;
-  readonly source: RequestSource;
 }
 
 type ActionResult = { readonly kind: 'done' | 'failed'; readonly outcome: string };
@@ -400,6 +424,9 @@ async function receive(delivery: GitHubDelivery, eventId: string, deps: GitHubDe
   if (mapping.ok && !isIssueOurs(mapping.issueId)) return { kind: 'ignored', reason: 'elsewhere' };
   const comment = objOf(payload['comment']);
   const commentedAt = Date.parse(textOf(comment['created_at']) ?? '');
+  const source: RequestSource = payload['comment'] !== undefined
+    ? { kind: 'comment', id: Number(comment['id']) }
+    : payload['action'] === 'assigned' ? { kind: 'assigned', assignee: config.assignee ?? '' } : { kind: 'body' };
   const request: Asked = {
     deps,
     store,
@@ -412,11 +439,8 @@ async function receive(delivery: GitHubDelivery, eventId: string, deps: GitHubDe
     commentedAt: Number.isNaN(commentedAt) ? null : commentedAt,
     closed: issue['state'] === 'closed',
     issueUrl: issueUrl ?? `https://github.com/${fullName}/issues/${number}`,
+    source,
   };
-
-  const source: RequestSource = payload['comment'] !== undefined
-    ? { kind: 'comment', id: Number(comment['id']) }
-    : payload['action'] === 'assigned' ? { kind: 'assigned', assignee: config.assignee ?? '' } : { kind: 'body' };
 
   /** Steps 6 to 8: the command this request may run, or the receipt that ends it. */
   async function claim(command: DelegationCommand): Promise<DelegationCommand | GitHubReceipt> {
@@ -449,11 +473,12 @@ async function receive(delivery: GitHubDelivery, eventId: string, deps: GitHubDe
       const admission = await deps.gate.admit({
         door: 'github',
         eventKey: delegationKey(claimed),
-        payload: { ...facts, command: claimed, source },
+        payload: { ...facts, command: claimed },
         writer: { id: claimed.actorId, name: login },
         owner: await deps.owner(),
-        read: async () => (claimed.action === 'start' && !request.closed ? written({ ...facts, command: claimed, source }, deps.projects) : NO_MODEL),
+        read: async () => (claimed.action === 'start' && !request.closed ? written({ ...facts, command: claimed }, deps.projects) : NO_MODEL),
       });
+      if (isPassed(admission) || 'waits' in admission) deps.reactions.seen(reactionOn(request));
       if (!isPassed(admission)) {
         return 'waits' in admission
           ? { kind: 'done', outcome: 'waits', issueUrl: request.issueUrl }
@@ -653,6 +678,9 @@ async function runCommand(request: Request, command: DelegationCommand): Promise
   }
 }
 
+/** The sources of this intake have no review, so there is always a target. */
+const reactionOn = ({ installationId, repository, number, source }: RequestFacts): ReactionTarget => gitHubReactionTarget(installationId, repository, number, source)!;
+
 type Mapped = Extract<GitHubIssueMapping, { ok: true }>;
 
 type Start = Extract<DelegationCommand, { action: 'start' }>;
@@ -674,6 +702,7 @@ async function start(request: Request, mapping: Mapped, command: Start): Promise
   if (action === 'running') {
     const runId = await openRun(request, mapping, 'already_running');
     if (command.text) queueReply(request, issueId, runId, command.text, command.event.id, pending);
+    else deps.reactions.startsWhen(reactionOn(request), { kind: 'agent', issueId });
     return { kind: 'done', outcome: 'attached' };
   }
 
@@ -687,9 +716,11 @@ async function start(request: Request, mapping: Mapped, command: Start): Promise
     return { kind: 'failed', outcome: 'launch_failed' };
   }
   const entry = inflight.track(issueId, launched.completion);
+  deps.reactions.startsWhen(reactionOn(request), { kind: 'agent', issueId });
   // Reserve the first position now. The planner's comment page can omit the trigger.
   if (command.text) queueReply(request, issueId, runId, command.text, command.event.id, entry);
   deps.runtime.follow(launched.completion.catch(async () => {
+    deps.reactions.startFailed(reactionOn(request));
     // A stop that waits for this command sets the run's final state itself.
     if (!entry.stopping) await startFailed(request, runId);
   }));
@@ -781,6 +812,8 @@ async function reply(
   const who = request.writer === undefined ? 'A person' : `${approvedWriter('GitHub', request.writer)},`;
   const message = `${who} commented on the GitHub issue of ${issueId}. Their comment:\n${envelope}`;
   const result = await deliverOnce(deps.messageAgent, agentId, message, { caller: 'github-reply', dedupKey: `github:${eventId}` });
+  const marker = markerOf(message);
+  if (result === 'sent' && marker !== null) deps.reactions.startsWhen(reactionOn(request), { kind: 'message', to: 'agent', name: agentId, marker });
   return `message_${result}`;
 }
 
