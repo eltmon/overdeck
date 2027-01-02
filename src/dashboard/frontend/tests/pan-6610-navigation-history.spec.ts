@@ -203,8 +203,8 @@ test('a dev-server opens one visit; closed panes fall back without reopening bro
     expect(await historyLength(page)).toBe(start + 1);
     await selectConversation(page, 'B');
     const beforeClose = await historyLength(page);
-    const browserTab = tabs(page).getByRole('tab', { name: /^Browser/ });
-    await browserTab.getByRole('button', { name: /close/i }).click();
+    // The close button stands beside its tab, not in it (PAN-8429).
+    await tabs(page).getByRole('button', { name: /^Close Browser/ }).click();
     expect(await historyLength(page)).toBe(beforeClose);
     const opened = opens();
     await page.goBack();

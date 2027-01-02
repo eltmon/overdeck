@@ -230,7 +230,8 @@ test('tabs show no shortcut chip or Chat <id> label, and N tabs lists them', asy
   await openDeck(page);
   await openConversation(page);
 
-  const tabs = page.getByRole('tab');
+  // The pane strip only: the left column has tabs of its own.
+  const tabs = page.getByTestId('pane-strip').getByRole('tab');
   const count = await tabs.count();
   for (let i = 0; i < count; i++) {
     const text = (await tabs.nth(i).textContent()) ?? '';

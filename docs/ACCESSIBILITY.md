@@ -50,13 +50,13 @@ Two browser tests run axe-core on the built page and compare what it finds with 
 
 They leave out the theme specimens in Settings, which show other themes on purpose.
 
-**Rows are measured by their title.** A row of the conversation list, of the board's lists or of the backlog holds its own controls, a cost and a time. It is no button with words on it, so `runAxe` drops `label-content-name-mismatch` for such a row when its name contains its title. A row whose name lacks the title is still reported. This is the only exception; `ROWS` and `ROW_TITLES` in `tests/fixtures/axe.ts` define it.
+**Rows are measured by their title.** A row of the conversation list holds its own controls, a cost and a time. It is no button with words on it, so `runAxe` drops `label-content-name-mismatch` for such a row when its name contains its title. A row whose name lacks the title is still reported. This is the only exception; `ROWS` and `ROW_TITLES` in `tests/fixtures/axe.ts` define it.
 
 Two more tests have no list, because they allow nothing:
 
 | Test | Pages | What it refuses |
 | --- | --- | --- |
-| `src/dashboard/frontend/tests/pan-8432-structure.spec.ts` | every desktop page: those of `fixtures/theme-pages.ts` and those of `fixtures/tab-pages.ts` | a page without exactly one main area and one visible level 1 heading, a skipped heading level, a main area or a top bar inside another area, and a field without a name: a native field (`label`), a list (`select-name`), a switch (`aria-toggle-field-name`) or a text box of its own (`aria-input-field-name`) |
+| `src/dashboard/frontend/tests/pan-8432-structure.spec.ts` | every desktop page: those of `fixtures/theme-pages.ts` and those of `fixtures/tab-pages.ts` | a page without exactly one main area and one visible level 1 heading, a skipped heading level, a main area or a top bar inside another area, and a field without a name: a native field (`label`), a list (`select-name`), a switch (`aria-toggle-field-name`) or a text box of its own (`aria-input-field-name`). Also a control in a control (`nested-interactive`), a list, tree or tab list with a wrong child or parent (`aria-required-children`, `aria-required-parent`), a button or link without a name (`aria-command-name`), an attribute or role that does not fit (`aria-allowed-attr`, `aria-allowed-role`, `aria-prohibited-attr`) and a definition list with other content (`definition-list`, `dlitem`) |
 | `src/dashboard/frontend/tests/pan-8430-contrast.spec.ts` | the same pages, light and dark: the main pages (`THEME_PAGES`, `SIMPLE_PAGES`), the search of a conversation, the New conversation dialog and the file editor in all eight themes, and the tab pages in Ledger and Broadsheet | a text or a hint in a field below 4.5 to 1, also under the pointer; a field whose edge has less than 3 to 1; anything that takes the focus and shows it with less than 3 to 1 |
 
 The first names the page and the rule, for example `tab-health: heading-order`. The second names the page, the look, the measured ratio and the element, for example `settings, kiln dark, under the pointer: 4.21: "Off" rgb(…) on rgb(…) <span class="…">`. A new path in `TAB_PATHS` is tested by both without a change here.
@@ -131,6 +131,41 @@ Put `{' '}` between neighbouring elements with text, or axe reads their words as
 **A field is named by its caption.** A visible caption is a `<label htmlFor>` with an id from `useId()`; in Settings, `SettingsRow` takes `htmlFor`. A field without a caption gets an `aria-label`; its placeholder is no name. `Toggle` takes `ariaLabel`, with exactly the words of the caption. A caption over a row of buttons has an id, and the row has `role="group"` and `aria-labelledby`.
 
 **A conversation row** is named by `conversationRowName()`: what is unread, the title, the role in a lane and the state. Cost, model and time stay out.
+
+## A row with controls
+
+No button, link, tab or option holds another control. A screen reader treats what is in a button as its picture: it leaves the inner controls out, or reads everything as one.
+
+**A row** is a plain box for the mouse. It keeps `onClick` and `onContextMenu` and has no `role`, no `tabIndex` and no key handler. Its title is the control: a link (`IssueAnchor`) or a button that carries the name of the row in `aria-label` and the rest in `aria-describedby`. A click or Enter on the title reaches the box, so a button that only opens the row has no `onClick` of its own. The other controls stand beside the title. Examples: `backlog/list/IssueRow.tsx`, `issue-view/AgentStepRow.tsx`.
+
+```tsx
+<div onClick={open}>
+  <IssueAnchor issueId={id} onOpen={open} aria-label={`${id} ${title}`}>{title}</IssueAnchor>
+  <button type="button" onClick={stopAndShowMenu}>⋯</button>
+</div>
+```
+
+A card of the board is a `group` with a name, because Enter on it starts a drag (`KanbanBoard/cards/KanbanCards.tsx`).
+
+**A tab with a close button, and a suggestion with a remove button,** stand beside that button. An empty element is the tab list or the list box and owns the tabs or options by id; the box around each pair has no role. Examples: `Stage/PaneBar.tsx`, `Stage/panes/browser/BrowserOmnibox.tsx`.
+
+```tsx
+<div role="tablist" aria-label="Workspace panes" aria-owns="tab-0 tab-1" />
+<div>
+  <div role="tab" id="tab-0" tabIndex={0} aria-selected>Agent</div>
+  <button type="button" aria-label="Close Agent">×</button>
+</div>
+
+<div role="listbox" aria-label="Suggestions" aria-owns="suggestion-0" />
+<div>
+  <div role="option" id="suggestion-0" aria-selected={false}>overdeck.ai</div>
+  <button type="button" aria-label="Remove overdeck.ai from history">×</button>
+</div>
+```
+
+**A header in a tree** is a `treeitem` too, because a tree holds nothing else. It has no tab stop, so the arrow keys pass it; a header that folds holds its button (`CommandDeck/ConversationList.tsx`).
+
+A focus ring goes inside (`outline-offset: -2px`) where the box around the control cuts it off.
 
 ## Say something to a screen reader
 
