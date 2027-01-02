@@ -574,7 +574,8 @@ The server decides it for all pages (`src/lib/overdeck/home-view.ts`, `GET` and 
 - **The conversation** (PAN-8319): while the view is simple, `/conv/<name>` of a local conversation that began there
   and has a thing folder shows `components/home/simple/SimpleConversation.tsx` in place of the full page, and `App`
   holds the frame back. `GET /api/conversations/:name/result` decides it: 404 means the full page
-  (`App/useSimpleConversation.ts`). `conversationPhase.ts` derives the state from the row and the transcript: question,
+  (`App/useSimpleConversation.ts`). `useSimpleTranscript.ts` reads back to the first row right after the
+  newest window, so no message is missing; until then the first turn there has no line that says it is ready. `conversationPhase.ts` derives the state from the row and the transcript: question,
   failed, working, ready, answered. Nothing of it is stored. A turn counts as ended only after two answers of that route,
   2 s apart, said `ended: true`, because Codex writes whole messages in the middle of a turn. What Claude Code writes for
   a refused request carries `ChatMessage.apiError`, so it is never taken for an answer. The result is the `index.html`

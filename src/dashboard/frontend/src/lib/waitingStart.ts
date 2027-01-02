@@ -18,12 +18,13 @@ export async function fetchWaitingStart(): Promise<WaitingStartState> {
   return res.json();
 }
 
-export function useWaitingStart() {
+export function useWaitingStart(enabled = true) {
   return useQuery({
     queryKey: WAITING_START_QUERY_KEY,
     queryFn: fetchWaitingStart,
     staleTime: 60_000,
     retry: false,
+    enabled,
     ...usePageStatusPolling('waitingStart', 60_000),
   });
 }

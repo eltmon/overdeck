@@ -7,12 +7,13 @@
  *
  * `npm run build` first: the fixture serves the built dashboard from `dist`.
  */
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test } from '@playwright/test';
+import { claudeProjectsRoot } from '../../../lib/runtimes/storage/claude-code.js';
 import { nextTab, startThingDashboard, talk, thing, type ThingDashboard } from './fixtures/simple-thing.js';
 import { GAME_ANSWER, TEXT_ANSWER } from './fixtures/stand-in-things.js';
 
@@ -169,6 +170,45 @@ test('without the viewer, Play opens the page in the browser of the person, and 
   await thing(page).getByRole('button', { name: 'Play', exact: true }).click();
   await expect.poll(accounts.opened).toEqual([pathToFileURL(join(folder(WISH), 'index.html')).href]);
   expect(readdirSync(join(root, 'no-viewer'))).toEqual([]);
+});
+
+test('after many changes a new read still shows the first message', async ({ browser }) => {
+  dashboard = await startThingDashboard('pan-8319', { viewer: false });
+  const { accounts } = dashboard;
+  const page = await dashboard.open(browser, '/', DESKTOP);
+  await dashboard.ask(page, WISH);
+  await expect(talk(page).getByText('Your game is ready.')).toBeVisible({ timeout: 60_000 });
+
+  // 60 more turns, as Claude Code writes them. One read of the server gives 75 rows.
+  const projects = claudeProjectsRoot(accounts.env.HOME);
+  const transcript = readdirSync(projects, { recursive: true, encoding: 'utf8' }).find((file) => file.endsWith('.jsonl'))!;
+  const row = (type: 'user' | 'assistant', turn: number, message: object) => `${JSON.stringify({
+    type, uuid: `${type}-later-${turn}`, timestamp: new Date().toISOString(), sessionId: transcript.split(/[\\/]/).at(-1)!.replace('.jsonl', ''), message: { role: type, ...message },
+  })}\n`;
+  for (let turn = 1; turn <= 60; turn += 1) {
+    appendFileSync(join(projects, transcript), row('user', turn, { content: `Change number ${turn}.` })
+      + row('assistant', turn, { id: `later-${turn}`, model: 'claude-opus-5-6', stop_reason: 'end_turn', content: [{ type: 'text', text: `Answer number ${turn}.` }] }));
+  }
+
+  const earlier = /\/messages\?before=/;
+  await page.route(earlier, (route) => route.abort());
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(talk(page).getByText('Answer number 60.')).toBeVisible({ timeout: 60_000 });
+  const button = page.getByRole('button', { name: 'Show earlier messages' });
+  await expect(button).toBeAttached({ timeout: 30_000 });
+  await expect(talk(page).getByText(WISH)).toHaveCount(0);
+  await expect(talk(page).getByText('Your game is ready.')).toHaveCount(0);
+  await page.unroute(earlier);
+  await button.click();
+  await expect(talk(page).getByText(WISH)).toBeInViewport({ timeout: 30_000 });
+  await expect(button).toHaveCount(0);
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(talk(page).getByText(WISH)).toBeAttached({ timeout: 60_000 });
+  await expect(talk(page).getByText('Your game is ready.')).toHaveCount(1);
+  await expect(talk(page).getByText(/^Change number \d+\.$/)).toHaveCount(60);
+  await expect(talk(page).getByText('Answer number 60.')).toBeInViewport();
+  await expect(button).toHaveCount(0);
 });
 
 test('a question, a failure and an answer without a page stand in the same place', async ({ browser }) => {

@@ -2,7 +2,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FailedMessage } from '../../../chat/chat-types';
+import type { ChatMessage, FailedMessage } from '../../../chat/chat-types';
 import type { Conversation } from '../../../CommandDeck/conversation-types';
 import { useComposerStore } from '../../../../lib/composerStore';
 import { MessageSendError } from '../../../../lib/composerSend';
@@ -21,10 +21,12 @@ const FAILED: FailedMessage = { id: 'f1', text: 'Make it slower', createdAt: new
 let steps: string[];
 let resume: () => Promise<Response>;
 
-function show(conversation: Conversation, unsent?: FailedMessage) {
+let readAll: () => Promise<readonly ChatMessage[]>;
+
+function show(conversation: Conversation, unsent?: FailedMessage, text: string | null = 'A small game') {
   if (unsent) useComposerStore.setState({ byConversation: { 'conv-1': { ...emptySlice(), failed: [unsent] } } });
   const client = new QueryClient();
-  render(<QueryClientProvider client={client}><SimpleFailure conversation={conversation} saved={[]} text="A small game" unsent={unsent} /></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><SimpleFailure conversation={conversation} saved={[]} text={text} readAll={readAll} unsent={unsent} /></QueryClientProvider>);
 }
 function emptySlice() {
   useComposerStore.getState().addOptimistic('conv-1', 'x', 0, { clientMessageId: 'x' });
@@ -36,6 +38,7 @@ const press = () => fireEvent.click(screen.getByRole('button', { name: 'Try agai
 
 beforeEach(() => {
   steps = [];
+  readAll = () => Promise.reject(new Error('not asked for'));
   resume = async () => Response.json(ALIVE);
   send.mockReset().mockImplementation(async (_name: string, text: string) => { steps.push(text); return null; });
   useComposerStore.setState({ byConversation: {} });
@@ -59,6 +62,22 @@ describe('SimpleFailure', () => {
     press();
     await waitFor(() => expect(steps).toEqual(['A small game']));
     expect(slice()?.optimistic.map(({ text }) => text)).toEqual(['A small game']);
+  });
+
+  it('reads back to the message of the person when a long turn stands before it', async () => {
+    readAll = async () => [{ id: 'u1', role: 'user', text: 'Make it blue', createdAt: '2027-01-01T00:00:00Z' }];
+    show(ALIVE, undefined, null);
+    press();
+    await waitFor(() => expect(steps).toEqual(['Make it blue']));
+    expect(slice()?.optimistic[0]).toMatchObject({ echoBaselineIds: ['u1'] });
+  });
+
+  it('sends nothing and can be pressed again when the earlier messages cannot be read', async () => {
+    readAll = async () => { throw new Error('no'); };
+    show(ENDED, undefined, null);
+    press();
+    await waitFor(() => expect(screen.getByRole('button')).toBeEnabled());
+    expect(steps).toEqual([]);
   });
 
   it('starts a session again that has ended, then sends the message once', async () => {

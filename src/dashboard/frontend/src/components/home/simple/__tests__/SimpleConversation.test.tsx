@@ -3,10 +3,10 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useImperativeHandle } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ThingResult } from '@overdeck/contracts';
+import { encodeTimelineCursor, timelineKeyOfMessage, type ThingResult } from '@overdeck/contracts';
 
 import type { BrowserStreamViewProps } from '../../../Stage/panes/browser/BrowserStreamView';
-import type { ChatMessage, WorkLogEntry } from '../../../chat/chat-types';
+import type { ChatMessage, ConversationWindow, WorkLogEntry } from '../../../chat/chat-types';
 import type { Conversation } from '../../../CommandDeck/conversation-types';
 import { useComposerStore } from '../../../../lib/composerStore';
 import { thingResultQueryKey } from '../useThingResult';
@@ -45,13 +45,15 @@ const SAID: ChatMessage = { id: 'u1', role: 'user', text: 'A small game with a s
 const ANSWER: ChatMessage = { id: 'a1', role: 'assistant', text: 'Catch the stars with the arrow keys.', createdAt: ago(20), completedAt: ago(20) };
 
 let result: ThingResult;
-let transcript: { messages: ChatMessage[]; workLog: WorkLogEntry[] };
+let transcript: { messages: ChatMessage[]; workLog: WorkLogEntry[]; window?: ConversationWindow };
+/** The answer to the read of the rows before the window. */
+let earlier: () => Response | Promise<Response>;
 let client: QueryClient;
 let posts: string[];
 let waits: unknown[];
 let status: Record<string, number>;
 
-function answerTo(url: string, init?: RequestInit): Response {
+function answerTo(url: string, init?: RequestInit): Response | Promise<Response> {
   if (init?.method === 'POST' || init?.method === 'PUT') {
     posts.push(url);
     if (status[url]) return Response.json({ error: 'no' }, { status: status[url] });
@@ -59,6 +61,7 @@ function answerTo(url: string, init?: RequestInit): Response {
     if (url === '/api/home-view') return Response.json({ view: 'everything', choice: null, answered: true, offerSimple: true });
     return url.endsWith('/open') ? new Response(null, { status: 204 }) : Response.json({});
   }
+  if (url.includes('/messages?before=')) return earlier();
   if (url.endsWith('/messages')) return Response.json({ ...transcript, streaming: false });
   if (url.endsWith('/result')) return Response.json(result);
   if (url.endsWith('/files')) return Response.json({ state: 'there', place: ['Home', 'Overdeck', 'Small game'], files: [{ name: 'index.html', folder: false }], more: 0, here: true, opens: true });
@@ -296,4 +299,60 @@ it('stores "Show everything" for the whole Overdeck', async () => {
   show();
   fireEvent.click(await screen.findByRole('button', { name: 'Show everything' }));
   await waitFor(() => expect(posts).toContain('/api/home-view'));
+});
+
+describe('a conversation with more rows than one read gives', () => {
+  const ready = () => screen.queryByText('Your game is ready.');
+  const CHANGE: ChatMessage = { id: 'u2', role: 'user', text: 'Make it slower', createdAt: ago(15) };
+  const CHANGED_ANSWER: ChatMessage = { id: 'a2', role: 'assistant', text: 'It is slower now.', createdAt: ago(10), completedAt: ago(10) };
+  const windowFrom = (row: ChatMessage): ConversationWindow => ({ cursor: encodeTimelineCursor(timelineKeyOfMessage(row)), hasOlder: true });
+  const page = (...messages: ChatMessage[]) => Response.json({ messages, workLog: [], window: { cursor: null, hasOlder: false } });
+
+  beforeEach(() => {
+    result = { ...RESULT, page: { ...PAGE, changedAt: ago(11) } };
+    transcript = { messages: [CHANGE, CHANGED_ANSWER], workLog: [], window: windowFrom(CHANGE) };
+    earlier = () => page(SAID, ANSWER);
+  });
+
+  it('shows every message of the person, and the change is no first game', async () => {
+    let answer!: (response: Response) => void;
+    earlier = () => new Promise((resolve) => { answer = resolve; });
+    show();
+    await screen.findByText('Make it slower');
+    await settle();
+    expect(screen.getByText('It is slower now.')).toBeVisible();
+    expect(ready()).toBeNull();
+    answer(page(SAID, ANSWER));
+    expect(await screen.findByText('A small game with a spaceship')).toBeVisible();
+    expect(screen.getByText('Catch the stars with the arrow keys.')).toBeVisible();
+    await settle();
+    expect(screen.getByText('Done.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Show earlier messages' })).toBeNull();
+  });
+
+  it('offers the earlier messages when they could not be read', async () => {
+    const works = earlier;
+    earlier = () => Response.json({ error: 'no' }, { status: 500 });
+    show();
+    const again = await screen.findByRole('button', { name: 'Show earlier messages' });
+    await settle();
+    expect(screen.queryByText('A small game with a spaceship')).toBeNull();
+    expect(ready()).toBeNull();
+    earlier = works;
+    fireEvent.click(again);
+    expect(await screen.findByText('A small game with a spaceship')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Show earlier messages' })).toBeNull();
+  });
+
+  it('"Try again" sends the message that stands before a long turn', async () => {
+    earlier = () => Response.json({ error: 'no' }, { status: 500 });
+    const step: WorkLogEntry = { id: 'w1', createdAt: ago(12), label: 'x', tone: 'tool', toolTitle: 'Bash' };
+    const stopped: WorkLogEntry = { id: 'w2', createdAt: ago(9), label: 'Turn failed', tone: 'error' };
+    transcript = { messages: [], workLog: [step, stopped], window: windowFrom(CHANGED_ANSWER) };
+    show({ ...ROW, sessionAlive: true, spawnError: 'x' } as Conversation);
+    await screen.findByRole('button', { name: 'Show earlier messages' });
+    earlier = () => page(SAID, ANSWER, CHANGE);
+    fireEvent.click(button('Try again'));
+    await waitFor(() => expect(send).toHaveBeenCalledWith('conv-1', 'Make it slower', undefined, undefined, undefined, expect.anything()));
+  });
 });

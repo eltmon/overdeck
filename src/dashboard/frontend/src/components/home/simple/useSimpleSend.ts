@@ -19,13 +19,14 @@ export function useWakeSession(conversation: Conversation): () => Promise<void> 
   };
 }
 
-export function useSimpleSend(conversation: Conversation, saved: readonly ChatMessage[]): (text: string) => Promise<void> {
+/** `rows`: what the server has, when it was read after the last render. */
+export function useSimpleSend(conversation: Conversation, saved: readonly ChatMessage[]): (text: string, rows?: readonly ChatMessage[]) => Promise<void> {
   const wake = useWakeSession(conversation);
   const { name } = conversation;
-  return async (text) => {
+  return async (text, rows = saved) => {
     const clientMessageId = crypto.randomUUID();
     const store = useComposerStore.getState();
-    store.addOptimistic(name, text, saved.length, { clientMessageId, echoBaselineIds: saved.map(({ id }) => id) });
+    store.addOptimistic(name, text, rows.length, { clientMessageId, echoBaselineIds: rows.map(({ id }) => id) });
     await enqueueConversationSend(name, async () => {
       try {
         await wake();

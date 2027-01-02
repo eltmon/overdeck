@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useComposerStore } from '../../../lib/composerStore';
 import type { ChatMessage, FailedMessage } from '../../chat/chat-types';
 import type { Conversation } from '../../CommandDeck/conversation-types';
+import { textToSendAgain } from './conversationPhase';
 import { SIMPLE_BUTTON } from './simpleButtons';
 import { useSimpleSend, useWakeSession } from './useSimpleSend';
 
@@ -10,20 +11,28 @@ interface SimpleFailureProps {
   conversation: Conversation;
   /** The rows that the server has. */
   saved: readonly ChatMessage[];
-  /** The message to send again; null when no person wrote one. */
+  /** The message to send again; null when none of the rows here is from a person. */
   text: string | null;
+  /** Every row, also those before the ones here. */
+  readAll: () => Promise<readonly ChatMessage[]>;
   /** This message did not reach the AI. */
   unsent: FailedMessage | undefined;
 }
 
-export function SimpleFailure({ conversation, saved, text, unsent }: SimpleFailureProps) {
+export function SimpleFailure({ conversation, saved, text, readAll, unsent }: SimpleFailureProps) {
   const { name } = conversation;
   const wake = useWakeSession(conversation);
   const send = useSimpleSend(conversation, saved);
   const [trying, setTrying] = useState(false);
 
   const again = async () => {
-    if (!unsent) return text === null ? wake() : send(text);
+    if (!unsent && text !== null) return send(text);
+    if (!unsent) {
+      // A long turn can stand before the message of the person.
+      const rows = await readAll();
+      const said = textToSendAgain(rows);
+      return said === null ? wake() : send(said, rows);
+    }
     const store = useComposerStore.getState();
     if (unsent.retryable === false) {
       store.removeFailed(name, unsent.id);

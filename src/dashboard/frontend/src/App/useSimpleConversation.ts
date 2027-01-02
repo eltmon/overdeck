@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ThingResult } from '@overdeck/contracts';
 import type { Conversation } from '../components/CommandDeck/conversation-types';
 import { conversationQuery } from '../components/CommandDeck/usePriorityConversation';
+import { useWaitingStart } from '../lib/waitingStart';
 import { thingResultQuery, thingResultQueryKey } from '../components/home/simple/useThingResult';
 
 /** No list of conversations is mounted here that would keep the row fresh. */
@@ -27,17 +28,20 @@ export function useSimpleConversation(id: string | null): SimpleConversationStat
   const conversation = row.data;
   const here = conversation !== undefined && (conversation.origin === undefined || conversation.origin === 'local');
   const waits = here && Boolean(conversation.startWait);
-  const thing = useQuery({ ...thingResultQuery(here ? conversation.name : ''), enabled: id !== null && here && !waits });
+  const thing = useQuery({ ...thingResultQuery(here ? conversation.name : ''), enabled: id !== null && here });
+  const { data: firstScreen, isError: unknown } = useWaitingStart(id !== null && waits);
+  // The first screen shows only the newest message of its own that has not gone out.
+  const onFirstScreen = waits && firstScreen?.waiting?.name === conversation.name;
 
   useEffect(() => {
-    // The first screen shows a message that has not gone out.
-    if (id !== null && waits) window.location.replace('/');
-  }, [id, waits]);
+    if (id !== null && onFirstScreen) window.location.replace('/');
+  }, [id, onFirstScreen]);
 
   if (id === null) return null;
   if (!conversation) return row.isError ? null : 'pending';
   if (!here) return null;
-  if (waits) return 'pending';
+  if (thing.data === null) return null;
+  if (waits) return (firstScreen && !onFirstScreen) || unknown ? null : 'pending';
   if (thing.data) return { conversation, result: thing.data };
-  return thing.data === null || thing.isError ? null : 'pending';
+  return thing.isError ? null : 'pending';
 }

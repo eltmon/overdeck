@@ -36,6 +36,7 @@ added these:
 - A failure: "This did not work, and it is not your fault. Your message is saved.", with the button "Try again".
 - A question that only the program's own window can take: "The AI needs an answer that this page cannot show.", with the
   button "Show everything".
+- "Show earlier messages", only when the older part of a long conversation could not be read.
 - The buttons for a change. Game: "Make it easier", "Make it slower". Page: "Make it darker", "Make the words bigger".
   Another kind: "Make it simpler", "Make it bigger".
 

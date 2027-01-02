@@ -15,6 +15,7 @@ import { ChatMarkdown } from '../../chat/ChatMarkdown';
 import { useSessionStartedConversation } from '../../chat/sessionStartSignal';
 import { ChangeBox } from './ChangeBox';
 import { conversationPhase, simpleTurns, textToSendAgain, transcriptWorks, turnChanged, workSteps, type SimpleTurn } from './conversationPhase';
+import { SIMPLE_BUTTON } from './simpleButtons';
 import { ShowEverything, useShowEverything } from './ShowEverything';
 import { useShownFiles } from './ShownFiles';
 import { SimpleFailure } from './SimpleFailure';
@@ -58,7 +59,7 @@ export function SimpleConversation({ conversation: row, result }: { conversation
   const { name } = conversation;
   const now = useRenderClock();
   const transcript = useSimpleTranscript(conversation);
-  const { messages, workLog, loaded, saved } = transcript;
+  const { messages, workLog, loaded, saved, hasEarlier, earlierFailed, readAll } = transcript;
   const works = transcriptWorks(conversation, transcript, now);
   const ended = useTurnEnded(name, loaded && !works ? `${messages.at(-1)?.id}:${workLog.at(-1)?.id}:${messages.length}` : null);
   useViewerArrival(name, result);
@@ -105,10 +106,16 @@ export function SimpleConversation({ conversation: row, result }: { conversation
   const root = useRef<HTMLDivElement>(null);
   const talk = useRef<HTMLDivElement>(null);
   useConversationReadReports(row, root, true);
+  const wantsEarlier = useRef(false);
   useEffect(() => {
-    if (talk.current) talk.current.scrollTop = talk.current.scrollHeight;
+    if (talk.current) talk.current.scrollTop = wantsEarlier.current ? 0 : talk.current.scrollHeight;
+    wantsEarlier.current = false;
   }, [turns.length, phase, loaded]);
 
+  const showEarlier = () => {
+    wantsEarlier.current = true;
+    void readAll().catch(() => { wantsEarlier.current = false; });
+  };
   const beside = page !== null;
   return (
     <div
@@ -123,6 +130,7 @@ export function SimpleConversation({ conversation: row, result }: { conversation
         : 'mx-auto h-full w-full max-w-[688px] px-[18px] pb-6 pt-16 lg:px-6 lg:pt-[72px]'}`}
       >
         <div ref={talk} className={`flex flex-col gap-[18px] ${beside ? 'lg:min-h-0 lg:flex-1 lg:overflow-y-auto' : 'min-h-0 flex-1 overflow-y-auto'}`}>
+          {earlierFailed && <button type="button" className={`${SIMPLE_BUTTON} self-start`} onClick={showEarlier}>Show earlier messages</button>}
           {turns.map((turn, index) => {
             const last = index === turns.length - 1;
             const answer = last && !settled && !unsent ? null : turn.answer;
@@ -132,7 +140,8 @@ export function SimpleConversation({ conversation: row, result }: { conversation
                 {last && working && <Working line={page ? CHANGING : words.making} turn={turn} />}
                 {answer && (
                   <div className="[overflow-wrap:anywhere]">
-                    {changed[index] && (
+                    {/* Without the rows before it nobody knows whether this turn is the first. */}
+                    {changed[index] && !(index === 0 && hasEarlier) && (
                       <p role={last ? 'status' : undefined} className="font-medium text-success-foreground">
                         {index === 0 ? words.ready : CHANGED}
                       </p>
@@ -146,7 +155,7 @@ export function SimpleConversation({ conversation: row, result }: { conversation
           {turns.length === 0 && working && <Working line={words.making} turn={undefined} />}
           {question && <SimpleQuestion conversation={conversation} question={question} everything={everything} />}
           {unsent && <Said text={userMessageText(unsent.text)} />}
-          {phase === 'failed' && <SimpleFailure conversation={conversation} saved={saved} text={textToSendAgain(messages)} unsent={unsent} />}
+          {phase === 'failed' && <SimpleFailure conversation={conversation} saved={saved} text={textToSendAgain(messages)} readAll={readAll} unsent={unsent} />}
           {settled && result.page === null && <FilesBelow name={name} version={`${messages.length}`} />}
           <SimpleTrouble />
         </div>

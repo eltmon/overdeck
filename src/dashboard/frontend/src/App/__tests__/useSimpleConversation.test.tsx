@@ -59,8 +59,30 @@ describe('useSimpleConversation', () => {
     expect(asked()).toEqual(['/api/conversations/conv-1']);
   });
 
+  it.each([
+    ['another conversation', { waiting: { name: 'conv-2' } }, 200],
+    ['no conversation', { waiting: null }, 200],
+    ['an unknown one', { error: 'no' }, 500],
+  ])('gives the full page for a message that waits when the first screen shows %s', async (_what, body, status) => {
+    answers['/api/conversations/conv-1'] = () => Response.json({ ...ROW, startWait: { state: 'working', line: 'x', action: null } });
+    answers['/api/waiting-start'] = () => Response.json(body, { status });
+    const result = use('conv-1');
+    await waitFor(() => expect(result.current).toBeNull());
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('stays on the full page with a waiting message that began there', async () => {
+    answers['/api/conversations/conv-1'] = () => Response.json({ ...ROW, startWait: { state: 'working', line: 'x', action: null } });
+    answers['/api/conversations/conv-1/result'] = () => Response.json({ error: 'no' }, { status: 404 });
+    answers['/api/waiting-start'] = () => new Promise(() => undefined);
+    const result = use('conv-1');
+    await waitFor(() => expect(result.current).toBeNull());
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it('goes to the first screen while the message has not gone out', async () => {
     answers['/api/conversations/conv-1'] = () => Response.json({ ...ROW, startWait: { state: 'working', line: 'x', action: null } });
+    answers['/api/waiting-start'] = () => Response.json({ waiting: { name: 'conv-1' } });
     const result = use('conv-1');
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
     expect(result.current).toBe('pending');
