@@ -410,11 +410,6 @@ export interface RoleConfig {
   /** PAN-4433: minutes a dispatched reviewer may stay silent before recovery (review role only; default 15). */
   stallMinutes?: number;
   /**
-   * Minimum number of concurrent agents, for the flywheel role. Only the check
-   * of this file reads it.
-   */
-  minAgents?: number;
-  /**
    * Hard ceiling on concurrent agents. The orchestrator never spawns past
    * this number, even if more work is queued.
    */
