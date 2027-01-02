@@ -33,7 +33,8 @@
  *    An answer whose conversation named files (PAN-8250) waits for the owner too, whoever asked, and the gate posts
  *    the files with it. Every other end of the message deletes them.
  *    When something else spoke in the turn, nobody can say whose answer it is, so it is never posted by itself: the
- *    gate keeps it for the owner, and the message ends with a line that says so.
+ *    gate keeps it for an owner who wants to see it first, and shows in the thread that it waits. Else the
+ *    conversation is asked to send it by itself (PAN-8465).
  *    An answer in a Google Chat space ends with how to answer (PAN-8019): until every other person who may write
  *    there has mentioned Overdeck once, or three answers said it. A line that is no answer never carries it.
  * 5. A post that fails for now is tried 20 times. A provider that is not reached counts as no failure. A status
@@ -579,8 +580,11 @@ export class ChatTieRunner {
       }
       case 'mixed':
         // Kept or noted first: after a restart in between, the gate knows it by the message's id and keeps it once.
-        if (this.deps.looksFirst(job.message.entryId)) await this.close(job, (await this.holdMixed(job, answer.text)) ? 'mixedHeld' : 'mixed');
-        else await this.close(job, (await this.askToSend(job)) ? 'mixedAsked' : 'mixed');
+        if (!this.deps.looksFirst(job.message.entryId)) await this.close(job, (await this.askToSend(job)) ? 'mixedAsked' : 'mixed');
+        else if (await this.holdMixed(job, answer.text)) {
+          await this.deps.ties.remove(job.message.id);
+          this.log(job.message, 'answer_waits');
+        } else await this.close(job, 'mixed');
         return true;
       case 'interrupted':
         await this.close(job, 'interrupted');
@@ -617,6 +621,8 @@ export class ChatTieRunner {
     if (answer === undefined) return false;
     const hint = await this.hintFor(port, tie.id);
     const raw = this.endText(port, message, withNotAttached(answer, files?.left ?? []));
+    // The gate posts that the answer waits, and the first line of a tie stands above it.
+    await this.introduce({ message, tie });
     const isHeld = this.keep({ message, tie }, port.safeAnswer(raw) + hint, { mixed: true, ...factsToKeep(tie, message, files, raw) });
     if (isHeld && hint !== '') await this.deps.ties.hinted(tie.id);
     return isHeld;
@@ -642,8 +648,7 @@ export class ChatTieRunner {
   /** The message ends with this line and holds up nothing any more. */
   private async close({ tie, message }: Job, line: TieLine, more: { readonly left?: readonly LeftChatFile[] } = {}): Promise<false> {
     this.log(message, line.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`));
-    // The gate has the files of an answer that it keeps.
-    if (line !== 'mixedHeld') await this.deps.answerFiles.drop(tie, message);
+    await this.deps.answerFiles.drop(tie, message);
     const closed = await this.deps.ties.change(message, { state: 'answered', text: '', closing: line, ...more });
     if (closed !== null) await this.finish({ tie, message: closed });
     return false;

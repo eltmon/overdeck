@@ -1542,7 +1542,7 @@ describe('through the intake', () => {
       await approve({ answerFirst: true });
       expect(approval.gate.holdAnswer(['m-1'], 'turn:1', 'The build fails.')).toBe(true);
       await approval.gate.idle();
-      expect(chat.said()).toEqual(['all@t1: The answer waits for Alice.']);
+      expect(chat.said()).toEqual(["all@t1: The answer waits for Alice's approval."]);
       expect((await approve()).status).toBe(200);
       expect(chat.said().at(-1)).toBe('all@t1: The build fails.');
     });

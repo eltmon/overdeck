@@ -1366,7 +1366,7 @@ describe('through the intake', () => {
       await approve({ answerFirst: true });
       expect(approval.gate.holdAnswer(['m-1'], 'turn:1', 'The **build** fails.')).toBe(true);
       await approval.gate.idle();
-      expect(slack.texts()).toEqual(['The answer waits for Alice.']);
+      expect(slack.texts()).toEqual(["The answer waits for Alice's approval."]);
       expect((await approve({ text: 'The **build** fails since Monday.' })).status).toBe(200);
       expect(slack.posts.at(-1)).toMatchObject({ channel: 'C1', threadTs: ROOT, markdown: 'The **build** fails since Monday.' });
     });

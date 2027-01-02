@@ -1,14 +1,14 @@
 /**
- * The one status line of a question in a chat (PAN-8249): "waits for approval", and later "waits for its operator". It
- * stands only while somebody has to act, and it is deleted when the question goes on (PAN-8484). What goes its normal
- * way has no line. The approval gate shows and clears the first one, and the runner of the tied places
- * (`chat-tie-runner.ts`) the second.
+ * The one status line of a question in a chat (PAN-8249): "waits for approval", later "waits for its operator", and at the
+ * end "the answer waits". It stands only while somebody has to act, and it is deleted when the question goes on
+ * (PAN-8484). What goes its normal way has no line. The runner of the tied places (`chat-tie-runner.ts`) shows and clears
+ * the second one, and the approval gate the others.
  *
  * A question is the message that asked: `provider|installationId|eventId`. The file keeps the status of its last line,
  * what `remove` needs to find that line, and no text and no name.
  *
- * 1. `waits` is posted once for a question, and never after another line. `needsOperator` is posted again when the
- *    line before it is over, as the next line of the question (`nth`).
+ * 1. `waits` is posted once for a question, and never after another line. The others are posted again when the
+ *    line before them is over, as the next line of the question (`nth`).
  * 2. The record is written before the post. A restart before its `ref` is known leaves the line as it is, so
  *    nothing is posted a second time. Only a post that failed for now takes the record back.
  * 3. A line is deleted with one try, and `over` is written before it. What the service refuses stays, and nothing is
@@ -28,12 +28,12 @@ import type { GateStatus } from './approval-gate.js';
 const STATUS_LINES_FILENAME = join('integrations', 'chat-status-lines.json');
 export const STATUS_LINE_KEEP_MS = 10 * 24 * 3_600_000;
 
-export type ChatStatus = 'waits' | 'needsOperator';
+export type ChatStatus = 'waits' | 'needsOperator' | 'answerWaits';
 /** What a line said before PAN-8484. The first two replaced the text of a "waits" line. */
 type OldStatus = 'countsDown' | 'approved' | 'stillWorking';
 type KeptStatus = ChatStatus | OldStatus;
 /** Each word that a record can have, and the line that it stands for. */
-const LINE_OF: Readonly<Record<KeptStatus, ChatStatus | null>> = { waits: 'waits', countsDown: 'waits', approved: 'waits', needsOperator: 'needsOperator', stillWorking: null };
+const LINE_OF: Readonly<Record<KeptStatus, ChatStatus | null>> = { waits: 'waits', countsDown: 'waits', approved: 'waits', needsOperator: 'needsOperator', answerWaits: 'answerWaits', stillWorking: null };
 
 export interface ChatQuestion {
   readonly provider: string;
@@ -213,10 +213,11 @@ export class ChatStatusLines {
   }
 }
 
-/** The line of a message at the approval gate: it stands while the message waits. A countdown changes nothing in the chat. */
+/** The line of a message at the approval gate: it stands while the message, or its answer, waits. A countdown changes nothing in the chat. */
 export async function showGateStatus(lines: Pick<ChatStatusLines, 'show' | 'clear'>, question: ChatQuestion, status: GateStatus, text: string, how: ChatStatusPost): Promise<void> {
-  if (status === 'waits') await lines.show(question, 'waits', text, how);
+  if (status === 'waits' || status === 'answerWaits') await lines.show(question, status, text, how);
   else if (status === 'approved') await lines.clear(question, 'waits', how);
+  else if (status === 'answerOver') await lines.clear(question, 'answerWaits', how);
 }
 
 /** The one of this process. The gate and the runner share it, because the line goes from one to the other. */

@@ -94,6 +94,8 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
+const ANSWER_WAITS = "The answer waits for Ed's approval.";
+
 describe('who waits', () => {
   it.each(DELEGATION_PROVIDERS)('refuses a message of another person in %s while its door is not there (PAN-7892)', async (provider) => {
     await expect(makeGate().admit({ ...message(), door: provider })).rejects.toThrow(`the ${provider} door is not registered`);
@@ -346,7 +348,7 @@ describe('a decision', () => {
     const [entry, ...others] = (await feed()).entries;
     expect(others).toEqual([]);
     expect(entry).toMatchObject({ kind: 'answer', text: 'the answer', answers: 'fix PAN-1, try 1', writerName: 'Mia', answerFirst: null, target: { projects: [] } });
-    expect((await told()).filter((text) => text === 'The answer waits for Ed.')).toHaveLength(1);
+    expect((await told()).filter((text) => text === ANSWER_WAITS)).toHaveLength(1);
     expect(door.postAnswer).not.toHaveBeenCalled();
 
     expect((await gate.approve(OWNER, entry!.id, { revision: 1, text: 'a better answer' })).status).toBe(200);
@@ -364,8 +366,7 @@ describe('a decision', () => {
       const { entries } = await feed();
       expect(entries).toHaveLength(1);
       expect(entries[0]).toMatchObject({ kind: 'answer', mixed: true, text: 'On Friday.', writerName: 'Ed', placeLabel: '#dev', answers: null, answerFirst: null, target: { conversation: 'otter', projects: [] } });
-      // The runner tells the thread.
-      expect(await told()).toEqual([]);
+      expect(await told()).toEqual([ANSWER_WAITS]);
       expect(door.postAnswer).not.toHaveBeenCalled();
       expect((await gate.approve(OWNER, entries[0]!.id, { revision: 1 })).status).toBe(200);
       expect(door.postAnswer.mock.calls).toEqual([[{ event: 'own' }, 'On Friday.']]);
@@ -378,7 +379,8 @@ describe('a decision', () => {
       gate.keepAnswer(OWN, 'id-1', 'On Friday.', { mixed: true });
       const [entry] = (await feed()).entries;
       expect(gate.decline(OWNER, entry!.id, { revision: 1 }).status).toBe(200);
-      expect(await told()).toEqual(['Ed does not share an answer.']);
+      // The line that it waits, and no word that it was discarded (PAN-8484).
+      expect(await told()).toEqual([ANSWER_WAITS]);
       expect(door.postAnswer).not.toHaveBeenCalled();
     });
 
@@ -402,7 +404,7 @@ describe('a decision', () => {
     expect(lines).toEqual(['[to-approve] m-lost answer_not_posted']);
   });
 
-  it('posts a held answer with the edit, or says that it is not shared', async () => {
+  it('posts a held answer with the edit, and nothing when it is discarded', async () => {
     const parent = await waits();
     const record = getForeignMessage(parent)!;
     for (const id of ['a-1', 'a-2']) insertForeignMessage({ ...record, id, eventKey: id, kind: 'answer', parentId: parent, text: 'the answer' });
@@ -410,8 +412,64 @@ describe('a decision', () => {
     await gate.approve(OWNER, 'a-1', { revision: 1, text: 'a better answer' });
     expect(door.postAnswer.mock.calls).toEqual([[{ event: 1 }, 'a better answer']]);
     expect(door.run).not.toHaveBeenCalled();
+    const before = await told();
     gate.decline(OWNER, 'a-2', { revision: 1 });
-    expect((await told()).at(-1)).toBe('Ed does not share an answer.');
+    expect(await told()).toEqual(before);
+  });
+
+  describe('the line that an answer waits (PAN-8484)', () => {
+    const OWN: AnswerSource = { door: 'slack', payload: { event: 'own' }, writer: { id: 'U1', name: 'Ed' }, place: { key: 'C1', label: '#dev' }, threadKey: 'T1|C1|1', conversation: 'otter' };
+    const SHOWN = [{ event: 'own' }, 'answerWaits', ANSWER_WAITS];
+    const OVER = [{ event: 'own' }, 'answerOver', ''];
+    const status = vi.fn(async (_payload: unknown, _status: string, _text: string): Promise<void> => undefined);
+
+    async function held(): Promise<string> {
+      status.mockClear();
+      gate.register({ ...door, status });
+      expect(gate.keepAnswer(OWN, 'id-1', 'On Friday.', { mixed: true })).toBe(true);
+      await gate.idle();
+      expect(status.mock.calls).toEqual([SHOWN]);
+      return (await feed()).entries[0]!.id;
+    }
+
+    it('goes after the answer went out', async () => {
+      const id = await held();
+      door.postAnswer.mockImplementationOnce(async () => { expect(status.mock.calls).toEqual([SHOWN]); });
+      expect((await gate.approve(OWNER, id, { revision: 1 })).status).toBe(200);
+      await gate.idle();
+      expect(status.mock.calls).toEqual([SHOWN, OVER]);
+      expect(await told()).toEqual([]);
+    });
+
+    it('stays while the answer could not be sent', async () => {
+      const id = await held();
+      door.postAnswer.mockRejectedValueOnce(new Error('offline'));
+      expect((await gate.approve(OWNER, id, { revision: 1 })).status).not.toBe(200);
+      await gate.idle();
+      expect(status.mock.calls).toEqual([SHOWN]);
+    });
+
+    it.each([
+      ['the owner discards it', async (id: string) => void gate.decline(OWNER, id, { revision: 1 })],
+      ['nobody decides for 7 days', async () => { vi.setSystemTime(T0 + 7 * 24 * 3_600_000 + 1_000); gate.sweep(); }],
+    ])('goes when %s, and nothing is posted', async (_when, end) => {
+      await end(await held());
+      await gate.idle();
+      expect((await feed()).entries).toEqual([]);
+      expect(status.mock.calls).toEqual([SHOWN, OVER]);
+      expect(await told()).toEqual([]);
+      expect(door.postAnswer).not.toHaveBeenCalled();
+    });
+
+    it('is not touched by a message that the conversation prepared for the same question', async () => {
+      await held();
+      expect(gate.keepPrepared({ id: 'p1', tieId: 'tie', door: 'slack', payload: { event: 'own' }, owner: { id: 'U1', name: 'Ed' }, place: { key: 'C1', label: '#dev' }, threadKey: 't', conversation: 'otter', text: 'Later.', to: null, person: null })).toBe('waits');
+      const prepared = (await feed()).entries.find(({ text }) => text === 'Later.')!;
+      expect(gate.decline(OWNER, prepared.id, { revision: 1 }).status).toBe(200);
+      await gate.idle();
+      expect(status.mock.calls).toEqual([SHOWN]);
+      expect(await told()).toEqual([]);
+    });
   });
 
   it('refuses everybody but the owner, for the list too', async () => {
@@ -840,7 +898,7 @@ describe('an answer with files of its own (PAN-8250)', () => {
       attachments: { state: 'ready', kept: [{ n: 1, name: 'fix.patch', size: 9 }, { n: 2, name: 'notes.md', size: 9 }], left: [{ name: '.env', why: 'it may hold a key, a password or a sign-in' }] },
     });
     expect(entries[0]).not.toHaveProperty('mixed');
-    expect(await told()).toEqual(['The answer has files, so it waits for Ed.']);
+    expect(await told()).toEqual([ANSWER_WAITS]);
     expect(await gate.file(OWNER, id, 2)).toMatchObject({ file: { name: 'notes.md', bytes: Buffer.from('the notes') } });
     expect(lines.join()).not.toMatch(/patch|env|notes/);
     expect(place).toEqual([]);
@@ -863,10 +921,10 @@ describe('an answer with files of its own (PAN-8250)', () => {
     expect(JSON.stringify(entries)).not.toMatch(/home\/ed|sha256/);
   });
 
-  it('of a mixed turn leaves the line in the thread to the caller', async () => {
+  it('of a mixed turn waits with the same line', async () => {
     await hold(TWO, {}, { mixed: true });
     expect((await feed()).entries[0]).toMatchObject({ mixed: true, files: 2 });
-    expect(await told()).toEqual([]);
+    expect(await told()).toEqual([ANSWER_WAITS]);
   });
 
   it('sends the files first and the text after them, also after a restart, and then deletes them', async () => {

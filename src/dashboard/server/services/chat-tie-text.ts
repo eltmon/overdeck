@@ -6,7 +6,8 @@
  * which finds the answer later (`chat-tie-answer.ts`).
  *
  * `needsOperator` is shown in the one status line of a question (`chat-status-line.ts`, PAN-8249). Every other line is
- * a post of its own. A message that waits for its turn, or that the conversation works on, has no line (PAN-8484).
+ * a post of its own. A message that waits for its turn, or that the conversation works on, has no line (PAN-8484), and of
+ * an answer that waits for the owner the gate tells (`approval-answer-line.ts`).
  */
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
 import { CHAT_TEXT, filesSentence, quoteParts, requestText, type ChatName } from './chat-request.js';
@@ -19,9 +20,6 @@ export const TIE_TEXT = {
   quote: 'The message you quoted was not passed on. Write what matters in your own message.',
   needsOperator: 'The conversation waits for its operator. Your message is not lost.',
   mixed: 'Something else was written in the conversation during this turn, so the answer is not posted here. Mention Overdeck again if you need it.',
-  /** The owner has the answer in "To approve" (PAN-8023 D-8). */
-  mixedHeld:
-    'Something else was written in the conversation during this turn, so the answer is not posted yet. The owner of this connection looks at it first.',
   /** The conversation is asked to send that answer itself (PAN-8465). */
   mixedAsked:
     'Something else was written in the conversation during this turn, so that answer is not posted. The conversation was asked to send it by itself.',

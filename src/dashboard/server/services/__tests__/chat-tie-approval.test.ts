@@ -47,6 +47,7 @@ const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from('p
 const NOW = Date.UTC(2026, 11, 28, 12, 0, 0);
 const SECRET_WORDS = 'the confidential question';
 const WAITS = "Your message waits for Ada's approval. No model has read it.";
+const ANSWER_WAITS = "The answer waits for Ada's approval.";
 
 interface Sodium {
   crypto_box_seed_keypair(pk: Buffer, sk: Buffer, seed: Buffer): void;
@@ -561,7 +562,6 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
   // The check of the interface "answer file set": the tool, the runner and the gate mean one set.
   describe('with files that the conversation named (PAN-8250)', () => {
     const PATCH = '--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n';
-    const FILES_WAIT = 'The answer has files, so it waits for Ada.';
     const sets = (): Promise<string[]> => readdir(join(db.home, 'chat-files')).catch(() => []);
     const current = async (): Promise<TiedMessage> => (await ties.messages())[0]!.message;
     const attach = async (...paths: string[]) => runner.answerFiles.attach('otter', (await current()).id, paths);
@@ -584,7 +584,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
         expect(await attach('fix.patch', 'notes.md')).toMatchObject({ ok: true });
         await writeFile(join(dir, 'fix.patch'), 'changed later');
         await finishTurn();
-        expect(posts).toEqual([`${threads[question.thread ?? 1]}: ${FILES_WAIT}`]);
+        expect(posts).toEqual([`${threads[question.thread ?? 1]}: ${ANSWER_WAITS}`]);
         expect(await approval.entries()).toMatchObject([{ kind: 'answer', files: 2, attachments: { state: 'ready', left: [] } }]);
         expect(await ties.messages()).toEqual([]);
 
@@ -592,21 +592,21 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
         start();
         approval.gate.sweep();
         await approval.gate.idle();
-        posts = [];
         expect((await approve({ withFiles: true })).status).toBe(200);
+        // The line that it waits is gone.
         expect(posts).toEqual([`file fix.patch: ${PATCH}`, 'file notes.md: the notes', expect.stringContaining('A test is flaky.')]);
         await eventually(async () => expect(await sets()).toEqual([]));
       });
 
-    it('at the end of a mixed turn it waits with its files, and the thread hears the line of a mixed one', async () => {
+    it('at the end of a mixed turn it waits with its files, and the thread hears the same line', async () => {
       isMixed = true;
       await ask({ thread: 2 });
       await attach('fix.patch');
       await finishTurn();
-      expect(posts).toEqual(inThread(2, TIE_TEXT.mixedHeld));
+      expect(posts).toEqual(inThread(2, ANSWER_WAITS));
       expect(await approval.entries()).toMatchObject([{ mixed: true, files: 1 }]);
       expect((await approve({ withFiles: true })).status).toBe(200);
-      expect(posts[1]).toBe(`file fix.patch: ${PATCH}`);
+      expect(posts[0]).toBe(`file fix.patch: ${PATCH}`);
     });
 
     it.each([false, true])('files without a text wait with a text of ours (mixed: %s)', async (mixed) => {
@@ -635,8 +635,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       await attach('fix.patch');
       expect(await runner.preparedMessages.prepare('otter', { text: 'The notes are ready.', files: ['notes.md'], replyTo, place: null })).toMatchObject({ ok: true });
       await finishTurn();
-      expect(posts).toEqual(inThread(2, FILES_WAIT));
-      posts = [];
+      expect(posts).toEqual(inThread(2, ANSWER_WAITS));
       expect(await approval.switchOn(30)).toMatchObject({ status: 200, body: { people: [], recipients: [{ service: provider, personId: people.bob, placeLabel: '#web' }] } });
       const waiting = await approval.entries();
       expect(waiting.map(({ outgoing }) => outgoing)).toEqual([0, 1].map(() => ({ person: { id: people.bob, name: 'Ada' }, waits: null })));
@@ -795,14 +794,15 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     await passes(1);
     expect(read[0]).toContain('Why is CI red? One sentence.');
     await finishTurn();
-    const before = inThread(2, 'The answer waits for Ada.');
+    const before = inThread(2, ANSWER_WAITS);
     expect(posts).toEqual(before);
     expect(await approval.entries()).toMatchObject([{ kind: 'answer', text: 'A test is flaky.' }]);
     await passes(3);
     expect(posts).toEqual(before);
 
     expect((await approve({ text: 'One test is flaky.' })).status).toBe(200);
-    expect(posts).toEqual([...before, ...inThread(2, 'One test is flaky.')]);
+    expect(posts).toEqual(inThread(2, 'One test is flaky.'));
+    expect(deleted.slice(-1)).toEqual(before);
     // The owner's own question is answered at once.
     await deliver({ text: 'and since when?', by: 'ada' });
     await passes(1);
@@ -821,31 +821,29 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       await passes(1);
       await finishTurn();
     };
-    const HELD = TIE_TEXT.mixedHeld;
 
     it("the answer to the owner's own question waits, and is posted where it belongs after Send", async () => {
       await ask({ opens: true });
-      expect(posts).toEqual([answered(1, 'why is CI red?', HELD)]);
+      expect(posts).toEqual(inThread(1, ANSWER_WAITS));
       const text = answered(1, 'why is CI red?', `A test is flaky.${how}`).replace(/^[^ ]+ /, '');
       expect(await approval.entries()).toMatchObject([{ kind: 'answer', mixed: true, text, writerId: people.ada, target: { conversation: 'otter' } }]);
       await passes(3);
       expect(await approval.entries()).toHaveLength(1);
       expect((await approve()).status).toBe(200);
-      expect(posts.slice(1)).toEqual([answered(1, 'why is CI red?', `A test is flaky.${how}`)]);
+      expect(posts).toEqual([answered(1, 'why is CI red?', `A test is flaky.${how}`)]);
     });
 
     it('the answer to a question in a thread is sent into that thread', async () => {
       await ask({ thread: 2 });
       expect((await approve()).status).toBe(200);
-      expect(posts).toEqual(inThread(2, HELD, `A test is flaky.${how}`));
+      expect(posts).toEqual(inThread(2, `A test is flaky.${how}`));
     });
 
-    it('no answer reaches the place after "Do not send"', async () => {
+    it('nothing stays in the place after "Do not send" (PAN-8484)', async () => {
       await ask({ opens: true });
       expect((await approval.decline()).status).toBe(200);
       await passes(3);
-      expect(posts.join()).not.toContain('A test is flaky.');
-      expect(posts.at(-1)).toBe(`${threads[1]}: Ada does not share an answer.`);
+      expect([posts, deleted]).toEqual([[], inThread(1, ANSWER_WAITS)]);
     });
   });
 
@@ -864,12 +862,12 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     expect((await approve({ text: 'Since which commit?', answerFirst: true })).status).toBe(200);
     await passes(1);
     await finishTurn();
-    const before = inThread(1, 'The answer waits for Ada.');
+    const before = inThread(1, ANSWER_WAITS);
     expect(posts).toEqual(before);
     const text = answered(1, 'and since when?', 'A test is flaky.').replace(/^[^ ]+ /, '');
     expect(await approval.entries()).toMatchObject([{ kind: 'answer', text }]);
     expect((await approve()).status).toBe(200);
-    expect(posts).toEqual([...before, answered(1, 'and since when?', 'A test is flaky.')]);
+    expect(posts).toEqual([answered(1, 'and since when?', 'A test is flaky.')]);
     expect(posts.join()).not.toContain('Since which commit?');
   });
 

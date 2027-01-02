@@ -154,7 +154,7 @@ describe('the answers and questions of a Linear request of somebody else (PAN-78
     await approval.gate.idle();
 
     expect((await approval.entries()).map(({ kind, text, answers: asked }) => [kind, text, asked])).toEqual([['answer', ANSWER, 'what blocks this?']]);
-    expect(posts.slice(before)).toEqual([{ type: 'thought', body: 'The answer waits for Ed.' }]);
+    expect(posts.slice(before)).toEqual([{ type: 'thought', body: "The answer waits for Ed's approval." }]);
     expect((await sessions.get('sess-1'))?.pendingTurn).toBeUndefined();
   });
 

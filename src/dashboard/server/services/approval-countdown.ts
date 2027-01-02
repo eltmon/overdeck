@@ -71,7 +71,7 @@ export interface OutgoingCountdown {
   /** For whom it is, in all places of an account. */
   personOf(record: ForeignMessageRecord): string | null;
   isOverLimit(record: ForeignMessageRecord): boolean;
-  /** Posts in the thread of an answer that it waits. */
+  /** Shows in the thread of an answer that it waits. */
   tellWaits(record: ForeignMessageRecord): void;
 }
 

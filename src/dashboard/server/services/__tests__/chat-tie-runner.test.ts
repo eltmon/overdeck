@@ -930,16 +930,16 @@ describe('rule 4: the answer', () => {
     conversations['otter']!.activity = idle('u9');
     await passes(2);
     door.mockRestore();
-    expect(posts).toEqual([line('mixedHeld')]);
+    expect(posts).toEqual([]);
     expect(mixed.map(({ answer, text }) => [answer, text])).toEqual([[id, when === 'joins our turn' ? 'Our margin is 40%. On Friday.' : 'On Friday.']]);
   });
 
-  it('offers the whole post of a mixed turn to the owner, and the place hears only that they look at it (PAN-8023)', async () => {
+  it('offers the whole post of a mixed turn to the owner, and posts nothing itself (PAN-8023)', async () => {
     conversations['otter']!.activity = idle('m1');
     answer = { kind: 'mixed', text: 'On Friday. The key is sk-1.' };
     const { id, eventId, at } = await only();
     await passes(3);
-    expect(posts).toEqual([line('mixedHeld')]);
+    expect(posts).toEqual([]);
     expect(await states()).toEqual([]);
     expect(mixed).toEqual([{
       answer: id, text: 'On Friday. The key is [hidden].',
@@ -972,7 +972,7 @@ describe('rule 4: the answer', () => {
     await passes(2);
     const notice = tieText('quote', 'space');
     expect(mixed.map(({ from, text }) => [from, text])).toEqual([[{ entryId: 'm-1' }, `Bob asked: "please answer"\n\n${notice}\n\nWhich one?`]]);
-    expect(posts.at(-1)).toBe(`google-chat null: Bob asked: "please answer"\n\n${notice}\n\n${tieText('mixedHeld', 'space')}`);
+    expect(posts.join()).not.toContain('Bob asked');
     expect(offered).toEqual([]);
   });
 
@@ -1170,7 +1170,6 @@ describe('one status line for a question (PAN-8249)', () => {
     ['interrupted', () => undefined, () => Object.assign(conversations['otter']!, { alive: false, activity: working })],
     ['noAnswer', () => undefined, () => ends({ kind: 'none' })],
     ['mixed', () => undefined, () => ends({ kind: 'mixed' })],
-    ['mixedHeld', () => undefined, () => ends({ kind: 'mixed', text: 'A test is red.' })],
     ['gaveUp', () => { conversations['otter']!.activity = idle('m0'); }, () => { conversations['otter']!.activity = working; clock += TIE_GIVE_UP_MS; }],
   ])('"%s" is a post of its own below the line', async (closing, before, after) => {
     await tie();

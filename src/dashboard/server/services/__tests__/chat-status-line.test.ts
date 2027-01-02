@@ -192,6 +192,28 @@ describe('the status line', () => {
   });
 });
 
+describe('the line of an answer that waits (PAN-8484)', () => {
+  it('follows the line of its question, and goes with the answer', async () => {
+    await showGateStatus(lines, QUESTION, 'waits', 'waits', how);
+    await showGateStatus(lines, QUESTION, 'approved', '', how);
+    await showGateStatus(lines, QUESTION, 'answerWaits', 'the answer waits', how);
+    await showGateStatus(lines, QUESTION, 'answerWaits', 'the answer waits', how);
+    expect(await lines.shown(QUESTION)).toBe('answerWaits');
+    open();
+    await showGateStatus(lines, QUESTION, 'approved', '', how);
+    await showGateStatus(lines, QUESTION, 'answerOver', '', how);
+    await showGateStatus(lines, QUESTION, 'answerOver', '', how);
+    expect(await lines.shown(QUESTION)).toBeNull();
+    expect(calls).toEqual(['post 0 waits', 'remove 1.5', 'post 1 the answer waits', 'remove 1.5']);
+  });
+
+  it('the end of an answer leaves the line of another status', async () => {
+    await show('needsOperator');
+    await showGateStatus(lines, QUESTION, 'answerOver', '', how);
+    expect(calls).toEqual(['post 0 the needsOperator']);
+  });
+});
+
 describe('a line of an older version (PAN-8484)', () => {
   it.each(['countsDown', 'approved', 'stillWorking'])('"%s" is read, and the same question gets no second line', async (status) => {
     await keep({ 'slack|T1|e1': { status, ref: '1.5', at: clock } });
