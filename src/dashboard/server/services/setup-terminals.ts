@@ -1,7 +1,7 @@
 /**
  * The terminals behind the Sign in and Set up buttons (PAN-8103). Every command comes from this fixed
- * table: a tool's own login, or the package manager's command for bubblewrap, where the user types the
- * password. No request text reaches a command.
+ * table: a tool's own login, the package manager's command for bubblewrap, or the file-watcher limit (PAN-8471).
+ * The user types the password of the last two there. No request text reaches a command.
  */
 import type { SignInProgram } from '@overdeck/contracts';
 
@@ -10,6 +10,7 @@ import { invalidateAntigravityServedModels } from '../../../lib/antigravity-serv
 import { resolveExecutable } from '../../../lib/harness-binary.js';
 import { bubblewrapInstallCommand, BUBBLEWRAP_GENERIC_STEP } from '../../../lib/isolation-prereqs/bubblewrap.js';
 import { shellQuote } from '../../../lib/shell-quote.js';
+import { watchLimitTerminalCommand } from '../../../lib/system-health/watch-limit.js';
 import { isTrialProcess } from '../../../lib/trial/identity.js';
 import { TRIAL_CANNOT_SHOW } from '../../../lib/trial/shared-things.js';
 import { bashPathEntry } from '../../../lib/windows/git-bash.js';
@@ -17,12 +18,13 @@ import { isHeadlessAuthHost, startAuthTerminal } from '../routes/codex-auth.js';
 import { signInCommand } from '../routes/plan-usage-accounts.js';
 import { trialSignInRefusal } from './trial-sign-in.js';
 
-export const SETUP_TERMINALS = ['claude', 'codex', 'grok', 'agy', 'pi', 'gh', 'bubblewrap'] as const;
+export const SETUP_TERMINALS = ['claude', 'codex', 'grok', 'agy', 'pi', 'gh', 'bubblewrap', 'file-watchers'] as const;
 export type SetupTerminal = (typeof SETUP_TERMINALS)[number];
 
 export interface SetupTerminalDeps {
   resolve: (binary: string) => Promise<string | null>;
   bubblewrapCommand: () => Promise<string>;
+  watchLimitCommand: () => Promise<string>;
   open: typeof startAuthTerminal;
   headless: () => boolean;
   platform: NodeJS.Platform;
@@ -35,6 +37,7 @@ export type SetupTerminalError = { error: string; inTrial?: true };
 const defaultDeps: SetupTerminalDeps = {
   resolve: (binary) => resolveExecutable(binary),
   bubblewrapCommand: () => bubblewrapInstallCommand(),
+  watchLimitCommand: () => watchLimitTerminalCommand(),
   open: startAuthTerminal,
   headless: isHeadlessAuthHost,
   platform: process.platform,
@@ -45,7 +48,7 @@ const defaultDeps: SetupTerminalDeps = {
  * Command line after the binary. `pi` signs in to OpenAI, the one provider whose sign-in Overdeck checks for Pi;
  * Pi writes it to the file `pi-codex-auth.ts` reads.
  */
-function loginArguments(id: Exclude<SetupTerminal, 'bubblewrap' | 'agy'>, headless: boolean): string {
+function loginArguments(id: Exclude<SetupTerminal, 'bubblewrap' | 'file-watchers' | 'agy'>, headless: boolean): string {
   switch (id) {
     case 'claude':
     case 'codex':
@@ -65,6 +68,11 @@ async function commandOf(id: SetupTerminal, deps: SetupTerminalDeps): Promise<{ 
     if (isTrialProcess()) return { error: TRIAL_CANNOT_SHOW, inTrial: true };
     const command = await deps.bubblewrapCommand();
     return command === BUBBLEWRAP_GENERIC_STEP ? { error: `Overdeck does not know this system's package manager. Please ${command}.` } : { command };
+  }
+  if (id === 'file-watchers') {
+    if (isTrialProcess()) return { error: TRIAL_CANNOT_SHOW, inTrial: true };
+    if (deps.platform !== 'linux') return { error: 'Only Linux has this limit.' };
+    return { command: await deps.watchLimitCommand() };
   }
   const path = await deps.resolve(id);
   if (path === null) return { error: `${id} is not installed` };

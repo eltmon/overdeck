@@ -1105,6 +1105,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/prereqs/installs',                 kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Get set up install jobs (PAN-6557); in-memory, outside 8 remodel domains' },
   { surface: 'POST /api/prereqs/installs/:target',        kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Get set up install jobs (PAN-6557); in-memory, outside 8 remodel domains' },
   { surface: 'GET /api/prereqs/ollama',                   kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Ollama and its models for Settings (PAN-8471); read from the host, outside 8 remodel domains' },
+  { surface: 'POST /api/prereqs/file-watchers',           kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'File-watcher limit of the computer (PAN-8471); outside 8 remodel domains' },
   { surface: 'POST /api/prereqs/terminals/:id',           kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Get set up sign-in and setup terminals (PAN-8103); outside 8 remodel domains' },
 
   // ── projects.ts ───────────────────────────────────────────────────────────

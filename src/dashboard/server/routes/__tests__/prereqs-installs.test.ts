@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Effect } from 'effect';
+import { Effect, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 const terminal = vi.hoisted(() => ({ commands: [] as string[], binaries: {} as Record<string, string | null> }));
@@ -36,13 +36,29 @@ vi.mock('../../../../lib/config-yaml.js', async (original) => {
   return { ...config, loadConfigSync: () => ({ ...config.loadConfigSync(), config: { ...config.loadConfigSync().config, ...ollama.config } }) };
 });
 
+const watchers = vi.hoisted(() => ({ pkexec: vi.fn(async () => undefined) }));
+vi.mock('../../../../lib/system-health/watch-limit.js', async (original) => {
+  const actual = await original<typeof import('../../../../lib/system-health/watch-limit.js')>();
+  const readLimit = async () => 2_097_152;
+  return {
+    ...actual,
+    raiseWatchLimit: ({ local }: { local: boolean }) => actual.raiseWatchLimit({ local, deps: {
+      readLimit: async () => (watchers.pkexec.mock.calls.length > 0 ? 4_194_304 : 2_097_152), readPersistedLimit: async () => 4_194_304,
+      desktopEnv: async () => ({ ok: true, env: {} }), execFile: watchers.pkexec,
+    } }),
+    watchLimitTerminalCommand: () => actual.watchLimitTerminalCommand({ readLimit }),
+  };
+});
+
 import { _setSetupInstallerForTests, prereqsRouteLayer } from '../prereqs.js';
+import { openSetupTerminal } from '../../services/setup-terminals.js';
 import { createSetupInstaller, defaultSetupInstallRunners, type SetupInstallerDeps } from '../../../../lib/setup-installer.js';
 import * as herdr from '../../../../lib/herdr-setup/ensure.js';
 import { parseHerdrStatus } from '../../../../lib/herdr-setup/status.js';
 import { STATUS_RUNNING_JSON } from '../../../../../tests/unit/lib/herdr-setup/fixtures.js';
 import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
-import { _resetDashboardSessionTokenForTests } from '../dashboard-auth.js';
+import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken } from '../../../../lib/access-tokens.js';
+import { _resetDashboardSessionTokenForTests, DASHBOARD_CSRF_HEADER, DASHBOARD_DEVICE_COOKIE, DASHBOARD_SESSION_COOKIE } from '../dashboard-auth.js';
 import { _resetTrustedOriginsForTests } from '../origin-validation.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
 
@@ -71,10 +87,10 @@ function useInstaller(overrides: Partial<SetupInstallerDeps> = {}) {
   return run;
 }
 
-async function call(method: 'GET' | 'POST', path: string, headers: Record<string, string> = {}) {
+async function call(method: 'GET' | 'POST', path: string, headers: Record<string, string> = {}, peer?: string) {
   const request = HttpServerRequest.fromWeb(
     new Request(`http://localhost${path}`, { method, headers: { 'Content-Type': 'application/json', ...headers } }),
-  );
+  ).modify({ remoteAddress: Option.fromNullishOr(peer) });
   const response = await Effect.runPromise(
     Effect.scoped(
       Effect.flatMap(HttpRouter.toHttpEffect(prereqsRouteLayer), (app) =>
@@ -254,5 +270,56 @@ describe('POST /api/prereqs/installs/ollama-model (PAN-8471)', () => {
     expect((await call('POST', '/api/prereqs/installs/ollama-model?model=other', AUTHED)).status).toBe(202);
     await vi.waitFor(() => expect(run['ollama-model']).toHaveBeenCalledWith(expect.any(Function)));
     expect((await call('POST', '/api/prereqs/installs/ollama-model')).status).toBe(401);
+  });
+});
+
+describe('POST /api/prereqs/file-watchers (PAN-8471)', () => {
+  const HERE = 'https://overdeck.localhost';
+  const DEVICE_PAGE = 'https://computer.tailnet.test';
+  const [session, csrf] = ['session', 'csrf'].map((name) => `${name}-fixture`) as [string, string];
+  const root = (origin?: string) => ({
+    cookie: `${DASHBOARD_SESSION_COOKIE}=${session}`, [DASHBOARD_CSRF_HEADER]: csrf, ...(origin ? { origin } : {}),
+  });
+  const raise = (headers: Record<string, string>, peer = '127.0.0.1') => call('POST', '/api/prereqs/file-watchers', headers, peer);
+
+  beforeEach(() => {
+    Object.assign(process.env, { OVERDECK_DASHBOARD_SESSION_TOKEN: session, OVERDECK_DASHBOARD_CSRF_TOKEN: csrf, OVERDECK_TRUSTED_ORIGINS: `${HERE},${DEVICE_PAGE}` });
+    resetAuth();
+    watchers.pkexec.mockClear();
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
+  });
+
+  it('opens the password dialog for a browser on this computer', async () => {
+    expect(await raise(root(HERE))).toEqual({ status: 200, body: { status: 'done', limit: 4_194_304, persisted: true } });
+    expect(watchers.pkexec).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens none for an internal token, a signed-in device, another computer or another address', async () => {
+    const { token } = await createAccessToken({ name: 'phone', kind: 'device', scopes: ['admin'] });
+    const device = { cookie: `${DASHBOARD_DEVICE_COOKIE}=${token}`, [DASHBOARD_CSRF_HEADER]: csrf, origin: HERE };
+    try {
+      for (const answer of [
+        await raise({ ...AUTHED, origin: HERE }), await raise(device), await raise(root(HERE), '192.0.2.7'), await raise(root(DEVICE_PAGE)), await raise(root()),
+      ]) expect(answer).toEqual({ status: 200, body: { status: 'terminal' } });
+      expect(watchers.pkexec).not.toHaveBeenCalled();
+    } finally {
+      await _settleAccessTokenWritesForTests();
+      _resetAccessTokensForTests();
+    }
+  });
+
+  it('refuses a request without a sign-in, and any other system', async () => {
+    expect((await raise({})).status).toBe(401);
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin');
+    expect(await raise(root(HERE))).toEqual({ status: 409, body: { error: 'Only Linux has this limit.' } });
+    expect(watchers.pkexec).not.toHaveBeenCalled();
+  });
+
+  it('the terminal window runs the script with sudo, on Linux only', async () => {
+    terminal.commands.length = 0;
+    expect((await call('POST', '/api/prereqs/terminals/file-watchers', AUTHED)).status).toBe(200);
+    expect(terminal.commands).toEqual([expect.stringContaining('sudo /bin/sh -c ')]);
+    expect(terminal.commands[0]).toContain('echo 4194304 > /proc/sys/fs/inotify/max_user_watches');
+    expect(await openSetupTerminal('file-watchers', { platform: 'darwin' })).toEqual({ error: 'Only Linux has this limit.' });
   });
 });

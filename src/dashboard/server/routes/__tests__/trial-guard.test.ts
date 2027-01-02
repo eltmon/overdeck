@@ -50,6 +50,7 @@ describe('the routes that act on the computer', () => {
     ['POST', '/api/tailscale/serve'],
     ['POST', '/api/resources/actions/preview'],
     ['POST', '/api/resources/actions/execute'],
+    ['POST', '/api/prereqs/file-watchers'],
     ['POST', '/api/knowledge-viewer/install'],
     ['POST', '/API/Shutdown?now=1'],
   ])('%s %s is refused in a trial only', async (method, path) => {
@@ -71,7 +72,7 @@ describe('the routes that act on the computer', () => {
 
 describe('a sign-in in a trial', () => {
   const PLATFORMS = ['linux', 'darwin', 'win32'] as const;
-  const cases = SETUP_TERMINALS.filter((id) => id !== 'bubblewrap').flatMap((id) => PLATFORMS.map((platform) => [id, platform] as const));
+  const cases = SETUP_TERMINALS.filter((id) => id !== 'bubblewrap' && id !== 'file-watchers').flatMap((id) => PLATFORMS.map((platform) => [id, platform] as const));
   const setUp = (platform: NodeJS.Platform, signedIn: boolean) => {
     const open = vi.fn(async () => ({ sessionName: 'reauth-1', cookie: 'c' }));
     const refusal: typeof trialSignInRefusal = (program, path, deps) => trialSignInRefusal(program, path, { ...deps, isSignedIn: async () => signedIn });
@@ -100,10 +101,12 @@ describe('a sign-in in a trial', () => {
     expect(await signInCommandOf('agy', { headless: false }, deps)).toHaveProperty('command');
   });
 
-  it('does not put a program into the system', async () => {
+  it('does not change the system', async () => {
     const { open, deps } = setUp('linux', false);
     const bubblewrapCommand = async () => 'sudo apt install bubblewrap';
     expect(await openSetupTerminal('bubblewrap', { ...deps, bubblewrapCommand })).toEqual({ error: TRIAL_CANNOT_SHOW, inTrial: true });
+    const watchLimitCommand = async () => 'sudo /bin/sh -c true';
+    expect(await openSetupTerminal('file-watchers', { ...deps, watchLimitCommand })).toEqual({ error: TRIAL_CANNOT_SHOW, inTrial: true });
     expect(open).not.toHaveBeenCalled();
   });
 

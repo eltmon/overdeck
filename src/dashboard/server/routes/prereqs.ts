@@ -10,6 +10,7 @@ import { httpHandler } from "./http-handler.js";
  *   GET  /api/prereqs/installs          — the Get set up card's install jobs (PAN-6557)
  *   POST /api/prereqs/installs/:target  — start one of them
  *   GET  /api/prereqs/ollama            — Ollama and the models that the settings name (PAN-8471)
+ *   POST /api/prereqs/file-watchers     — raise the file-watcher limit of this computer (PAN-8471)
  *   POST /api/prereqs/terminals/:id     — open a sign-in or setup terminal of the fixed table (PAN-8103)
  */
 
@@ -25,10 +26,12 @@ import {
   type PrereqTool,
 } from "../../../lib/prereqs/registry.js";
 import { readOllamaSetup } from "../../../lib/ollama-setup.js";
+import { isLoopbackOrigin } from "../../../lib/remote-access/loopback.js";
 import { SETUP_INSTALL_TARGETS, type SetupInstaller } from "../../../lib/setup-installer.js";
+import { raiseWatchLimit } from "../../../lib/system-health/watch-limit.js";
 import { sharedSetupInstaller } from "../services/setup-installs.js";
 import { openSetupTerminal, SETUP_TERMINALS } from "../services/setup-terminals.js";
-import { rejectUnsafeDashboardMutationRequest } from "./dashboard-auth.js";
+import { isLoopbackPeer, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from "./dashboard-auth.js";
 
 const readJsonBody = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
@@ -172,6 +175,26 @@ const ollamaSetupRoute = HttpRouter.add(
   httpHandler(Effect.promise(async () => jsonResponse(await readOllamaSetup())))
 );
 
+/**
+ * The password dialog opens on the screen of this computer, so only a browser on it gets one; the others get `terminal`.
+ * A forwarding header says nothing here: the proxy of the HTTPS address sends one from this computer too.
+ */
+const raiseFileWatchersRoute = HttpRouter.add(
+  "POST",
+  "/api/prereqs/file-watchers",
+  httpHandler(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const authError = rejectUnsafeDashboardMutationRequest(request);
+      if (authError) return authError;
+      if (process.platform !== "linux") return jsonResponse({ error: "Only Linux has this limit." }, { status: 409 });
+      const local = resolveRequestCredential(request)?.kind === "root-session"
+        && isLoopbackPeer(request) && isLoopbackOrigin(request.headers["origin"] ?? "");
+      return jsonResponse(yield* Effect.promise(() => raiseWatchLimit({ local })));
+    })
+  )
+);
+
 /** Admin only: deliberately absent from ROUTE_SCOPES, so no agent token can open a terminal. */
 const openSetupTerminalRoute = HttpRouter.add(
   "POST",
@@ -197,6 +220,7 @@ export const prereqsRouteLayer = Layer.mergeAll(
   setupInstallsRoute,
   startSetupInstallRoute,
   ollamaSetupRoute,
+  raiseFileWatchersRoute,
   openSetupTerminalRoute
 );
 
