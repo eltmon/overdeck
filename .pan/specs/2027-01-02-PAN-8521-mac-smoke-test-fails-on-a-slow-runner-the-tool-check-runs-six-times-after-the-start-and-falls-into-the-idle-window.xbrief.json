@@ -1,0 +1,344 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T06:42:51Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8521: Mac smoke test fails on a slow runner: the tool check runs six times after the start and falls into the idle window",
+    "updated": "2027-01-02T06:55:47.959Z"
+  },
+  "plan": {
+    "id": "pan-8521",
+    "title": "Mac smoke test fails on a slow runner: the tool check runs six times after the start and falls into the idle window",
+    "status": "proposed",
+    "uid": "81155177-c5a0-4c3f-b099-db4a1965e9f0",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-02T06:42:51Z",
+    "updated": "2027-01-02T06:55:47.959Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8521",
+        "label": "PAN-8521",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "bare-host-smoke",
+      "setup-installer",
+      "managed-tools",
+      "ci"
+    ],
+    "narratives": {
+      "Problem": "When the tmux download of a start loses its connection, each install try looks for the user's tools up to three times, and on a slow Mac runner three of these rounds fall into the smoke test's idle window and push it over its budget.",
+      "Proposal": "The steps of one install try share one look at the user's tools, and the smoke test starts its settle time and idle window only when the start-up installations have ended; after 180 s it gives up as a setup error.",
+      "NonGoals": "- No higher idle budget on macOS (30) or Linux (50), and no change of the watch line, the window length, the number of windows or SETTLE_SECS\n- No change of the retry delays (15 s, 30 s, 60 s, 5 minutes) or of the download time limits\n- No look at the user's tools that outlives one install try, and no cache at module level\n- No change of /api/prerequisites, its 5-minute cache or what clears it\n- No new route, and no new field in the answer of GET /api/prereqs/installs\n- No idle window and no idle verdict while a start-up installation is running or waiting\n- No feature flag, environment variable or setting for users\n- No new log line for an install that waits for the network"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The plan changes the install job and managed-tools/install.ts, not system-prerequisites.ts that the issue names",
+        "rationale": "PRD Cause: the trace of the failed run and the only caller of xcode-select prove another caller; the issue itself calls its guess not proven"
+      },
+      {
+        "summary": "One round for each install try, not one for the whole start",
+        "rationale": "PRD D-1: a tool that the user installs between two tries must count"
+      },
+      {
+        "summary": "At the limit of 180 s the smoke ends as a setup error and measures nothing",
+        "rationale": "PRD D-4: the script already treats a failed npm or Herdr download this way, and a window with an installation in it proves nothing"
+      },
+      {
+        "summary": "\"Runs the check once after it ends\" is proven for the looks at the tools, and as a regression test for the prerequisites report",
+        "rationale": "PRD WI-1 tests: both are a check that a slow installation could repeat"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "one-look-per-try",
+          "expected": "A start looks for the user's own tools once for each install try, never twice in a row",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "make one start need as few rounds as possible (two rounds 0.2 s apart are certainly one too many)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-look-per-try",
+            "criterion": "one-look-per-try.ac1"
+          }
+        },
+        {
+          "id": "caller-named",
+          "expected": "It is written down what asked for the check six times",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Name what asks for the check six times in 38 seconds"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "smoke-waits-for-installs",
+            "criterion": "smoke-waits-for-installs.ac5"
+          }
+        },
+        {
+          "id": "one-check-after-slow-install",
+          "expected": "After a slow installation of a start ends, the check runs once",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a start with a slow installation runs the check once after it ends"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-look-per-try",
+            "criterion": "one-look-per-try.ac4"
+          }
+        },
+        {
+          "id": "window-after-installs",
+          "expected": "The idle window starts only after the start-up installations have ended, and the wait for them has a limit",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The smoke test begins its idle window when the start-up installations have ended, with a limit"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "smoke-waits-for-installs",
+            "criterion": "smoke-waits-for-installs.ac1"
+          }
+        },
+        {
+          "id": "budget-stays",
+          "expected": "The macOS idle budget stays 30",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "does not raise the budget of 30"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "smoke-waits-for-installs",
+            "criterion": "smoke-waits-for-installs.ac4"
+          }
+        },
+        {
+          "id": "identify-check-callers",
+          "expected": "The cause of the six tool-check rounds is identified by caller.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Name what asks for the check six times in 38 seconds"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "smoke-waits-for-installs",
+            "criterion": "smoke-waits-for-installs.ac5"
+          }
+        },
+        {
+          "id": "keep-budget-30",
+          "expected": "The smoke-test traced-cost budget remains 30.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "does not raise the budget of 30"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "smoke-waits-for-installs",
+            "criterion": "smoke-waits-for-installs.ac4"
+          }
+        },
+        {
+          "id": "minimize-start-checks",
+          "expected": "One start makes as few tool-check rounds as possible, without two rounds 0.2 seconds apart.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "make one start need as few rounds as possible (two rounds 0.2 s apart are certainly one too many)"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "one-look-per-try",
+            "criterion": "one-look-per-try.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "About 280 changed lines in 14 files, of which 5 are tests and 3 are docs pages; the 8 subsystems are mostly their folders. The issue asks for both halves, and only together do they end the red Mac job: the installer makes fewer rounds, and the smoke keeps the last one out of its window.",
+      "canonicalFilename": "2027-01-02-PAN-8521-mac-smoke-test-fails-on-a-slow-runner-the-tool-check-runs-six-times-after-the-start-and-falls-into-the-idle-window.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "one-look-per-try",
+        "title": "One look at the user's own tools for each install try",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T06:42:51Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8521",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/managed-tools/install.ts",
+            "src/lib/setup-installer.ts",
+            "src/dashboard/server/services/setup-installs.ts",
+            "src/lib/__tests__/setup-installer.test.ts",
+            "tests/unit/dashboard/setup-installs.test.ts",
+            "tests/unit/dashboard/prerequisites-report.test.ts",
+            "docs/MANAGED-TOOLS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/setup-installer.test.ts tests/unit/lib/managed-tools/install.test.ts tests/unit/lib/setup-install-messages.test.ts",
+            "npx vitest run tests/unit/dashboard/setup-installs.test.ts tests/unit/dashboard/prerequisites-report.test.ts src/dashboard/server/routes/__tests__/prereqs-installs.test.ts"
+          ],
+          "expected_outputs": [
+            "setup-installer.test.ts passes, with the two new first-start tests",
+            "setup-installs.test.ts and prerequisites-report.test.ts pass, each with its new test"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8521.md: the steps of one install try share their look at the user's own tools."
+        },
+        "items": [
+          {
+            "id": "one-look-per-try.ac1",
+            "title": "Given a first start whose download loses its connection, when the first try ends, then the installer has looked for each of Node.js, Git and tmux exactly once, and it looks again only when the retry starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-look-per-try.ac2",
+            "title": "Given a try that installed tmux and lost the connection for Node.js and Git, when the job waits, then its report returns only Node.js and Git as missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-look-per-try.ac3",
+            "title": "Given a good tool that the user installs while the job waits, when the next try runs, then it applies the user's tool and downloads nothing for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-look-per-try.ac4",
+            "title": "Given a start with a slow installation that succeeds, when it has ended, then the installer has looked for each tool once from its start to its end, and three prerequisites reports afterwards run the catalog check once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-look-per-try.ac5",
+            "title": "The dashboard's shared installer passes the lookups of the try to setupInstallMissing, and docs/MANAGED-TOOLS.md states that each try looks for the user's own tools once and the next try looks again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "smoke-waits-for-installs",
+        "title": "The smoke test waits for the start-up installations",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T06:42:51Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8521",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/bare-host-smoke/start-installs.mjs",
+            "scripts/bare-host-smoke.sh",
+            "scripts/bare-host-smoke/result.mjs",
+            "tests/unit/scripts/bare-host-smoke-start-installs.test.ts",
+            "tests/unit/scripts/bare-host-smoke-result.test.ts",
+            "docs/RELEASING.md",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/bare-host-smoke-start-installs.test.ts tests/unit/scripts/bare-host-smoke-result.test.ts",
+            "bash -n scripts/bare-host-smoke.sh",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "bare-host-smoke-start-installs.test.ts and bare-host-smoke-result.test.ts pass",
+            "bash -n exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8521.md: the smoke test starts its settle time only when the start-up installations have ended, and ends as a setup error after 180 s."
+        },
+        "items": [
+          {
+            "id": "smoke-waits-for-installs.ac1",
+            "title": "Given a dashboard that answers /api/health, when its install report has starting true or a job that is running or waiting, then waitForStartInstalls stays pending, and measure_idle runs SETTLE_SECS and the idle window only after it returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "smoke-waits-for-installs.ac2",
+            "title": "Given installations that are still running or waiting after 180 s, when the limit passes, then the smoke begins no idle window, stops the dashboard it started, writes a setupError that says the start-up installations did not end, and exits 2; a dashboard that died during the wait still fails the idle check with exit 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "smoke-waits-for-installs.ac3",
+            "title": "Given a build that answers 400 or 404, or a body without targets, when the smoke asks for the install report, then it returns no-report at once; a refused connection or any other status makes it ask again until the limit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "smoke-waits-for-installs.ac4",
+            "title": "result.json returns startInstalls with state and waitedMs, renderLines prints one installs line for it, and IDLE_BUDGET_MACOS stays 30 and IDLE_BUDGET_LINUX stays 50",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "smoke-waits-for-installs.ac5",
+            "title": "docs/RELEASING.md shows the boot job for the tools and its two lost tmux downloads as the cause of the six rounds in run 53255188299, and contains the wait and its limit; docs/PIPELINE-GATES.md shows where startInstalls stands in result.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "proposed"
+}
