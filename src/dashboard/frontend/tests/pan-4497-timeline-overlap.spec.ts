@@ -152,6 +152,7 @@ async function installFixtures(page: Page): Promise<void> {
       return route.fulfill({ json: { messages: FIXTURE_MESSAGES, workLog: FIXTURE_WORK_LOG, streaming: false } });
     }
     if (url.includes('/diffs')) return route.fulfill({ json: { summaries: [] } });
+    if (url.includes('/changes')) return route.fulfill({ status: 404, json: { error: 'No changes in this fixture.' } });
     return route.fulfill({ json: mockConversation });
   });
   // Playwright checks routes in reverse-registration order, so this narrower
@@ -251,7 +252,7 @@ test.describe('PAN-4497 timeline rows never overlap', () => {
     await page.evaluate(() => {
       (window as unknown as { __pan4497Log: OverlapRecord[] }).__pan4497Log = [];
       const tick = () => {
-        const rows = Array.from(document.querySelectorAll('[data-index]'));
+        const rows = Array.from(document.querySelectorAll('[class*="messagesTimelineInner"] [data-index]'));
         rows.sort(
           (a, b) => Number(a.getAttribute('data-index')) - Number(b.getAttribute('data-index')),
         );
