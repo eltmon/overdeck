@@ -105,7 +105,7 @@ describe('New Workspace modal-to-page no-loss audit', () => {
     expect(await screen.findByRole('button', { name: 'Overdeck' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /add existing/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /new project/i })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Workspace name' })).toHaveValue('Audit workspace');
+    expect(screen.getByRole('combobox', { name: 'Workspace name' })).toHaveValue('Audit workspace');
     expect(screen.getByTestId('new-workspace-target-chip')).toHaveTextContent('/repo');
     expect(screen.getByTestId('new-workspace-mode-shared')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('new-workspace-mode-isolated')).toBeInTheDocument();

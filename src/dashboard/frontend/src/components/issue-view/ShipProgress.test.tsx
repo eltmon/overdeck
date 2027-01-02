@@ -25,6 +25,13 @@ describe('ShipProgress component', () => {
     expect(screen.getByText('Checks are red')).toBeTruthy();
   });
 
+  it('pairs each fact as a term and its value (PAN-8429)', () => {
+    const { container } = render(<ShipProgress ship={makeShip({ ...OPEN_PR, checks: 'green', mergeable: true })} />);
+    const steps = [...container.querySelectorAll('dl > [data-step-key]')];
+    expect(steps).toHaveLength(3);
+    for (const step of steps) expect([...step.children].map((child) => child.tagName)).toEqual(['DT', 'DD']);
+  });
+
   it('does not read an unknown mergeability as no (PAN-7396)', () => {
     render(<ShipProgress ship={makeShip({ ...OPEN_PR, checks: 'green', mergeable: null })} />);
     expect(screen.getByText('not known')).toBeTruthy();

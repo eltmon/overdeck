@@ -839,6 +839,27 @@ describe('ConversationList sections (PAN-4639 WI-5)', () => {
     expect(rowByName('snoozed-1')).toBeInTheDocument();
   });
 
+  it('PAN-8429: every child of the tree that has a role is a tree item, with Settled open', () => {
+    renderRows([
+      triageConv(1, 'settled-1', { settledAt: '2026-09-01T00:00:00.000Z' }),
+      triageConv(2, 'snoozed-1', { snoozedUntil: '2099-01-01T00:00:00.000Z' }),
+      triageConv(3, 'inbox-1'),
+    ]);
+    const header = screen.getByRole('button', { name: /Settled · 1/ });
+    fireEvent.click(header);
+    expect(header.parentElement).toHaveAttribute('role', 'treeitem');
+    expect(header.parentElement).not.toHaveAttribute('tabindex');
+
+    const tree = screen.getByRole('tree', { name: 'Conversations' });
+    /** The first element with a role in each branch, as a screen reader finds the children. */
+    const owned = (element: Element): (string | null)[] => [...element.children].flatMap((child) => {
+      const role = child.getAttribute('role') ?? (child.tagName === 'BUTTON' ? 'button' : null);
+      return role && role !== 'presentation' ? [role] : owned(child);
+    });
+    expect(owned(tree).length).toBeGreaterThan(3);
+    expect(new Set(owned(tree))).toEqual(new Set(['treeitem']));
+  });
+
   it('list-sections.ac3: a snoozed row moves to inbox once its wake time passes, driven only by the 30s tick', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-05T10:00:00.000Z'));
@@ -1245,7 +1266,7 @@ describe('ConversationList grouped by project (PAN-5343 H-D3)', () => {
 
   it('renders project headers alpha, beta, No project in that order with working counts', () => {
     renderGrouped();
-    const headers = screen.getAllByRole('heading').filter((h) => h.hasAttribute('data-project-group'));
+    const headers = screen.getAllByRole('treeitem').filter((h) => h.hasAttribute('data-project-group'));
     expect(headers.map((h) => h.getAttribute('data-project-group'))).toEqual(['alpha', 'beta', '__no-project__']);
     expect(headers[0]).toHaveTextContent('alpha');
     expect(headers[0]).toHaveTextContent('1 working');

@@ -55,6 +55,7 @@ export function SmartWorkspaceField({
   onUseName,
 }: SmartWorkspaceFieldProps) {
   const listId = useId();
+  const optionId = (index: number) => `${listId}-${index}`;
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(-1);
 
@@ -94,9 +95,11 @@ export function SmartWorkspaceField({
         data-testid="new-workspace-hero-title"
         data-region="hero-title"
         aria-label="Workspace name"
+        role="combobox"
         aria-autocomplete="list"
         aria-controls={showList ? listId : undefined}
         aria-expanded={showList}
+        aria-activedescendant={showList && rows[active] ? optionId(active) : undefined}
         className="display-xl w-full border-b border-border bg-transparent p-0 text-foreground caret-primary outline-none placeholder:text-muted-foreground/40"
         value={value}
         onChange={(event) => {
@@ -136,6 +139,7 @@ export function SmartWorkspaceField({
           {rows.map((row, index) => (
             <div
               key={`${row.kind}-${row.kind === 'issue' ? row.id : row.kind === 'branch' ? row.branch : row.slug}`}
+              id={optionId(index)}
               role="option"
               aria-selected={index === active}
               onMouseEnter={() => setHighlight(index)}

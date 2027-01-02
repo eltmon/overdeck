@@ -1,6 +1,5 @@
 [
   "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserStreamView.tsx",
   "src/dashboard/frontend/src/components/Stage/panes/browser/passwords/BrowserPasswordSavePrompt.tsx",
-  "src/dashboard/frontend/src/components/chat/MarkdownDocAssets.tsx",
-  "src/dashboard/frontend/src/components/workspace/new/SmartWorkspaceField.tsx"
+  "src/dashboard/frontend/src/components/chat/MarkdownDocAssets.tsx"
 ]

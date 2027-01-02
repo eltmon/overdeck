@@ -116,7 +116,7 @@ export function IssueDrawer() {
           The drawer scrolls as a whole when an open question leaves no room for the message box, as the page does (PAN-8026).
           With `whole-scroll:` it is the one scroller, in a narrow window (PAN-8083) and beside a long question (PAN-8265), without
           scroll anchoring: the browser holds on to something below a tab that is still loading and drags the view to the end. */}
-      <aside
+      <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
@@ -197,7 +197,7 @@ export function IssueDrawer() {
           rowEnd={<RowCloseButton onClose={closeIssue} gapSlot={closeSlot} />}
         />
         </IssueView>
-      </aside>
+      </div>
     </div>
   );
 }

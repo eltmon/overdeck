@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { WIRED_HOOK_NAMES } from '@overdeck/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -98,7 +98,7 @@ describe('Confluence bottom strip', () => {
 
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     render(<BottomStrip entries={[]} roleCounts={{ work: 7, review: 3, test: 2 }} />);
-    const roles = screen.getByRole('contentinfo').querySelector('[aria-label="Agent role counts"]');
+    const roles = within(screen.getByRole('contentinfo')).getByRole('group', { name: 'Agent role counts' });
     expect(roles).toHaveTextContent('work7');
     expect(roles).toHaveTextContent('review3');
     expect(roles).toHaveTextContent('test2');
