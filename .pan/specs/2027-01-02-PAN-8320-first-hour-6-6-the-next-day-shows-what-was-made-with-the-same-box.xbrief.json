@@ -1,0 +1,859 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T07:01:51Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8320: First hour 6/6: the next day shows what was made, with the same box",
+    "updated": "2027-01-02T07:01:52.938Z"
+  },
+  "plan": {
+    "id": "pan-8320",
+    "title": "First hour 6/6: the next day shows what was made, with the same box",
+    "status": "proposed",
+    "uid": "6a53027a-1327-44e1-a09d-2c5461dffdbc",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-02T07:01:51Z",
+    "updated": "2027-01-02T07:01:52.938Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8320",
+        "label": "PAN-8320",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "home",
+      "first-hour",
+      "browser"
+    ],
+    "narratives": {
+      "Problem": "A person who made something on the first day finds only an empty question the next day, and no way back to the thing.",
+      "Proposal": "The simple Home lists the things from their folders and conversations, each with one picture that the existing viewer takes when the thing is ready.",
+      "NonGoals": "- Showing the list in the full view, on the page /m or in the phone app\n- Things of linked computers, project conversations and conversations from the full view\n- Renaming, sorting, searching or deleting things in the list\n- Starting a game directly from the list\n- A picture written into the folder of a thing, or taken from the tab that the person uses\n- A download of the viewer that this list starts\n- A change of the conversation beside the result, except the link to Home\n- A setting, a flag or a database column\n- A new event or a pushed status for the list\n- Higher rows in scripts/file-size-allowlist.txt\n- Waiting for the operator to look at the pictures\n- Release 0.104.0"
+    },
+    "autoDecisions": [
+      {
+        "summary": "One tile for each folder; it opens the newest conversation that is not archived or superseded.",
+        "rationale": "Successors share the folder (PRD D-1)."
+      },
+      {
+        "summary": "An answer without a page gets a plain tile with \"Started yesterday\" and \"Open\".",
+        "rationale": "Otherwise nobody finds it again in the simple view (PRD D-2)."
+      },
+      {
+        "summary": "The day and the order follow the time of the request, not of the last change.",
+        "rationale": "File times move with copies and backups (PRD D-3)."
+      },
+      {
+        "summary": "\"Play\" in the list opens the thing and does not start the game.",
+        "rationale": "The mockup does the same, and the issue asks for the page of step 5 (PRD D-6)."
+      },
+      {
+        "summary": "The picture is taken in a tab of its own, which closes at once.",
+        "rationale": "The result's tab has the person's size and may run the game (PRD D-9)."
+      },
+      {
+        "summary": "Reading the list may take a missing picture, but never starts a download.",
+        "rationale": "No event for the end of a turn exists, and the window may have been closed (PRD D-10)."
+      },
+      {
+        "summary": "Pictures lie in the home of Overdeck, not in the folder of the thing.",
+        "rationale": "Inside it they would change the version of the page (PRD D-12)."
+      },
+      {
+        "summary": "The simple conversation gets a link \"Make something else\" to Home.",
+        "rationale": "The desktop app has no way back otherwise (PRD D-14)."
+      },
+      {
+        "summary": "\"Welcome back.\" shows no examples, no help button and no account line.",
+        "rationale": "The mockup has none, and a call for help in the box still works (PRD D-15)."
+      },
+      {
+        "summary": "\"Made yesterday\" is tested by changing the stored time while the server is down.",
+        "rationale": "A false clock in the page breaks its live parts (PRD WI-4)."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The list, the pictures and the page only work together, and the issue is already the last of six steps of its epic. Many files are single rows in route lists, their contract tests, older browser tests and pages of documentation.",
+      "expectedBehaviors": [
+        {
+          "id": "made-list",
+          "expected": "Home says \"Welcome back.\" and shows each thing with picture, name, day and button, and where it is kept",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a picture of each thing, its name, \"Made yesterday\" and \"Play\" or \"Open\""
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "made-so-far",
+            "criterion": "made-so-far.ac1"
+          }
+        },
+        {
+          "id": "same-box",
+          "expected": "The box asks what to make and works as on the first day",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "once at least one thing exists"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "made-so-far",
+            "criterion": "made-so-far.ac1"
+          }
+        },
+        {
+          "id": "order-more",
+          "expected": "The newest thing is first, and more than six are behind \"Show more\"",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The newest is first. More than six are behind \"Show more\"."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "made-so-far",
+            "criterion": "made-so-far.ac2"
+          }
+        },
+        {
+          "id": "opens-conversation",
+          "expected": "A click opens the thing with its conversation, and a change goes on where it stopped",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "so that \"Change something\" goes on where it stopped, also after a restart of the computer"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-hour",
+            "criterion": "first-hour.ac2"
+          }
+        },
+        {
+          "id": "after-restart",
+          "expected": "After a restart the picture, the name, the day and \"Play\" are there and work",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "after a restart"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-hour",
+            "criterion": "first-hour.ac1"
+          }
+        },
+        {
+          "id": "picture-once",
+          "expected": "One picture is taken when the thing is ready and after each change",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The picture is taken once, when the thing became ready and after each change"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "thing-pictures",
+            "criterion": "thing-pictures.ac1"
+          }
+        },
+        {
+          "id": "no-picture",
+          "expected": "Without a picture there is a plain tile with the name",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "never a broken image"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "made-so-far",
+            "criterion": "made-so-far.ac3"
+          }
+        },
+        {
+          "id": "being-made",
+          "expected": "A thing that is being made stands in the list with its line",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A thing that is being made stands in the same list with its line"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "made-so-far",
+            "criterion": "made-so-far.ac3"
+          }
+        },
+        {
+          "id": "asks",
+          "expected": "A thing with a question says so",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one that has a question says so"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "made-so-far",
+            "criterion": "made-so-far.ac3"
+          }
+        },
+        {
+          "id": "folder-gone",
+          "expected": "A thing without its folder leaves the list, and its conversation stays",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If the folder is gone, the thing leaves the list, and its conversation stays"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "things-list",
+            "criterion": "things-list.ac3"
+          }
+        },
+        {
+          "id": "show-everything",
+          "expected": "After \"Show everything\" the lists are as today, without this section",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "This section does not appear there."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "made-so-far",
+            "criterion": "made-so-far.ac5"
+          }
+        },
+        {
+          "id": "proof",
+          "expected": "The whole first hour runs in one browser test, and every state has pictures at two widths",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The whole first hour in one browser test, with stand-ins"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-hour",
+            "criterion": "first-hour.ac1"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "made things",
+          "owner": "first-hour",
+          "check": "Home, driven by the real route, shows a game that a stand-in account made, with its title and day, before and after a restart"
+        },
+        {
+          "interface": "thing picture",
+          "owner": "first-hour",
+          "check": "The picture in the tile comes from the real route and the real viewer, has loaded, and is another one after a change"
+        }
+      ],
+      "canonicalFilename": "2027-01-02-PAN-8320-first-hour-6-6-the-next-day-shows-what-was-made-with-the-same-box.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "things-list",
+        "title": "The server lists the things that were made",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T07:01:51Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8320",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/made-things.ts",
+            "packages/contracts/src/index.ts",
+            "src/lib/overdeck/made-things.ts",
+            "src/lib/overdeck/__tests__/made-things.test.ts",
+            "src/dashboard/server/services/thing-turn.ts",
+            "src/dashboard/server/services/__tests__/thing-turn.test.ts",
+            "src/dashboard/server/services/made-things.ts",
+            "src/dashboard/server/routes/made-things.ts",
+            "src/dashboard/server/routes/__tests__/made-things.test.ts",
+            "src/dashboard/server/routes/conversation-result.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/made-things.test.ts src/dashboard/server/services/__tests__/thing-turn.test.ts src/dashboard/server/routes/__tests__/made-things.test.ts src/dashboard/server/routes/__tests__/conversation-result.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts tests/unit/telemetry-docs.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npm run lint:circular",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "lint:circular reports no new cycle",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "thing-pictures",
+            "made-so-far",
+            "first-hour",
+            "windows-trial"
+          ],
+          "interfaces": [
+            {
+              "name": "made things",
+              "expects": "GET /api/things answers MadeThings of packages/contracts/src/made-things.ts, newest first, without a path"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8320.md: add the shared type, the grouping by folder, the rule for a running turn and the route."
+        },
+        "items": [
+          {
+            "id": "things-list.ac1",
+            "title": "Given two conversations of the simple view in one folder, when GET /api/things is called, then it returns one thing with the newest conversation that is neither archived nor superseded, and with the oldest time of the folder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "things-list.ac2",
+            "title": "Given things of different days, when the list is read, then it returns them newest first by the time of the request, each with the title of its page or else the name of its folder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "things-list.ac3",
+            "title": "Given a folder that is gone, a conversation of the full view and a message that still waits for its start, when the list is read, then it contains none of the three, and the conversation of the gone folder is still returned by GET /api/conversations",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "things-list.ac4",
+            "title": "Given a session that ended in the middle of a turn, when the list is read, then the thing returns working false; with a live session in a turn it returns working true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "things-list.ac5",
+            "title": "Given any list, when the answer is read as text, then it contains no path, and an isolated agent receives a refusal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "thing-pictures",
+        "title": "Each finished version of a thing gets one picture",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T07:01:51Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8320",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/thing-pictures.ts",
+            "src/dashboard/server/services/__tests__/thing-pictures.test.ts",
+            "src/dashboard/server/services/made-things.ts",
+            "src/dashboard/server/routes/conversation-result.ts",
+            "src/dashboard/server/routes/__tests__/conversation-result.test.ts",
+            "src/dashboard/server/routes/__tests__/made-things.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/thing-pictures.test.ts src/dashboard/server/services/__tests__/thing-result-tab.test.ts src/dashboard/server/routes/__tests__/conversation-result.test.ts src/dashboard/server/routes/__tests__/made-things.test.ts tests/unit/telemetry-docs.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-4"
+          ],
+          "interfaces": [
+            {
+              "name": "thing picture",
+              "expects": "GET /api/conversations/:name/result/picture answers the newest stored JPEG of the folder or 404; the query v is ignored"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8320.md: take the picture in a short-lived tab of its own, store it outside the folder of the thing and serve it."
+        },
+        "items": [
+          {
+            "id": "thing-pictures.ac1",
+            "title": "Given a finished page without a picture and a working viewer, when the result or the list is asked for twice at once, then one hidden tab of 960 by 512 opens, one JPEG with more than one color is stored, and the tab closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thing-pictures.ac2",
+            "title": "Given a stored picture, when the server starts again and the list is read, then it returns the same version and no tab opens; after a change of the page a new picture replaces the old one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thing-pictures.ac3",
+            "title": "Given a page that changes or a turn that begins while the picture is taken, when the picture is ready, then the server deletes it and stores nothing for that version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thing-pictures.ac4",
+            "title": "Given no viewer, a full list of tabs or a picture that failed less than 10 minutes ago, when the list is read, then no tab opens, no download starts and picture stays as it was",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thing-pictures.ac5",
+            "title": "Given a stored picture, when GET /api/conversations/:name/result/picture is called, then it returns the JPEG with nosniff; for a conversation that is no simple thing it returns 404, and nothing was written into the folder of the thing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "made-so-far",
+        "title": "Home says \"Welcome back.\" and shows what was made",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T07:01:51Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8320",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/simple/useMadeThings.ts",
+            "src/dashboard/frontend/src/components/home/simple/madeDay.ts",
+            "src/dashboard/frontend/src/components/home/simple/MadeSoFar.tsx",
+            "src/dashboard/frontend/src/components/home/simple/MadeTile.tsx",
+            "src/dashboard/frontend/src/components/home/simple/SimpleHome.tsx",
+            "src/dashboard/frontend/src/components/home/simple/WaitingQuestions.tsx",
+            "src/dashboard/frontend/src/components/home/simple/SimpleConversation.tsx",
+            "src/dashboard/frontend/src/components/home/simple/ShowEverything.tsx",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/madeDay.test.ts",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/MadeSoFar.test.tsx",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/SimpleHome.test.tsx",
+            "src/dashboard/frontend/src/components/home/simple/__tests__/SimpleConversation.test.tsx",
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/chat/ThingFiles.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/simple/__tests__/madeDay.test.ts src/components/home/simple/__tests__/MadeSoFar.test.tsx src/components/home/simple/__tests__/SimpleHome.test.tsx src/components/home/simple/__tests__/SimpleConversation.test.tsx"
+          ],
+          "expected_outputs": [
+            "the four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-3"
+          ],
+          "interfaces": [
+            {
+              "name": "made things",
+              "expects": "GET /api/things answers MadeThings of packages/contracts/src/made-things.ts, newest first, without a path"
+            },
+            {
+              "name": "thing picture",
+              "expects": "GET /api/conversations/:name/result/picture answers the newest stored JPEG of the folder or 404; the query v is ignored"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8320.md: add the list with its tiles and day words to the simple Home, and the link back from the simple conversation."
+        },
+        "items": [
+          {
+            "id": "made-so-far.ac1",
+            "title": "Given one game from yesterday, when Home opens in the simple view, then it shows \"Welcome back.\", the box that asks \"What would you like to make?\", \"Made so far\", the picture, the name, \"Made yesterday\", \"Play\" and \"Kept on this computer\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "made-so-far.ac2",
+            "title": "Given seven things, when Home opens, then it shows the six newest and \"Show more\", which shows the seventh; given none, it shows the question of the first day",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "made-so-far.ac3",
+            "title": "Given a thing that is being made, one with a question and one without a picture or with a picture that fails to load, when Home shows them, then it renders the running line, \"It has a question for you\" with \"Answer\", and a plain tile with the name and no broken image",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "made-so-far.ac4",
+            "title": "Given a text in the box, when the list arrives or changes, then the box keeps the text and the focus; while the first answer is missing no heading shows, and after an error or 3 s without an answer the question of the first day shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "made-so-far.ac5",
+            "title": "Given the simple conversation, when \"Make something else\" is clicked, then Home opens with the list; given the full view, Home shows no \"Made so far\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "first-hour",
+        "title": "One browser test runs the whole first hour and the next day",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T07:01:51Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-8320",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/simple-thing.ts",
+            "src/dashboard/frontend/tests/fixtures/stand-in-accounts.ts",
+            "src/dashboard/frontend/tests/pan-8320-next-day.spec.ts",
+            "src/dashboard/frontend/tests/pan-8320-pictures.spec.ts",
+            "src/dashboard/frontend/tests/pan-8315-first-screen.spec.ts",
+            "src/dashboard/frontend/tests/pan-8318-own-folder.spec.ts",
+            "src/dashboard/frontend/tests/pan-8319-result.spec.ts",
+            "src/dashboard/frontend/tests/pan-8326-simple-view.spec.ts",
+            "src/dashboard/frontend/tests/pan-8467-trial.spec.ts",
+            "docs/design/pan-8158/step-6/*.png"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8320-next-day.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8315-first-screen.spec.ts tests/pan-8318-own-folder.spec.ts tests/pan-8319-result.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8326-simple-view.spec.ts tests/pan-8467-trial.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8320-pictures.spec.ts",
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts"
+          ],
+          "expected_outputs": [
+            "each named spec passes",
+            "18 pictures stand in docs/design/pan-8158/step-6"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-3"
+          ],
+          "interfaces": [
+            {
+              "name": "made things",
+              "expects": "GET /api/things answers MadeThings of packages/contracts/src/made-things.ts, newest first, without a path"
+            },
+            {
+              "name": "thing picture",
+              "expects": "GET /api/conversations/:name/result/picture answers the newest stored JPEG of the folder or 404; the query v is ignored"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8320.md: teach the fixtures a restart on a later day, then write the journey and the pictures."
+        },
+        "items": [
+          {
+            "id": "first-hour.ac1",
+            "title": "Given stand-in programs and a Playwright browser with its own HOME and OVERDECK_HOME, when one test goes from the first screen over the account and the sign-in to the result and starts the server again a day later, then Home shows the loaded picture with more than one color, the title and \"Made yesterday\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-hour.ac2",
+            "title": "Given that restart with all sessions ended, when the tile and then \"Play\" are clicked, then the live title becomes \"Playing\"; a change then gives a new version, and Home shows a new picture",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-hour.ac3",
+            "title": "Given 1440 and 390 px, when the states none, one, seven, being made, question and folder gone run, then each shows what the PRD says, and after \"Show everything\" the conversation of the gone folder is in the list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-hour.ac4",
+            "title": "Given a server without the viewer, when Home shows a finished game, then it renders a plain tile, and no tab opens and no download starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-hour.ac5",
+            "title": "Given each state of the pictures, when the picture spec runs, then it saves one picture for each width and fails on cut text, on text over text and on a word of NFR-3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "windows-trial",
+        "title": "The packed Windows app shows the thing and its picture after a restart",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T07:01:51Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8320",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/windows/first-conversation.mjs",
+            ".github/workflows/windows-conversation.yml"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check scripts/windows/first-conversation.mjs",
+            "gh workflow run windows-conversation.yml --ref feature/pan-8320",
+            "pan ci wait feature/pan-8320 --timeout 90m"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "windows-conversation passes for both users"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "made things",
+              "expects": "GET /api/things answers MadeThings of packages/contracts/src/made-things.ts, newest first, without a path"
+            },
+            {
+              "name": "thing picture",
+              "expects": "GET /api/conversations/:name/result/picture answers the newest stored JPEG of the folder or 404; the query v is ignored"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8320.md: add the list, the picture and a restart of the app to the trial, and run it on the branch."
+        },
+        "items": [
+          {
+            "id": "windows-trial.ac1",
+            "title": "Given the packed app and a made game, when the trial asks for /api/things, then it receives the game first with its title and a picture, and the picture route returns a JPEG",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-trial.ac2",
+            "title": "Given the app was closed and started again, when the trial asks again, then the time and the version of the picture are the same, and the tab of the result opens with the title of the game",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-trial.ac3",
+            "title": "Given a change of the new server files on main, when it is pushed, then the workflow starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The documentation and the pictures beside the mockup",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T07:01:51Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8320",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "features/conversations.mdx",
+            "quickstart.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "docs/WINDOWS.md",
+            "docs/design/pan-8158/step-6/README.md",
+            "changelog.d/pan-8320.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8320.md: describe the next day for people and for developers, and set the pictures next to the mockup."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given features/dashboard-views.mdx, when a person reads it, then it shows what Home says on the next day, each line of a tile, what happens when a folder is gone, and how to get back to Home",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md and docs/BROWSER-ARCHITECTURE.md, when a developer reads them, then they contain which conversation a tile opens, which time counts, and when a picture is taken, where it lies and when it is deleted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given docs/design/pan-8158/step-6/README.md, when a reviewer opens it, then it shows every picture at 1440 and 390 px, the mockup's beside it where there is one, each difference with its reason, and the words that nobody has approved yet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "things-list",
+        "to": "thing-pictures",
+        "type": "blocks"
+      },
+      {
+        "from": "things-list",
+        "to": "made-so-far",
+        "type": "blocks"
+      },
+      {
+        "from": "thing-pictures",
+        "to": "first-hour",
+        "type": "blocks"
+      },
+      {
+        "from": "made-so-far",
+        "to": "first-hour",
+        "type": "blocks"
+      },
+      {
+        "from": "thing-pictures",
+        "to": "windows-trial",
+        "type": "blocks"
+      },
+      {
+        "from": "first-hour",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "windows-trial",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
