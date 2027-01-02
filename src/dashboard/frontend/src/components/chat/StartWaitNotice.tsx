@@ -2,8 +2,9 @@
  * What a conversation that has not started yet waits for (PAN-8169): the server's line and at most
  * one button, or one for each account (PAN-8316). It stands above the composer, under the kept messages. The start itself needs no
  * click: the server goes on as soon as nothing is missing. `StartWaitSignIn` has the sign-in of the three accounts (PAN-8317).
+ * Under a failed start stands what Overdeck saw and what the tool wrote last, as `spawn_error` has it (PAN-8476).
  */
-import type { ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -76,9 +77,36 @@ function WaitAction({ conversation, action }: { conversation: Conversation; acti
   return null;
 }
 
+function FailureDetails({ text }: { text: string }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copy = () => void Promise.resolve().then(() => navigator.clipboard.writeText(text))
+    .then(() => setCopied(true), () => { toast.error('The details could not be copied. Select the text and copy it.'); });
+  return (
+    <>
+      <button type="button" className={ACTION_BUTTON} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        {open ? 'Hide details' : 'Show details'}
+      </button>
+      {open && <ActionButton label={copied ? 'Copied' : 'Copy details'} onClick={copy} />}
+      <pre
+        id={id}
+        hidden={!open}
+        tabIndex={0}
+        aria-label="Details of the failed start"
+        className="max-h-[240px] min-w-0 basis-full overflow-auto whitespace-pre-wrap rounded-sm border border-border bg-card p-[10px] font-mono text-xs text-foreground [overflow-wrap:anywhere]"
+      >
+        {text}
+      </pre>
+    </>
+  );
+}
+
 export function StartWaitNotice({ conversation, wait }: { conversation: Conversation; wait: ConversationStartWait }) {
   const busy = wait.state === 'starting' || wait.state === 'working';
   const { action } = wait;
+  const failed = wait.state === 'failed';
+  const details = failed && conversation.spawnError !== wait.line ? conversation.spawnError : null;
   const program = action?.kind === 'sign-in' && isSignInProgram(action.terminal) && !isNativeShell() ? action.terminal : null;
   return (
     <div className="shrink-0 px-[16px] py-[4px]" role="status" data-testid="start-wait-notice" data-state={wait.state}>
@@ -88,8 +116,9 @@ export function StartWaitNotice({ conversation, wait }: { conversation: Conversa
           ? <StartWaitSignIn conversation={conversation} program={program} label={action.label} line={wait.line} />
           : (
             <>
-              <span className="min-w-0 break-words">{wait.line}</span>
+              <span className={`min-w-0 break-words ${failed ? 'text-foreground' : ''}`}>{wait.line}</span>
               {action && <WaitAction conversation={conversation} action={action} />}
+              {details && <FailureDetails key={details} text={details} />}
             </>
           )}
       </div>

@@ -506,6 +506,18 @@ describe('IntegrationsPanel with Slack (PAN-6603 WI-1)', () => {
     expect(screen.queryByTestId('integrations-slack-delegation')).toBeNull();
   });
 
+  it('names the workspaces that were connected without reactions (PAN-8485)', async () => {
+    const beta = { ...SLACK, workspaceId: 'T2', workspaceName: 'Beta Chat' };
+    show(response({ installs: [ACTIVE, SLACK, beta], slackWithoutReactions: ['T2'] }));
+    expect(await screen.findByTestId('integrations-slack-reactions')).toHaveTextContent('To see 👀 and 👍 on your messages in Beta Chat, press Install Slack again.');
+  });
+
+  it.each([undefined, []])('has no sentence on reactions when the server names no workspace (%j)', async (slackWithoutReactions) => {
+    show(response({ installs: [SLACK], slackWithoutReactions }));
+    await screen.findByText('Acme Chat');
+    expect(screen.queryByTestId('integrations-slack-reactions')).toBeNull();
+  });
+
   it('keeps the Linear rows as they were for an account with only Linear', async () => {
     show(response());
     await screen.findByText('Acme');

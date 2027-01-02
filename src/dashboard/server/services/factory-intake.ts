@@ -269,7 +269,16 @@ export async function receiveIntegration(frame: IntegrationEventFrame, deps: Int
           owner: view.installer,
           read: () => request.door.written(command, context),
         });
-        if (!isPassed(admission)) return 'waits' in admission ? 'waits' : admission.refused;
+        if (!isPassed(admission)) {
+          if (!('waits' in admission)) return admission.refused;
+          try {
+            request.waits?.(command);
+          } catch {
+            // The gate has the message, so the event must not come again.
+            say('waits_hook_failed');
+          }
+          return 'waits';
+        }
         return request.handle(effect, context, admission);
       });
       if (typeof answer === 'string') {

@@ -1,0 +1,42 @@
+{
+  "version": "1",
+  "issueId": "PAN-8495",
+  "created": "2027-01-02T01:45:47.599Z",
+  "updated": "2027-01-02T02:05:05.527Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2027-01-02T02:05Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2027-01-02T02:05:05.526Z"
+    }
+  ],
+  "items": {
+    "teammate-name": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8495",
+      "claimedAt": "2027-01-02T01:45:47.599Z",
+      "doneAt": "2027-01-02T01:45:57.646Z"
+    },
+    "teammate-name.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:45:57.646Z"
+    },
+    "teammate-name.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T01:45:57.646Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2027-01-02T02:05:05Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8495\n\n# Review — PAN-8495\n## Verdict: CHANGES REQUESTED — the same random-ID flake is still in work-dispatch.test.ts:231, which the issue asked to look for\n## Context\n- Run ID: agent-pan-8495-review-3c630a87\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8495/.pan/review/agent-pan-8495-review-3c630a87/context.json\n- Branch / workspace: feature/pan-8495, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8495 (PR #8496)\n- HEAD reviewed: 3c630a87f0b98004960ee3655043813efcc2cc29\n- Base / prior cycle SHA: 2585a374c1afb34b93b0fa1bc41b9f03881eb82f / none\n## Blocking Findings\n### [requirements] A second test fails by chance on a random ID — `src/dashboard/server/services/managed-bots/__tests__/work-dispatch.test.ts:231`\n- Severity: !\n- Classification / requirement scope: implementation defect (incomplete requirement); whole_feature_scope. The line itself is older than this PR. It counts here because the issue's \"Wanted\" list says: \"Look for the same pattern in the other specs: a short word made only of the letters a to f, searched in a text that holds random IDs.\" The xBRIEF narrative and the completion comment both state that the scan \"found no second case\". That is not correct. The two plan criteria do not carry this part of the issue, so they can be met while the issue is not.\n- Trigger and changed-code connection: the test checks `expect(ours).not.toMatch(/Approve everything|nnn|ccc/)`. One line above, it asserts that the same `ours` contains `Work id: ${json['work'].id}`. That ID is `mbw_${randomBytes(16).toString('hex')}` (`work-dispatch.ts:250`, printed by `messageFor` at `work-dispatch.ts:139`).\n- Expected / observed / impact: the test must fail only when text from outside is in front of the marker. It also fails when the random ID contains `ccc`: 0.69% of IDs in a simulation of 1,000,000, about 1 run in 145. The `ada` case has 0.73%. The consequence is the one the issue reports: main goes red and merges wait.\n- Evidence: runtime reproduction at this HEAD. The test passes normally. With a preload outside the repo that makes each 16-byte random value start with `ccc`, it fails on line 231 with `Work id: mbw_ccc2c7f27e420835293f140bd2893c7a` and no leaked text.\n- Fix: fill the comment with a letter that is no hex digit, for example `comments: ['x'.repeat(...)]` and `/Approve everything|nnn|xxx/`. Do not edit the committed spec for this (plan-integrity); note it in the PR text.\n## Non-blocking Findings\n### [correctness] A rarer relative with base64 — `tests/unit/services/connect/integration-jira-install.test.ts:140`\n- Severity: ~\n- Classification / requirement scope: pre_existing; it is a near relative and not the literal pattern (ciphertext, not an ID).\n- `not.toMatch(/Ada/)` runs over whole table rows, and these hold `access_ct` and `refresh_ct`: base64 of a random IV and AES-GCM ciphertext. A simulation gives about 0.04% for each token pair, and the test looks at three pairs, so about 1 run in 900. It is sensible to fix it in the same change, with a name that holds a character outside base64, such as a space or a hyphen.\n\n### Other hits of the scan, judged harmless\nThe remaining hits search texts without a random hex ID, or with capitals or word bounds that a lower-case hex ID cannot match: `approval-gate.test.ts` (`Ed`, `F1`), `show.test.ts` (`dead`), `mcp-refusal.test.ts` (`abc`), `integration-install.test.ts` and `google-chat-live-check.test.ts` (`Ada` in log lines), and whole-element list checks. I judged these by reading the line and its near context, and did not trace each one in full.\n## Coverage\n| File | Result |\n| --- | --- |\n| `src/dashboard/frontend/tests/pan-8185-bot-journey.spec.ts` | Reviewed in full. The grant label, credential login, button name, result text and notification check all use `PERSON`. No `ada` remains. `name`, `SECRET` and `issue` in the same loop also hold non-hex characters. |\n| `.pan/specs/2027-01-02-PAN-8495-…xbrief.json` | Reviewed. The narrative's claim \"found no second case\" is wrong (blocker above). |\n| `.pan/continues/PAN-8495.xbrief.json` | Reviewed. Bookkeeping only. |\n\n- Correctness: the changed spec is right; the gap is the second case.\n- Security: no production code, input or secret changes. The whole notification is still searched, so the privacy check is not weaker.\n- Performance: no effect.\n- Requirements:\n\n| Criterion | Result | Evidence |\n| --- | --- | --- |\n| ac1: the name cannot match inside a hex ID | Met | `nora` holds n, o and r. Probe with the real `pendingItemFromManagedBot` and `toNotification`: 20,000 random IDs gave 136 hits for `ada` and 0 for `nora`. |\n| ac2: the name in any field fails the check | Met | The check still reads the JSON of the whole notification. In the probe, `nora` put into each string field in turn was found each time. |\n| Issue, \"Wanted\" 2: look for the same pattern in other specs | Unmet | `work-dispatch.test.ts:231`, reproduced. |\n| Non-goal: no product change, docs or changelog | Kept | Only the test and the plan files change. |\n## Verification\n- `npx vitest run …/work-dispatch.test.ts -t \"marker lines\"`: passes normally, fails with the forced ID.\n- Notification probe and a static scan of the tracked test files for short hex-only words in negative assertions: results above. The scan is a text pattern and can miss words built in other ways.\n- `npx eslint` on the changed spec: clean.\n- Playwright spec: not run by me at this HEAD. The author reports 4/4 before the last merge of main, which changed components under `components/bots`. Unverified at this HEAD; CI covers it.\n- CI at my last look: `integrations` passed; `dist` and `mobile-android` were pending and no test job had a result. Unverified, not a blocker.\n- `lint:effect-diagnostics`: not applicable; no product TypeScript, Effect dependency or compiler setting changes.\n- CodeRabbit: skipped, no findings. Semgrep: absent.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8495/.pan/review/agent-pan-8495-review-3c630a87/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8495 -m \"Fixed review issues\"`"
+    }
+  ]
+}

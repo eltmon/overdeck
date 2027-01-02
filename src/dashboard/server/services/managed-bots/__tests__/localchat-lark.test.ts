@@ -14,6 +14,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 
 import { eventually } from '../../../../../../tests/helpers/eventually.js';
 import type { DashboardCredential } from '../../../routes/dashboard-auth.js';
+import type { ReactionPort } from '../../chat-reactions.js';
 import type { LarkRegion } from '../localchat-lark-api.js';
 import type { LarkFrame } from '../localchat-lark-socket.js';
 
@@ -163,6 +164,7 @@ const wordsOf = ({ body }: Call): string => (JSON.parse(body['content'] as strin
 // ---- Overdeck ----
 
 let logs: string[];
+const reactionPorts = new Map<string, ReactionPort>();
 let stopped: string[];
 let self: string;
 let messengers: Record<LarkRegion, ReturnType<typeof larkManagedBotLocalchat>>;
@@ -177,7 +179,7 @@ function makeMessengers(): void {
   gate = makeApprovalGate({ showFirst: () => true, saveShowFirst: async () => undefined, now: () => now, newId: () => `m-${++counter}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), people: { members: async () => null, isOutside: async () => false }, log: (line) => { logs.push(line); } });
   const status = new ChatStatusLines({ now: () => now });
   const make = (region: LarkRegion): ReturnType<typeof larkManagedBotLocalchat> => larkManagedBotLocalchat(region, {
-    api: { ...createLarkApi(region, service, () => now), isResting: () => false }, gate, status, store: new MessengerThreadStore(region), files: new ChatFiles(), routes: () => routes, noteEvent: async () => undefined, now: () => now, selfId: async () => self,
+    api: { ...createLarkApi(region, service, () => now), isResting: () => false }, gate, status, store: new MessengerThreadStore(region), files: new ChatFiles(), routes: () => routes, reactions: { register: (provider, port) => { reactionPorts.set(provider, port); return () => undefined; }, seen: () => undefined, startsWhen: () => undefined }, noteEvent: async () => undefined, now: () => now, selfId: async () => self,
     log: (line) => { logs.push(line); }, connect: (url) => { world[region].sockets.push(new FakeSocket(region, url)); return socket(region); },
   });
   messengers = { feishu: make('feishu'), lark: make('lark') };
@@ -672,6 +674,21 @@ describe('the connection', () => {
   it('ends when another process receives', async () => {
     const { over } = open({ onBeat: () => false });
     expect(await over).toBe('ended');
+  });
+});
+
+describe('the reactions on a message (PAN-8485)', () => {
+  it.each(REGIONS)('are a glance and a thumb in %s, and a refusal posts nothing', async (region) => {
+    await ready(region);
+    const target = { ...refOf(region), eventId: 'msg:om_asked', place: GROUP };
+    const isReaction = /\/reactions$/;
+    answers.push(...[1, 2].map(() => ({ path: isReaction, answer: () => Response.json({ code: 0, data: {} }) })));
+    await reactionPorts.get(region)!.react(target, 'seen');
+    await reactionPorts.get(region)!.react(target, 'started');
+    expect(calls.filter(({ path }) => isReaction.test(path)).map(({ method, path, body }) => [method, path, body])).toEqual(['GLANCE', 'THUMBSUP'].map((emoji_type) => ['POST', '/im/v1/messages/om_asked/reactions', { reaction_type: { emoji_type } }]));
+    answers.push({ path: isReaction, answer: () => Response.json({ code: 231_003 }, { status: 400 }) });
+    await expect(reactionPorts.get(region)!.react(target, 'seen')).rejects.toMatchObject({ code: 'refused' });
+    expect(posts(region)).toEqual([]);
   });
 });
 

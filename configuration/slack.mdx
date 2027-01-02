@@ -63,6 +63,13 @@ Overdeck marks each line break of the answer so that Slack keeps it; only a para
 
 ### What the thread shows
 
+Overdeck puts two reactions on your message:
+
+- 👀 when Overdeck has it, also while it waits for an approval.
+- 👍 when the work on it starts. While a conversation is still busy with something else, your message keeps only 👀.
+
+"stop", "help" and an answer to an agent's question get only 👀. If your messages get no reaction at all, [install Slack again](#if-overdeck-was-installed-in-slack-before-it-could-read-or-send-files).
+
 No line confirms that your message arrived or that work began. The thread shows the result, and what you have to know before it:
 
 | Your message | The thread shows |
@@ -100,12 +107,12 @@ The files of other people wait in [To approve](/configuration/to-approve) with t
 
 ### If Overdeck was installed in Slack before it could read or send files
 
-Your installation keeps working. Text, buttons and answers are as before, but Overdeck may not read or send files yet. When a message has some, the thread names them and says what to press. When an answer has some, the conversation hears it, or the card in To approve says it.
+Your installation keeps working. Text, buttons and answers are as before, but Overdeck may not read or send files, or put 👀 and 👍 on messages, yet. Settings names a workspace without the reactions. When a message has some, the thread names them and says what to press. When an answer has some, the conversation hears it, or the card in To approve says it.
 
 To add the rights, the person who installed Overdeck does this **on the same machine**:
 
 1. Press **Install Slack** in **Settings → Anywhere → Integrations**, or run `pan integrations install --provider slack`.
-2. Choose the same Slack workspace. Slack asks for what is missing: "View files shared in channels and conversations that Overdeck has been added to" and "Upload, edit, and delete files as Overdeck". Overdeck uses the second one only to upload the files of its answers and messages.
+2. Choose the same Slack workspace. Slack asks for what is missing: "View files shared in channels and conversations that Overdeck has been added to", "Upload, edit, and delete files as Overdeck" and "Add and edit emoji reactions". Overdeck uses the second one only to upload the files of its answers and messages, and the third one only for 👀 and 👍.
 
 The allowlist, the threads, the channel defaults and the connected conversations stay. Nobody else should do it: another person would become the installer, and another overdeck.ai account would empty the allowlist. If only admins may add apps in your workspace, Slack may ask an admin again.
 

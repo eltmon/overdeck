@@ -3,6 +3,7 @@ import type { ChatFileFacts, ChatFileRef, ChatQuoteFacts, DelegationProvider, Me
 
 import type { ApprovedMessage, Passed } from './approval-gate.js';
 import type { ChatFileLoader } from './chat-files.js';
+import { markerOf, type ReactionTarget, type StartSign } from './chat-reactions.js';
 import type { ChatButton, ChatName, ChatTexts, ChatThreadMessages } from './chat-request.js';
 import type { ChatThreadRecord } from './chat-threads.js';
 import type { TiePlace } from './chat-ties.js';
@@ -29,6 +30,17 @@ export interface ChatAsk extends ChatFileFacts, ChatQuoteFacts {
   readonly passed: Passed | null;
   /** What the owner approved; absent for a message of the owner. */
   readonly approved?: ApprovedMessage;
+}
+
+/** The message, for its reactions (PAN-8485). Its event id names the place. */
+export function reactionTarget(provider: DelegationProvider, { installationId, eventId }: Pick<ChatAsk, 'installationId' | 'eventId'>): ReactionTarget {
+  return { provider, installationId, eventId };
+}
+
+/** The work begins when the model of `name` got `text`; null for a text that nobody can find again. */
+export function textSign(to: 'agent' | 'conversation', name: string, text: string): StartSign | null {
+  const marker = markerOf(text);
+  return marker === null ? null : { kind: 'message', to, name, marker };
 }
 
 /** What the gate needs to know of a message that a chat provider brings. */

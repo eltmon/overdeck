@@ -30,6 +30,7 @@ Two adapters with the same code (`larkManagedBotLocalchat`), each with its own h
 - **An event is answered with 200 only after its message is stored,** else with 500, and the service brings it again, five times at most. The id of the message counts, because the same message can come with another event.
 - **What is one thread:** a direct chat as a whole. In a group, a message to the bot with everything that is said under it (`m<first message>`).
 - **Posts have a `uuid`.** The service makes no second post with the same one within an hour. So a post without an answer goes out once more at once, and is `unknown` after that.
+- **Reactions:** a message for a bot gets `GLANCE` when Overdeck has it, because there are no eyes, and `THUMBSUP` when the turn of the bot runs. Messages shows nothing. [One table](../CONNECT-SERVICE.md#-and--on-a-message-pan-8485) says what each service shows.
 
 What does not work: apps from the store (only apps that a company made itself), the caption of a file, pictures inside a text (they become links), cards with buttons, and edited messages. The names of people need the permission
 `contact:user.base:readonly`; without it their id stands there.

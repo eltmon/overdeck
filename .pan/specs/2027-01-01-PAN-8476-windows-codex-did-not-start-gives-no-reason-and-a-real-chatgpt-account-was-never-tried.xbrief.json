@@ -1,0 +1,415 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T23:21:13.036Z",
+    "author": "overdeck/0.104.1",
+    "description": "Plan for PAN-8476: a coding tool that does not start says why",
+    "updated": "2027-01-01T23:21:15.796Z"
+  },
+  "plan": {
+    "id": "pan-8476",
+    "title": "Windows: \"Codex did not start\" gives no reason, and a real ChatGPT account was never tried",
+    "status": "proposed",
+    "uid": "7bd32c45-a605-48c1-9fa5-10a0a29ab3a1",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-01T23:21:13.036Z",
+    "updated": "2027-01-01T23:21:15.796Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8476",
+        "label": "PAN-8476",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "windows",
+      "conversations",
+      "codex"
+    ],
+    "narratives": {
+      "Problem": "When a coding tool ends before it is ready, the conversation card says only \"Codex did not start\" and \"Try again\". The cause is in dashboard.log at best: a readiness error such as \"exited before readiness\" names no cause, and the output of the program is lost, on Windows because its pane closes with it. In the installed Windows app 0.103.0 three causes stood behind the same line: an unreadable config.toml, a missing codex-app-server-host.js, and no sign-in in the home of the conversation.",
+      "Proposal": "Keep what the program wrote last, store it with the cause in the existing column spawn_error, and let one pure function turn that text into one plain sentence with what to do. The start wait carries the sentence, and the row carries the details, to every view. Overdeck checks its own config.toml and its own host program before it starts Codex. The clean-up after a failed start gets a process list on Windows. The trial in the packed Windows app proves the reason and the config with the real codex.exe.",
+      "NonGoals": "- No automatic repair of a user's own ~/.codex/config.toml\n- No change to work, review or planning agents, which have their own launch errors\n- No native Codex terminal on Windows\n- No new settings, flags or environment variables\n- No release"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "start-failure-reason",
+        "title": "A failed start keeps its cause and turns it into one sentence",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T23:21:13.036Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8476",
+          "files_scope": [
+            "src/lib/overdeck/start-failure.ts",
+            "src/lib/overdeck/__tests__/start-failure.test.ts",
+            "src/lib/launcher-generator.ts",
+            "src/lib/__tests__/launcher-generator.test.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/__tests__/conversation-runtime-start.test.ts",
+            "src/lib/overdeck/kept-start-driver.ts",
+            "src/lib/overdeck/start-readiness.ts",
+            "src/lib/overdeck/start-wait-registry.ts",
+            "src/lib/overdeck/__tests__/kept-start-driver.test.ts",
+            "src/lib/overdeck/__tests__/start-readiness.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/start-failure.test.ts src/lib/overdeck/__tests__/kept-start-driver.test.ts src/lib/overdeck/__tests__/conversation-runtime-start.test.ts src/lib/__tests__/launcher-generator.test.ts"
+          ],
+          "expected_outputs": [
+            "the four test files pass"
+          ],
+          "readiness": "ready",
+          "requiresInspection": false,
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-8476.md: A failed start keeps its cause and turns it into one sentence."
+        },
+        "items": [
+          {
+            "id": "start-failure-reason.ac1",
+            "title": "Given a Codex host whose file is missing, the card line says that a part of Overdeck is missing and to install Overdeck again, and the details hold the error of Node",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-failure-reason.ac2",
+            "title": "Given an unknown exit, the line says that the tool stopped before it was ready and the details return its last output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-failure-reason.ac3",
+            "title": "Given a start that failed, after a restart of Overdeck the wait returns the same line and details from spawn_error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-failure-reason.ac4",
+            "title": "Given output that holds an API key or a bearer token, the details show it redacted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-failure-reason.ac5",
+            "title": "Given a final cause, the driver starts the tool once and not three times; given another cause, it still tries three times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-failure-card",
+        "title": "The card shows the reason, what to do, and the details",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T23:21:13.036Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8476",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/StartWaitNotice.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/StartWaitNotice.test.tsx",
+            "src/dashboard/frontend/tests/pan-8169-kept-start.spec.ts",
+            "changelog.d/pan-8476.md",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/chat/__tests__/StartWaitNotice.test.tsx"
+          ],
+          "expected_outputs": [
+            "StartWaitNotice.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "requiresInspection": false,
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-8476.md: The card shows the reason, what to do, and the details."
+        },
+        "items": [
+          {
+            "id": "start-failure-card.ac1",
+            "title": "Given details, the card renders a \"Show details\" button that opens and closes the text; without details there is no such button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-failure-card.ac2",
+            "title": "Given a screen of 390 px and a long line in the details, the card shows a box that scrolls by itself, and the page does not scroll sideways",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-failure-card.ac3",
+            "title": "Given the command npm run lint:docs, it passes with the new text in docs/DASHBOARD-ARCHITECTURE.md and the entry changelog.d/pan-8476.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-start-checks",
+        "title": "Overdeck does not start Codex with a file that it cannot read",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T23:21:13.036Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8476",
+          "files_scope": [
+            "src/lib/runtimes/codex.ts",
+            "src/lib/runtimes/__tests__/codex.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/runtimes/__tests__/codex.test.ts"
+          ],
+          "expected_outputs": [
+            "codex.test.ts passes"
+          ],
+          "readiness": "ready",
+          "requiresInspection": false,
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-8476.md: Overdeck does not start Codex with a file that it cannot read."
+        },
+        "items": [
+          {
+            "id": "codex-start-checks.ac1",
+            "title": "Given any config.toml that initCodexHome writes for a home folder with a space, \"ö\", a quote and backslashes, the TOML parser reads back the same paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-start-checks.ac2",
+            "title": "Given a config text that does not parse, initCodexHome throws an error that names config.toml and starts nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "windows-process-cleanup",
+        "title": "The clean-up after a failed start works on Windows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T23:21:13.036Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8476",
+          "files_scope": [
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/conversation-processes.ts",
+            "src/lib/overdeck/__tests__/conversation-processes.test.ts",
+            "src/lib/windows/process-table.ts",
+            "src/lib/windows/__tests__/process-table.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/windows/__tests__/process-table.test.ts"
+          ],
+          "expected_outputs": [
+            "process-table.test.ts passes"
+          ],
+          "readiness": "ready",
+          "requiresInspection": false,
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/pan-8476.md: The clean-up after a failed start works on Windows."
+        },
+        "items": [
+          {
+            "id": "windows-process-cleanup.ac1",
+            "title": "Given a process whose recorded parent started after it, the parser returns no parent for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-process-cleanup.ac2",
+            "title": "Given the platform win32, readProcessTable calls PowerShell and returns rows, and it does not call ps",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-process-cleanup.ac3",
+            "title": "Given a launcher path with forward slashes, the conversation's own process is found and another conversation's is not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "windows-real-codex-trial",
+        "title": "The real Codex on a real Windows reads the file, and a real account was tried",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T23:21:13.036Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8476",
+          "files_scope": [
+            "scripts/windows/codex-conversation.mjs",
+            ".github/workflows/windows-conversation.yml",
+            "docs/WINDOWS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check scripts/windows/codex-conversation.mjs"
+          ],
+          "expected_outputs": [
+            "the job packed-app (Jörg Test, Codex) passes on the pull request"
+          ],
+          "readiness": "ready",
+          "requiresInspection": false,
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/pan-8476.md: The real Codex on a real Windows reads the file, and a real account was tried."
+        },
+        "items": [
+          {
+            "id": "windows-real-codex-trial.ac1",
+            "title": "The job with the real codex.exe passes for a user folder with a space and \"ö\", with the notify hook in config.toml",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-real-codex-trial.ac2",
+            "title": "Given a missing codex-app-server-host.js, the API returns the line that a part of Overdeck is missing, and Try again starts the conversation after the repair",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-real-codex-trial.ac3",
+            "title": "The log of the trial contains no \"spawn ps ENOENT\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-real-codex-trial.ac4",
+            "title": "docs/WINDOWS.md returns an honest row for each step with a real account: start, answer, stop and resume",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "start-failure-reason",
+        "to": "start-failure-card",
+        "type": "blocks"
+      },
+      {
+        "from": "start-failure-reason",
+        "to": "codex-start-checks",
+        "type": "blocks"
+      },
+      {
+        "from": "start-failure-reason",
+        "to": "windows-process-cleanup",
+        "type": "blocks"
+      },
+      {
+        "from": "start-failure-reason",
+        "to": "windows-real-codex-trial",
+        "type": "blocks"
+      },
+      {
+        "from": "windows-process-cleanup",
+        "to": "windows-real-codex-trial",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-start-checks",
+        "to": "windows-real-codex-trial",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One fact passes through all of it: the cause of a failed start, from the launcher to the card, and the Windows trial that proves it. Each part is small, and none is useful without the first.",
+      "expectedBehaviors": [
+        {
+          "id": "reason-shown",
+          "expected": "A failed start says why, with what the person can do",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It should be popping up an error or something (or better yet, it should be working!)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-failure-card",
+            "criterion": "start-failure-card.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-8476-windows-codex-did-not-start-gives-no-reason-and-a-real-chatgpt-account-was-never-tried.xbrief.json",
+      "promotionIntent": "manual"
+    }
+  }
+}

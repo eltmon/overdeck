@@ -51,6 +51,7 @@ const { readAttributedBody } = await import('../localchat-messages-db.js');
 const { forgetMessengerAccount, MessengerThreadStore } = await import('../messengers-door.js');
 const { makeApprovalGate } = await import('../../approval-gate.js');
 const { ChatFiles } = await import('../../chat-files.js');
+const { chatReactions } = await import('../../chat-reactions.js');
 const { ChatStatusLines } = await import('../../chat-status-line.js');
 
 const HERE = '11111111-1111-4111-8111-111111111111';
@@ -696,6 +697,18 @@ describe('the words', () => {
 
   it('writes no signs of Markdown', () => {
     expect(plainMessagesText('# Title\n**Done**: see [the log](https://example.com/a) and https://example.com')).toBe('Title\nDone: see the log (https://example.com/a) and https://example.com');
+  });
+});
+
+describe('the reactions on a message (PAN-8485)', () => {
+  it('do not exist in Messages, and the bot still gets what a person writes', async () => {
+    const register = vi.spyOn(chatReactions, 'register');
+    await ready('separate');
+    store(WITH_ADA, '@ops hello', { from: ADA });
+    await settled();
+    expect(turns()).toHaveLength(1);
+    expect(register).not.toHaveBeenCalled();
+    register.mockRestore();
   });
 });
 

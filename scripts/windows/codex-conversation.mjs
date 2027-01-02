@@ -6,7 +6,7 @@
  * Usage: node codex-conversation.mjs <Overdeck.exe> <output folder>
  *
  * The steps follow the user: get Codex with one button, sign in, write, let it run a command, answer its
- * question, stop, resume. `trial-kit.mjs` holds what the trial of Claude Code needs too.
+ * question, stop, resume, and one start that fails. `trial-kit.mjs` holds what the trial of Claude Code needs too.
  *
  * Overdeck writes the `config.toml` of a conversation new at each launch. So the workflow names the
  * address of the stand-in in the system's own file, `C:\ProgramData\OpenAI\Codex\config.toml`.
@@ -14,12 +14,12 @@
  * It does not prove that a real model asks with this tool, or that OpenAI accepts a sign-in.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, globSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, globSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import {
-  closeApp, conversation, DIALOG, followConversation, herdr, home, messages, name, nothingMissing, noToolWindow,
+  app, appLog, closeApp, conversation, DIALOG, followConversation, herdr, home, messages, name, nothingMissing, noToolWindow,
   ORIGIN, pidsOf, readHerdrPaneText, reply, request, row, say, signInWithoutWindow, startApp, step, toolsArrive, trial,
   until, waitsFor, watchWindows, windowsAsBefore, windowsOfApp, withoutPrograms,
 } from './trial-kit.mjs';
@@ -208,6 +208,17 @@ await trial(async () => {
     return choices.map(({ label }) => label).join(', ');
   });
 
+  await step('Codex reads the settings that Overdeck wrote, with the folder of this user in them', async () => {
+    const settings = readFileSync(join(codexHome(), 'config.toml'), 'utf8');
+    const notify = /^notify = (.*)$/m.exec(settings)?.[1];
+    if (!notify || !existsSync(JSON.parse(notify)[1])) throw new Error(`notify is ${notify}`);
+    // Codex goes on with its own defaults when it cannot read the file, and says so in one line.
+    const events = readFileSync(join(agentFolder(), 'appserver-events.jsonl'), 'utf8');
+    const complaint = events.split('\n').find((line) => /invalid configuration|error loading config/i.test(line));
+    if (complaint) throw new Error(complaint);
+    return notify;
+  });
+
   await step('a sign-in that Codex renews comes back to the file of the user', async () => {
     const copy = join(codexHome(), 'auth.json');
     for (const file of [copy, nativeAuth]) if (!lstatSync(file).isFile()) throw new Error(`${file} is no file of its own`);
@@ -245,6 +256,36 @@ await trial(async () => {
   await step('no tool opened a window', async () => noToolWindow());
   await step('CLIProxy is not on the disk, and the settings of Windows are as before', async () => windowsAsBefore());
   await step('no page and no log says that something is missing', nothingMissing);
+
+  await step('a start that fails says why, and Try again starts it after the repair', async () => {
+    const host = join(dirname(app), 'resources', 'dist', 'codex-app-server-host.js');
+    const find = async (wanted) => JSON.parse(await request('GET', '/api/conversations')).find((conv) => conv.name === wanted);
+    renameSync(host, `${host}.away`);
+    let failed;
+    try {
+      const { name: second } = JSON.parse(await request('POST', '/api/conversations', { message: 'after the repair', model: MODEL, harness: 'codex' }));
+      failed = await until('the reason of the failed start', 120_000, async () => {
+        const conv = await find(second);
+        return conv?.startWait?.state === 'failed' && conv;
+      });
+    } finally {
+      renameSync(`${host}.away`, host);
+    }
+    const { startWait, spawnError } = failed;
+    if (!startWait.line.includes('a part of Overdeck is missing') || !spawnError.includes('codex-app-server-host.js')) {
+      throw new Error(JSON.stringify({ startWait, spawnError }));
+    }
+    const action = (verb) => `/api/conversations/${encodeURIComponent(failed.name)}/${verb}`;
+    await request('POST', action('resume'), {}, 90_000);
+    await until('the answer in that conversation', 90_000, async () => (await request('GET', action('messages'))).includes('mock-reply:after the repair'));
+    await request('POST', action('stop'));
+    return startWait.line;
+  });
+
+  await step('each clean-up of leftover programs worked, and nothing asked for ps', async () => {
+    const line = readFileSync(appLog, 'utf8').split('\n').find((text) => /failed to cleanup runtime processes|spawn ps ENOENT/.test(text));
+    if (line) throw new Error(line);
+  });
 
   await step('Herdr and Codex live on after the app ends', async () => {
     windowsOfApp(DIALOG, { close: true });

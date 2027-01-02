@@ -79,6 +79,16 @@ describe('waitForConversationRuntimeReady — Claude Code exits before its promp
     await settled;
   });
 
+  it('hides a token that the cut to 500 characters goes through (PAN-8476)', async () => {
+    const token = `ghp_${'a1B2'.repeat(9)}`;
+    capturePane.mockResolvedValue([`token ${token} ${'x'.repeat(470)}`, CONVERSATION_SESSION_ENDED_MARKER].join('\n'));
+
+    const failure = waitForConversationRuntimeReady('conv-token', 'claude-code', 'spawn').catch((error: Error) => error.message);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await failure).toMatch(/Last output: .*x{470}$/);
+    expect(await failure).not.toContain('a1B2');
+  });
+
   it('reports the exit when the marker and a dialog ❯ share the capture', async () => {
     capturePane.mockResolvedValue([
       '❯ 1. Yes, I trust this folder',

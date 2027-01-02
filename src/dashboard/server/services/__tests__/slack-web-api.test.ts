@@ -161,6 +161,24 @@ describe('a line that is changed later (PAN-8249)', () => {
   });
 });
 
+describe('a reaction', () => {
+  const react = (): Promise<void> => client().react('T1', { channel: 'C1', ts: '1.2', name: 'eyes' });
+
+  it('is reactions.add on the message, and one that stands already is a success', async () => {
+    answer({ ok: true });
+    await react();
+    expect(sent[0]!.url).toBe('https://slack.com/api/reactions.add');
+    expect(json()).toEqual({ channel: 'C1', timestamp: '1.2', name: 'eyes' });
+    answer({ ok: false, error: 'already_reacted' });
+    await expect(react()).resolves.toBeUndefined();
+  });
+
+  it('says that a right is missing', async () => {
+    answer({ ok: false, error: 'missing_scope', needed: 'reactions:write' });
+    expect(await failure(react())).toMatchObject({ code: 'missing_scope' });
+  });
+});
+
 describe('direct messages', () => {
   const HEADLINE = 'PAN-1 asks for permission: Bash <now>.';
   const COMMAND = 'rm *.log && echo "_a_" <in';

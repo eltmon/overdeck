@@ -17,6 +17,7 @@
  *   long, because an answer stands behind it, and a Worker from before PAN-8484 may not answer.
  * - `file` loads one file of a message piece by piece (PAN-7891): the directory's socket takes no large frames.
  *
+ * - `react` puts 👀 or 👍 on a message of a person (PAN-8485). It makes one try.
  * - `postFile` brings one file in pieces and then posts the link to it as a message of its own (PAN-8250, PAN-8329). It waits when it is
  *   told to, until its `signal` stops it. A second try uploads the file again and posts it with the same id.
  *
@@ -110,6 +111,8 @@ export interface GoogleChatApi {
   postCard(installationId: string, to: GoogleChatTarget, post: GoogleChatCardPost, options?: GoogleChatCallOptions): Promise<string | null>;
   /** Replaces the whole card that was posted in `space` with the same `key` and `what`. */
   updateCard(installationId: string, space: string, post: GoogleChatCardPost, options?: GoogleChatCallOptions): Promise<void>;
+  /** Puts Overdeck's reaction on a message; `message` is Google's own id of it. */
+  react(installationId: string, space: string, message: string, mark: 'seen' | 'started'): Promise<void>;
   /** Deletes the text of one part that was posted in `space` with the same `key` and `what`. */
   deleteText(installationId: string, space: string, post: { readonly key: string; readonly what: string }): Promise<void>;
   /** The space of the person's direct messages with the app; null when they have none. */
@@ -223,6 +226,9 @@ export function createGoogleChatApi({
     },
     async deleteText(installationId, space, { key, what }) {
       await send<'delete'>(installationId, { op: 'delete', postId: postIdOf(key, what, 1), space }, DELETE_TIMEOUT_MS);
+    },
+    async react(installationId, space, message, mark) {
+      await send<'react'>(installationId, { op: 'react', space, message, mark });
     },
     async direct(installationId, person, { patienceMs = 0 } = {}) {
       return (await patiently(now() + patienceMs, () => send<'direct'>(installationId, { op: 'direct', person }))).space;

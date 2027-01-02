@@ -35,6 +35,7 @@ export const SLACK_BOT_SCOPES = [
   'groups:read',
   'files:read',
   'files:write',
+  'reactions:write',
 ] as const;
 export const SLACK_BOT_EVENTS = ['app_mention', 'message.im', 'message.channels', 'message.groups', 'message.mpim', 'app_uninstalled', 'tokens_revoked'] as const;
 /** Every Slack request is aborted after this long. */

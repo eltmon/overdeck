@@ -2,7 +2,7 @@
  * The Slack app's routes on the connect Worker (PRD PAN-6141 WI-8 to WI-10).
  *
  * Install (FR-6): `/i/slack/install` → account.overdeck.ai's owner check (PAN-6957, install-owner.ts)
- * → `/i/slack/owner` → Slack's `oauth/v2/authorize` with the twelve bot scopes → `/i/slack/callback`
+ * → `/i/slack/owner` → Slack's `oauth/v2/authorize` with the thirteen bot scopes → `/i/slack/callback`
  * (exchange, install). One single-use 15-minute state binds the steps: `<doId>.<nonce>`, the account
  * Durable Object's id and 32 hex of nonce. The account DO holds only the nonce's SHA-256, but the raw
  * state also travels to account.overdeck.ai. Every state call names `provider: 'slack'`, so a Linear

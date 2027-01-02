@@ -54,6 +54,7 @@ function fakes() {
     waitReady: vi.fn(async () => undefined),
     deliver: vi.fn(async () => ({ ok: true as const, method: 'tmux' as const })),
     stop: vi.fn(async () => undefined),
+    readOutput: vi.fn(async () => ''),
   };
 }
 
@@ -170,6 +171,23 @@ describe('startConversationRuntime (PAN-4223 WI-2)', () => {
     expect(deps.recordFailure).toHaveBeenCalledExactlyOnceWith('rt-start-own', 'never ready');
     expect(getConversationByName('rt-start-own')?.spawnError).toBeNull();
     expect(emitOnlyMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps what the tool wrote last, read before the runtime is torn down (PAN-8476)', async () => {
+    const conv = createConversation({ name: 'rt-start-why', tmuxSession: 'conv-rt-start-why', cwd: TEST_HOME, harness: 'opencode', workspaceId: null });
+    const order: string[] = [];
+    const result = await startConversationRuntime({
+      conv, tmuxSession: 'conv-rt-start-why', cwd: TEST_HOME, claudeSessionId: 'sess-why', model: 'opus', harness: 'opencode',
+      launchContext: { bareContext: false, skipClaudeMd: false }, message: 'hello',
+    }, {
+      ...fakes(),
+      waitReady: vi.fn(async () => { throw new Error('host exited before readiness.'); }),
+      readOutput: vi.fn(async () => { order.push('read'); return 'Error: Cannot find module'; }),
+      stop: vi.fn(async () => { order.push('stop'); }),
+    } as never);
+    expect(result).toEqual({ ok: false, error: 'host exited before readiness.\n\nError: Cannot find module' });
+    expect(getConversationByName('rt-start-why')?.spawnError).toBe('host exited before readiness.\n\nError: Cannot find module');
+    expect(order).toEqual(['read', 'stop']);
   });
 
   it('records an unsubmitted first message without marking the spawn failed (PAN-7006)', async () => {

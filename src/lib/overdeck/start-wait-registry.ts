@@ -32,5 +32,5 @@ export function readStartWait(
   const known = waits.get(conv.name);
   if (conv.awaitingStart !== AWAITING_START_FAILED) return known ?? NOT_CHECKED_YET;
   if (known?.state === 'failed') return known;
-  return conv.spawnError === UNCHECKED_DELIVERY ? uncheckedDeliveryWait() : startFailedWait(conv.harness);
+  return conv.spawnError === UNCHECKED_DELIVERY ? uncheckedDeliveryWait() : startFailedWait(conv.harness, conv.spawnError);
 }
