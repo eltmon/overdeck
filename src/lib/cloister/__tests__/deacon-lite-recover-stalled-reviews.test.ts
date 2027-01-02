@@ -1230,6 +1230,42 @@ describe('after a start in low-data mode (PAN-7396)', () => {
   });
 });
 
+describe('a ticket that is not known to be open (PAN-8523)', () => {
+  const tails = [
+    ['a stalled review.dispatched', [{ type: 'review.dispatched', minutesAgo: 30 }], () => mocks.recoverMissingConvoyReviewers],
+    ['a review.halted', [{ type: 'review.dispatched', minutesAgo: 60 }, { type: 'review.halted', minutesAgo: 30 }], () => mocks.requestReviewThroughRoute],
+  ] as const;
+
+  it.each(tails)('starts nothing for %s tail of a closed ticket, and logs it once', async (_name, entries, _door) => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    journal([...entries]);
+    mocks.askIssueState.mockResolvedValue('closed');
+
+    expect(await recoverStalledReviews(NOW)).toEqual([]);
+    expect(await recoverStalledReviews(NOW + MINUTE)).toEqual([]);
+
+    expect(mocks.recoverMissingConvoyReviewers).not.toHaveBeenCalled();
+    expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+    expect(readPipelineJournal(workspace)).toHaveLength(entries.length);
+    expect(log.mock.calls.filter(([line]) => String(line).includes('the ticket is closed'))).toHaveLength(1);
+  });
+
+  it.each(tails)('waits on %s tail while the tracker is silent, and recovers it once it answers', async (_name, entries, door) => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    journal([...entries]);
+    mocks.askIssueState.mockResolvedValue('unknown');
+
+    expect(await recoverStalledReviews(NOW)).toEqual([]);
+    expect(await recoverStalledReviews(NOW + MINUTE)).toEqual([]);
+    expect(door()).not.toHaveBeenCalled();
+    expect(log.mock.calls.filter(([line]) => String(line).includes('the next pass asks again'))).toHaveLength(1);
+
+    mocks.askIssueState.mockResolvedValue('open');
+    expect(await recoverStalledReviews(NOW + 2 * MINUTE)).toHaveLength(1);
+    expect(door()).toHaveBeenCalledTimes(1);
+  });
+});
+
 it("leaves the reviews of another dashboard's project alone (PAN-7850)", async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   journal([{ type: 'review.dispatched', minutesAgo: 60 }]);

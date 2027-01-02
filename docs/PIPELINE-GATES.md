@@ -5788,9 +5788,11 @@ the read, such as a Linear project with no key, counts as open, so that the
 review is not lost for good.
 
 `recoverStalledReviews` reads the journal and the issue pause gate
-(`getIssuePause`, see "Manual pause" above), with no GitHub call and no tracker
-call. It skips an issue that is paused, or whose pause state cannot be read,
-and logs the hold once. A `review.halted` last entry (the pause stopped the
+(`getIssuePause`, see "Manual pause" above). It makes no GitHub call for the
+review itself, and asks whether the ticket is open only right before it starts
+one ("Closed tickets" above): a closed ticket or a silent tracker starts nothing
+and is logged once per tail. It skips an issue that is paused, or whose pause
+state cannot be read, and logs the hold once. A `review.halted` last entry (the pause stopped the
 convoy) is never convoy recovery: the pause stopped the synthesis parent, so
 relaunching lanes against it would only strand them. While the issue is
 paused, or its pause state cannot be read, it holds. Once the pause is clear it
@@ -5964,6 +5966,8 @@ dispatched since its tail. Convoy lanes had the same hole. The routine reads eac
 - Its run is the current head's run, the issue is unpaused, the reviewer is not
   operator-held (`decideResumeGate`), and the journal has no verdict for the run
   and no `review.aborted` since the stamp.
+- Its ticket is open ("Closed tickets" above). A closed ticket or a silent
+  tracker leaves the reviewer alone, before the stall is journaled or escalated.
 
 The pane rules come from the liveness oracle. An indeterminate answer is never
 acted on. A pane blocked on a prompt (Herdr's `blocked` state) is

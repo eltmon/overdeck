@@ -35,7 +35,7 @@ import { reserveReviewRestart } from './review-budget.js';
 import { issueReviewConfig } from './review-settings.js';
 import { appendPipelineEntry, readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
 import { classifyReviewer, reviewerReportPaths, stallHistory } from './silent-reviewer-detect.js';
-import { heldAtStart } from '../network/start-hold.js';
+import { automaticStart } from './automatic-start.js';
 
 const SOURCE = 'deacon-lite';
 
@@ -252,7 +252,8 @@ async function recoverOne(
   if (!liveness.alive && history.stalledCount === 0) return null;
   if (liveness.alive && !verdict.silent) return null;
   const paneState = paneStateOf(liveness);
-  if (heldAtStart({ kind: 'review', id: issueId, label: `Review ${issueId}`, issueId }, dispatchedAtMs)) return null; // PAN-7396
+  // PAN-7396, PAN-8523: before the stall is journaled or escalated. A closed ticket or a silent tracker starts nothing.
+  if (await automaticStart(issueId, { kind: 'review', id: issueId, label: `Review ${issueId}`, issueId }, dispatchedAtMs) !== 'go') return null;
 
   actedThisTick.add(issueId);
   inFlightIssues.add(issueId);
