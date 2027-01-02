@@ -4408,7 +4408,6 @@
   overflow: hidden;
 }
 
-/* Harness section header is slightly indented vs the model section headers */
 /* ── Search bar ── */
 .pickerSearchWrapper {
   display: flex;
@@ -4583,7 +4582,6 @@
   pointer-events: none;
 }
 
-/* Thin rule separating harness section from model list inside the dropdown */
 /* "Pi" pill shown in the trigger button when Pi harness is active */
 .harnessIndicator {
   display: inline-flex;

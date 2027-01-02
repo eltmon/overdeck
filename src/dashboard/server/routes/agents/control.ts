@@ -262,7 +262,7 @@ export const getAgentCostRoute = HttpRouter.add(
 );
 
 // ─── Route: POST /api/agents/:id/delivery-method ─────────────────────────────
-// Updates the agent's delivery method (auto | channels | tmux) in state.json.
+// Updates the agent's delivery method (auto | tmux) in state.json.
 
 export function validateAgentDeliveryMethodOrigin(
   request: HttpServerRequest.HttpServerRequest,
