@@ -30,7 +30,6 @@ vi.mock('../../../lib/needsYouPassage', async () => {
 // PAN-6445: the mock exposes the streaming flag.
 
 vi.mock('../ChatMarkdown', () => ({
-  ChatMarkdownSettingsProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   ChatMarkdown: ({ text, cwd, issueId, isStreaming }: { text: string; cwd?: string; issueId?: string | null; isStreaming?: boolean }) => (
     <div data-testid="chat-markdown" data-cwd={cwd ?? ''} data-issue-id={issueId ?? ''} data-streaming={isStreaming ? 'true' : undefined}>{text}</div>
   ),

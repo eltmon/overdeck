@@ -13,8 +13,7 @@ import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isola
  * 403 and never renders past the home view. `npm run build` first — the
  * fixture serves the built frontend from `dist`.
  *
- * The three jev-specific routes are still stubbed via page.route, exactly as
- * experimental-channels-toggle.spec.ts stubs /api/settings, so each test
+ * The three jev-specific routes are still stubbed via page.route, so each test
  * controls its own fixture data without writing real config.yaml.
  */
 

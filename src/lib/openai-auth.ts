@@ -2,10 +2,11 @@
  * openai-auth.ts
  *
  * Reads Codex/ChatGPT local auth state and keeps the CLIProxy subscription
- * credential store in sync. Today OpenAI models run on Codex/ChatGPT
- * subscription auth, for Claude Code routed via CLIProxyAPI, because
- * api.openai.com does not expose an Anthropic-compatible /v1/messages endpoint.
- * An OpenAI API key works only with Prime Agent.
+ * credential store in sync. Claude Code runs OpenAI models only on the
+ * ChatGPT subscription, routed via CLIProxyAPI, because api.openai.com does not
+ * expose an Anthropic-compatible /v1/messages endpoint. An OpenAI API key works
+ * with Codex, Pi, Oh My Pi and Prime Agent; openai-route.ts decides which one a
+ * launch uses.
  */
 
 import { existsSync } from 'fs';
@@ -133,4 +134,10 @@ export async function getOpenAIAuthStatus(): Promise<OpenAIAuthStatus> {
   } catch { /* non-fatal — cliproxy bridge is best-effort */ }
 
   return buildStatus(raw, installed, bridgedFromCodex);
+}
+
+/** The API key in the user's Codex auth file, for `openAiRoute`; null when there is none. */
+export async function readCodexAuthApiKey(): Promise<string | null> {
+  const key = (await readCodexAuthAsync(getCodexAuthPath()))?.OPENAI_API_KEY;
+  return typeof key === 'string' && key.trim() ? key.trim() : null;
 }

@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import type { AgentDirectoryResponse, DashboardSnapshot, DirectoryEntry } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
-import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
+import { closeContextQuietly } from './fixtures/route-teardown.js';
 
 test.setTimeout(120_000);
 
@@ -98,12 +98,6 @@ async function installFixtures(page: Page, theme: 'light' | 'dark' = 'light'): P
     localStorage.setItem('overdeck:ui-mode', 'advanced');
     localStorage.setItem('overdeck.ui.theme', scheme as string);
   }, [cacheEntry, theme] as const);
-  await page.route('**/api/settings', async (route) => {
-    const fetched = await fetchForRoute(route, (response) => response.json());
-    if (!fetched) return;
-    const { response, body: json } = fetched;
-    await route.fulfill({ response, json: { ...json, experimental: { ...json.experimental, experimentalFeatures: true } } });
-  });
   await page.route('**/api/registered-projects', (route) =>
     route.fulfill({ json: [{ key: 'overdeck', name: 'Overdeck', path: '/srv/overdeck', linearTeam: 'PAN' }] }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));

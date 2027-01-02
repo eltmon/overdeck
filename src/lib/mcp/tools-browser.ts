@@ -168,7 +168,8 @@ const browserOpen = post(
     render: {
       type: 'string',
       enum: ['server'],
-      description: 'Open as a streamed tab even in the desktop app; use it for tools that answer browser_native_unsupported.',
+      description:
+        'Open as a streamed tab. In the desktop app your tabs are real app tabs, where PDF, the clipboard tools and JavaScript dialogs do not work: open a streamed tab for those, or when a tool answers browser_native_unsupported.',
     },
   },
 );

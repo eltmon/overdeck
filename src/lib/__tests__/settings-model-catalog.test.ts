@@ -131,7 +131,7 @@ const expectedPreviousCatalog = {
   // GPT-5.6 Sol and Terra need an API key, and Sol's promotional price has ended (PAN-8044).
   openai: previousCatalog.openai.map((model: { id: string; name: string; costPer1MTokens: number }) => {
     if (!/^gpt-5\.6-(sol|terra)/.test(model.id)) return model;
-    return { ...model, name: model.name.replace(' (', ', API key only ('), costPer1MTokens: model.id.includes('sol') ? 17.5 : model.costPer1MTokens };
+    return { ...model, name: model.name.replace(' (', ', API key, billed by use ('), costPer1MTokens: model.id.includes('sol') ? 17.5 : model.costPer1MTokens };
   }),
   meta: previousCatalog.meta.map((model: { id: string }) => (model.id === 'muse-spark-1.3' ? { ...model, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] } : model)),
   // The Kimi CLI now serves kimi-for-coding as K2.8 Preview (1M, low/high/max) and names the highspeed alias K2.7 Code Highspeed (PAN-4825).

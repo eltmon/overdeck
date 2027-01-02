@@ -272,6 +272,18 @@ describe('resolveHarness — PAN-1984 + explicit-pick refinement: provider defau
     expect(policyMocks.canUseModelWithAuth).toHaveBeenLastCalledWith('gpt-5.5', undefined);
   });
 
+  it('keeps the API key with deferReadiness for a model that no sign-in serves (PAN-8474)', async () => {
+    providerMocks.getProviderForModel.mockReturnValue({ name: 'openai' });
+    providerMocks.getBuiltInDefaultHarness.mockReturnValue('codex');
+    policyMocks.canUseHarness.mockReturnValue({ allowed: true });
+    const { getProviderAuthMode } = await import('../agents.js');
+    vi.mocked(getProviderAuthMode).mockResolvedValueOnce('api-key');
+
+    const { resolveHarness } = await import('../harness-resolve.js');
+    await expect(resolveHarness({ model: 'gpt-5.6-sol', deferReadiness: true })).resolves.toBe('codex');
+    expect(policyMocks.canUseModelWithAuth).toHaveBeenLastCalledWith('gpt-5.6-sol', 'api-key');
+  });
+
   it('throws when the provider default is claude-code but policy denies it for a kimi-code/* native id', async () => {
     // 2026-08-02 id-space rule: kimi-code/* ids exist only in the native kimi
     // CLI catalog. A role config pairing one with a claude-code provider

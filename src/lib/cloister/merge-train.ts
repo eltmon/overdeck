@@ -3,8 +3,8 @@
  *
  * Called once per merge from `postMergeLifecycle` (merge-agent.ts), which every
  * merge door reaches (PAN-4801), after a feature lands on main. The global
- * `merge_train.enabled` flag switches it on. It is off by default, and then this
- * does nothing. A project can only opt out (`merge_train: disabled`).
+ * `merge_train.enabled` flag switches it on. A new installation starts with it on
+ * (PAN-8474); without a stored value it is off, and then this does nothing. A project can only opt out (`merge_train: disabled`).
  *
  * The real git/spawn deps are lazy-loaded only when the flag is on, so importing
  * this module (and unit-testing the gating) stays light and never pulls in the
@@ -26,7 +26,7 @@ export interface RunMergeTrainOptions {
 
 /**
  * Run the merge-train reconciler for the issue that just merged. No-op (returns
- * `[]`) when the merge-train flag is off — the safe default. Respects per-project
+ * `[]`) when the merge-train flag is off, which is also its value when nothing is stored. Respects per-project
  * overrides in projects.yaml.
  */
 export async function runMergeTrainReconcile(

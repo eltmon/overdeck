@@ -326,7 +326,7 @@ it), because the figure is what the requests would have cost at API prices, not 
 
 The Claude Code hook decides the value from the session's environment when it records the event.
 A sweep that recovers events later cannot see that environment, so Claude transcripts it imports
-are `unknown`; Codex sessions are `codex:native`, and Pi sessions on the `openai-codex` provider
+are `unknown`; Codex sessions are `codex:native`, or `api` when the agent signs in with an OpenAI API key, and Pi sessions on the `openai-codex` provider
 are `codex:native`. Events recorded before this change have no value at all; the Usage page
 treats them as not recorded, which is different from `unknown`. Overdeck does not know which pool
 account served a pooled request, only that the pool did.
@@ -532,8 +532,7 @@ can resume; an agent token gets 403, and `pan cost resume` refuses inside an age
 ## Cost of delegated work
 
 Agents → **Delegations** (`/agents?view=log`) shows what each pair of caller and target cost, for example the work agent and
-the model it gives tests to. To use it, turn on Settings → Experimental → **Experimental features** and let an agent hand
-work to a worker once; [the log](/reference/agents-directory#delegations) records it by itself.
+the model it gives tests to. [The log](/reference/agents-directory#delegations) records every delegation by itself.
 
 - The cost of a delegation is the cost of its worker's model calls in the same ledger as everywhere else on this page. If one call has no price,
   the whole delegation has no known cost. It is left out of the sum, and the page says for how many the cost is known.

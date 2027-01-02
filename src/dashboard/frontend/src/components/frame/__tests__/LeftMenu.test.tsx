@@ -16,7 +16,6 @@ const onTabChange = vi.fn();
 function renderMenu() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['backend-health'], { version: '0.90.0' });
-  client.setQueryData(['settings', 'experimental-features'], false);
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider>

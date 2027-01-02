@@ -8,7 +8,6 @@ import { beginFirstAnswers, keepNeedsYouCount, NO_ISSUE_STATE_GAPS, useNeedsYouP
 import { LeftNav } from '../LeftNav';
 import { TooltipProvider } from '../../shared/Tooltip';
 import { MORE_GROUPS } from '../navGroups';
-import { isExperimentalTab } from '../../../lib/experimentalFeatures';
 import { rememberWorkUrl } from '../../../lib/work/workRoute';
 import { usePanesStore } from '../../../lib/panesStore';
 import { useWorkDockStore } from '../../dock/workDockStore';
@@ -28,9 +27,8 @@ let onTabChange: ReturnType<typeof vi.fn>;
 let onOpenProjectHome: ReturnType<typeof vi.fn>;
 let onOpenProjectDeck: ReturnType<typeof vi.fn>;
 
-function renderNav({ selectedProject = 'overdeck', experimental = false, activeTab = 'home' as Tab, open = true } = {}) {
+function renderNav({ selectedProject = 'overdeck', activeTab = 'home' as Tab, open = true } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  client.setQueryData(['settings', 'experimental-features'], experimental);
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
@@ -102,7 +100,7 @@ describe('LeftNav (PAN-5293 F-D11)', () => {
 
   // PAN-8038: one entry for Backlog and its parts.
   it.each(['backlog', 'orders'] as const)('the one entry Backlog is current on the %s tab; More has no Backlog', (activeTab) => {
-    renderNav({ activeTab, experimental: true });
+    renderNav({ activeTab });
     expect(screen.getAllByTestId('sidebar-backlog')).toHaveLength(1);
     expect(screen.getByTestId('sidebar-backlog')).toHaveAttribute('aria-current', 'page');
     expect(screen.queryByTestId('sidebar-orders')).not.toBeInTheDocument();
@@ -135,7 +133,7 @@ describe('LeftNav (PAN-5293 F-D11)', () => {
   });
 
   it.each([{ open: false }, { open: true }])('More lists every group with its items; Context and Skills sit under System; Agents changes tab (names shown: $open)', ({ open }) => {
-    renderNav({ experimental: true, open });
+    renderNav({ open });
     fireEvent.click(screen.getByTestId('left-nav-more'));
     for (const group of MORE_GROUPS) {
       const section = screen.getByTestId(`left-nav-group-${group.label}`);
@@ -158,27 +156,20 @@ describe('LeftNav (PAN-5293 F-D11)', () => {
   });
 
   // PAN-8036, PAN-8038: Merge is a view of Work and Backlog has its own entry.
-  it('Operations has only Agents and AutoPreso, and no heading without them', () => {
+  it('Operations has only Agents and AutoPreso', () => {
     expect(MORE_GROUPS.find((group) => group.label === 'Operations')!.items.map((item) => item.label)).toEqual(['Agents', 'AutoPreso']);
-    renderNav({ experimental: false });
-    fireEvent.click(screen.getByTestId('left-nav-more'));
-    expect(screen.queryByTestId('left-nav-group-Operations')).not.toBeInTheDocument();
-    expect(screen.queryByText('Operations')).not.toBeInTheDocument();
   });
 
-  it('hides experimental views unless the setting is on', () => {
-    const experimentalIds = MORE_GROUPS.flatMap((g) => g.items).map((i) => i.id).filter(isExperimentalTab);
-    expect(experimentalIds.length).toBeGreaterThan(0);
-
-    const view = renderNav({ experimental: false });
+  it('shows every More entry without reading settings', () => {
+    const read = vi.fn(async () => Response.json({ experimental: { experimentalFeatures: false } }));
+    vi.stubGlobal('fetch', read);
+    renderNav();
     fireEvent.click(screen.getByTestId('left-nav-more'));
-    for (const id of experimentalIds) expect(screen.queryByTestId(`sidebar-${id}`)).not.toBeInTheDocument();
-    expect(screen.getByTestId('sidebar-activity')).toBeInTheDocument();
-    view.unmount();
-
-    renderNav({ experimental: true });
-    fireEvent.click(screen.getByTestId('left-nav-more'));
-    for (const id of experimentalIds) expect(screen.getByTestId(`sidebar-${id}`)).toBeInTheDocument();
+    for (const id of ['agents', 'autopreso', 'resources', 'sessions', 'health', 'god-view', 'activity', 'deacon']) {
+      expect(screen.getByTestId(`sidebar-${id}`)).toBeInTheDocument();
+    }
+    expect(read).not.toHaveBeenCalledWith('/api/settings', expect.anything());
+    vi.unstubAllGlobals();
   });
 });
 
@@ -212,7 +203,7 @@ describe('LeftNav current-state (PAN-5335 WI-4)', () => {
   });
 
   it('only More is current on a plain More tab, and More is not current on settings', () => {
-    const view = renderNav({ activeTab: 'health', experimental: true });
+    const view = renderNav({ activeTab: 'health' });
     expect(screen.getByTestId('left-nav-project-home')).not.toHaveAttribute('aria-current');
     expect(screen.getByTestId('left-nav-more')).toHaveAttribute('aria-current', 'page');
     view.unmount();
@@ -222,7 +213,7 @@ describe('LeftNav current-state (PAN-5335 WI-4)', () => {
   });
 
   it('the More menu has no Command Deck item', () => {
-    renderNav({ experimental: true });
+    renderNav();
     fireEvent.click(screen.getByTestId('left-nav-more'));
     expect(screen.queryByTestId('sidebar-command-deck')).not.toBeInTheDocument();
     expect(MORE_GROUPS.flatMap((g) => g.items).some((item) => item.id === 'command-deck')).toBe(false);
@@ -370,7 +361,7 @@ describe('LeftNav Work item (PAN-6510 D-8)', () => {
   });
 
   it.each(['kanban', 'pipeline', 'awaiting-merge', 'metrics'] as Tab[])('is active on the %s work tab', (activeTab) => {
-    renderNav({ activeTab, experimental: true });
+    renderNav({ activeTab });
     expect(screen.getByTestId('sidebar-work').className).toContain('selected-row');
   });
 
@@ -392,7 +383,7 @@ describe('LeftNav Work item (PAN-6510 D-8)', () => {
   });
 
   it('no duplicate top-level work entries', () => {
-    renderNav({ experimental: true });
+    renderNav();
     fireEvent.click(screen.getByTestId('left-nav-more'));
     for (const id of ['sidebar-kanban', 'sidebar-pipeline', 'sidebar-metrics']) {
       expect(screen.queryByTestId(id)).not.toBeInTheDocument();

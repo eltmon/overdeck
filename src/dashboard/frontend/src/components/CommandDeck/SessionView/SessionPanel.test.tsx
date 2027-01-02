@@ -115,6 +115,13 @@ describe('SessionPanel', () => {
     expect(screen.getByText('Terminal')).toBeInTheDocument();
   });
 
+  it('offers no Channels delivery, and shows an agent stored with it as Auto (PAN-8474)', () => {
+    render(<SessionPanel session={makeSession({ deliveryMethod: 'channels' })} />);
+    const select = screen.getByLabelText('Message delivery method');
+    expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual(['Auto', 'Tmux', 'Supervisor']);
+    expect(select).toHaveValue('auto');
+  });
+
   it('mounts the canonical resume action even when session status is stale-running', () => {
     render(<SessionPanel issueId="MIN-865" session={makeSession({ status: 'running', presence: 'ended' })} />);
     expect(screen.getByTestId('session-resume-button')).toHaveTextContent('MIN-865');

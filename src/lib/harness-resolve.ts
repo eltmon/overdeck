@@ -1,5 +1,6 @@
 import { resolveCodexPolicyContext } from './codex/policy-context.js';
 import { canUseHarness, canUseModelWithAuth, googleHarnessRefusal } from './harness-policy.js';
+import { API_KEY_ONLY_OPENAI_MODELS } from './openai-auth-models.js';
 import {
   configuredHarnessBinaryPath,
   harnessBinaryName,
@@ -124,8 +125,10 @@ export async function resolveHarness(input: ResolveHarnessInput): Promise<Runtim
   }
 
   const resolvedAuthMode = await getProviderAuthModeForModel(input.model);
-  // An OpenAI model reads 'api-key' only while nobody is signed in to Codex, and a sign-in wins over the key.
-  const authMode = input.deferReadiness && provider === 'openai' && resolvedAuthMode === 'api-key' ? undefined : resolvedAuthMode;
+  // An OpenAI model reads 'api-key' while nobody is signed in to Codex, with or without a key. A start that can wait
+  // counts that as unknown, because a later sign-in wins over the key. For a model that needs a key no sign-in helps.
+  const signInCanChange = provider === 'openai' && resolvedAuthMode === 'api-key' && !API_KEY_ONLY_OPENAI_MODELS.has(input.model);
+  const authMode = input.deferReadiness && signInCanChange ? undefined : resolvedAuthMode;
   const modelDecision = canUseModelWithAuth(input.model, authMode);
   if (!modelDecision.allowed) {
     throw new HarnessResolutionError(modelDecision.reason ?? `Model ${input.model} is not allowed with the current auth mode`);

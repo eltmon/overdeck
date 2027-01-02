@@ -19,7 +19,6 @@ You need:
 - an [MCP server](/configuration/mcp#project-mcp-servers) of the vendor in one of these projects, with a web address and a key that can write;
 - [agent isolation](/configuration/agent-isolation) turned on, if you use workers. **While any vendor has an owner, no worker starts without it**, because such a worker could read the key on this computer. Only workers on Claude Code can be isolated, so workers on another
   harness do not start either, and a worker cannot use `--chrome`;
-- Settings → Experimental → **Experimental features** turned on, which shows the Agents page;
 - your own sign-in to the dashboard. An agent, the command line and a teammate cannot choose an owner.
 
 **Do other agents have to read there?** Create a second key at the vendor that can only read, and add it as a server of its own. Overdeck cannot check what a key can do. When you say that a key only reads, the vendor has to refuse every change with it.

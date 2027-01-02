@@ -128,6 +128,18 @@ describe('buildHarnessPolicyDecisions', () => {
     expect(decisions[ANTHROPIC_MODEL]?.codex).toEqual({ allowed: true });
   });
 
+  it('asks again for the OpenAI models that only one kind of sign-in serves (PAN-8474)', async () => {
+    // Signed in to ChatGPT, with an API key too: only GPT-5.6 Sol takes the key.
+    const resolver: Resolver = async (model) => (model === 'gpt-5.6-sol' ? 'api-key' : 'subscription');
+    const decisions = await buildHarnessPolicyDecisions([OPENAI_MODEL, 'gpt-5.6-sol', 'gpt-5.5'], resolver);
+    expect(decisions['gpt-5.6-sol']?.codex).toEqual({ allowed: true });
+    expect(decisions['gpt-5.6-sol']?.['claude-code']?.reason).toContain('Claude Code runs OpenAI models only with a ChatGPT subscription sign-in');
+    for (const model of [OPENAI_MODEL, 'gpt-5.5']) {
+      expect(decisions[model]?.codex).toEqual({ allowed: true });
+      expect(decisions[model]?.['claude-code']).toEqual({ allowed: true });
+    }
+  });
+
   it('ac4: produces the decision map without spawning a live Effect HTTP server', async () => {
     // The whole point of the extraction: this test runs without an Effect
     // Layer, an HTTP listener, or any dashboard process — it only depends on

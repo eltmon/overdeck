@@ -71,7 +71,6 @@ export interface HarnessBehavior {
   readonly contextLayerKind: HarnessContextLayerKind
   readonly feedKind: HarnessFeedKind
   readonly supportsPtySupervisor: boolean
-  readonly supportsChannelsBridge: boolean
   readonly supportsConversationStreaming: boolean
   readonly supportsPatchProjection: boolean
   readonly usesRpcFifo: boolean
@@ -107,7 +106,6 @@ export const CLAUDE_CODE_BEHAVIOR: HarnessBehavior = {
   contextLayerKind: "claude",
   feedKind: "claude_code",
   supportsPtySupervisor: true,
-  supportsChannelsBridge: true,
   supportsConversationStreaming: false,
   supportsPatchProjection: true,
   usesRpcFifo: false,
@@ -133,7 +131,6 @@ export const OHMYPI_BEHAVIOR: HarnessBehavior = {
   contextLayerKind: "pi",
   feedKind: "pi",
   supportsPtySupervisor: false,
-  supportsChannelsBridge: false,
   supportsConversationStreaming: true,
   supportsPatchProjection: false,
   usesRpcFifo: true,
@@ -181,7 +178,6 @@ export const CODEX_BEHAVIOR: HarnessBehavior = {
   contextLayerKind: "codex",
   feedKind: "codex",
   supportsPtySupervisor: true,
-  supportsChannelsBridge: false,
   supportsConversationStreaming: true,
   supportsPatchProjection: true,
   usesRpcFifo: false,
@@ -207,7 +203,6 @@ export const ACP_BEHAVIOR: HarnessBehavior = {
   contextLayerKind: "acp",
   feedKind: "acp",
   supportsPtySupervisor: false,
-  supportsChannelsBridge: false,
   supportsConversationStreaming: true,
   supportsPatchProjection: false,
   usesRpcFifo: false,
@@ -232,7 +227,6 @@ export const KIMI_CODE_BEHAVIOR: HarnessBehavior = {
   contextLayerKind: "kimi-code",
   feedKind: "kimi_code",
   supportsPtySupervisor: true,
-  supportsChannelsBridge: false,
   supportsConversationStreaming: true,
   supportsPatchProjection: false,
   usesRpcFifo: false,
@@ -286,7 +280,6 @@ export const MUSE_BEHAVIOR: HarnessBehavior = {
   contextLayerKind: "muse",
   feedKind: "muse",
   supportsPtySupervisor: true,
-  supportsChannelsBridge: false,
   supportsConversationStreaming: true,
   supportsPatchProjection: false,
   usesRpcFifo: false,
@@ -312,7 +305,6 @@ export const PRIME_AGENT_BEHAVIOR: HarnessBehavior = {
   contextLayerKind: "prime-agent",
   feedKind: "prime_agent",
   supportsPtySupervisor: false,
-  supportsChannelsBridge: false,
   supportsConversationStreaming: true,
   supportsPatchProjection: false,
   usesRpcFifo: false,

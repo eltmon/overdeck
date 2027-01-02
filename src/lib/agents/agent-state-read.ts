@@ -29,6 +29,7 @@ import { getOverdeckHome } from '../paths.js';
 import { createAgentStateChangeReader } from './agent-state-changes.js';
 import { normalizeAgentId } from './identity.js';
 import { isRole, type Role } from './role.js';
+import { storedDeliveryMethod } from './stored-delivery-method.js';
 
 /**
  * Why an agent transitioned to `stopped` (PAN-3324).
@@ -185,11 +186,11 @@ export interface AgentState {
    */
   terminalId?: string;
   /**
-   * Delivery method for agent messages. 'auto' tries supervisor, then channels,
-   * then tmux; explicit socket methods are strict (throw on failure); 'tmux'
+   * Delivery method for agent messages. 'auto' tries supervisor, then
+   * tmux; explicit socket methods are strict (throw on failure); 'tmux'
    * bypasses socket transports entirely.
    */
-  deliveryMethod?: 'auto' | 'supervisor' | 'channels' | 'tmux';
+  deliveryMethod?: 'auto' | 'supervisor' | 'tmux';
 
   /**
    * Short HEAD sha (8 chars) of the workspace at the moment this role run was
@@ -327,7 +328,7 @@ export function cleanAgentState(raw: AgentState): AgentState {
     backend: raw.backend,
     paneId: raw.paneId,
     terminalId: raw.terminalId,
-    deliveryMethod: raw.deliveryMethod,
+    deliveryMethod: storedDeliveryMethod(raw.deliveryMethod),
     reviewSubRole: raw.reviewSubRole,
     reviewRunId: raw.reviewRunId,
     reviewOutputPath: raw.reviewOutputPath,

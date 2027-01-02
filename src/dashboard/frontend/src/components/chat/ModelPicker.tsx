@@ -9,7 +9,7 @@
 
 import { useState, useRef, useEffect, useMemo, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Check, Lock, Search, LayoutGrid, AlertCircle } from 'lucide-react';
+import { ChevronDown, Lock, Search, LayoutGrid, AlertCircle } from 'lucide-react';
 import { EFFORT_LEVELS, compareEffort } from '@overdeck/contracts';
 import {
   FALLBACK_DEFAULT_CONVERSATION_MODEL,
@@ -26,7 +26,6 @@ import { gatewaysPending, onGatewayDiscoveryEnd, onModelCatalogChange, readAvail
 import { readSettings } from '../../lib/settingsRead';
 import { CostWarningBadge, costWarningLevel } from '../shared/costWarning';
 import {
-  HARNESS_OPTIONS,
   canUsePickerHarness,
   expandHarnessRows,
   formatCost,
@@ -151,10 +150,10 @@ export const FALLBACK_GROUPS: ModelGroup[] = [
       { id: 'gpt-6-luna', label: 'GPT-6 Luna (272K context)', provider: 'openai', costDisplay: formatCost(0.3), costPer1MTokens: 0.3, effortLevels: EFFORT_LEVELS },
       { id: 'gpt-6-astra-law', label: 'GPT-6 Astra for Law (272K context)', provider: 'openai', costDisplay: formatCost(30), costPer1MTokens: 30, effortLevels: EFFORT_LEVELS },
       { id: 'gpt-6-rosalind', label: 'GPT-6 Rosalind (272K context)', provider: 'openai', costDisplay: formatCost(45), costPer1MTokens: 45, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-5.6-sol', label: 'GPT-5.6 Sol, API key only (272K context)', provider: 'openai', costDisplay: formatCost(17.5), costPer1MTokens: 17.5, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-5.6-sol[372k]', label: 'GPT-5.6 Sol, API key only (372K context)', provider: 'openai', costDisplay: formatCost(17.5), costPer1MTokens: 17.5, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-5.6-terra', label: 'GPT-5.6 Terra, API key only (272K context)', provider: 'openai', costDisplay: formatCost(7), costPer1MTokens: 7, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-5.6-terra[372k]', label: 'GPT-5.6 Terra, API key only (372K context)', provider: 'openai', costDisplay: formatCost(7), costPer1MTokens: 7, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-5.6-sol', label: 'GPT-5.6 Sol, API key, billed by use (272K context)', provider: 'openai', costDisplay: formatCost(17.5), costPer1MTokens: 17.5, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-5.6-sol[372k]', label: 'GPT-5.6 Sol, API key, billed by use (372K context)', provider: 'openai', costDisplay: formatCost(17.5), costPer1MTokens: 17.5, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-5.6-terra', label: 'GPT-5.6 Terra, API key, billed by use (272K context)', provider: 'openai', costDisplay: formatCost(7), costPer1MTokens: 7, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-5.6-terra[372k]', label: 'GPT-5.6 Terra, API key, billed by use (372K context)', provider: 'openai', costDisplay: formatCost(7), costPer1MTokens: 7, effortLevels: EFFORT_LEVELS },
       { id: 'gpt-5.6-luna', label: 'GPT-5.6 Luna (272K context)', provider: 'openai', costDisplay: formatCost(0.7), costPer1MTokens: 0.7, effortLevels: EFFORT_LEVELS },
       { id: 'gpt-5.6-luna[372k]', label: 'GPT-5.6 Luna (372K context)', provider: 'openai', costDisplay: formatCost(0.7), costPer1MTokens: 0.7, effortLevels: EFFORT_LEVELS },
     ],
@@ -162,7 +161,6 @@ export const FALLBACK_GROUPS: ModelGroup[] = [
 ];
 
 const HARNESS_STORAGE_KEY = 'conv-composer-harness';
-const LIVE_HARNESS_SWITCH_WARNING = 'Experimental: converts the transcript to the new harness format. May lose fidelity; falls back to a fresh session on failure.';
 export const FALLBACK_DEFAULT_MODEL = FALLBACK_DEFAULT_CONVERSATION_MODEL;
 
 /** False until a real catalog has loaded; until then only the FALLBACK ids are known. */
@@ -302,7 +300,6 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
   const [providerHarnessesLoaded, setProviderHarnessesLoaded] = useState(false);
   /** True only once the available-models fetch actually returned a real catalog: gates antigravityRowMissing so neither the pre-fetch nor a failed-fetch FALLBACK_GROUPS state ever reads as "not served" (PAN-6468 D4). */
   const [modelsLoaded, setModelsLoaded] = useState(false);
-  const [showHarnessModelPermutations, setShowHarnessModelPermutations] = useState(false);
   const [search, setSearch] = useState('');
   const [providerFilter, setProviderFilter] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -364,7 +361,6 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
               provider_harnesses?: Partial<Record<string, Harness | ''>>;
               provider_default_harnesses?: Partial<Record<string, Harness>>;
             };
-            experimental?: { showHarnessModelPermutations?: boolean };
           } | null>,
         ]);
         if (mine !== newest) return;
@@ -382,7 +378,6 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
             if (isHarness(overrideHarness)) nextProviderHarnesses[provider] = overrideHarness;
           }
           setProviderHarnesses((prev) => ({ ...prev, ...nextProviderHarnesses }));
-          setShowHarnessModelPermutations(settingsRes.value.experimental?.showHarnessModelPermutations === true);
           setProviderHarnessesLoaded(true);
         }
         if (availRes.status === 'fulfilled') hasList = true;
@@ -558,7 +553,7 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
   const rowNamesOtherHarness = !followProviderDefault && harness !== undefined
     && selectedModel?.harness !== undefined && selectedModel.harness !== harness;
   const effectiveHarness = (rowNamesOtherHarness ? harness : selectedModel?.harness)
-    ?? (antigravityRowMissing ? 'antigravity' : showHarnessModelPermutations ? harness : selectedProviderHarness ?? harness);
+    ?? (antigravityRowMissing ? 'antigravity' : selectedProviderHarness ?? harness);
   const selectedWarning = costWarningLevel(selectedModel?.costPer1MTokens);
   const harnessIndicatorLabel = effectiveHarness ? HARNESS_INDICATOR_LABELS[effectiveHarness] : undefined;
 
@@ -573,14 +568,14 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
   }, [followProviderDefault, requiredHarness, harness, value, harnessPolicy, onHarnessChange]);
 
   useEffect(() => {
-    if (!followProviderDefault || !providerHarnessesLoaded || showHarnessModelPermutations) return;
+    if (!followProviderDefault || !providerHarnessesLoaded) return;
     if (antigravityRowMissing) return;
     // A harness-labeled row (e.g. "— Antigravity") is an explicit harness pick; the provider default must not revert it.
     if (selectedModel?.harness !== undefined) return;
     if (!selectedProviderHarness || selectedProviderHarness === harness || !onHarnessChange) return;
     onHarnessChange(selectedProviderHarness);
     saveStoredHarness(selectedProviderHarness);
-  }, [followProviderDefault, providerHarnessesLoaded, showHarnessModelPermutations, antigravityRowMissing, selectedModel?.harness, selectedProviderHarness, harness, onHarnessChange]);
+  }, [followProviderDefault, providerHarnessesLoaded, antigravityRowMissing, selectedModel?.harness, selectedProviderHarness, harness, onHarnessChange]);
 
   // Show provider sidebar when there are multiple AI providers
   const showProviderSidebar = groups.length > 1;
@@ -597,7 +592,7 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
     const nextHarness = model.harness ?? providerDefaultHarness(model.provider, providerHarnesses);
     const harnessControlled = harness !== undefined && onHarnessChange;
     const harnessDiffers = harnessControlled && harness !== nextHarness;
-    const applyHarness = harnessControlled && (model.harness !== undefined || (!showHarnessModelPermutations && harnessDiffers));
+    const applyHarness = harnessControlled && (model.harness !== undefined || harnessDiffers);
     if (applyHarness) {
       if (onComboChange) {
         onComboChange(model.id, model.effortLevels, nextHarness);
@@ -728,67 +723,6 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
 
           {/* Main panel */}
           <div className={styles.pickerMainPanel}>
-            {/* Harness section — pinned above search, always visible.
-                Allowed harnesses switch on click. Blocked harnesses (e.g.
-                ohmypi + Anthropic-on-subscription, PAN-2528) render with the
-                disabled attribute and an early-return in handleClick: no
-                onHarnessChange, no onComboChange, no onChange, no toast. The
-                decision reason still renders inline via harnessOptionNote so
-                the user sees why the option is unavailable. */}
-            {showHarnessModelPermutations && harness !== undefined && onHarnessChange && (
-              <>
-                <div className={`${styles.pickerGroupHeader} ${styles.pickerHarnessHeader}`}>Harness</div>
-                {HARNESS_OPTIONS.map((opt: { id: Harness; label: string; description: string }) => {
-                  const decision = canUsePickerHarness(opt.id, value, harnessPolicy);
-                  const isActive = harness === opt.id;
-                  const isBlocked = !decision.allowed;
-                  const isExperimentalLiveSwitch = liveConversation && !isActive;
-                  const title = isExperimentalLiveSwitch
-                    ? LIVE_HARNESS_SWITCH_WARNING
-                    : isBlocked ? decision.reason ?? opt.description : opt.description;
-                  const handleClick = () => {
-                    if (isActive) return;
-                    // PAN-2528: blocked harness options are inert — no auto-flip,
-                    // no toast, no parent callbacks. Reason is already shown
-                    // inline via harnessOptionNote below.
-                    if (isBlocked) return;
-                    onHarnessChange(opt.id);
-                  };
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      className={`${styles.harnessOption} ${isActive ? styles.harnessOptionActive : ''} ${isBlocked ? styles.harnessOptionLocked : ''}`}
-                      onClick={handleClick}
-                      disabled={isBlocked}
-                      title={title}
-                    >
-                      <span className={styles.harnessOptionIcon}>
-                        {isActive ? <Check size={11} /> : <HarnessLogo harness={opt.id} className={styles.harnessOptionLogo} />}
-                      </span>
-                      <span className={styles.harnessOptionBody}>
-                        <span className={styles.harnessOptionNameRow}>
-                          {isActive && <HarnessLogo harness={opt.id} className={styles.harnessOptionLogo} />}
-                          <span className={styles.harnessOptionName}>{opt.label}</span>
-                          {isExperimentalLiveSwitch && (
-                            <span className={styles.harnessOptionExperimental}>Experimental</span>
-                          )}
-                        </span>
-                        {opt.description && <span className={styles.harnessOptionDesc}>{opt.description}</span>}
-                        {isExperimentalLiveSwitch && (
-                          <span className={styles.harnessOptionDesc}>{LIVE_HARNESS_SWITCH_WARNING}</span>
-                        )}
-                        {isBlocked && decision.reason && (
-                          <span className={styles.harnessOptionNote}>{decision.reason}</span>
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
-                <div className={styles.pickerSectionDivider} />
-              </>
-            )}
-
             {/* Search bar */}
             <div className={styles.pickerSearchWrapper}>
               <Search size={11} className={styles.pickerSearchIcon} />
@@ -813,9 +747,7 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
                     )}
                     {group.models.map((model) => {
                       const lvl = costWarningLevel(model.costPer1MTokens);
-                      const modelHarness = model.harness ?? (showHarnessModelPermutations
-                        ? harness
-                        : providerDefaultHarness(model.provider, providerHarnesses));
+                      const modelHarness = model.harness ?? providerDefaultHarness(model.provider, providerHarnesses);
                       const decision = modelHarness
                         ? canUsePickerHarness(modelHarness, model.id, harnessPolicy)
                         : { allowed: true };

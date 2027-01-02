@@ -684,10 +684,6 @@ export async function buildAgentLaunchConfig(opts: {
   spawnMode?: 'resume';
   resumeSessionId?: string;
   isPlanning?: boolean;
-  /** Per-agent .mcp.json path for the experimental Channels bridge. */
-  channelsBridgeMcpConfig?: string;
-  /** MCP server name to load as a Channel; defaults to 'overdeck-bridge'. */
-  channelsBridgeServerName?: string;
   useSupervisor?: boolean;
   supervisorScriptPath?: string;
   /** Claude Code session id for fresh launches that need a known id before boot. */
@@ -764,7 +760,7 @@ export async function buildAgentLaunchConfig(opts: {
     ? await getOhmypiLauncherFields(opts.agentId, model, opts.effort, opts.harness)
     : {};
   const codexLauncherFields = behavior.usesCodexHome
-    ? getCodexLauncherFields(opts.agentId, model, opts.workspace, launchRole, opts.effort, await prepareCodexOverdeckMcp({ agentId: opts.agentId, agentKind: 'agent', role: launchRole, harness: opts.harness ?? 'claude-code', cwd: opts.workspace }))
+    ? await getCodexLauncherFields(opts.agentId, model, opts.workspace, launchRole, opts.effort, await prepareCodexOverdeckMcp({ agentId: opts.agentId, agentKind: 'agent', role: launchRole, harness: opts.harness ?? 'claude-code', cwd: opts.workspace }))
     : {};
   const museLauncherFields = opts.harness === 'muse' ? await getMuseLauncherFields({
     agentId: opts.agentId, model, workspace: opts.workspace, role: launchRole, effort: opts.effort,
@@ -887,12 +883,6 @@ export async function buildAgentLaunchConfig(opts: {
     ...museLauncherFields,
     ...(primeLaunch?.fields ?? {}),
     ...overdeckMcp,
-    ...(opts.channelsBridgeMcpConfig
-      ? {
-          channelsBridgeMcpConfig: opts.channelsBridgeMcpConfig,
-          channelsBridgeServerName: opts.channelsBridgeServerName ?? 'overdeck-bridge',
-        }
-      : {}),
   });
 
   return { launcherContent, providerEnv };

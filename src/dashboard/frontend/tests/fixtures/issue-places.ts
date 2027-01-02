@@ -244,12 +244,6 @@ export async function seedIssuePlaces(page: Page, { mode = 'advanced', leftColum
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await pollStatusRoutes(page);
   await pollNeedsYouRoutes(page);
-  // Resources is an experimental page.
-  await page.route('**/api/settings', async (route) => {
-    if (route.request().method() !== 'GET') return route.fallback();
-    const response = await route.fetch();
-    return route.fulfill({ response, json: { ...await response.json() as object, experimental: { experimentalFeatures: true } } });
-  });
   const answers: ReadonlyArray<readonly [string | RegExp, unknown]> = [
     ['**/api/registered-projects', [PROJECT]],
     ['**/api/prerequisites*', { platform: 'linux', allRequiredFound: true, checks: [] }],

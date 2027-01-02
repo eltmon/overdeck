@@ -3,6 +3,8 @@
  * applies only to new installations; this module decides, once per Overdeck
  * home, whether an existing installation keeps resolving 'bypass' by writing
  * it explicitly into config.yaml. See PRD .pan/drafts/PAN-5151.md WI-1.
+ * The marker of a new installation also says that the merge train starts on
+ * (PAN-8474, `overdeck/merge-train-default.ts`); older markers lack that field.
  */
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, stat } from 'node:fs/promises';
@@ -27,6 +29,11 @@ export interface ClaudePermissionPinResult {
   notice?: string;
 }
 
+/** The file that records the decision for this Overdeck home. */
+export function claudePermissionPinMarkerPath(home: string): string {
+  return join(home, '.claude-permission-mode-pin.json');
+}
+
 /** Never throws. Decides once per Overdeck home (marker), see PRD PAN-5151. */
 export async function pinClaudePermissionModeOnce(
   opts: { overdeckHome?: string } = {},
@@ -35,7 +42,7 @@ export async function pinClaudePermissionModeOnce(
     return { outcome: 'skipped-test-runner' };
   }
   const home = opts.overdeckHome ?? OVERDECK_HOME;
-  const marker = join(home, '.claude-permission-mode-pin.json');
+  const marker = claudePermissionPinMarkerPath(home);
   const lockPath = join(home, '.claude-permission-mode-pin.lock');
   const yamlPath = join(home, 'config.yaml');
   const tomlPath = join(home, 'config.toml');
@@ -129,6 +136,7 @@ async function markerExists(marker: string): Promise<boolean> {
 
 async function writeMarker(marker: string, outcome: ClaudePermissionPinOutcome, replacedValue?: unknown): Promise<void> {
   const record: Record<string, unknown> = { decidedAt: new Date().toISOString(), outcome };
+  if (outcome === 'new-install') record.mergeTrain = 'on';
   if (replacedValue !== undefined) record.replacedValue = replacedValue;
   await writeFileAtomic(marker, `${JSON.stringify(record)}\n`, 0o600);
 }

@@ -9,7 +9,6 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
-import { fetchForRoute } from './fixtures/route-teardown.js';
 
 const AGENT = 'agents.example.com/research';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -41,17 +40,11 @@ test.beforeAll(async () => {
   seed(2, { outcome: null, endedAt: null }, { state: 'running', lastSeq: 0, unreachableSince: new Date().toISOString() });
 });
 test.afterAll(async () => { await dashboard?.stop(); });
-// A fresh home opens in Simple mode and hides the experimental pages; Agents is one of them.
+// A fresh home opens in Simple mode.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('overdeck:ui-mode', 'advanced');
     localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
-  });
-  await page.route('**/api/settings', async (route) => {
-    if (route.request().method() !== 'GET') return route.fallback();
-    const fetched = await fetchForRoute(route, (response) => response.json() as Promise<object>);
-    if (!fetched) return;
-    await route.fulfill({ response: fetched.response, json: { ...fetched.body, experimental: { experimentalFeatures: true } } });
   });
 });
 test.afterEach(async ({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));

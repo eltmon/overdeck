@@ -10,7 +10,6 @@ import type { SharedJoin } from '../useSharedJoin';
 
 // PAN-4971 WI-2: copied from SharedConversationView.test.tsx — rendering the real view needs these.
 vi.mock('../../ChatMarkdown', () => ({
-  ChatMarkdownSettingsProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   ChatMarkdown: ({ text }: { text: string }) => <div data-testid="chat-markdown">{text}</div>,
 }));
 

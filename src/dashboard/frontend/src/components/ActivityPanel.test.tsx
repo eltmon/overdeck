@@ -474,8 +474,8 @@ describe('Activity Diagnostics (PAN-6732)', () => {
     expect(screen.queryByRole('tab')).toBeNull();
   });
 
-  it('offers Diagnostics and its three tabs with experimental features off', async () => {
-    renderPanel(jsonFetch({ '/api/settings': { experimental: { experimentalFeatures: false } } }), 'feed');
+  it('offers Diagnostics and its three tabs', async () => {
+    renderPanel(undefined, 'feed');
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     fireEvent.click(screen.getByRole('button', { name: 'Diagnostics' }));

@@ -27,7 +27,6 @@ for (const width of [1280, 785, 390, 320]) {
       const { response, body: settings } = fetched;
       settings.models.default_conversation_model = 'gpt-6-astra';
       settings.models.provider_harnesses = { ...settings.models.provider_harnesses, openai: 'codex' };
-      settings.experimental = { ...settings.experimental, showHarnessModelPermutations: false };
       await route.fulfill({ response, json: settings });
     });
     await page.route('**/api/conversations', async (route) => {

@@ -69,7 +69,7 @@ vi.mock('./components/KanbanBoard', () => ({
     <button onClick={() => onSelectIssue?.('PAN-123')}>Open issue</button>
   ),
 }));
-vi.mock('./components/Agents/FleetAgentsView', () => ({ FleetAgentsView: () => null }));
+vi.mock('./components/Agents/FleetAgentsView', () => ({ FleetAgentsView: () => <div data-testid="agents-page" /> }));
 vi.mock('./components/HealthDashboard', () => ({ HealthDashboard: () => null }));
 vi.mock('./components/SkillsList', () => ({ SkillsList: () => null }));
 vi.mock('./components/ActivityPanel', () => ({
@@ -93,7 +93,7 @@ vi.mock('./components/ChannelPermissionDialog', () => ({
 }));
 vi.mock('./components/EventRouter', () => ({ EventRouter: () => null }));
 vi.mock('./components/MetricsSummaryRow', () => ({ MetricsSummaryRow: () => null }));
-vi.mock('./components/MetricsPage', () => ({ MetricsPage: () => null }));
+vi.mock('./components/MetricsPage', () => ({ MetricsPage: () => <div data-testid="analytics-page" /> }));
 vi.mock('./components/Settings/SettingsPage', () => ({ SettingsPage: () => null }));
 vi.mock('./components/sessionFeed/SessionFeedSidebar', () => ({
   SessionFeedSidebar: ({ onClose }: { onClose: () => void }) => (
@@ -113,7 +113,7 @@ vi.mock('./components/CommandPalette', () => ({
   </div> : null),
 }));
 vi.mock('./components/ResourcesPanel', () => ({ ResourcesPanel: () => null }));
-vi.mock('./components/GodView', () => ({ GodViewPage: () => null }));
+vi.mock('./components/GodView', () => ({ GodViewPage: () => <div data-testid="god-view-page" /> }));
 vi.mock('./components/context/ContextPage', () => ({ ContextPage: () => <div data-testid="context-page" /> }));
 // PAN-5293: the left column opens things through the deck navigation door.
 vi.mock('./components/frame/LeftColumn', async () => {
@@ -848,27 +848,26 @@ describe('App primary routing', () => {
     await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-999', '/work/list', '/issues/PAN-999'));
   });
 
-  it('redirects direct experimental routes to Home when experimental features are off', async () => {
-    window.history.replaceState(null, '', '/agents');
-    renderApp();
-
-    await waitFor(() => expect(window.location.pathname).toBe('/'));
-    expect(screen.getByTestId('home-page')).toBeInTheDocument();
-  });
-
-  // PAN-6510 (D-7): Analytics is a Work view; Work shows its own unavailable panel.
-  it('keeps /work/analytics while experimental features are off but still bounces agents', async () => {
-    window.history.replaceState(null, '', '/agents');
-    renderApp();
-    await waitFor(() => expect(window.location.pathname).toBe('/'));
-
-    act(() => {
-      window.history.pushState(null, '', '/work/analytics?project=a&q=x');
-      window.dispatchEvent(new PopStateEvent('popstate'));
+  // PAN-8474: no setting hides a view, so neither a failed read nor an old value sends anybody to Home.
+  describe.each([
+    ['the settings request fails', () => Response.json({ error: 'down' }, { status: 500 })],
+    ['an old config has experimentalFeatures: false', () => Response.json({ experimental: { experimentalFeatures: false } })],
+  ])('when %s', (_case, settings) => {
+    it.each([
+      ['/agents', 'agents-page'],
+      ['/god-view', 'god-view-page'],
+      ['/work/analytics?project=a&q=x', 'analytics-page'],
+    ])('%s opens its view and not Home', async (path, testId) => {
+      const answer = globalThis.fetch;
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => (
+        String(input) === '/api/settings' ? settings() : answer(input, init))));
+      window.history.replaceState(null, '', path);
+      renderApp();
+      expect(await screen.findByTestId(testId)).toBeInTheDocument();
+      await act(async () => {});
+      expect(screen.queryByTestId('home-page')).not.toBeInTheDocument();
+      expect(`${window.location.pathname}${window.location.search}`).toBe(path);
     });
-    await act(async () => {});
-
-    expect(`${window.location.pathname}${window.location.search}`).toBe('/work/analytics?project=a&q=x');
   });
 });
 

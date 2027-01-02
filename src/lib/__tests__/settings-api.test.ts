@@ -139,7 +139,6 @@ function baseConfig(overrides: Record<string, unknown> = {}) {
         rollupPendingThreshold: 4,
         sidebarRefreshIntervalMs: 10000,
       },
-      experimental: { experimentalFeatures: false, claudeCodeChannels: false, claudeCodeChannelsMcp: false, streamdownRenderer: false, showHarnessModelPermutations: false },
       rtk: { enabled: false },
       claude: { permissionMode: 'auto' },
       tts: {
@@ -215,22 +214,6 @@ describe('loadSettingsApi', () => {
       rich_compaction: true,
       title_model: 'claude-haiku-4-5',
     });
-  });
-
-  it('loads streamdown renderer experimental flag with default false', async () => {
-    const { loadSettingsApi } = await import('../settings-api.js');
-
-    expect(loadSettingsApi().experimental?.streamdownRenderer).toBe(false);
-    expect(loadSettingsApi().experimental?.showHarnessModelPermutations).toBe(false);
-    expect(loadSettingsApi().experimental?.experimentalFeatures).toBe(false);
-
-    mockLoadConfig.mockReturnValue(baseConfig({
-      experimental: { experimentalFeatures: true, claudeCodeChannels: false, claudeCodeChannelsMcp: false, streamdownRenderer: true, showHarnessModelPermutations: true },
-    }));
-
-    expect(loadSettingsApi().experimental?.streamdownRenderer).toBe(true);
-    expect(loadSettingsApi().experimental?.showHarnessModelPermutations).toBe(true);
-    expect(loadSettingsApi().experimental?.experimentalFeatures).toBe(true);
   });
 
   it('resolves ui.theme, defaulting to broadsheet when unset (PAN-3410)', async () => {
@@ -676,25 +659,36 @@ describe('saveSettingsApi', () => {
     expect(loadSettingsApi().roles?.review?.sub?.security?.model).toBe('parent');
   });
 
-  it('round-trips streamdown renderer experimental flag', async () => {
+  const OLD_SWITCHES = {
+    experimentalFeatures: false, claudeCodeChannels: true, claudeCodeChannelsMcp: true, streamdownRenderer: true, showHarnessModelPermutations: true,
+  };
+
+  it('a config with the five old keys loads, and a save drops them (PAN-8474)', async () => {
+    const actual = await vi.importActual<typeof import('../config-yaml.js')>('../config-yaml.js');
+    const { config: merged } = actual.mergeConfigs({ experimental: OLD_SWITCHES, ui: { theme: 'ledger' } } as never);
+    expect(merged).not.toHaveProperty('experimental');
+    expect(merged.ui.theme).toBe('ledger');
+    mockReadFile.mockResolvedValue(`experimental:\n${Object.entries(OLD_SWITCHES).map(([key, value]) => `  ${key}: ${value}\n`).join('')}agents:\n  rtk:\n    enabled: true\n`);
     const { loadSettingsApi, saveSettingsApi } = await import('../settings-api.js');
     const settings = loadSettingsApi();
+    expect(settings).not.toHaveProperty('experimental');
 
-    await saveSettingsApi({
-      ...settings,
-      experimental: {
-        ...settings.experimental,
-        experimentalFeatures: true,
-        streamdownRenderer: true,
-        showHarnessModelPermutations: true,
-      },
-    });
+    await saveSettingsApi(settings);
 
     const written = String(mockWriteFile.mock.calls[0]?.[1]);
-    expect(written).toContain('experimental:');
-    expect(written).toContain('experimentalFeatures: true');
-    expect(written).toContain('streamdownRenderer: true');
-    expect(written).toContain('showHarnessModelPermutations: true');
+    expect(written).not.toContain('experimental');
+    expect(written).not.toContain('claudeCodeChannels');
+    expect(written).toContain('rtk:');
+  });
+
+  it('a save request with an experimental block is accepted (PAN-8474)', async () => {
+    const { loadSettingsApi, saveSettingsApi, validateSettingsApi } = await import('../settings-api.js');
+    const request = { ...loadSettingsApi(), experimental: { ...OLD_SWITCHES, experimentalFeatures: 'not even a boolean' } };
+    expect(validateSettingsApi(request)).toMatchObject({ valid: true, errors: [] });
+
+    await saveSettingsApi(request);
+
+    expect(String(mockWriteFile.mock.calls[0]?.[1])).not.toContain('experimental');
   });
 
   it('persists conversation search settings', async () => {
@@ -1274,27 +1268,6 @@ describe('validateSettingsApi', () => {
 
     expect(result.valid).toBe(false);
     expect(result.errors).toContain('Unknown tts setting(s): daemonPort');
-  });
-
-  it('rejects invalid experimental flag types', async () => {
-    const { validateSettingsApi } = await import('../settings-api.js');
-    const result = validateSettingsApi({
-      ...validSettings,
-      experimental: {
-        claudeCodeChannels: 'yes',
-        claudeCodeChannelsMcp: 'yes',
-        experimentalFeatures: 'yes',
-        streamdownRenderer: 'yes',
-        showHarnessModelPermutations: 'yes',
-      } as never,
-    });
-
-    expect(result.valid).toBe(false);
-    expect(result.errors).toContain('experimental.claudeCodeChannels must be a boolean');
-    expect(result.errors).toContain('experimental.claudeCodeChannelsMcp must be a boolean');
-    expect(result.errors).toContain('experimental.experimentalFeatures must be a boolean');
-    expect(result.errors).toContain('experimental.streamdownRenderer must be a boolean');
-    expect(result.errors).toContain('experimental.showHarnessModelPermutations must be a boolean');
   });
 
   it('rejects invalid tts field types', async () => {

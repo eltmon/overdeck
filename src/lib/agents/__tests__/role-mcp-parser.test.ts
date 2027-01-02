@@ -86,9 +86,9 @@ describe('parseRoleMcpServers', () => {
     expect(roleSystemPromptInjection(rolePath)).not.toContain('--allowedTools');
   });
 
-  it('preserves role MCP servers across Codex home rewrites', () => {
-    const fields = getCodexLauncherFields('agent-test-mcp', 'gpt-5.6', tempDir, 'test');
-    getCodexLauncherFields('agent-test-mcp', 'gpt-5.6', tempDir, 'test');
+  it('preserves role MCP servers across Codex home rewrites', async () => {
+    const fields = await getCodexLauncherFields('agent-test-mcp', 'gpt-5.6', tempDir, 'test');
+    await getCodexLauncherFields('agent-test-mcp', 'gpt-5.6', tempDir, 'test');
 
     const config = readFileSync(join(fields.codexHome, 'config.toml'), 'utf8');
     expect(config).toContain('[mcp_servers.playwright]');
@@ -96,8 +96,8 @@ describe('parseRoleMcpServers', () => {
     expect(config).toContain('args = ["-y", "@playwright/mcp@0.0.78"]');
   });
 
-  it('merges a passed overdeck server map after the role servers (PAN-4933)', () => {
-    const fields = getCodexLauncherFields('agent-test-mcp-overdeck', 'gpt-5.6', tempDir, 'test', undefined, {
+  it('merges a passed overdeck server map after the role servers (PAN-4933)', async () => {
+    const fields = await getCodexLauncherFields('agent-test-mcp-overdeck', 'gpt-5.6', tempDir, 'test', undefined, {
       overdeck: { type: 'stdio', command: 'overdeck', args: ['mcp', 'serve'], defaultToolsApprovalMode: 'approve' },
     });
 
@@ -107,8 +107,8 @@ describe('parseRoleMcpServers', () => {
     expect(config).toContain('default_tools_approval_mode = "approve"');
   });
 
-  it('writes no MCP section for a role without declared servers', () => {
-    const fields = getCodexLauncherFields('agent-work-no-mcp', 'gpt-5.6', tempDir, 'work');
+  it('writes no MCP section for a role without declared servers', async () => {
+    const fields = await getCodexLauncherFields('agent-work-no-mcp', 'gpt-5.6', tempDir, 'work');
     const config = readFileSync(join(fields.codexHome, 'config.toml'), 'utf8');
 
     expect(config).not.toContain('[mcp_servers');

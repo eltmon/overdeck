@@ -26,10 +26,7 @@ const AGENTS = [
 async function openHealth(page: Page, baseUrl: string): Promise<void> {
   await page.route('**/api/health/agents', (route) => route.fulfill({ json: AGENTS }));
   await page.route('**/api/specialists/projects', (route) => route.fulfill({ json: [] }));
-  // Health is an experimental tab (App.tsx): with experimental features off, the page redirects
-  // to Home once /api/settings resolves, so a check that only waits for the heading can win a
-  // race against that redirect and silently measure Home instead.
-  await page.route('**/api/settings', (route) => route.fulfill({ json: { experimental: { experimentalFeatures: true } } }));
+  await page.route('**/api/settings', (route) => route.fulfill({ json: {} }));
   await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await page.goto(`${baseUrl}/health`, { waitUntil: 'domcontentloaded' });

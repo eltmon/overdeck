@@ -271,13 +271,6 @@ export const DEFAULT_CONFIG: NormalizedConfig = {
     theme: 'broadsheet',
     colorTheme: { light: null, dark: null },
   },
-  experimental: {
-    experimentalFeatures: false,
-    claudeCodeChannels: false,
-    claudeCodeChannelsMcp: false,
-    streamdownRenderer: false,
-    showHarnessModelPermutations: false,
-  },
   claude: {
     // 'auto' is the default for new installations (PAN-5151, 2026-11-11). Existing
     // installations were pinned to their previous 'bypass' default by

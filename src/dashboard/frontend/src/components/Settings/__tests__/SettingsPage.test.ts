@@ -82,11 +82,6 @@ const BACKGROUND_AI_SECTION_SOURCE = readFileSync(
   resolve(fileURLToPath(import.meta.url), '../../sections/BackgroundAiSection.tsx'),
   'utf8',
 );
-const EXPERIMENTAL_SECTION_SOURCE = readFileSync(
-  resolve(fileURLToPath(import.meta.url), '../../sections/ExperimentalSection.tsx'),
-  'utf8',
-);
-
 describe('SettingsPage role model routing panels', () => {
   it('renders WorkhorsePanel before RolesPanel and does not mount AgentCardsPanel', () => {
     const workhorseIndex = SETTINGS_PAGE_SOURCE.indexOf('<WorkhorsePanel />');
@@ -220,27 +215,6 @@ describe('SettingsPage role model routing panels', () => {
     expect(PROVIDER_MANAGEMENT_SECTION_SOURCE).toContain('provider_harnesses: nextProviderHarnesses');
   });
 
-  it('surfaces the RTK Bash compression toggle in experimental settings', () => {
-    expect(EXPERIMENTAL_SECTION_SOURCE).toContain('RTK Bash compression');
-    expect(EXPERIMENTAL_SECTION_SOURCE).toContain('aria-label="Enable RTK Bash compression"');
-    expect(EXPERIMENTAL_SECTION_SOURCE).toContain('data-testid="experimental-rtk-toggle"');
-    expect(EXPERIMENTAL_SECTION_SOURCE).toContain('handleRtkToggle(!formData.agents?.rtk?.enabled)');
-  });
-
-  it('surfaces the Streamdown renderer toggle in experimental settings', () => {
-    expect(EXPERIMENTAL_SECTION_SOURCE).toContain('Streamdown renderer');
-    expect(EXPERIMENTAL_SECTION_SOURCE).toContain('Render chat markdown with Streamdown — research preview');
-    expect(EXPERIMENTAL_SECTION_SOURCE).toContain('aria-label="Render chat markdown with Streamdown"');
-    expect(EXPERIMENTAL_SECTION_SOURCE).toContain('data-testid="experimental-streamdown-toggle"');
-    expect(EXPERIMENTAL_SECTION_SOURCE).toContain('handleStreamdownToggle(!formData.experimental?.streamdownRenderer)');
-  });
-
-  it('surfaces the harness/model permutations toggle in provider settings', () => {
-    expect(PROVIDER_MANAGEMENT_SECTION_SOURCE).toContain('Show all harness/model permutations');
-    expect(PROVIDER_MANAGEMENT_SECTION_SOURCE).toContain('data-testid="show-harness-model-permutations-toggle"');
-    expect(SETTINGS_PAGE_SOURCE).toContain('onHarnessModelPermutationsToggle={handleHarnessModelPermutationsToggle}');
-    expect(PROVIDER_MANAGEMENT_SECTION_SOURCE).toContain('onHarnessModelPermutationsToggle(!formData.experimental?.showHarnessModelPermutations)');
-  });
 });
 
 describe('MODELS_BY_PROVIDER', () => {

@@ -9,9 +9,12 @@
 // navigations, and the always-allowed permission set. Overdeck's own: every other
 // permission is asked of the server (P8 site permissions) and denied after 30 s, and
 // a linked execution host's partition proxies through this machine's P11 SOCKS port.
+// The server's address blocks sit on each session (partition-blocks.ts, PAN-8474).
 import { createHash } from "node:crypto";
 
 import type { DownloadItem, Session, WebContents } from "electron";
+
+import { installPartitionBlocks, type PartitionBlockRules } from "./partition-blocks.js";
 
 const PARTITION_PREFIX = "persist:overdeck-browser-";
 /** Ephemeral partitions omit persist: but keep a product prefix so the webview guard recognizes them. */
@@ -39,6 +42,8 @@ export interface NativePartition {
 export interface NativePartitionOptions {
   /** This machine's P11 SOCKS port for a linked execution host; null browses directly. */
   readonly proxy: { readonly socksPort: number } | null;
+  /** The server's address patterns for this partition; absent from an older server: none. */
+  readonly blockedUrls?: readonly string[];
 }
 
 /** The partition name for (profile, execution host), stable across runs (D-5). */
@@ -99,8 +104,8 @@ const originOf = (rawUrl: string | undefined): string | null => {
 };
 
 /** The session parts this module configures; a fake in tests. */
-export type NativeSession = Pick<Session, "setPermissionRequestHandler" | "setPermissionCheckHandler" | "setProxy" | "on"> & {
-  readonly webRequest: Pick<Session["webRequest"], "onBeforeSendHeaders">;
+export type NativeSession = Pick<Session, "setPermissionRequestHandler" | "setPermissionCheckHandler" | "setProxy" | "resolveHost" | "on"> & {
+  readonly webRequest: Pick<Session["webRequest"], "onBeforeRequest" | "onHeadersReceived" | "onBeforeSendHeaders">;
 };
 
 export interface BrowserSessionsDeps {
@@ -118,7 +123,7 @@ export interface BrowserSessionsDeps {
 }
 
 export interface BrowserSessions {
-  /** Creates (once) and configures the partition's session; returns its name for the `<webview>`. */
+  /** Creates (once) and configures the partition's session, replaces its address blocks; returns its name for the `<webview>`. */
   readonly prepare: (partition: NativePartition, options: NativePartitionOptions) => string;
   /** Whether `name` was minted here: the webview guard refuses any other partition. */
   readonly isMinted: (name: string) => boolean;
@@ -189,7 +194,12 @@ export function createBrowserSessions(deps: BrowserSessionsDeps): BrowserSession
       );
     });
 
+  /** Replaces the address blocks of each partition's session. */
+  const blocksByName = new Map<string, (rules: PartitionBlockRules) => void>();
+  const blockRules = (options: NativePartitionOptions): PartitionBlockRules => ({ patterns: options.blockedUrls ?? [], proxied: options.proxy !== null });
+
   const configure = (name: string, session: NativeSession, options: NativePartitionOptions) => {
+    blocksByName.set(name, installPartitionBlocks(session, blockRules(options)));
     session.setPermissionRequestHandler((webContents, permission, callback, details) => {
       const policy = permissionPolicy(permission);
       if (policy !== "ask") {
@@ -268,6 +278,7 @@ export function createBrowserSessions(deps: BrowserSessionsDeps): BrowserSession
         sessionsByName.set(name, session);
         configure(name, session, options);
       } else {
+        blocksByName.get(name)?.(blockRules(options));
         const session = sessionsByName.get(name);
         if (session) applyProxy(name, session, options.proxy);
       }

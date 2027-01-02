@@ -26,6 +26,9 @@
  *     `--proxy-bypass-list=<-loopback>` so loopback goes through the PAC too;
  *   - layer 2, per tab: `Network.setBlockedURLs` on the tab's CDP session
  *     (`applyTabBlocks`), which also sees trusted origins added after launch.
+ * A tab that the desktop app shows as a real page has no PAC. There the patterns of
+ * `partitionBlockPatterns` sit on the Electron session (apps/desktop/src/browser/partition-blocks.ts,
+ * PAN-8474), because layer 2 alone misses workers, service workers and WebSockets.
  * Named URLs (`browser_open`, `browser_navigate`) are also checked up front,
  * DNS included (`checkAgentUrl`).
  */
@@ -220,6 +223,14 @@ export function privateBlockPatterns(setting: PrivateNetworkSetting): string[] {
     );
   }
   return patterns;
+}
+
+/**
+ * The patterns a native tab's Electron session refuses (PAN-8474): like the server's Chromium, the
+ * hard blocks for every profile, and the private ones for the agents profile.
+ */
+export function partitionBlockPatterns(input: NavigationPolicyInput, profileId: string): string[] {
+  return [...hardBlockPatterns(input), ...(profileId === AGENT_BROWSER_PROFILE_ID ? privateBlockPatterns(input.privateNetwork) : [])];
 }
 
 /** The tab fields `applyTabBlocks` reads. */

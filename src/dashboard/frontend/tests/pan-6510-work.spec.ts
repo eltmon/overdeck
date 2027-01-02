@@ -51,19 +51,15 @@ function buildSnapshot(withIssues: boolean): DashboardSnapshot {
 
 async function installFixtures(
   page: Page,
-  opts: { withIssues?: boolean; experimental?: boolean; theme?: 'light' | 'dark' } = {},
+  opts: { withIssues?: boolean; theme?: 'light' | 'dark' } = {},
 ): Promise<void> {
-  const { withIssues = true, experimental = true, theme = 'light' } = opts;
+  const { withIssues = true, theme = 'light' } = opts;
   const cacheEntry = { data: buildSnapshot(withIssues), timestamp: new Date(NOW).toISOString() };
   await page.addInitScript(([entry, scheme]) => {
     localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(entry));
     localStorage.setItem('overdeck:ui-mode', 'advanced');
     localStorage.setItem('overdeck.ui.theme', scheme as string);
   }, [cacheEntry, theme] as const);
-  const settings = await (await page.request.get(`${dashboard.baseUrl}/api/settings`)).json();
-  await page.route('**/api/settings', (route) => route.fulfill({
-    json: { ...settings, experimental: { ...settings.experimental, experimentalFeatures: experimental } },
-  }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: REGISTERED_PROJECTS }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
@@ -167,18 +163,13 @@ test.describe('PAN-6510 Work destination', () => {
     }
   });
 
-  test('an empty Board shows its columns, and Analytics says it is unavailable when off', async ({ browser }) => {
+  test('an empty Board shows its columns and the Analytics tab', async ({ browser }) => {
     const { page, close } = await newPage(browser);
-    await installFixtures(page, { withIssues: false, experimental: false });
+    await installFixtures(page, { withIssues: false });
     await page.goto(`${dashboard.baseUrl}/work/board`);
     await expect(page.locator('[data-testid^="kanban-column-"]').first()).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('[data-testid^="issue-card-"]')).toHaveCount(0);
-    await expect(page.getByTestId('work-tab-analytics')).toHaveCount(0);
-
-    await page.goto(`${dashboard.baseUrl}/work/analytics?project=overdeck`);
-    await expect(page.getByTestId('work-analytics-unavailable')).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole('button', { name: 'Open Settings' })).toBeVisible();
-    expect(pathAndSearch(page)).toBe('/work/analytics?project=overdeck');
+    await expect(page.getByTestId('work-tab-analytics')).toBeVisible();
     await close();
   });
 });

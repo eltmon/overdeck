@@ -3,6 +3,7 @@ import { homedir } from 'os';
 import { join } from 'path';
 import { Data } from 'effect';
 import { decodeJwtPayload, getCliproxyAuthDir, getCliproxyLogPath } from './cliproxy.js';
+import { codexApiKey } from './openai-route.js';
 import type { CodexAuthFailure } from './conversations/codex-thread-status.js';
 
 /**
@@ -261,8 +262,11 @@ export async function checkCodexAuthStatus(options: CheckCodexAuthOptions = {}):
 export async function assertCodexNativeAuthForSpawn(
   harness: string | undefined,
   loadAuthFailures: () => Promise<readonly CodexAuthFailure[]>,
+  model?: string,
 ): Promise<void> {
   if (harness !== 'codex') return;
+  // PAN-8474: this launch writes the key into the agent's own Codex home and needs no sign-in.
+  if (await codexApiKey(model)) return;
   const native = await probeNativeCodexAuth();
   const reason =
     native.status === 'missing'

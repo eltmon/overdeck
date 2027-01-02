@@ -4,9 +4,6 @@
  * filters (project, search); the URL holds them (lib/work/workRoute.ts), so every view reads the
  * same project and query, and a filter is never active without the filter indicator saying so.
  *
- * Analytics stays an experimental view: with Experimental features off its tab is hidden and a
- * direct link shows an unavailable panel instead of bouncing to Home.
- *
  * Feedback (PAN-6522 D-19) shows only while at least one project has `feedback.enabled: true`; a
  * direct link while none has it shows `work-feedback-unavailable` with the projects.yaml snippet.
  * Its panel reads no store snapshot, so it is not wrapped in BootstrapGate.
@@ -24,7 +21,6 @@ import { WorkIssues } from '../components/work/WorkIssues';
 import { FEEDBACK_CONFIG_SNIPPET, useFeedbackEnabledProjects } from '../components/feedback/feedbackApi';
 import { KanbanSkeleton } from '../components/skeletons/KanbanSkeleton';
 import { PipelineSkeleton } from '../components/skeletons/PipelineSkeleton';
-import { fetchExperimentalFeaturesEnabled } from '../lib/experimentalFeatures';
 import { stillReading, useNeedsYouGaps } from '../lib/needsYouPush';
 import { useNeedsYouItems } from '../lib/selectors/needsYou';
 import { NO_READ_ON_MOUNT_AFTER_FAILURE, readAgainInterval } from '../lib/readAgain';
@@ -55,7 +51,6 @@ export interface WorkViewProps {
   onOpenIssue: (issueId: string) => void;
   /** The name of a project on the merge train opens that project. */
   onOpenProject: (deckKey: string) => void;
-  onOpenSettings: () => void;
   keyboardShortcutsDisabled?: boolean;
 }
 
@@ -91,19 +86,12 @@ export function WorkView({
   onSearchOpen,
   onOpenIssue,
   onOpenProject,
-  onOpenSettings,
   keyboardShortcutsDisabled = false,
 }: WorkViewProps) {
   const { project, query } = useWorkRoute();
   const drawerIssueId = useDashboardStore((state) => state.drawer.issueId);
   const needsItems = useNeedsYouItems();
   const needsReading = stillReading(useNeedsYouGaps());
-  const experimentalQuery = useQuery({
-    queryKey: ['settings', 'experimental-features'],
-    queryFn: fetchExperimentalFeaturesEnabled,
-    staleTime: 30_000,
-  });
-  const experimentalFeaturesEnabled = experimentalQuery.data === true;
   const filters = useWorkFilters();
   // It keeps the retries of the shared query. After them it asks again every 30 seconds, never because a layout mounts.
   const projectsQuery = useQuery({
@@ -121,9 +109,9 @@ export function WorkView({
 
   const feedbackEnabled = useFeedbackEnabledProjects();
   const feedbackProjects = feedbackEnabled.projects;
-  const visibleViews = WORK_VIEWS.filter((v) => (v !== 'analytics' || experimentalFeaturesEnabled) && (v !== 'feedback' || feedbackProjects.length > 0));
+  const visibleViews = WORK_VIEWS.filter((v) => v !== 'feedback' || feedbackProjects.length > 0);
   const viewIsVisible = visibleViews.includes(view);
-  // The roving tab stop: the selected tab, or the first tab while the view has no tab (Analytics off).
+  // The roving tab stop: the selected tab, or the first tab while the view has no tab (Feedback off).
   const tabStop = viewIsVisible ? view : visibleViews[0];
 
   const hiddenWaiting = !needsReading && (project || query)
@@ -229,22 +217,6 @@ export function WorkView({
         </div>
       );
     }
-  } else if (experimentalQuery.isPending) {
-    panel = <p data-testid="work-analytics-loading" className="px-[22px] py-4 text-[13px] text-muted-foreground">Loading…</p>;
-  } else if (!experimentalFeaturesEnabled) {
-    // Off, or the setting could not be read: an explicit unavailable panel, never a silent bounce.
-    panel = (
-      <div data-testid="work-analytics-unavailable" className="flex flex-col items-start gap-3 px-[22px] py-6 text-[13px] text-muted-foreground">
-        <p>Analytics is an experimental view. Turn on Experimental features in Settings to use it.</p>
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          className="rounded-[var(--radius-sm)] border border-border bg-card px-3 py-1.5 text-[12px] font-medium text-foreground hover:bg-accent"
-        >
-          Open Settings
-        </button>
-      </div>
-    );
   } else {
     panel = (
       <div className="h-full w-full overflow-auto">

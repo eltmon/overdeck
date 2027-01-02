@@ -143,7 +143,7 @@ Seven groups, one commit each (PAN-7805). Every version was at least 7 days old 
 | Page | `posthog-js` | 1.434.13 → 1.467.3 | sends no new key; two new ad click ids are taken out |
 | Page | `react-resizable-panels` | 4.13.3 → 4.27.7 | sizes are fractions of 1; saved layouts open with the same widths |
 | Page | `react-rnd` | 10.5.3 → 10.5.6 | has its own drag code, `react-draggable` is gone |
-| Page | `streamdown` | 2.5.0 → 2.8.3 | off by default; a number in a table no longer becomes a "[blocked]" link |
+| Page | `streamdown` | removed | it was off by default; the page shows markdown through `react-markdown` only (PAN-8474) |
 | Page | `fast-xml-parser` | 5.7.3 → 5.12.1 | faster; repairs two findings |
 | Page | `pdfjs-dist` | 6.4.299 → 6.5.438 | nothing: drawing in a worker stays off |
 | Page | `sql.js` | 1.15.0 → 1.17.0 | exact large whole numbers |
