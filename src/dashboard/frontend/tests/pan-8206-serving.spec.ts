@@ -6,7 +6,6 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
-import { fetchForRoute } from './fixtures/route-teardown.js';
 
 let dashboard: IsolatedDashboard;
 test.beforeAll(async () => {
@@ -22,12 +21,6 @@ test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
     localStorage.setItem('overdeck:ui-mode', 'advanced');
     localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
-  });
-  await context.route('**/api/settings', async (route) => {
-    if (route.request().method() !== 'GET') return route.fallback();
-    const fetched = await fetchForRoute(route, (response) => response.json() as Promise<object>);
-    if (!fetched) return;
-    await route.fulfill({ response: fetched.response, json: { ...fetched.body, experimental: { experimentalFeatures: true } } });
   });
 });
 test.afterEach(async ({ context }) => context.unrouteAll({ behavior: 'ignoreErrors' }));

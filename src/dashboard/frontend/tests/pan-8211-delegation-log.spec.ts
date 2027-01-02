@@ -9,7 +9,6 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
-import { fetchForRoute } from './fixtures/route-teardown.js';
 
 const HOUR = 3_600_000;
 let dashboard: IsolatedDashboard;
@@ -62,12 +61,6 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('overdeck:ui-mode', 'advanced');
     localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
-  });
-  await page.route('**/api/settings', async (route) => {
-    if (route.request().method() !== 'GET') return route.fallback();
-    const fetched = await fetchForRoute(route, (response) => response.json() as Promise<object>);
-    if (!fetched) return;
-    await route.fulfill({ response: fetched.response, json: { ...fetched.body, experimental: { experimentalFeatures: true } } });
   });
 });
 test.afterEach(async ({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));

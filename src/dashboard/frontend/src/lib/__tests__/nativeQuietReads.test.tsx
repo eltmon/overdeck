@@ -37,7 +37,6 @@ beforeEach(() => {
     const url = String(input);
     if (url.endsWith('/bookmarks')) return Response.json({ bookmarks: [] });
     if (url.startsWith('/api/diffs/refs')) return Response.json({ branches: [], tags: [], commits: [] });
-    if (url === '/api/settings') return Response.json({ experimental: {} });
     return Response.json({ files: [] });
   }));
 });

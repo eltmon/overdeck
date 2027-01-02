@@ -6,7 +6,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
 import { TAB_PATHS } from '../../src/App/routes.js';
-import { fetchForRoute } from './route-teardown.js';
 import { seedEmptySnapshot } from './snapshot-cache.js';
 import type { ThemePage } from './theme-pages.js';
 
@@ -58,12 +57,6 @@ export const tabPage = (tab: string, path: string): ThemePage => ({
       localStorage.setItem('overdeck:bots-hint-seen', '1');
     });
     await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
-    // Without this an experimental page sends the browser to Home.
-    await page.route('**/api/settings', async (route) => {
-      if (route.request().method() !== 'GET') return route.fallback();
-      const fetched = await fetchForRoute(route, (response) => response.json() as Promise<object>);
-      if (fetched) await route.fulfill({ response: fetched.response, json: { ...fetched.body, experimental: { experimentalFeatures: true } } });
-    });
     await SEEDS[tab]?.(page);
     await page.goto(`${baseUrl}${path}`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('main, [role="main"], #root > *').first()).toBeVisible({ timeout: 30_000 });

@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 import type { DashboardSnapshot } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
-import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
+import { closeContextQuietly } from './fixtures/route-teardown.js';
 
 test.setTimeout(120_000);
 
@@ -92,19 +92,6 @@ async function installFixtures(page: Page): Promise<void> {
     localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(entry));
   }, cacheEntry);
 
-  // God View is gated behind the experimental-features flag (App.tsx bounces
-  // any experimental tab to home once /api/settings resolves it as off); the
-  // isolated server's fresh temp home always starts with it off. Pass the
-  // real response through, just forcing the one flag this spec needs.
-  await page.route('**/api/settings', async (route) => {
-    const fetched = await fetchForRoute(route, (response) => response.json());
-    if (!fetched) return;
-    const { response, body: json } = fetched;
-    await route.fulfill({
-      response,
-      json: { ...json, experimental: { ...json.experimental, experimentalFeatures: true } },
-    });
-  });
   await page.route('**/api/parked', (route) => route.fulfill({ json: PARKED_PAYLOAD }));
   await page.route('**/api/costs/summary', (route) => route.fulfill({ json: {} }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));

@@ -654,9 +654,6 @@ export interface YamlConfig {
   /** Dashboard UI behavior (PAN-3331). */
   ui?: UiConfig;
 
-  /** Experimental, opt-in features. Each flag is research-preview and may be removed. */
-  experimental?: ExperimentalConfig;
-
   /**
    * Claude Code spawn behavior.
    *
@@ -716,34 +713,6 @@ export interface YamlConfig {
   harnesses?: HarnessesYamlConfig;
   display?: import('../currency/display-config.js').YamlDisplayConfig; // PAN-6010
   usage?: import('../plan-usage/config.js').YamlPlanUsageConfig; // PAN-6054
-}
-
-/**
- * Switches for features that are still tried out. Each is off until it is set.
- *
- * Flags here gate research-preview features that may break or be removed in future
- * releases. Code paths gated by these flags must always degrade silently to the
- * existing default behaviour when the flag is off.
- */
-export interface ExperimentalConfig {
-  /** Show experimental dashboard surfaces in navigation and direct routes. */
-  experimentalFeatures?: boolean;
-  /**
-   * Use Claude Code Channels (research-preview MCP capability) for prompt delivery
-   * to eligible work agents. When enabled, eligible agents receive prompts via a
-   * per-agent MCP bridge over a Unix socket; ineligible agents and all non-work
-   * delivery sites continue to use tmux send-keys. Default: false.
-   */
-  claudeCodeChannels?: boolean;
-  claudeCodeChannelsMcp?: boolean;
-  /** Render dashboard chat markdown with Streamdown instead of ReactMarkdown. */
-  streamdownRenderer?: boolean;
-  /**
-   * Show the advanced harness selector and all explicit harness/model choices in
-   * dashboard model pickers. Default false: pickers use each provider's default
-   * harness and hide the permutation matrix.
-   */
-  showHarnessModelPermutations?: boolean;
 }
 
 /**
@@ -1025,9 +994,6 @@ export interface NormalizedConfig {
   /** Dashboard UI behavior, normalised (always defined; null when unset). */
   ui: { openInEditorCommand: string | null; theme: DesignLanguage; colorTheme: { light: string | null; dark: string | null } };
 
-  /** Experimental flag values, normalised (always defined, never undefined). */
-  experimental: NormalizedExperimentalConfig;
-
   /** Permission-mode for spawned Claude Code agents. Always defined; defaults to 'auto'. */
   claude: {
     permissionMode: 'auto' | 'bypass';
@@ -1058,22 +1024,6 @@ export interface NormalizedConfig {
   /** Dashboard access settings (PAN-4435). */
   dashboard?: NormalizedDashboardConfig;
   harnesses: NormalizedHarnessesConfig;
-}
-
-/**
- * Normalized experimental flags — every flag has a concrete boolean value.
- */
-export interface NormalizedExperimentalConfig {
-  /** Whether experimental dashboard surfaces are visible. */
-  experimentalFeatures: boolean;
-  /** Whether Claude Code Channels prompt delivery is enabled for eligible work agents. */
-  claudeCodeChannels: boolean;
-  /** Whether legacy Claude Code Channels MCP wiring is enabled for new spawns. */
-  claudeCodeChannelsMcp: boolean;
-  /** Whether dashboard chat markdown renders through Streamdown. */
-  streamdownRenderer: boolean;
-  /** Whether model pickers expose explicit harness/model permutations. */
-  showHarnessModelPermutations: boolean;
 }
 
 /**

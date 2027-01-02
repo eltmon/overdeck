@@ -602,19 +602,6 @@ export function getProjectConfigPath(): string | null {
 }
 
 /**
- * Returns whether the experimental Claude Code Channels prompt-delivery flag
- * is enabled. Resolves via loadConfig() so the value reflects merged global,
- * project, and env-var sources at the moment of the call.
- */
-export function isClaudeCodeChannelsEnabled(): boolean {
-  return loadConfigSync().config.experimental.claudeCodeChannels;
-}
-
-export function isClaudeCodeChannelsMcpEnabled(): boolean {
-  return loadConfigSync().config.experimental.claudeCodeChannelsMcp;
-}
-
-/**
  * The `ui.open_in_editor_command` template (e.g. `cursor {path}`), or null when
  * unset. When it is set, the workspace band's "Editor" button runs it (PAN-3331);
  * without it the page offers the editor that it finds (PAN-8473).
