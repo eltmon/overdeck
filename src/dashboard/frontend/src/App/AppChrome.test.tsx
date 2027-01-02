@@ -111,7 +111,7 @@ describe('AppChrome top bar (PAN-5292)', () => {
     const banner = screen.getByRole('banner');
     expect(banner).toContainElement(screen.getByTestId('mock-tracker-banner'));
     for (const id of ['mock-crumb', 'mock-tts-control']) expect(banner).toContainElement(screen.getByTestId(id));
-    expect(within(banner).getByRole('link', { name: 'Version 0.102.0, open the changelog' })).toBeInTheDocument();
+    expect(within(banner).getByRole('link', { name: 'Version v0.102.0, open the changelog' })).toBeInTheDocument();
   });
 
   it('leads with the Overdeck brand, which opens Home (PAN-5293 F-D14)', () => {
@@ -126,7 +126,7 @@ describe('AppChrome top bar (PAN-5292)', () => {
 
   it('puts the version link directly after the brand, outside its button (PAN-7787)', () => {
     renderChrome();
-    const link = within(screen.getByTestId('topbar')).getByRole('link', { name: 'Version 0.102.0, open the changelog' });
+    const link = within(screen.getByTestId('topbar')).getByRole('link', { name: 'Version v0.102.0, open the changelog' });
     const brand = screen.getByTestId('topbar-brand');
     expect(brand.nextElementSibling).toBe(link);
     expect(brand).not.toContainElement(link);

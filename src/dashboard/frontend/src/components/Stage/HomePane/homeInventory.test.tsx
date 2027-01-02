@@ -158,7 +158,7 @@ const INVENTORY: ReadonlyArray<[key: string, check: (ctx: Ctx) => void | Promise
     await waitFor(() => expect(ctx.onNewConversation).toHaveBeenCalledWith('overdeck', undefined))
   }],
   ['options', (ctx) => {
-    click(ctx, 'New conversation options')
+    click(ctx, /^New conversation options, now /)
     const menu = within(screen.getByRole('dialog', { name: 'New conversation options' }))
     expect(menu.getByRole('menuitem', { name: 'New conversation with options…' })).toBeInTheDocument()
   }],

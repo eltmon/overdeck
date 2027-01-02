@@ -226,7 +226,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.locator('[data-book="2026-12-24-season"]')).toContainText('Botland');
       expect(await page.evaluate(pageProblems)).toEqual([]);
 
-      await page.getByLabel('Order book project').click();
+      await page.getByLabel('Order book project: All projects').click();
       const menu = page.getByRole('dialog', { name: 'Choose a project' });
       await expect(menu.getByRole('menuitem').first()).toContainText('All projects');
       await shoot(page, 'project-choice', (file) => testInfo.outputPath(file));

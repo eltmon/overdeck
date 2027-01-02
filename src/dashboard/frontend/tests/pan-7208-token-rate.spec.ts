@@ -76,7 +76,7 @@ async function open(page: Page, look: Look = { design: 'broadsheet', mode: 'dark
     ? route.fulfill({ json: CONVERSATIONS })
     : route.fallback()));
   await page.goto(`${dashboard.baseUrl}/`);
-  await expect(trigger(page)).toHaveAttribute('aria-label', '12 agents working, 47k tokens per minute', { timeout: 30_000 });
+  await expect(trigger(page)).toHaveAccessibleName('12 agents working, 47k tokens per minute', { timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready);
 }
 

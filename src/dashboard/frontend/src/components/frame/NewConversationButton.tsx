@@ -196,6 +196,7 @@ export function NewConversationControl({ projectKey, allProjects, menuOpen, vari
   }
 
   if (primary) {
+    const text = [projectKey ? null : NO_PROJECT_LABEL, summary.shortName].filter(Boolean).join(' · ');
     return (
       <div ref={anchorRef} className={styles.split}>
         <button
@@ -215,7 +216,7 @@ export function NewConversationControl({ projectKey, allProjects, menuOpen, vari
           ref={caretRef}
           type="button"
           data-testid="new-conversation-caret"
-          aria-label="New conversation options"
+          aria-label={`New conversation options, now ${text}`}
           aria-haspopup="dialog"
           aria-expanded={open}
           title={optionsTitle}
@@ -223,7 +224,7 @@ export function NewConversationControl({ projectKey, allProjects, menuOpen, vari
           className={styles.options}
         >
           <span data-testid="new-conversation-summary" className={styles.model}>
-            {[projectKey ? null : NO_PROJECT_LABEL, summary.shortName].filter(Boolean).join(' · ')}
+            {text}
           </span>
           <ChevronDown aria-hidden size={14} />
         </button>
@@ -239,11 +240,12 @@ export function NewConversationControl({ projectKey, allProjects, menuOpen, vari
         data-testid="new-conversation-button"
         onClick={onPress}
         title={title}
-        aria-label="New conversation"
         className={styles.main}
       >
         <Plus aria-hidden size={15} />
-        <span className={styles.word}>New</span>
+        {/* A narrow column hides the shown word, so the name stands apart from it (PAN-8428). */}
+        <span className="sr-only">New conversation</span>
+        <span className={styles.word} aria-hidden>New</span>
         <span className={styles.key} aria-hidden>N</span>
       </button>
       <button

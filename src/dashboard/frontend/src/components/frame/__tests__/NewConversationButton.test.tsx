@@ -243,7 +243,7 @@ describe('NewConversationControl primary variant (PAN-6898)', () => {
     const onPress = vi.fn();
     render(<NewConversationControl variant="primary" projectKey="proj" onPress={onPress} />);
 
-    const options = screen.getByRole('button', { name: 'New conversation options' });
+    const options = screen.getByRole('button', { name: 'New conversation options, now Opus 5.5' });
     expect(options).toContainElement(screen.getByTestId('new-conversation-summary'));
     expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent(/^Opus 5.5$/);
     expect(options).toHaveAttribute('title', expect.stringMatching(/^Defaults for new conversations: .*Opus 5\.5.* · High$/));

@@ -61,7 +61,7 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     renderIndicator(Array.from({ length: n }, (_, i) => item(`issue:PAN-${i + 1}`)));
     const trigger = screen.getByTestId('flywheel-needs-you-indicator');
     expect(trigger).toHaveTextContent(`Needs you · ${n}`);
-    expect(trigger).toHaveAttribute('aria-label', `${n} thing${n === 1 ? '' : 's'} need you`);
+    expect(trigger).toHaveAttribute('aria-label', `Needs you: ${n}`);
   });
 
   it('names old and unreadable projects apart, without a "+" (PAN-7680)', () => {
@@ -72,7 +72,7 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     expect(trigger).not.toHaveTextContent('1+');
     fireEvent.click(trigger);
     expect(screen.getByTestId('needs-you-pending')).toHaveTextContent('1 project not checked lately; B could not be checked.');
-    expect(trigger).toHaveAttribute('aria-label', '1 thing need you. 1 project not checked lately; B could not be checked.');
+    expect(trigger).toHaveAttribute('aria-label', 'Needs you: 1. 1 project not checked lately; B could not be checked.');
   });
 
   it('opens the Home of an unreadable project from the panel (PAN-7746)', () => {
@@ -95,7 +95,7 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     const trigger = screen.getByTestId('flywheel-needs-you-indicator');
     expect(trigger).toHaveTextContent('Needs you · 2+');
     expect(trigger).toHaveAttribute('title', line);
-    expect(trigger).toHaveAttribute('aria-label', `2 things need you. ${line}`);
+    expect(trigger).toHaveAttribute('aria-label', `Needs you: 2+. ${line}`);
     fireEvent.click(trigger);
     expect(screen.getByTestId('needs-you-pending')).toHaveTextContent(line);
     unmount();
@@ -119,7 +119,7 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
       expect(number()).toHaveClass('text-muted-foreground', 'tabular-nums');
       expect(trigger().className).not.toMatch(/state-needs-you/);
       expect(screen.getByTestId('needs-you-dot')).toHaveClass('bg-state-waiting');
-      expect(trigger()).toHaveAttribute('aria-label', 'Still reading what needs you. Last time it was 4.');
+      expect(trigger()).toHaveAttribute('aria-label', 'Needs you: 4 last time. Still reading what needs you.');
       expect(trigger()).toHaveAttribute('title', 'Still reading what needs you. Last time it was 4.');
       expect(lastNeedsYouCount()).toBe(4);
 
@@ -127,7 +127,7 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
       expect(number()).toHaveTextContent(/^1$/);
       expect(number()).not.toHaveClass('text-muted-foreground');
       expect(trigger()).toHaveClass('badge-border-state-needs-you');
-      expect(trigger()).toHaveAttribute('aria-label', '1 thing need you');
+      expect(trigger()).toHaveAttribute('aria-label', 'Needs you: 1');
       expect(lastNeedsYouCount()).toBe(1);
     });
 
@@ -138,7 +138,7 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
       expect(number()).toBeEmptyDOMElement();
       expect(number()).toHaveClass('inline-block', 'min-w-[1ch]');
       expect(within(trigger()).getByText('·')).toHaveClass('invisible');
-      expect(trigger()).toHaveAttribute('aria-label', 'Still reading what needs you.');
+      expect(trigger()).toHaveAttribute('aria-label', 'Needs you. Still reading what needs you.');
     });
 
     it('does not keep a number that is not complete', () => {
@@ -146,7 +146,7 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
       useNeedsYouPush.setState({ firstAnswers: { state: 'partial', reading: [], failed: ['questions'] } });
       renderIndicator([item('issue:PAN-1')]);
       expect(number()).toHaveTextContent(/^1\+$/);
-      expect(trigger()).toHaveAttribute('aria-label', '1 thing need you. Not complete: could not read questions.');
+      expect(trigger()).toHaveAttribute('aria-label', 'Needs you: 1+. Not complete: could not read questions.');
       act(() => useNeedsYouPush.setState({ firstAnswers: null, gaps: { ...NO_ISSUE_STATE_GAPS, waiting: [{ key: 'dfai', name: 'DFAI' }] } }));
       expect(lastNeedsYouCount()).toBe(4);
     });
@@ -155,7 +155,7 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
       useNeedsYouPush.setState({ firstAnswers: { state: 'partial', reading: [], failed: ['questions'] } });
       renderIndicator([]);
       expect(number()).toHaveTextContent(/^–$/);
-      expect(trigger()).toHaveAttribute('aria-label', 'Not complete: could not read questions.');
+      expect(trigger()).toHaveAttribute('aria-label', 'Needs you: –. Not complete: could not read questions.');
     });
   });
 

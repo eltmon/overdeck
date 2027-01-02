@@ -134,11 +134,11 @@ export function HelpMenu({ open, onOpenAppearance, onOpenUpdater, onOpenShortcut
                   onClick={() => { close(); onOpenUpdater(); }}
                   title={isDev ? 'Running from a source checkout · click to check for updates' : 'Click to check for updates'}
                   aria-label={newerVersion
-                    ? `Version ${newerVersion} is available, open the updater`
-                    : `Overdeck version ${version}. Click to check for updates.`}
+                    ? `Version v${newerVersion} available, open the updater`
+                    : `Version v${version}. Click to check for updates.`}
                 >
                   <ArrowUpCircle aria-hidden className={ICON} />
-                  Version
+                  Version{' '}
                   <span className={`ml-auto font-mono-ui text-[11px] ${newerVersion ? 'text-foreground' : 'text-muted-foreground'}`}>
                     {newerVersion ? `v${newerVersion} available` : `v${version}`}
                   </span>

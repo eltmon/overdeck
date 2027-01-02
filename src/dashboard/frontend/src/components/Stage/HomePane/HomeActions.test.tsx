@@ -103,7 +103,7 @@ describe('HomePrimaryActions (PAN-6898)', () => {
   it('shows the sidebar defaults and opens the same pickers without starting a conversation', async () => {
     const h = renderPrimary()
     expect(screen.getByTestId('new-conversation-summary')).not.toBeEmptyDOMElement()
-    fireEvent.click(screen.getByRole('button', { name: 'New conversation options' }))
+    fireEvent.click(screen.getByRole('button', { name: /^New conversation options, now / }))
     expect(screen.getByText('Defaults for N')).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: /retrospective/i })).toBeInTheDocument()
     expect(h.expand).not.toHaveBeenCalled()
@@ -114,7 +114,7 @@ describe('HomePrimaryActions (PAN-6898)', () => {
 
   it('preselects the deck project key in the New conversation dialog', async () => {
     renderPrimary({ newConversationProjectKey: 'Workflow fixture' })
-    fireEvent.click(screen.getByRole('button', { name: 'New conversation options' }))
+    fireEvent.click(screen.getByRole('button', { name: /^New conversation options, now / }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'New conversation with options…' }))
     expect(dialog.openNewConversationDialog).toHaveBeenCalledWith({ projectKey: 'Workflow fixture' })
   })

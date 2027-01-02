@@ -22,7 +22,7 @@ interface ProjectChoiceButtonProps {
   onChange: (key: string) => void;
   /** Offers All projects as the first choice. */
   allowAll?: boolean;
-  /** The accessible name of the button. */
+  /** What the button chooses; its accessible name is this and the shown choice. */
   label: string;
   /** The button's text while nothing is chosen. */
   placeholder: string;
@@ -51,7 +51,7 @@ export function ProjectChoiceButton({ value, onChange, allowAll = false, label, 
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={label}
+        aria-label={`${label}: ${text}`}
         title={text}
         onClick={() => setOpen((shown) => !shown)}
         className={`flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1 text-left text-[12px] text-foreground hover:bg-accent ${className}`}

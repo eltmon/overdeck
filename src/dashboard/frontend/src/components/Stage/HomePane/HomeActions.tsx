@@ -35,8 +35,8 @@ export interface HomePrimaryActionsProps {
 export function HomePrimaryActions({ newConversationProjectKey, box, onStartIssue }: HomePrimaryActionsProps) {
   if (box.open) {
     return (
-      <button type="button" className={styles.startIssue} aria-label="Close the message box" disabled={box.busy} onClick={box.collapse}>
-        Close
+      <button type="button" className={styles.startIssue} disabled={box.busy} onClick={box.collapse}>
+        Close<span className="sr-only">{' the message box'}</span>
         <kbd aria-hidden className={styles.escKey}>Esc</kbd>
       </button>
     )
