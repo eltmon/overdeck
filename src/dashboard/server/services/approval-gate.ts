@@ -963,6 +963,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     forgetAccount,
     forgetPlace,
     forgetWork,
+    connectedAccounts: (installs: Parameters<typeof work.accounts>[0]): void => { if (work.accounts(installs)) changed(); },
     mayStartWork: work.mayStart,
     readTiedPlaces: work.readTiedPlaces,
     sweep,

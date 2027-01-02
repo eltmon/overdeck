@@ -38,6 +38,20 @@ export class IntegrationInstalls {
     );
   }
 
+  /**
+   * Calls `listener` with every list that arrives, and asks for a new one after `welcome` and `integration-changed`,
+   * so that an account that went away is seen before it is connected again (PAN-8525). A list that cannot be read
+   * reaches nobody. Call after `start()`.
+   */
+  follow(listener: (installs: readonly IntegrationInstallView[]) => void): void {
+    const readAgain = (): void => void this.fetch().catch(() => console.warn('[integrations] the installed accounts could not be read'));
+    this.offs.push(
+      this.directory.on('integration-installs', (frame) => listener(frame.installs)),
+      this.directory.on('integration-changed', readAgain),
+      this.directory.on('welcome', readAgain),
+    );
+  }
+
   stop(): void {
     for (const off of this.offs) off();
     this.offs = [];
