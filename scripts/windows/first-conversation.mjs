@@ -36,7 +36,7 @@ import { WebSocket } from 'ws';
 import {
   app, APP_WINDOW, ask, closeApp, conversation, DIALOG, followConversation, herdr, home, messages, name,
   nothingMissing, noToolWindow, ORIGIN, ownHeaders, pidsOf, powershell, readHerdrPaneText, reply, request, row, say, signInWithoutWindow, sleep,
-  startApp, step, text, tool, tools, toolsArrive, trial, until, waitsFor, watchWindows, windowsAsBefore, windowsOfApp,
+  startApp, step, text, tool, tools, toolsArrive, toolsNamed, trial, until, waitsFor, watchWindows, windowsAsBefore, windowsOfApp,
   withoutPrograms,
 } from './trial-kit.mjs';
 
@@ -173,6 +173,7 @@ await trial(async () => {
   await step('every visible window is recorded', watchWindows);
 
   await step('the app starts, and its dashboard is healthy', startApp);
+  await step('the page names Node.js, Git and Herdr with their size', toolsNamed);
 
   // PAN-8315: the app reads what Home shows when it makes its window. The message below ends the first screen.
   await step('the window opens on the first screen', async () => {
@@ -204,7 +205,7 @@ await trial(async () => {
     return `${cwd}: Pictures\\Picture 1.png, Files\\${own}`;
   });
 
-  await step('the app gets Node.js, Git and Herdr by itself, and names them with their size', toolsArrive);
+  await step('the app gets Node.js, Git and Herdr by itself', toolsArrive);
 
   await step('the app has started Herdr', () => until('an answer of Herdr', 60_000, async () => {
     const { version } = await herdr.call('ping', {});

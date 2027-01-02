@@ -23,7 +23,7 @@ import { dirname, join } from 'node:path';
 
 import {
   app, appLog, closeApp, conversation, DIALOG, followConversation, herdr, home, messages, name, nothingMissing, noToolWindow,
-  ORIGIN, pidsOf, readHerdrPaneText, reply, request, row, say, signInWithoutWindow, startApp, step, toolsArrive, trial,
+  ORIGIN, pidsOf, readHerdrPaneText, reply, request, row, say, signInWithoutWindow, startApp, step, toolsArrive, toolsNamed, trial,
   until, waitsFor, watchWindows, windowsAsBefore, windowsOfApp, withoutPrograms,
 } from './trial-kit.mjs';
 
@@ -127,7 +127,8 @@ await trial(async () => {
   });
   await step('every visible window is recorded', watchWindows);
   await step('the app starts, and its dashboard is healthy', startApp);
-  await step('the app gets Node.js, Git and Herdr by itself, and names them with their size', toolsArrive);
+  await step('the page names Node.js, Git and Herdr with their size', toolsNamed);
+  await step('the app gets Node.js, Git and Herdr by itself', toolsArrive);
 
   await step('one request installs Codex, and no Claude Code comes', async () => {
     await request('POST', '/api/prereqs/installs/codex');
