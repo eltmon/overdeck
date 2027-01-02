@@ -10,7 +10,7 @@ import { loadConfigNoMigration } from './config-yaml.js';
 import { NO_GATEWAYS, type NormalizedGateways } from './config-yaml/gateways.js';
 import { gatewayPickerRows, readyGatewayRows, startGatewayDiscoveries, type GatewayPickerRow } from './fleet/gateway-catalog.js';
 import { discoverOpenCodeModels } from './opencode-models.js';
-import { discoverGrokCliModels } from './grok-cli-models.js';
+import { discoverGrokCliModels, readGrokCliVersion } from './grok-cli-models.js';
 import { resolveHarnessBinary } from './harness-binary.js';
 import { readGrokSignIn } from './grok-sign-in.js';
 import { readAntigravityAuthStatus } from './antigravity-auth.js';
@@ -138,7 +138,7 @@ async function availableGrokModels(): Promise<AvailableModel[]> {
   try {
     binary = await resolveHarnessBinary('grok');
     if (!binary) return [];
-    if (!(await readGrokSignIn()).signedIn) return [];
+    if (!(await readGrokSignIn(undefined, undefined, await readGrokCliVersion(binary))).signedIn) return [];
   } catch (error) {
     console.warn('[settings] Grok Build availability check failed:', error instanceof Error ? error.message : String(error));
     return [];

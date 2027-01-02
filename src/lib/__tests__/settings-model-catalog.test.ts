@@ -13,7 +13,7 @@ vi.mock('../harness-binary.js', async (importOriginal) => ({
   resolveHarnessBinary: availability.resolveHarnessBinary,
 }));
 vi.mock('../grok-sign-in.js', () => ({ readGrokSignIn: availability.readGrokSignIn }));
-vi.mock('../grok-cli-models.js', () => ({ discoverGrokCliModels: availability.discoverGrokCliModels }));
+vi.mock('../grok-cli-models.js', () => ({ discoverGrokCliModels: availability.discoverGrokCliModels, readGrokCliVersion: vi.fn(async () => null) }));
 vi.mock('../antigravity-auth.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../antigravity-auth.js')>()),
   readAntigravityAuthStatus: availability.readAntigravityAuthStatus,

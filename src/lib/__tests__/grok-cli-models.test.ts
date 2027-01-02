@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { discoverGrokCliModels, forgetGrokCliModels, parseGrokCliModels, queryGrokInitialize } from '../grok-cli-models.js';
+import { discoverGrokCliModels, forgetGrokCliModels, parseGrokCliModels, queryGrokInitialize, readGrokCliVersion } from '../grok-cli-models.js';
 import { resolveAcpProviderSupport } from '../acp/providers.js';
 
 /** The shape Grok Build 1.0.122 answers `initialize` with, plus a model Overdeck does not know. */
@@ -64,6 +64,11 @@ describe('the models the Grok CLI reports (PAN-8565)', () => {
 
       await expect(queryGrokInitialize(binary)).resolves.toEqual({ method: 'initialize', key: null });
       vi.unstubAllEnvs();
+    });
+
+    it('reads the version line, and null when the CLI cannot say it', async () => {
+      await expect(readGrokCliVersion(stub("console.log('grok 2.0.31 (abc) [unified]');"))).resolves.toBe('grok 2.0.31 (abc) [unified]');
+      await expect(readGrokCliVersion(join(dir, 'absent'))).resolves.toBeNull();
     });
 
     it('fails when the CLI exits without an answer', async () => {

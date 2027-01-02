@@ -4,8 +4,9 @@
  * know, such as a new beta, is offered under the CLI's own id and name, so
  * Overdeck invents neither.
  */
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
+import { promisify } from 'node:util';
 import { EFFORT_LEVELS, type EffortLevel } from '@overdeck/contracts';
 import { buildGrokAcpSpawnInput } from './acp/grok.js';
 
@@ -44,6 +45,16 @@ export function parseGrokCliModels(initializeResult: unknown): GrokCliModel[] {
 }
 
 const QUERY_TIMEOUT_MS = 10_000;
+
+/** The first line of `grok --version`, which says whether the CLI is 1.x or 2.x; null when it cannot be read. */
+export async function readGrokCliVersion(binary: string): Promise<string | null> {
+  try {
+    const { stdout } = await promisify(execFile)(binary, ['--version'], { timeout: QUERY_TIMEOUT_MS, encoding: 'utf8' });
+    return stdout.trim().split('\n')[0] || null;
+  } catch {
+    return null;
+  }
+}
 
 /** One ACP `initialize` exchange with `grok agent stdio`: no session, no prompt. */
 export function queryGrokInitialize(binary: string): Promise<unknown> {

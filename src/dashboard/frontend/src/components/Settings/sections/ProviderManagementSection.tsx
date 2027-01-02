@@ -352,7 +352,7 @@ export function ProviderManagementSection({
                     {isOpenCode ? (
                       <p className="text-xs text-muted-foreground">Run <code>opencode auth login</code> on the host and select {provider.name}. Overdeck uses OpenCode’s saved credentials and discovers its available models.</p>
                     ) : provider.id === 'grok' ? (
-                      <p className="text-xs text-muted-foreground">Run <code>grok login</code> on the host. Overdeck uses Grok Build’s saved sign-in; models appear once the CLI is installed and signed in. <code>grok update</code> keeps a 1.x CLI on 1.x; to move to CLI 2.x, run <code>grok update --channel unified</code>.</p>
+                      <p className="text-xs text-muted-foreground">Run <code>grok login</code> on the host. Overdeck uses Grok Build’s saved sign-in; models appear once the CLI is installed and signed in. <code>grok update</code> keeps a 1.x CLI on 1.x; to move to CLI 2.x, run <code>grok update --channel unified</code>. CLI 2.x does not use the 1.x sign-in, so run <code>grok login</code> again after the update.</p>
                     ) : provider.id === 'meta' ? (
                       <p className="text-xs text-muted-foreground">Sign in on the host with <code>muse login</code>, or store an API key with <code>muse auth set --api-key-stdin</code>. Contributor models permit training on prompts and replies.</p>
                     ) : isDefault ? (

@@ -21,7 +21,7 @@ interface CheckResult {
 export async function checkGrok(
   probe?: PrerequisiteProbe,
   resolver?: PrerequisiteResolver,
-  readSignIn: () => Promise<GrokSignIn> = () => readGrokSignIn(),
+  readSignIn: (cliVersion: string | null) => Promise<GrokSignIn> = (cliVersion) => readGrokSignIn(undefined, undefined, cliVersion),
 ): Promise<CheckResult[]> {
   const grok = await checkSystemPrerequisite('grok', probe, resolver);
   if (!grok.found) {
@@ -33,18 +33,18 @@ export async function checkGrok(
     }];
   }
 
-  const signIn = await readSignIn();
+  const signIn = await readSignIn(grok.version);
   if (!signIn.signedIn) {
     return [{
       name: grok.name,
       status: 'warn',
-      message: `Signed out (${signIn.reason})`,
+      message: `Signed out (${signIn.reason === 'other-version' ? 'CLI 1.x and 2.x each need their own sign-in' : signIn.reason})`,
       fix: 'Run grok login',
     }];
   }
 
   // PAN-8565: `grok update` alone keeps a 1.x CLI on 1.x; 2.x is another release channel.
-  const update = grok.version?.startsWith('grok 1.') ? '. For CLI 2.x run: grok update --channel unified' : '';
+  const update = grok.version?.startsWith('grok 1.') ? '. For CLI 2.x run: grok update --channel unified, then grok login' : '';
   return [{
     name: grok.name,
     status: 'ok',

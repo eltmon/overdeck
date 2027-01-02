@@ -11,12 +11,23 @@ import { join } from 'node:path';
 
 export interface GrokSignIn {
   readonly signedIn: boolean;
-  readonly reason: 'ok' | 'missing' | 'unreadable' | 'no-credential' | 'expired';
+  /** `other-version`: the file holds only a sign-in that this CLI version does not read. */
+  readonly reason: 'ok' | 'missing' | 'unreadable' | 'no-credential' | 'expired' | 'other-version';
 }
 
 const nonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 
-export async function readGrokSignIn(home = homedir(), now = new Date()): Promise<GrokSignIn> {
+/**
+ * PAN-8565: CLI 2.x signs in anew. It reads the scope `cursor::session` and
+ * no 1.x scope (its own log, 2.0.31), and 1.x reads no `cursor::` scope.
+ * With no version to go by, any entry counts.
+ */
+function readsScope(scope: string, cliVersion: string | null | undefined): boolean {
+  if (!cliVersion) return true;
+  return /^(grok )?2\./.test(cliVersion) ? scope === 'cursor::session' : !scope.startsWith('cursor::');
+}
+
+export async function readGrokSignIn(home = homedir(), now = new Date(), cliVersion?: string | null): Promise<GrokSignIn> {
   let raw: string;
   try {
     raw = await readFile(join(home, '.grok', 'auth.json'), 'utf8');
@@ -34,10 +45,12 @@ export async function readGrokSignIn(home = homedir(), now = new Date()): Promis
     return { signedIn: false, reason: 'unreadable' };
   }
 
-  const credentials = Object.values(parsed).filter(
-    (entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null && nonEmptyString((entry as Record<string, unknown>).key),
+  const entries = Object.entries(parsed).filter(
+    (entry): entry is [string, Record<string, unknown>] => typeof entry[1] === 'object' && entry[1] !== null && nonEmptyString((entry[1] as Record<string, unknown>).key),
   );
-  if (credentials.length === 0) return { signedIn: false, reason: 'no-credential' };
+  if (entries.length === 0) return { signedIn: false, reason: 'no-credential' };
+  const credentials = entries.filter(([scope]) => readsScope(scope, cliVersion)).map(([, entry]) => entry);
+  if (credentials.length === 0) return { signedIn: false, reason: 'other-version' };
 
   // Tokens last 7 days; OIDC sign-ins refresh silently through refresh_token.
   const usable = credentials.some((entry) => {
