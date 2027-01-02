@@ -1,5 +1,6 @@
 /** PAN-7431 WI-5: the one-shot model selects run on Claude Code, so Gemini shows but cannot be picked. */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { SettingsConfig } from '../../types';
@@ -60,5 +61,25 @@ describe('one-shot rows on a retired model (PAN-8044)', () => {
       { ...formData.conversations, title_model: 'k3.1-pro' },
       { ...formData.conversations, handoff_author_model: 'gemini-4-carbon' },
     ]);
+  });
+});
+
+describe('a model that needs beta access (PAN-8565)', () => {
+  const select = () => <select aria-label="Model" defaultValue="claude-haiku-5-5"><ClaudeCodeModelOptions openRouterFavoriteModels={[]} /></select>;
+  const grok5 = () => [...screen.getByLabelText<HTMLSelectElement>('Model').options].find((option) => option.value === 'grok-5-beta')!;
+
+  it('says so in its option', () => {
+    render(select());
+    expect(grok5().text).toBe('xAI (Grok) — Grok 5 (beta) — Needs beta access from xAI');
+    expect(grok5().disabled).toBe(false);
+  });
+
+  it('is shown as not available when the key does not list it', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ unavailable: { 'grok-5-beta': 'Not available for this xAI key.' } }))));
+    render(<QueryClientProvider client={new QueryClient()}>{select()}</QueryClientProvider>);
+
+    await waitFor(() => expect(grok5().disabled).toBe(true));
+    expect(grok5().text).toBe('xAI (Grok) — Grok 5 (beta) — not available for this key. Needs beta access from xAI');
+    vi.unstubAllGlobals();
   });
 });

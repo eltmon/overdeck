@@ -12,6 +12,10 @@ describe('pickerEffortLevels', () => {
     expect(pickerEffortLevels('grok/grok-4.6')).toEqual(['low', 'medium', 'high', 'xhigh']);
   });
 
+  it('offers max too for a newer grok/* model, which the host lowers when the model lacks it (PAN-8565)', () => {
+    expect(pickerEffortLevels('grok/grok-next')).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
+  });
+
   it('offers no effort for K2.7 Code Highspeed', () => {
     expect(pickerEffortLevels('kimi-code/kimi-for-coding-highspeed')).toEqual([]);
   });

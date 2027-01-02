@@ -49,7 +49,7 @@ describe("GROK_BEHAVIOR (PAN-5078)", () => {
   it("getHarnessBehavior('grok') returns the Grok Build behavior with four effort levels", () => {
     expect(getHarnessBehavior("grok")).toBe(GROK_BEHAVIOR)
     expect(getHarnessBehavior("grok").displayName).toBe("Grok Build")
-    expect(getHarnessBehavior("grok").effortLevels).toEqual(["low", "medium", "high", "xhigh"])
+    expect(getHarnessBehavior("grok").effortLevels).toEqual(["low", "medium", "high", "xhigh", "max"])
     expect(getHarnessBehavior("grok").contextLayerKind).toBe("grok")
     expect(getHarnessBehavior("grok").processNames).toEqual(["acp-host", "grok", "grok-native"])
   })

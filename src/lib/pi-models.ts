@@ -33,19 +33,31 @@
  *     a literal key); the launcher exports the value.
  *   - Other providers and other models in the file are never touched.
  *
- * Costs are zero: Overdeck prices pi sessions from its own table (the
- * transcript parser's `cost_v2`), not from pi's per-message cost.
+ * Costs: pi writes a cost on each message from the model's entry, and the
+ * transcript parser stores that figure. The entries are zero except for
+ * `grok-5-beta`, which pi does not ship and which has a price tier: it takes
+ * its rates from `cost.ts`.
  */
 
+import type { EffortLevel } from '@overdeck/contracts';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'fs';
 import { delimiter, dirname, join } from 'path';
 
+import { calculateCost, getPricing, LONG_CONTEXT_ABOVE } from './cost.js';
 import { getModelCapability, hasModelCapability } from './model-capabilities.js';
 import { getDashScopeUpstreamBaseUrl, getNousUpstreamBaseUrl } from './openai-compatible-proxy.js';
 import { piFamilyProviderForModel } from './providers.js';
 import { getPiFamilyProfile } from './runtimes/pi-family.js';
 
 type PiApi = 'google-generative-ai' | 'anthropic-messages' | 'openai-completions' | 'openai-responses' | 'mistral-conversations';
+
+/** USD per 1M tokens. */
+interface PiRates {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+}
 
 interface PiModelDef {
   id: string;
@@ -55,8 +67,12 @@ interface PiModelDef {
   input: Array<'text' | 'image'>;
   contextWindow: number;
   maxTokens: number;
-  cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  cost: PiRates & { tiers?: Array<PiRates & { inputTokensAbove: number }> };
+  /** Which pi thinking levels the model takes; null = not offered. Absent = pi's default set. */
+  thinkingLevelMap?: PiThinkingLevelMap;
 }
+
+type PiThinkingLevelMap = Partial<Record<'off' | 'minimal' | EffortLevel, string | null>>;
 
 interface PiProviderEntry {
   baseUrl?: string;
@@ -70,7 +86,7 @@ interface ProvisionPlan {
   /** Full provider entry for a provider pi does not ship; undefined for built-in providers. */
   provider?: { baseUrl: string; api: PiApi; apiKey: string; compat?: Record<string, boolean> };
   api: PiApi;
-  models: Array<{ id: string; name: string }>;
+  models: Array<{ id: string; name: string; thinkingLevelMap?: PiThinkingLevelMap }>;
 }
 
 /**
@@ -122,6 +138,7 @@ function provisionPlan(piProvider: string): ProvisionPlan | undefined {
       return {
         api: 'openai-responses',
         models: [
+          { id: 'grok-5-beta', name: 'Grok 5 (beta)', thinkingLevelMap: { off: null, minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: null, max: 'max' } },
           { id: 'grok-4.7', name: 'Grok 4.7' },
           { id: 'grok-4.6', name: 'Grok 4.6' },
           { id: 'grok-4.5', name: 'Grok 4.5' },
@@ -172,7 +189,30 @@ function provisionPlan(piProvider: string): ProvisionPlan | undefined {
   }
 }
 
-function modelDef(id: string, name: string, api: PiApi): PiModelDef {
+/**
+ * The rates of `cost.ts` in pi's shape, long-context tier included. pi uses a tier when the
+ * request's input, cache included, is above `inputTokensAbove`, as `LONG_CONTEXT_ABOVE` does.
+ */
+function grok5Cost(): PiModelDef['cost'] {
+  const pricing = getPricing('custom', 'grok-5-beta')!;
+  const million = 1_000_000;
+  const longInput = calculateCost({ inputTokens: million, outputTokens: 0 }, pricing);
+  return {
+    input: pricing.inputPer1k * 1000,
+    output: pricing.outputPer1k * 1000,
+    cacheRead: pricing.cacheReadPer1k! * 1000,
+    cacheWrite: 0,
+    tiers: [{
+      inputTokensAbove: LONG_CONTEXT_ABOVE['grok-5-beta']!,
+      input: longInput,
+      output: calculateCost({ inputTokens: million, outputTokens: million }, pricing) - longInput,
+      cacheRead: calculateCost({ inputTokens: 0, outputTokens: 0, cacheReadTokens: million }, pricing),
+      cacheWrite: 0,
+    }],
+  };
+}
+
+function modelDef({ id, name, thinkingLevelMap }: ProvisionPlan['models'][number], api: PiApi): PiModelDef {
   const capability = hasModelCapability(id) ? getModelCapability(id as Parameters<typeof getModelCapability>[0]) : undefined;
   return {
     id,
@@ -182,7 +222,8 @@ function modelDef(id: string, name: string, api: PiApi): PiModelDef {
     input: capability?.supportsImages ? ['text', 'image'] : ['text'],
     contextWindow: capability?.contextWindow ?? 128_000,
     maxTokens: 65_536,
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    cost: id === 'grok-5-beta' ? grok5Cost() : { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    ...(thinkingLevelMap ? { thinkingLevelMap } : {}),
   };
 }
 
@@ -263,7 +304,7 @@ export function provisionPiProviderForModel(modelId: string, options: ProvisionP
   if (!piProvider || !plan) return;
 
   const shipped = catalogIds(options.catalogDir === undefined ? findPiCatalogDataDir() : options.catalogDir, piProvider);
-  const defs = plan.models.map((m) => modelDef(m.id, m.name, plan.api));
+  const defs = plan.models.map((m) => modelDef(m, plan.api));
   const wanted = defs.filter((def) => !shipped?.has(def.id));
   const nowShipped = defs.filter((def) => shipped?.has(def.id));
 

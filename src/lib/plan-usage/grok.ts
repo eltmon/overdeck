@@ -55,7 +55,11 @@ async function readGrokKey(home: string, nowMs: number): Promise<GrokKey | null>
   } catch {
     return null;
   }
-  const entry = Object.values(parsed ?? {}).map(recordOf).find((value) => nonEmptyString(value?.['key']));
+  // PAN-8565: a `cursor::` scope is CLI 2.x's sign-in with Cursor; its token is not Grok's billing credential.
+  const entry = Object.entries(parsed ?? {})
+    .filter(([scope]) => !scope.startsWith('cursor::'))
+    .map(([, value]) => recordOf(value))
+    .find((value) => nonEmptyString(value?.['key']));
   if (!entry) return null;
   const expiresAt = typeof entry['expires_at'] === 'string' ? Date.parse(entry['expires_at']) : Number.NaN;
   const usable = expiresAt > nowMs || nonEmptyString(entry['refresh_token']);

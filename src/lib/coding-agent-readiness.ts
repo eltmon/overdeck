@@ -177,7 +177,7 @@ export const CODING_AGENT_SETUP: readonly CodingAgentSetup[] = [
       const status = await ctx.deps.readGrokSignIn();
       return {
         ok: status.signedIn,
-        detail: status.signedIn ? 'Signed in' : `Not signed in (${status.reason})`,
+        detail: status.signedIn ? 'Signed in' : `Not signed in (${status.reason === 'other-version' ? 'this CLI version needs its own grok login' : status.reason})`,
         commands: ['grok login'],
         hint: null,
       };
@@ -253,7 +253,8 @@ const defaultDeps: CodingAgentDeps = {
   isInstalled: async (prerequisiteId) => (await checkSystemPrerequisite(prerequisiteId)).found,
   claudeLogin: (options) => checkClaudeLogin(options),
   readCodexAuth: readCodexAuthFile,
-  readGrokSignIn: () => readGrokSignIn(),
+  // PAN-8565: 1.x and 2.x each read only their own sign-in.
+  readGrokSignIn: async () => readGrokSignIn(undefined, undefined, (await checkSystemPrerequisite('grok')).version),
   readAntigravityAuth: () => readAntigravityAuthStatus(),
   piCodexAuth: () => getPiCodexAuthStatus(),
   usesOpenAiKey: async (harness, model) => (await openAiRoute(model, harness)).kind === 'api-key',

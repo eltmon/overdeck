@@ -23,6 +23,7 @@ import { OllamaPanel } from './OllamaPanel';
 import { CliproxyAccountsPanel } from './CliproxyAccountsPanel';
 import { OpenRouterPage } from '../OpenRouterPage';
 import { MODELS_BY_PROVIDER } from '../modelCatalog';
+import { useUnavailableModels } from '../useModelAccess';
 import { GEMINI_ANTIGRAVITY_ONLY_REASON } from '../../../../../../lib/antigravity-models.js';
 import type { Harness, HarnessOverride, Provider, SettingsConfig } from '../types';
 import { nextSecretInput, settingsPlaceLabel } from '@overdeck/contracts';
@@ -163,6 +164,7 @@ export function ProviderManagementSection({
   onSettingsChange,
   focusRequest,
 }: ProviderManagementSectionProps) {
+  const unavailable = useUnavailableModels();
   const [showApiKey, setShowApiKey] = useState<Record<string, boolean>>({});
   const [testingProvider, setTestingProvider] = useState<string | null>(null);
   const [testResults, setTestResults] = useState<Record<string, TestApiKeyResult | null>>({});
@@ -350,7 +352,7 @@ export function ProviderManagementSection({
                     {isOpenCode ? (
                       <p className="text-xs text-muted-foreground">Run <code>opencode auth login</code> on the host and select {provider.name}. Overdeck uses OpenCode’s saved credentials and discovers its available models.</p>
                     ) : provider.id === 'grok' ? (
-                      <p className="text-xs text-muted-foreground">Run <code>grok login</code> on the host. Overdeck uses Grok Build’s saved sign-in; models appear once the CLI is installed and signed in.</p>
+                      <p className="text-xs text-muted-foreground">Run <code>grok login</code> on the host. Overdeck uses Grok Build’s saved sign-in; models appear once the CLI is installed and signed in. <code>grok update</code> keeps a 1.x CLI on 1.x; to move to CLI 2.x, run <code>grok update --channel unified</code>. CLI 2.x does not use the 1.x sign-in, so run <code>grok login</code> again after the update.</p>
                     ) : provider.id === 'meta' ? (
                       <p className="text-xs text-muted-foreground">Sign in on the host with <code>muse login</code>, or store an API key with <code>muse auth set --api-key-stdin</code>. Contributor models permit training on prompts and replies.</p>
                     ) : isDefault ? (
@@ -704,6 +706,9 @@ export function ProviderManagementSection({
                             {model.description && (
                               <p className="text-xs text-muted-foreground mb-2">{model.description}</p>
                             )}
+                            {unavailable[model.id] && (
+                              <p className="text-xs text-warning mb-2" role="alert">{unavailable[model.id]}</p>
+                            )}
                             <div className="flex flex-wrap gap-1">
                               {model.capabilities.map((cap) => (
                                 <span
@@ -729,7 +734,7 @@ export function ProviderManagementSection({
                               Test 2+3
                             </button>
                             {testResult && (
-                              <div className={`flex items-center gap-1 text-xs ${testResult.success ? 'text-success' : 'text-destructive'}`}>
+                              <div title={testResult.error ?? undefined} className={`flex items-center gap-1 text-xs ${testResult.success ? 'text-success' : 'text-destructive'}`}>
                                 {testResult.success ? (
                                   <CheckCircle className="w-3.5 h-3.5" />
                                 ) : (
