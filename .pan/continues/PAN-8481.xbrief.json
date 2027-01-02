@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8481",
   "created": "2027-01-02T02:44:39.559Z",
-  "updated": "2027-01-02T02:47:19.208Z",
+  "updated": "2027-01-02T02:47:20.043Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "aside-not-answer.ac4": {
       "status": "completed",
       "doneAt": "2027-01-02T02:47:19.208Z"
+    },
+    "private-delivery": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8481",
+      "claimedAt": "2027-01-02T02:47:20.043Z"
     }
   }
 }
