@@ -1548,6 +1548,13 @@ or a log. When no source has a key, the launch fails and the error names the
 `auth.json` key, the env var, and the `/login` path. OpenAI subscription use
 needs the `openai-codex` sign-in in `auth.json`.
 
+An OpenAI key is billed by use, so the three sources count only when there is no
+ChatGPT sign-in. With an `openai-codex` sign-in in Prime's `auth.json`, Prime
+Agent runs on it, also when you are not signed in to ChatGPT in Codex. When the
+ChatGPT sign-in of Codex has lapsed and Prime has none, the launch fails and says
+to run `prime-agent`, then `/login`, and choose `openai-codex`. A key in any of
+the three sources is not used then. GPT-5.6 Sol and Terra still run on the key.
+
 #### One private daemon per agent
 
 Prime Agent's RPC mode starts a background supervisor that outlives its client.
@@ -1734,11 +1741,11 @@ Add the key under Settings → Providers → OpenAI. Overdeck also finds it in t
 | Claude Code | 🚫 | needs a ChatGPT subscription sign-in, because OpenAI's API has no endpoint that it speaks |
 
 OpenAI bills the key by use, so Overdeck uses it only when there is no ChatGPT sign-in
-at all. A sign-in that expires never starts costs: Codex, Pi or oh-my-pi then does not
+at all. A sign-in that expires never starts costs: Codex, Pi, oh-my-pi or Prime Agent then does not
 start and says how to sign in again, also when a key stands in the environment. To use
 the key instead, sign out of ChatGPT in Codex and in that tool.
 
-Pi and oh-my-pi keep a ChatGPT login of their own. When that login works and you are not signed in
+Pi, oh-my-pi and Prime Agent keep a ChatGPT login of their own. When that login works and you are not signed in
 to ChatGPT in Codex, they start on it, with or without a key, also for the models that only a
 subscription serves. An expired access token is renewed first.
 

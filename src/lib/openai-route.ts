@@ -15,6 +15,7 @@ import { getOhmypiCodexAuthStatus } from './ohmypi-codex-auth.js';
 import { getOpenAIAuthStatus, readCodexAuthApiKey } from './openai-auth.js';
 import { API_KEY_ONLY_OPENAI_MODELS, SUBSCRIPTION_ONLY_OPENAI_MODELS } from './openai-auth-models.js';
 import { getPiCodexAuthStatus } from './pi-codex-auth.js';
+import { readPrimeAgentAuthKeys } from './runtimes/storage/prime-agent.js';
 import type { RuntimeName } from './runtimes/types.js';
 
 export type OpenAiRoute =
@@ -22,13 +23,18 @@ export type OpenAiRoute =
   /** Codex is not signed in, and the tool's own ChatGPT login works. */
   | { kind: 'own-login' }
   | { kind: 'api-key'; key: string }
-  /** `keyWithheld`: there is a key, but also a ChatGPT sign-in that does not work now. */
-  | { kind: 'none'; keyWithheld?: true };
+  /**
+   * `keyWithheld`: there is a key, but also a ChatGPT sign-in that does not work now.
+   * `lapsed`: the same, and no key was found here; Prime Agent can hold one of its own.
+   */
+  | { kind: 'none'; keyWithheld?: true; lapsed?: true };
 
 /** The tools that keep a ChatGPT login of their own. An expired access token is renewed, as at a launch. */
 const OWN_CHATGPT_LOGIN: Partial<Record<RuntimeName, () => Promise<{ status: string }>>> = {
   pi: () => getPiCodexAuthStatus({ refreshIfExpired: true }),
   ohmypi: () => getOhmypiCodexAuthStatus({ refreshIfExpired: true }),
+  // Only the entry is read, never a token: a dead login fails inside Prime Agent, without costs.
+  'prime-agent': async () => ({ status: (await readPrimeAgentAuthKeys()).has('openai-codex') ? 'ok' : 'missing' }),
 };
 
 /** Settings, then the dashboard's environment, then Codex's auth.json. */
@@ -49,13 +55,11 @@ export async function openAiRoute(model: string | undefined, harness?: RuntimeNa
   if (own === 'ok') return { kind: 'own-login' };
   if (model && SUBSCRIPTION_ONLY_OPENAI_MODELS.has(model)) return signedIn;
 
+  // Codex counts as signed in only with a refresh token; without one a ChatGPT token is a sign-in that lapses.
+  const lapsed = !needsKey && (typeof accessTokenExpiresAt === 'number' || own !== 'missing');
   const key = await findOpenAiKey();
-  if (!key) return signedIn;
-  if (!needsKey) {
-    // Codex counts as signed in only with a refresh token; without one a ChatGPT token is a sign-in that lapses.
-    const lapsed = typeof accessTokenExpiresAt === 'number';
-    if (lapsed || own !== 'missing') return { kind: 'none', keyWithheld: true };
-  }
+  if (!key) return lapsed && !loggedIn ? { kind: 'none', lapsed: true } : signedIn;
+  if (lapsed) return { kind: 'none', keyWithheld: true };
   return { kind: 'api-key', key };
 }
 
