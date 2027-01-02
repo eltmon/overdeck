@@ -511,6 +511,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/conversations/:name/restart`
 - `/api/conversations/:name/result`
 - `/api/conversations/:name/result/open`
+- `/api/conversations/:name/result/picture`
 - `/api/conversations/:name/result/tab`
 - `/api/conversations/:name/resume`
 - `/api/conversations/:name/rewind`

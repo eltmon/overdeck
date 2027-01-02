@@ -107,6 +107,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/conversations/:name/result/tab',  kind: 'http', disposition: 'WRITE', door: 'sharedThingResultTabs.show (PAN-8319): the hidden browser tab of that page, in memory only' },
   { surface: 'POST /api/conversations/:name/result/open', kind: 'http', disposition: 'WRITE', door: 'PanOpen.openInBrowser default-browser (PAN-8319): shows that page in the person\'s own browser' },
   { surface: 'GET /api/things',               kind: 'http', disposition: 'READ',  door: 'readMadeThings (PAN-8320): the folders of the simple view that are still there, with title, day and state' },
+  { surface: 'GET /api/conversations/:name/result/picture', kind: 'http', disposition: 'READ', door: 'sharedThingPictures.stored (PAN-8320): the picture of that page, a cache in <OVERDECK_HOME>/thing-pictures' },
   { surface: 'POST /api/usage-limit-hold/:id/auto-continue',   kind: 'http', disposition: 'WRITE',      door: 'setHoldAutoContinue (PAN-6057): cancel or re-enable one held session\'s auto-continue; persisted across restarts' },
   { surface: 'POST /api/usage-limit-hold/:id/resume',          kind: 'http', disposition: 'WRITE',      door: 'resumeHoldEntryNow (PAN-6057): resume one held session now as the operator' },
   { surface: 'GET /api/budgets/holds',                          kind: 'http', disposition: 'READ',       door: 'listOpenHolds (PAN-6517): open budget holds of current periods, root credential only' },

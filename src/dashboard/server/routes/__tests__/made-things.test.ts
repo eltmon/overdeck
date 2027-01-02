@@ -48,7 +48,15 @@ const { INTERNAL_TOKEN_HEADER } = await import('../../../../lib/internal-token.j
 const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
 const { createConversation, listConversations } = await import('../../../../lib/overdeck/conversations.js');
 const { markBeganInSimpleView } = await import('../../../../lib/overdeck/home-view.js');
+const { sharedThingPictures } = await import('../../services/thing-pictures.js');
+const { ServerBrowser } = await import('../../../../lib/browser/server-browser.js');
 const { madeThingsRouteLayer } = await import('../made-things.js');
+
+/** Only handed on to the pictures, whose own tests have a browser. */
+const BROWSER = {} as never;
+const pictures = sharedThingPictures();
+let want: ReturnType<typeof vi.spyOn<typeof pictures, 'want'>>;
+let keep: ReturnType<typeof vi.spyOn<typeof pictures, 'keep'>>;
 
 let from = '127.0.0.1';
 
@@ -56,8 +64,8 @@ async function get(headers: Record<string, string> = { [INTERNAL_TOKEN_HEADER]: 
   const request = HttpServerRequest.fromWeb(new Request('http://localhost/api/things', { headers })).modify({ remoteAddress: Option.some(from) });
   const response = HttpServerResponse.toWeb(await Effect.runPromise(Effect.scoped(Effect.flatMap(
     HttpRouter.toHttpEffect(madeThingsRouteLayer),
-    (app) => Effect.provideService(app, HttpServerRequest.HttpServerRequest, request),
-  ))));
+    (app) => app.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request), Effect.provideService(ServerBrowser, BROWSER)),
+  )).pipe(Effect.provideService(ServerBrowser, BROWSER))));
   const text = await response.text();
   return { status: response.status, text, cache: response.headers.get('cache-control'), json: JSON.parse(text) as MadeThings };
 }
@@ -83,8 +91,13 @@ beforeEach(() => {
   _setManagedTraefikIdentityForTests({ addresses: new Set(), gateways: new Set() });
   Object.assign(host, { headless: false, live: new Set(), ended: true, terminal: [], fails: '' });
   from = '127.0.0.1';
+  want = vi.spyOn(pictures, 'want').mockResolvedValue();
+  keep = vi.spyOn(pictures, 'keep');
 });
-afterEach(() => closeOverdeckDatabase());
+afterEach(() => {
+  vi.restoreAllMocks();
+  closeOverdeckDatabase();
+});
 afterAll(() => {
   _setManagedTraefikIdentityForTests(null);
   vi.unstubAllEnvs();
@@ -140,7 +153,29 @@ describe('GET /api/things', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     expect(names(await get())).toEqual(['one']);
     expect(warn).toHaveBeenCalledOnce();
-    warn.mockRestore();
+  });
+
+  it('names the stored picture, and asks for one of the page as it is now', async () => {
+    thing('game', 'A space game', 1, { html: '<title>Star Hopper</title>' });
+    thing('words', 'Three names', 2);
+    const stored = vi.spyOn(pictures, 'stored').mockResolvedValue({ version: 'old', path: '/nowhere' });
+    const comes = vi.spyOn(pictures, 'comes').mockReturnValue(true);
+    const game = async () => (await get()).json.things.find((made) => made.conversation === 'game')!;
+    expect(await game()).toMatchObject({ picture: 'old', pictureComes: true });
+    expect(want).toHaveBeenCalledExactlyOnceWith(BROWSER, expect.objectContaining({ name: 'game' }), expect.any(String));
+    expect(keep).toHaveBeenLastCalledWith([folder('Three names'), folder('A space game')]);
+
+    const version = want.mock.calls[0]![2];
+    stored.mockResolvedValue({ version, path: '/nowhere' });
+    expect(await game()).toMatchObject({ picture: version, pictureComes: false });
+    expect(want).toHaveBeenCalledOnce();
+
+    // While a change runs, the old picture stays and nothing is asked for.
+    Object.assign(host, { live: new Set(['conv-game']), ended: false });
+    stored.mockResolvedValue({ version: 'old', path: '/nowhere' });
+    comes.mockReturnValue(false);
+    expect(await game()).toMatchObject({ working: true, picture: 'old', pictureComes: false });
+    expect(want).toHaveBeenCalledOnce();
   });
 
   it('says when the caller does not sit at this computer, and refuses one without a credential', async () => {
