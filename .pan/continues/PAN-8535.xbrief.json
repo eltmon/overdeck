@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8535",
   "created": "2027-01-02T08:54:31.833Z",
-  "updated": "2027-01-02T08:55:47.164Z",
+  "updated": "2027-01-02T08:55:48.042Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "tool-own-login.ac3": {
       "status": "completed",
       "doneAt": "2027-01-02T08:55:47.164Z"
+    },
+    "prime-lapsed": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8535",
+      "claimedAt": "2027-01-02T08:55:48.042Z"
     }
   }
 }
