@@ -1,61 +1,90 @@
 {
   "xBRIEFInfo": {
     "version": "0.8",
-    "created": "2027-01-02T15:35:15.204Z",
-    "updated": "2027-01-02T15:35:27.518Z",
-    "author": "overdeck/auto-start",
-    "description": "Auto-synthesized minimal plan for PAN-8580: Gemini models that the Grok CLI offers must not run on the Grok Build harness",
-    "inspectionPolicy": "never"
+    "created": "2027-01-02T15:40:00Z",
+    "updated": "2027-01-02T15:37:33.926Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8580"
   },
   "plan": {
     "id": "pan-8580",
     "title": "Gemini models that the Grok CLI offers must not run on the Grok Build harness",
     "status": "running",
-    "uid": "86041b70-729b-4f03-ae16-4279bebc043d",
-    "author": "overdeck/auto-start",
-    "sequence": 3,
-    "created": "2027-01-02T15:35:15.204Z",
-    "updated": "2027-01-02T15:35:27.518Z",
-    "references": [
-      {
-        "uri": "https://github.com/eltmon/overdeck/issues/8580",
-        "label": "PAN-8580",
-        "type": "issue"
-      }
-    ],
-    "tags": [
-      "auto-start",
-      "inline-plan"
-    ],
-    "metadata": {
-      "canonicalFilename": "2027-01-02-PAN-8580-gemini-models-that-the-grok-cli-offers-must-not-run-on-the-grok-build-harness.xbrief.json"
-    },
+    "uid": "6f1c2a0e-8580-4b1d-9a77-2d5e8c0f8580",
+    "created": "2027-01-02T15:40:00Z",
+    "updated": "2027-01-02T15:37:33.926Z",
     "narratives": {
-      "Problem": "Found by the review of #8569 (Grok 5, #8565). The Grok CLI 2.x signs in with a Cursor account and offers 60 models, also Gemini ones. With #8565 Overdeck lists what the CLI offers, so `grok/gemini-…` can now be chosen on the Grok Build harness: `canUseHarness('grok', 'grok/gemini-…')` allows it.\n\nThe operator's rule (2026-12-26, project memory `gemini-only-through-antigravity`): Gemini sessions are only allowed to use Antigravity, and the choice of another harness must be removed. #7431 built it for models whose provider is Google. A Gemini model that another CLI offers has another provider, so the check misses it.\n\n## Wanted\n\n1. A Gemini model that the Grok CLI offers is in no picker and no list for the Grok Build harness, and a start with it is refused with the sentence that #7431 already uses.\n2. Recognize it by the model's family in the one place that decides which harness may run a model, not by a list of names in the picker.\n3. The Claude and GPT models of the Grok CLI stay as #8565 lists them.\n4. OpenCode's own models (`opencode/*`) stay as #7431 left them. Say in the pull request what happens with a Gemini model there today, and do not change it.\n5. Tests for the picker's data, the check before a start, and a stored default that names such a model (it must fail with a clear sentence, never fall back to another model). One line in `configuration/harnesses.mdx` and a changelog entry.\n\nStarts after #8569 is merged, because it changes the same lines.",
-      "Proposal": "Implement the issue directly from the tracker-provided title and body."
+      "Problem": "Since PAN-8565 the pickers list what the Grok CLI offers, also Gemini models as grok/gemini-*. Their provider is grok, so googleHarnessRefusal in src/lib/harness-policy.ts, which only looks at the google provider, lets them run on Grok Build. Gemini sessions may only use Antigravity.",
+      "Proposal": "googleHarnessRefusal also recognizes a grok-provider model of the Gemini family by its id and refuses it on every harness: with GEMINI_ANTIGRAVITY_ONLY_REASON, and on antigravity (which does not serve the id) with geminiNotServedReason so the text does not ask for the harness already selected. The catalog asks that function and leaves refused ids out. googleStartRefusal checks such a model against Grok Build, not against Google's saved harness, so a stored default fails with the same sentence and no Google settings note. Risk: the CLI's Auto model may route to Gemini inside Grok Build; Overdeck cannot see that.",
+      "NonGoals": "opencode/* and OpenRouter google/gemini-* ids keep the behavior PAN-7431 left them. The Claude and GPT models of the Grok CLI are unchanged."
     },
+    "edges": [],
     "items": [
       {
-        "id": "auto-start",
-        "title": "Implement issue",
+        "id": "grok-gemini-refusal",
+        "title": "Refuse and hide Gemini models of the Grok CLI on Grok Build",
         "status": "pending",
-        "priority": "medium",
-        "created": "2027-01-02T15:35:15.204Z",
+        "narrative": {
+          "Action": "In src/lib/harness-policy.ts googleHarnessRefusal refuses grok/*gemini* ids. In src/lib/harness-resolve.ts googleStartRefusal checks them against grok. In src/lib/settings-model-catalog.ts availableGrokModels drops the ids that googleHarnessRefusal refuses. Add one line to configuration/harnesses.mdx and changelog.d/pan-8580.md."
+        },
         "metadata": {
           "difficulty": "simple",
+          "kind": "backend",
           "issueLabel": "pan-8580",
           "requiresInspection": false,
-          "inspectionDepth": "fast"
+          "files_scope": [
+            "src/lib/harness-policy.ts",
+            "src/lib/harness-resolve.ts",
+            "src/lib/settings-model-catalog.ts",
+            "src/lib/__tests__/harness-policy.test.ts",
+            "src/lib/__tests__/settings-model-catalog.test.ts",
+            "src/lib/__tests__/grok-gemini-stored-default.test.ts",
+            "configuration/harnesses.mdx",
+            "changelog.d/pan-8580.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/harness-policy.test.ts src/lib/__tests__/settings-model-catalog.test.ts src/lib/__tests__/grok-gemini-stored-default.test.ts"
+          ],
+          "expected_outputs": [
+            "the three test files report no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
         },
-        "narrative": {
-          "Action": "Found by the review of #8569 (Grok 5, #8565). The Grok CLI 2.x signs in with a Cursor account and offers 60 models, also Gemini ones. With #8565 Overdeck lists what the CLI offers, so `grok/gemini-…` can now be chosen on the Grok Build harness: `canUseHarness('grok', 'grok/gemini-…')` allows it.\n\nThe operator's rule (2026-12-26, project memory `gemini-only-through-antigravity`): Gemini sessions are only allowed to use Antigravity, and the choice of another harness must be removed. #7431 built it for models whose provider is Google. A Gemini model that another CLI offers has another provider, so the check misses it.\n\n## Wanted\n\n1. A Gemini model that the Grok CLI offers is in no picker and no list for the Grok Build harness, and a start with it is refused with the sentence that #7431 already uses.\n2. Recognize it by the model's family in the one place that decides which harness may run a model, not by a list of names in the picker.\n3. The Claude and GPT models of the Grok CLI stay as #8565 lists them.\n4. OpenCode's own models (`opencode/*`) stay as #7431 left them. Say in the pull request what happens with a Gemini model there today, and do not change it.\n5. Tests for the picker's data, the check before a start, and a stored default that names such a model (it must fail with a clear sentence, never fall back to another model). One line in `configuration/harnesses.mdx` and a changelog entry.\n\nStarts after #8569 is merged, because it changes the same lines."
-        },
-        "items": [
+        "subItems": [
           {
-            "id": "auto-start.ac1",
-            "title": "Issue's stated fix implemented with tests",
+            "id": "grok-gemini-refusal.ac1",
+            "title": "Given a grok/gemini-* model, canUseHarness refuses it on grok with the Antigravity-only sentence and refuses it on every other harness too",
             "status": "pending",
-            "created": "2027-01-02T15:35:15.204Z",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-gemini-refusal.ac2",
+            "title": "Given a Grok CLI that offers Gemini, Claude and GPT models, the picker catalog lists the Claude and GPT models and no Gemini model",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-gemini-refusal.ac3",
+            "title": "Given a stored default that names a grok/gemini-* model, the start fails with the Antigravity-only sentence and no other model is used",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-gemini-refusal.ac4",
+            "title": "Given a reader of configuration/harnesses.mdx or the release changelog, the page and the entry show that a Gemini model of the Grok CLI is not listed and a start with it is refused",
+            "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
             }
@@ -63,7 +92,11 @@
         ]
       }
     ],
-    "edges": []
+    "metadata": {
+      "canonicalFilename": "2027-01-02-PAN-8580-gemini-models-that-the-grok-cli-offers-must-not-run-on-the-grok-build-harness.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
   },
   "status": "active"
 }
