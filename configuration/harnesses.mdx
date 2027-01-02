@@ -1711,11 +1711,12 @@ or DashScope model, Overdeck injects the native provider env var
 `~/.overdeck.env`.
 
 OpenAI models start with omp's own `openai-codex` (ChatGPT) login:
-run `pan ohmypi-auth login` (or `/login` inside omp). Without that login, omp starts
-with your OpenAI API key. oh-my-pi 17.4.1 lists the GPT-6 models only after it asked
+run `pan ohmypi-auth login` (or `/login` inside omp). When nobody is signed in to
+ChatGPT, neither in Codex nor in omp, omp starts with your OpenAI API key. oh-my-pi 17.4.1 lists the GPT-6 models only after it asked
 OpenAI for the models of your key; when a model is missing there, it stops with its own
-error, and Overdeck chooses no other model. When Overdeck finds neither a login nor a key, a new conversation keeps your message and says "Overdeck finds no ChatGPT
-sign-in for Oh My Pi. Use another coding agent for this model". Anthropic models on
+error, and Overdeck chooses no other model. When omp's own login is missing or expired although you are signed in to ChatGPT in Codex,
+a new conversation keeps your message and says "Oh My Pi has no ChatGPT sign-in that works. Sign in with
+/login inside Oh My Pi, or use another coding agent for this model". Anthropic models on
 oh-my-pi need Anthropic API-key auth; subscription auth is blocked (see
 [ToS rules](#tos-rules)).
 
@@ -1731,9 +1732,14 @@ Add the key under Settings → Providers → OpenAI. Overdeck also finds it in t
 | Prime Agent | ✅ | `openai`; it looks for its key [in its own order](#credentials) |
 | Claude Code | 🚫 | needs a ChatGPT subscription sign-in, because OpenAI's API has no endpoint that it speaks |
 
-A ChatGPT sign-in wins over the key. The key is used although you are signed in for
-GPT-5.6 Sol and GPT-5.6 Terra, which ChatGPT no longer serves, and for Pi and oh-my-pi
-when that tool's own ChatGPT login is missing or expired. GPT-5.5 and GPT-5.6 Luna run
+OpenAI bills the key by use, so Overdeck uses it only when there is no ChatGPT sign-in
+at all. A sign-in that expires never starts costs: Codex, Pi or oh-my-pi then does not
+start and says how to sign in again, also when a key stands in the environment. To use
+the key instead, sign out of ChatGPT in Codex and in that tool.
+
+There is one exception. ChatGPT no longer serves GPT-5.6 Sol and GPT-5.6 Terra, so these
+two run on the key although you are signed in. The model pickers mark them "API key,
+billed by use". GPT-5.5 and GPT-5.6 Luna run
 only on a subscription, so Overdeck never tries the key for them.
 
 ## Where you pick the harness

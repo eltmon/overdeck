@@ -3108,8 +3108,9 @@ Two gaps have a line and no button, because nothing in the dashboard closes them
 
 - `kimiCode.binaryPath` or `acp.kimi.binaryPath` is set and names no program that can run: "The path to Kimi Code in
   your Overdeck configuration does not work". Overdeck looks nowhere else, so an install would not help.
-- An OpenAI model runs on Oh My Pi, whose own ChatGPT sign-in is missing or expired: "Overdeck finds no ChatGPT sign-in
-  for Oh My Pi. Use another coding agent for this model". The launch refuses in the same case.
+- An OpenAI model runs on Oh My Pi, whose own ChatGPT sign-in is missing or expired: "Oh My Pi has no ChatGPT sign-in
+  that works. Sign in with /login inside Oh My Pi, or use another coding agent for this model". The launch refuses in the
+  same case. An OpenAI API key does not change that while somebody is signed in to ChatGPT, because it is billed by use (PAN-8474).
 
 A project can sign Claude Code in by itself, with Bedrock, a gateway token or a key in its Claude settings or with its
 `secrets_file`. So `claude auth status` runs in the folder of the conversation with the environment of its launch and the

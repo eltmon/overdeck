@@ -239,7 +239,7 @@ describe('the ChatGPT sign-in of Oh My Pi (PAN-8248)', () => {
   ])('holds an OpenAI model when it is $status, without a button', async (status) => {
     ompStatus.mockResolvedValue(status);
     expect(waitOf(await check('gpt-6.1-terra'))).toEqual({
-      state: 'needs-you', line: 'Overdeck finds no ChatGPT sign-in for Oh My Pi. Use another coding agent for this model', action: null,
+      state: 'needs-you', line: 'Oh My Pi has no ChatGPT sign-in that works. Sign in with /login inside Oh My Pi, or use another coding agent for this model', action: null,
     });
     expect(ompStatus).toHaveBeenCalledExactlyOnceWith({ refreshIfExpired: true });
   });
@@ -382,9 +382,21 @@ describe('the sign-in of Claude Code', () => {
       expect(await checkGpt(harness)).toEqual({ ready: true });
     });
 
+    it('holds Oh My Pi although there is a key, when Codex is signed in and its own login has expired (PAN-8474)', async () => {
+      vi.stubEnv('OPENAI_API_KEY', ['sk', 'ready'].join('-'));
+      mkdirSync(join(home, '.codex'));
+      writeFileSync(join(home, '.codex', 'auth.json'), JSON.stringify({ tokens: { access_token: 'a', refresh_token: 'r' } }));
+      ompStatus.mockResolvedValue({ status: 'expired', expiresAt: 0, refreshFailed: true });
+      expect(waitOf(await checkGpt('ohmypi'))?.line).toContain('Sign in with /login inside Oh My Pi');
+    });
+
     it('still asks for the sign-in under Claude Code when there is only a key', async () => {
       vi.stubEnv('OPENAI_API_KEY', ['sk', 'ready'].join('-'));
-      expect(waitOf(await checkGpt('claude-code'))?.action).toEqual({ kind: 'sign-in', terminal: 'codex', label: 'Sign in to Codex' });
+      expect(waitOf(await checkGpt('claude-code'))).toEqual({
+        state: 'needs-you',
+        line: 'Claude Code needs a ChatGPT sign-in for this model. Your OpenAI API key works with Codex, Pi, Oh My Pi and Prime Agent',
+        action: { kind: 'sign-in', terminal: 'codex', label: 'Sign in to Codex' },
+      });
     });
 
     it('installs Codex first, because the sign-in is its command', async () => {

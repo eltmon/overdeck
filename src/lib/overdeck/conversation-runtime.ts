@@ -570,7 +570,7 @@ export async function spawnConversationSession(
         if (auth.status === 'missing' || auth.status === 'expired') {
           throw new Error(
             'ohmypi ChatGPT/Codex login (openai-codex) has expired and could not be refreshed. ' +
-            'Re-authenticate with `pan pi-auth login`, then retry.',
+            'Re-authenticate with `pan ohmypi-auth login`, then retry.',
           );
         }
       }

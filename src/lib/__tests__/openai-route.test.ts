@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   signedIn: false,
+  /** Expiry of a ChatGPT token in Codex's file, also of one that nobody can renew. */
+  expiresAt: null as number | null,
   settingsKey: undefined as string | undefined,
   codexKey: null as string | null,
   pi: vi.fn(async () => ({ status: 'ok' })),
@@ -10,7 +12,7 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock('../config-yaml.js', () => ({ loadConfigSync: () => ({ config: { apiKeys: { openai: state.settingsKey } } }) }));
 vi.mock('../openai-auth.js', () => ({
-  getOpenAIAuthStatus: async () => ({ loggedIn: state.signedIn }),
+  getOpenAIAuthStatus: async () => ({ loggedIn: state.signedIn, accessTokenExpiresAt: state.expiresAt }),
   readCodexAuthApiKey: async () => state.codexKey,
 }));
 vi.mock('../pi-codex-auth.js', () => ({ getPiCodexAuthStatus: state.pi }));
@@ -23,9 +25,9 @@ const KEY = ['sk', 'route'].join('-');
 const withKey = { kind: 'api-key', key: KEY };
 
 beforeEach(() => {
-  Object.assign(state, { signedIn: false, settingsKey: undefined, codexKey: null });
-  state.pi.mockReset().mockResolvedValue({ status: 'ok' });
-  state.ohmypi.mockReset().mockResolvedValue({ status: 'ok' });
+  Object.assign(state, { signedIn: false, expiresAt: null, settingsKey: undefined, codexKey: null });
+  state.pi.mockReset().mockResolvedValue({ status: 'missing' });
+  state.ohmypi.mockReset().mockResolvedValue({ status: 'missing' });
   vi.stubEnv('OPENAI_API_KEY', '');
 });
 afterEach(() => { vi.unstubAllEnvs(); });
@@ -62,17 +64,29 @@ describe('openAiRoute', () => {
     expect(await openAiRoute(model, 'pi')).toEqual(withKey);
   });
 
-  it.each(['missing', 'expired'])('takes the key for Pi and Oh My Pi when their own login is %s', async (status) => {
-    Object.assign(state, { signedIn: true, settingsKey: KEY });
+  it.each(['missing', 'expired'])('starts no costs for somebody who is signed in, when the login of Pi or Oh My Pi is %s', async (status) => {
+    state.signedIn = true;
     state.pi.mockResolvedValue({ status });
     state.ohmypi.mockResolvedValue({ status });
-    expect(await openAiRoute(MODEL, 'pi')).toEqual(withKey);
+    vi.stubEnv('OPENAI_API_KEY', KEY);
+    for (const harness of ['pi', 'ohmypi'] as const) expect(await openAiRoute(MODEL, harness)).toEqual({ kind: 'chatgpt' });
+  });
+
+  it('withholds the key when the ChatGPT sign-in of Codex has expired for good', async () => {
+    Object.assign(state, { settingsKey: KEY, expiresAt: 1 });
+    for (const harness of ['codex', 'pi', 'ohmypi'] as const) {
+      expect(await openAiRoute(MODEL, harness)).toEqual({ kind: 'none', keyWithheld: true });
+    }
+    expect(await codexApiKey(MODEL)).toBeUndefined();
+    expect(await openAiRoute('gpt-5.6-sol', 'codex')).toEqual(withKey);
+  });
+
+  it.each(['ok', 'expired'])('withholds the key from a tool whose own ChatGPT login is %s, without a sign-in of Codex', async (status) => {
+    state.settingsKey = KEY;
+    state.pi.mockResolvedValue({ status });
+    expect(await openAiRoute(MODEL, 'pi')).toEqual({ kind: 'none', keyWithheld: true });
     expect(await openAiRoute(MODEL, 'ohmypi')).toEqual(withKey);
-    expect(state.pi).toHaveBeenCalledWith({ refreshIfExpired: true });
-    // The other tools do not use that login, and without a key the sign-in stays the answer.
-    expect(await openAiRoute(MODEL, 'codex')).toEqual({ kind: 'chatgpt' });
-    state.settingsKey = undefined;
-    expect(await openAiRoute(MODEL, 'pi')).toEqual({ kind: 'chatgpt' });
+    expect(await openAiRoute(MODEL, 'codex')).toEqual(withKey);
   });
 
   it.each(['gpt-5.5', 'gpt-5.6-luna', 'gpt-5.6-luna[372k]'])('never takes the key for %s', async (model) => {

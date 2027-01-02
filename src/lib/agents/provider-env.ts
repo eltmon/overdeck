@@ -112,6 +112,12 @@ export async function getProviderEnvForModel(
       if (readsKeyFromEnv) return { OPENAI_API_KEY: route.key };
       throw new ChatGptSignInMissingError(CLAUDE_CODE_OPENAI_KEY_REASON);
     }
+    if (route.keyWithheld && (usesCodexHome || readsKeyFromEnv)) {
+      throw new ChatGptSignInMissingError(
+        `OpenAI model "${model}" runs on your ChatGPT sign-in, and that does not work now. ` +
+        'Sign in again under Settings → Providers → OpenAI. Overdeck does not use your API key instead, because OpenAI bills it by use.',
+      );
+    }
     throw new ChatGptSignInMissingError(
       (usesCodexHome || readsKeyFromEnv) && !SUBSCRIPTION_ONLY_OPENAI_MODELS.has(model)
         ? `OpenAI model "${model}" needs a ChatGPT subscription sign-in or an OpenAI API key. Add one under Settings → Providers → OpenAI.`

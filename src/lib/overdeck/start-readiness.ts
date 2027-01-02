@@ -25,6 +25,7 @@ import { loadConfigSync } from '../config-yaml.js';
 import { readCodexAuthFile } from '../diagnostics/harness.js';
 import { checkHostBackend, forgetClaudeLogin } from '../first-run-checks.js';
 import { configuredHarnessBinaryPath, harnessBinaryName, resolveHarnessBinary } from '../harness-binary.js';
+import { CLAUDE_CODE_OPENAI_KEY_REASON } from '../harness-policy.js';
 import { isLowData } from '../network/data-mode.js';
 import { getOhmypiCodexAuthStatus } from '../ohmypi-codex-auth.js';
 import { openAiRoute } from '../openai-route.js';
@@ -49,11 +50,12 @@ export interface StartReadinessSubject extends SessionFolder {
 }
 
 /**
- * A gap only the user can close. `harness`: whose sign-in it is, when it is not the conversation's own.
+ * A gap only the user can close. `harness`: whose sign-in it is, when it is not the conversation's own. `line`: what
+ * to say instead of the usual line.
  * `unavailable-sign-in`: the agent needs a sign-in that no window of Overdeck can give it (PAN-8248).
  */
 export type CredentialGap =
-  | { kind: 'sign-in'; harness?: RuntimeName }
+  | { kind: 'sign-in'; harness?: RuntimeName; line?: string }
   | { kind: 'unavailable-sign-in' }
   | { kind: 'key'; provider: string };
 
@@ -90,6 +92,9 @@ interface HarnessStart {
 }
 
 const SIGN_IN: CredentialGap = { kind: 'sign-in' };
+/** PAN-8474: there is an OpenAI API key, and Claude Code cannot use it. */
+const KEY_NEEDS_OTHER_AGENT =
+  'Claude Code needs a ChatGPT sign-in for this model. Your OpenAI API key works with Codex, Pi, Oh My Pi and Prime Agent';
 
 const providerOf = (model: string | null): string | null => (model ? getProviderForModel(model).name : null);
 
@@ -164,7 +169,9 @@ async function launchProviderGap(harness: RuntimeName, model: string): Promise<C
     return null;
   } catch (error) {
     if (error instanceof ProviderKeyMissingError) return { kind: 'key', provider: error.provider };
-    if (error instanceof ChatGptSignInMissingError) return { kind: 'sign-in', harness: 'codex' };
+    if (error instanceof ChatGptSignInMissingError) {
+      return { kind: 'sign-in', harness: 'codex', ...(error.message === CLAUDE_CODE_OPENAI_KEY_REASON ? { line: KEY_NEEDS_OTHER_AGENT } : {}) };
+    }
     throw error;
   }
 }
@@ -232,12 +239,12 @@ function credentialWait(harness: RuntimeName, gap: CredentialGap): ConversationS
   if (gap.kind === 'sign-in') {
     const { id, shortLabel } = programOf(harness);
     const google = harness === 'antigravity';
-    return wait('needs-you', google ? GOOGLE_LINES.signIn : 'Your message goes out as soon as you are signed in', {
+    return wait('needs-you', google ? GOOGLE_LINES.signIn : gap.line ?? 'Your message goes out as soon as you are signed in', {
       kind: 'sign-in', terminal: id, label: google ? 'Sign in with Google' : `Sign in to ${shortLabel}`,
     });
   }
   if (gap.kind === 'unavailable-sign-in') {
-    return wait('needs-you', `Overdeck finds no ChatGPT sign-in for ${programOf(harness).label}. Use another coding agent for this model`);
+    return wait('needs-you', `${programOf(harness).label} has no ChatGPT sign-in that works. Sign in with /login inside ${programOf(harness).label}, or use another coding agent for this model`);
   }
   const place = `provider-${gap.provider}`;
   const name = (PROVIDERS as Record<string, { displayName: string } | undefined>)[gap.provider]?.displayName ?? gap.provider;

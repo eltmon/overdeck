@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   getCliproxyClientEnv: vi.fn(async () => ({ ANTHROPIC_BASE_URL: 'http://127.0.0.1:8317' })),
   getOpenAIAuthStatus: vi.fn(async () => ({ loggedIn: true, hasOpenAIApiKey: false })),
-  ownLogin: vi.fn(async () => ({ status: 'ok' })),
+  ownLogin: vi.fn(async () => ({ status: 'missing' })),
   apiKeys: {} as { openai?: string },
 }));
 vi.mock('../../../../src/lib/config-yaml.js', async (importOriginal) => ({
@@ -55,7 +55,7 @@ describe('getProviderEnvForModel with an OpenAI API key (PAN-8474)', () => {
     vi.unstubAllEnvs();
     delete mocks.apiKeys.openai;
     mocks.getOpenAIAuthStatus.mockResolvedValue({ loggedIn: true, hasOpenAIApiKey: false });
-    mocks.ownLogin.mockResolvedValue({ status: 'ok' });
+    mocks.ownLogin.mockResolvedValue({ status: 'missing' });
   });
 
   it('keeps the key out of the environment of Codex', async () => {
@@ -67,10 +67,18 @@ describe('getProviderEnvForModel with an OpenAI API key (PAN-8474)', () => {
     expect(mocks.getCliproxyClientEnv).not.toHaveBeenCalled();
   });
 
-  it.each(['pi', 'ohmypi'] as const)('gives the key to %s although Codex is signed in, when its own login is missing', async (harness) => {
+  it.each(['pi', 'ohmypi'] as const)('keeps the key from %s while Codex is signed in, also when its own login is missing', async (harness) => {
     mocks.getOpenAIAuthStatus.mockResolvedValue({ loggedIn: true, hasOpenAIApiKey: false });
-    mocks.ownLogin.mockResolvedValue({ status: 'missing' });
-    await expect(getProviderEnvForModel('gpt-6.2-sol', harness)).resolves.toEqual({ OPENAI_API_KEY: key });
+    await expect(getProviderEnvForModel('gpt-6.2-sol', harness)).resolves.not.toHaveProperty('OPENAI_API_KEY');
+    await expect(getProviderEnvForModel('gpt-5.6-sol', harness)).resolves.toEqual({ OPENAI_API_KEY: key });
+  });
+
+  it.each(['pi', 'ohmypi'] as const)('refuses %s with an expired login of its own, and says how to sign in again', async (harness) => {
+    mocks.ownLogin.mockResolvedValue({ status: 'expired' });
+    const error = await getProviderEnvForModel('gpt-6.2-sol', harness).then(() => null, (cause: unknown) => cause as Error);
+    expect(error).toBeInstanceOf(ChatGptSignInMissingError);
+    expect(error!.message).toContain('Sign in again under Settings → Providers → OpenAI');
+    expect(error!.message).not.toContain(key);
   });
 
   it.each(['claude-code', undefined] as const)('refuses %s and names the tools that take a key', async (harness) => {
