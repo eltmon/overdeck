@@ -126,6 +126,17 @@ describe('provisionPiProviderForModel', () => {
     expect(qualifyPiModel(id)).toBe(`${provider}/${id}`)
   })
 
+  it('gives grok-5-beta its rates and the tier from 256,000 prompt tokens on (PAN-8565)', () => {
+    provisionPiProviderForModel('grok-5-beta', { agentDir: dir, catalogDir: null })
+    const models = read().providers.xai.models as Array<{ id: string; cost: unknown }>
+    // pi stores what it computes from these; its tier applies ABOVE the number.
+    expect(models.find((m) => m.id === 'grok-5-beta')?.cost).toEqual({
+      input: 1, output: 3, cacheRead: 0.1, cacheWrite: 0,
+      tiers: [{ inputTokensAbove: 255_999, input: 2, output: 6, cacheRead: 0.2, cacheWrite: 0 }],
+    })
+    expect(models.find((m) => m.id === 'grok-4.7')?.cost).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 })
+  })
+
   it('provisions Gemini 4 Neon, Carbon, Hydrogen and Helium (PAN-5586, PAN-8044)', () => {
     provisionPiProviderForModel('gemini-4-hydrogen', { agentDir: dir, catalogDir: null })
     const google = read().providers.google
