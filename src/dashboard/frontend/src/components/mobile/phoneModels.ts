@@ -5,6 +5,7 @@
  * a live Pi; everything else needs a new conversation. `switch-model` does not check whether the program
  * can run the model when the program stays, so `switchHarnessOf` asks the policy for every model.
  */
+import { getHarnessBehavior } from '@overdeck/contracts';
 import { keepPreviousData, queryOptions, type QueryClient } from '@tanstack/react-query';
 
 import { readAvailableModels, readHarnessPolicy, readOpenRouterModels } from '../../lib/modelCatalogRead';
@@ -15,14 +16,17 @@ import { HARNESS_OPTIONS, modelGroupsOf, type AvailableModelsAnswer, type Harnes
 
 export type ModelChoice = 'agent' | 'elsewhere' | 'starting' | 'switch' | 'switch-live' | 'fresh' | 'handoff';
 
+/** The program a conversation runs with. */
+export const harnessOf = (conversation: Conversation): Harness => conversation.harness ?? 'claude-code';
+
 /** The first case that fits wins. `empty`: nothing was written in the conversation yet. */
 export function modelChoiceOf(conversation: Conversation, { agentId, empty }: { agentId?: string; empty: boolean }): ModelChoice {
   if (agentId) return 'agent';
   if (conversation.origin === 'linked' || conversation.origin === 'vault') return 'elsewhere';
   if (conversation.startWait || (conversation.forkStatus && conversation.forkStatus !== 'failed')) return 'starting';
   if (!conversation.claudeSessionId && !conversation.sessionAlive) return 'switch';
-  const isPi = conversation.harness === 'pi' || conversation.harness === 'ohmypi';
-  if (isPi && conversation.sessionAlive && conversation.status !== 'ended') return 'switch-live';
+  // The field the server's `switch-model` asks for a live session: Pi and Oh My Pi.
+  if (getHarnessBehavior(harnessOf(conversation)).usesRpcFifo && conversation.sessionAlive && conversation.status !== 'ended') return 'switch-live';
   return empty ? 'fresh' : 'handoff';
 }
 
@@ -35,9 +39,6 @@ export function isEmptyTranscript(client: QueryClient, name: string): boolean {
   return cached !== undefined && !cached.error && !cached.discovering
     && cached.messages.length === 0 && cached.workLog.length === 0 && !cached.history?.hasOlder;
 }
-
-/** The program a conversation runs with. */
-export const harnessOf = (conversation: Conversation): Harness => conversation.harness ?? 'claude-code';
 
 /** The program `row` runs with after a switch, or null when the policy allows none. A live session keeps its program. */
 export function switchHarnessOf(row: PickerModel, current: Harness, decisions: HarnessPolicyDecisions, live: boolean): Harness | null {
