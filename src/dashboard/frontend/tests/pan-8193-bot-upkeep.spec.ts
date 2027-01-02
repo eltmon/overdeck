@@ -66,6 +66,9 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
   test(`${name}: budget, suggestions and memory at ${width} px`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width, height: 900 } });
     const page = await context.newPage();
+    // The page asks again every 5 seconds. Its clock moves there at once where a step waits for that.
+    await page.clock.install();
+    const nextPoll = () => page.clock.fastForward(5_000);
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(String(error)));
     const shot = (step: string) => page.screenshot({ path: join(SHOT_DIR, `${width}-${step}.png`), fullPage: true });
@@ -84,6 +87,7 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await expect(section('Tidy the memory')).toContainText('Nothing to decide.');
     await shot('empty');
     await section('Tidy the memory').getByRole('button', { name: 'Tidy the memory now' }).press('Enter');
+    await nextPoll();
     await expect(section('Tidy the memory')).toContainText('There was nothing new, so no model was asked.', { timeout: 15_000 });
 
     // The budget, only with the keyboard, and one that could never let a turn start.
@@ -120,6 +124,7 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await expect(section('Tidy the memory')).toContainText('Every Monday after 03:00');
 
     await seedUpkeep(name, bot);
+    await nextPoll();
     await expect(section('Look around').getByTestId('bot-next-step')).toContainText('example/site#9 Change the header', { timeout: 15_000 });
     const proposals = section('Tidy the memory').getByRole('list', { name: 'Proposals' });
     await expect(proposals.getByTestId('bot-tidy-change')).toHaveCount(2, { timeout: 15_000 });
@@ -143,6 +148,7 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await shot('undone');
 
     await context.setOffline(true);
+    await nextPoll();
     await expect(board.getByRole('alert')).toContainText('This page may be old.', { timeout: 20_000 });
     await expect(proposals).toBeVisible();
     await shot('offline');
