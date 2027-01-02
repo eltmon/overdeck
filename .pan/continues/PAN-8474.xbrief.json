@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8474",
   "created": "2027-01-02T06:05:36.217Z",
-  "updated": "2027-01-02T06:42:01.171Z",
+  "updated": "2027-01-02T06:51:28.301Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -159,9 +159,30 @@
       "doneAt": "2027-01-02T06:42:00.557Z"
     },
     "openai-key-direct-tools": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8474",
-      "claimedAt": "2027-01-02T06:42:01.171Z"
+      "claimedAt": "2027-01-02T06:42:01.171Z",
+      "doneAt": "2027-01-02T06:51:28.300Z"
+    },
+    "openai-key-direct-tools.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:51:28.300Z"
+    },
+    "openai-key-direct-tools.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:51:28.300Z"
+    },
+    "openai-key-direct-tools.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:51:28.300Z"
+    },
+    "openai-key-direct-tools.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:51:28.300Z"
+    },
+    "openai-key-direct-tools.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:51:28.300Z"
     }
   }
 }
