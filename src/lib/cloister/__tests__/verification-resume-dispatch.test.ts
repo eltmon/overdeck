@@ -1,10 +1,15 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { confirmResumedDispatch } from '../verification-resume-dispatch.js';
 import { readPipelineJournal } from '../pipeline-journal.js';
+
+const mocks = vi.hoisted(() => ({ askIssueState: vi.fn<(issueId: string) => Promise<'open' | 'closed' | 'unknown'>>() }));
+vi.mock('../issue-closed.js', () => ({ askIssueState: mocks.askIssueState }));
+
+beforeEach(() => { mocks.askIssueState.mockReset().mockResolvedValue('open'); });
 
 // PAN-5881: confirmResumedDispatch used to overwrite whatever `dirtyError()`
 // reported with the fixed string "the working tree has uncommitted changes",

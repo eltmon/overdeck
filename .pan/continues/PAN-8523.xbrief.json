@@ -1,0 +1,87 @@
+{
+  "version": "1",
+  "issueId": "PAN-8523",
+  "created": "2027-01-02T06:34:22.125Z",
+  "updated": "2027-01-02T06:37:57.262Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "undispatched-closed": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8523",
+      "claimedAt": "2027-01-02T06:34:22.125Z",
+      "doneAt": "2027-01-02T06:36:10.636Z"
+    },
+    "undispatched-closed.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:36:10.636Z"
+    },
+    "undispatched-closed.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:36:10.636Z"
+    },
+    "undispatched-closed.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:36:10.636Z"
+    },
+    "undispatched-closed.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:36:10.636Z"
+    },
+    "undispatched-closed.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:36:10.636Z"
+    },
+    "patrol-siblings": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8523",
+      "claimedAt": "2027-01-02T06:36:11.754Z",
+      "doneAt": "2027-01-02T06:37:04.108Z"
+    },
+    "patrol-siblings.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:37:04.108Z"
+    },
+    "patrol-siblings.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:37:04.108Z"
+    },
+    "patrol-siblings.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:37:04.108Z"
+    },
+    "patrol-siblings.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:37:04.108Z"
+    },
+    "boot-and-crash": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8523",
+      "claimedAt": "2027-01-02T06:37:05.104Z",
+      "doneAt": "2027-01-02T06:37:57.261Z"
+    },
+    "boot-and-crash.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:37:57.261Z"
+    },
+    "boot-and-crash.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:37:57.261Z"
+    },
+    "boot-and-crash.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:37:57.261Z"
+    },
+    "boot-and-crash.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:37:57.261Z"
+    },
+    "boot-and-crash.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:37:57.261Z"
+    }
+  }
+}

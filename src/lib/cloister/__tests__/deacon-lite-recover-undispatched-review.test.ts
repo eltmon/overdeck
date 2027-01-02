@@ -29,6 +29,24 @@ const mocks = vi.hoisted(() => ({
   recordHeldVerdict: vi.fn(),
   reviewBudgetHold: vi.fn<() => string | null>(),
   reviewConfigError: vi.fn<(issueId: string) => string | null>(),
+  askIssueState: vi.fn<(issueId: string) => Promise<'open' | 'closed' | 'unknown'>>(),
+  resolveGitHubIssue: vi.fn(),
+  resolveTrackerType: vi.fn(),
+  appCoversRepo: vi.fn(),
+}));
+vi.mock('../issue-closed.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../issue-closed.js')>()),
+  askIssueState: mocks.askIssueState,
+}));
+vi.mock('../../tracker-utils.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../tracker-utils.js')>();
+  mocks.resolveGitHubIssue.mockImplementation(actual.resolveGitHubIssue);
+  mocks.resolveTrackerType.mockImplementation(actual.resolveTrackerType);
+  return { ...actual, resolveGitHubIssue: mocks.resolveGitHubIssue, resolveTrackerType: mocks.resolveTrackerType };
+});
+vi.mock('../../github-app-installations.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../github-app-installations.js')>()),
+  appCoversRepo: mocks.appCoversRepo,
 }));
 
 vi.mock('../../terminal-backends/inventory.js', () => ({ liveAgentInventory: mocks.liveAgentInventory }));
@@ -114,6 +132,7 @@ beforeEach(() => {
   mocks.recordHeldVerdict.mockResolvedValue(true);
   mocks.reviewBudgetHold.mockReturnValue(null);
   mocks.reviewConfigError.mockReturnValue(null);
+  mocks.askIssueState.mockResolvedValue('open');
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -531,8 +550,71 @@ describe('recoverUndispatchedReviews', () => {
   });
 });
 
+describe('a ticket that is not known to be open (PAN-8523)', () => {
+  const logged = (text: string) => vi.mocked(console.log).mock.calls.filter(([line]) => String(line).includes(text));
+
+  it('requests no review for a closed ticket, logs it once, and requests it once the ticket is open again', async () => {
+    passedTail(10);
+    mocks.askIssueState.mockResolvedValue('closed');
+
+    expect(await recoverUndispatchedReviews(NOW)).toEqual([]);
+    expect(await recoverUndispatchedReviews(NOW + MINUTE)).toEqual([]);
+    expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+    expect(logged('the ticket is closed')).toHaveLength(1);
+
+    mocks.askIssueState.mockResolvedValue('open');
+    expect(await recoverUndispatchedReviews(NOW + 2 * MINUTE)).toHaveLength(1);
+    expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the next pass while the tracker gives no answer, without a cooldown', async () => {
+    passedTail(10);
+    mocks.askIssueState.mockResolvedValue('unknown');
+
+    expect(await recoverUndispatchedReviews(NOW)).toEqual([]);
+    expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+    expect(logged('the next pass asks again')).toHaveLength(1);
+
+    mocks.askIssueState.mockResolvedValue('open');
+    expect(await recoverUndispatchedReviews(NOW + MINUTE)).toHaveLength(1);
+    expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+  });
+
+  it('requests the review when the tracker read fails with an error that is an answer', async () => {
+    const { askIssueState } = await vi.importActual<typeof import('../issue-closed.js')>('../issue-closed.js');
+    mocks.askIssueState.mockImplementation(askIssueState);
+    const github = mocks.resolveGitHubIssue.getMockImplementation()!;
+    const tracker = mocks.resolveTrackerType.getMockImplementation()!;
+    mocks.resolveGitHubIssue.mockReturnValue({ isGitHub: true, owner: 'eltmon', repo: 'overdeck', number: 4221 });
+    mocks.resolveTrackerType.mockReturnValue('github');
+    mocks.appCoversRepo.mockRejectedValue(new Error('HTTP 404: Not Found'));
+    try {
+      passedTail(10);
+      expect(await recoverUndispatchedReviews(NOW)).toHaveLength(1);
+      expect(mocks.appCoversRepo).toHaveBeenCalled();
+      expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+    } finally {
+      mocks.resolveGitHubIssue.mockImplementation(github);
+      mocks.resolveTrackerType.mockImplementation(tracker);
+    }
+  });
+});
+
 describe('after a start in low-data mode (PAN-7396)', () => {
   afterEach(() => resetStartHoldForTests());
+
+  it('does not list the review of a closed ticket, and lists one whose tracker is silent (PAN-8523)', async () => {
+    beginStartHold('iPhone hotspot', NOW);
+    passedTail();
+    mocks.askIssueState.mockResolvedValue('closed');
+    expect(await recoverUndispatchedReviews(NOW)).toEqual([]);
+    expect(heldStart()?.items).toEqual([]);
+
+    mocks.askIssueState.mockResolvedValue('unknown');
+    expect(await recoverUndispatchedReviews(NOW + MINUTE)).toEqual([]);
+    expect(heldStart()?.items).toMatchObject([{ kind: 'review', id: 'PAN-4221' }]);
+    expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+  });
 
   it('holds the review request, and sends it once after the release', async () => {
     beginStartHold('iPhone hotspot', NOW);

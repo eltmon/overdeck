@@ -28,10 +28,15 @@ const mocks = vi.hoisted(() => ({
   readVerificationWorkerState: vi.fn(),
   isVerificationWorkerActive: vi.fn(),
   earlyHead: vi.fn(),
+  askIssueState: vi.fn<(issueId: string) => Promise<'open' | 'closed' | 'unknown'>>(),
 }));
 
 vi.mock('../../terminal-backends/inventory.js', () => ({ liveAgentInventory: mocks.liveAgentInventory }));
 vi.mock('../../workspaces/resolver.js', () => ({ listWorkspaces: mocks.listWorkspaces }));
+vi.mock('../issue-closed.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../issue-closed.js')>()),
+  askIssueState: mocks.askIssueState,
+}));
 vi.mock('../review-convoy.js', () => ({ recoverMissingConvoyReviewers: mocks.recoverMissingConvoyReviewers }));
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: mocks.notifyPipeline }));
 vi.mock('../review-request-route.js', () => ({ requestReviewThroughRoute: mocks.requestReviewThroughRoute }));
@@ -101,6 +106,7 @@ beforeEach(() => {
   mocks.requestReviewThroughRoute.mockResolvedValue({ requested: true });
   mocks.readVerificationWorkerState.mockReturnValue(null);
   mocks.isVerificationWorkerActive.mockReturnValue(true);
+  mocks.askIssueState.mockResolvedValue('open');
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -1221,6 +1227,42 @@ describe('after a start in low-data mode (PAN-7396)', () => {
     releaseStartHold();
     await recoverStalledReviews(NOW);
     expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a ticket that is not known to be open (PAN-8523)', () => {
+  const tails = [
+    ['a stalled review.dispatched', [{ type: 'review.dispatched', minutesAgo: 30 }], () => mocks.recoverMissingConvoyReviewers],
+    ['a review.halted', [{ type: 'review.dispatched', minutesAgo: 60 }, { type: 'review.halted', minutesAgo: 30 }], () => mocks.requestReviewThroughRoute],
+  ] as const;
+
+  it.each(tails)('starts nothing for %s tail of a closed ticket, and logs it once', async (_name, entries, _door) => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    journal([...entries]);
+    mocks.askIssueState.mockResolvedValue('closed');
+
+    expect(await recoverStalledReviews(NOW)).toEqual([]);
+    expect(await recoverStalledReviews(NOW + MINUTE)).toEqual([]);
+
+    expect(mocks.recoverMissingConvoyReviewers).not.toHaveBeenCalled();
+    expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+    expect(readPipelineJournal(workspace)).toHaveLength(entries.length);
+    expect(log.mock.calls.filter(([line]) => String(line).includes('the ticket is closed'))).toHaveLength(1);
+  });
+
+  it.each(tails)('waits on %s tail while the tracker is silent, and recovers it once it answers', async (_name, entries, door) => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    journal([...entries]);
+    mocks.askIssueState.mockResolvedValue('unknown');
+
+    expect(await recoverStalledReviews(NOW)).toEqual([]);
+    expect(await recoverStalledReviews(NOW + MINUTE)).toEqual([]);
+    expect(door()).not.toHaveBeenCalled();
+    expect(log.mock.calls.filter(([line]) => String(line).includes('the next pass asks again'))).toHaveLength(1);
+
+    mocks.askIssueState.mockResolvedValue('open');
+    expect(await recoverStalledReviews(NOW + 2 * MINUTE)).toHaveLength(1);
+    expect(door()).toHaveBeenCalledTimes(1);
   });
 });
 
