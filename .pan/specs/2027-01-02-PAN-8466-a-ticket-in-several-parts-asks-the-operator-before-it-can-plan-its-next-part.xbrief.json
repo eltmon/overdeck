@@ -4,17 +4,17 @@
     "created": "2027-01-02T04:11:59Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8466: A ticket in several parts asks the operator before it can plan its next part",
-    "updated": "2027-01-02T04:17:39.685Z"
+    "updated": "2027-01-02T04:18:09.619Z"
   },
   "plan": {
     "id": "pan-8466",
     "title": "A ticket in several parts asks the operator before it can plan its next part",
-    "status": "proposed",
+    "status": "running",
     "uid": "cbca9efc-ec45-4af2-9941-33a2a2bc7506",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-02T04:11:59Z",
-    "updated": "2027-01-02T04:17:39.685Z",
+    "updated": "2027-01-02T04:18:09.619Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8466",
@@ -757,5 +757,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
