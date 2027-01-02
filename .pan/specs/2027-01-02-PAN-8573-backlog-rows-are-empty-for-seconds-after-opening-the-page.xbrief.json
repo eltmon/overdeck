@@ -1,0 +1,459 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T14:55:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8573: Backlog: rows are empty for seconds after opening the page",
+    "updated": "2027-01-02T14:58:44.622Z"
+  },
+  "plan": {
+    "id": "pan-8573",
+    "title": "Backlog: rows are empty for seconds after opening the page",
+    "status": "proposed",
+    "uid": "6293fd33-abda-4f94-a38d-4212bd17a023",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-02T14:55:00.000Z",
+    "updated": "2027-01-02T14:58:44.622Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8573",
+        "label": "PAN-8573",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "backlog",
+      "home",
+      "project-home",
+      "performance",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "The held rows of Backlog, Project Home and Home are empty boxes until slow answers arrive, and the backlog sequence answer waits for up to 16 turns of a busy event loop.",
+      "Proposal": "Remember title and status word with each place and draw every row from the best source that is there, and start all file reads behind the sequence answer together.",
+      "NonGoals": "- No answer of the server from an older, stored sequence, and no new status store.\n- No repair of the load in the first minute after a dashboard start; only this route needs fewer turns.\n- No change to how long a page holds its rows, to the step, or to the places themselves (PAN-8285).\n- No smaller sequence answer and no change of its fields.\n- No change to the tracker lookup or the merge proofs of the order books: this route waits for neither, before the first poll after a start or after it.\n- No change to the phone pages under /m, the merge train board or the delegation log: they keep no issue places.\n- No remembered text of a question, and no answer button on a dimmed row.\n- No setting or flag for any of this."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A row is dimmed only when nothing live says its state.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "A derived state from the browser's snapshot cache counts as live, so its row is not dimmed.",
+        "rationale": "PRD D-2: rows with an entry already show the cached state undimmed, and a second rule would dim the whole page at each reload."
+      },
+      {
+        "summary": "Dimming is muted text, without opacity, because no style for kept rows exists yet.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Counts leave dimmed rows out and stay “–” until something live is known.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The part of the sequence answer that is repaired is the chain of file reads, measured in turns of the event loop.",
+        "rationale": "PRD section Cause: 16 turns measured, 4 with the reads started together. The milliseconds are a model with 150 ms per turn."
+      },
+      {
+        "summary": "“Under 1 s” is checked with a script that keeps the loop busy, not on the live dashboard.",
+        "rationale": "A branch cannot run on the live dashboard before the merge, and the script reproduces the 2.3 s of the issue."
+      },
+      {
+        "summary": "The first minute after a start is not promised to be under 1 s.",
+        "rationale": "PRD D-8"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "known-row-never-empty",
+          "expected": "A row whose issue is known shows its ID at once, with the title and the last known status of this browser, dimmed",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A row whose issue is known is never empty."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "lanes-filled",
+            "criterion": "lanes-filled.ac2"
+          }
+        },
+        {
+          "id": "title-from-every-source",
+          "expected": "A row has its title as soon as any source has one, also when the ranking does not",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Take a title from every source that has one"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "lanes-filled",
+            "criterion": "lanes-filled.ac1"
+          }
+        },
+        {
+          "id": "loading-line-only-for-unseen",
+          "expected": "Where this browser remembers no title, the row reads as loading, never as an empty row",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "then as a loading line, not as an empty row"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "lanes-filled",
+            "criterion": "lanes-filled.ac3"
+          }
+        },
+        {
+          "id": "first-answer-under-a-second",
+          "expected": "The first answer of the backlog sequence takes under 1 s on this machine",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Aim: under 1 s for the first call on this machine"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "sequence-reads-at-once",
+            "criterion": "sequence-reads-at-once.ac4"
+          }
+        },
+        {
+          "id": "same-on-home-and-project-home",
+          "expected": "Home and Project Home fill their held rows in the same way",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "do the same there"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "home-filled",
+            "criterion": "home-filled.ac1"
+          }
+        },
+        {
+          "id": "rows-do-not-jump",
+          "expected": "No row moves while the page reads",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Rows still do not jump while the page reads"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "lanes-filled",
+            "criterion": "lanes-filled.ac4"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "remembered place in overdeck.list-places",
+          "owner": "home-filled",
+          "check": "After a visit to Backlog and to Home, a reload of each with the snapshot held back draws the remembered titles and words of both lists, and a memory written without the new fields still gives the places"
+        }
+      ],
+      "sizeJustification": "About 750 lines in three items. The issue asks for the rows, the slow answer, Home and Project Home, tests, pictures, docs and a changelog entry together. Backlog, Project Home and Home share one stored shape of a place and one browser spec, and three of the seven counted areas are docs, pictures and the changelog.",
+      "canonicalFilename": "2027-01-02-PAN-8573-backlog-rows-are-empty-for-seconds-after-opening-the-page.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "sequence-reads-at-once",
+        "title": "The sequence answer reads its files at once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T14:55:00.000Z",
+        "metadata": {
+          "issueLabel": "pan-8573",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/lookups.ts",
+            "src/lib/backlog/pickup-input.ts",
+            "src/dashboard/server/routes/backlog.ts",
+            "src/lib/backlog/__tests__/lookups-read-once.test.ts",
+            "src/lib/backlog/__tests__/pickup-input.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/lookups-read-once.test.ts src/lib/backlog/__tests__/pickup-input.test.ts src/lib/backlog/__tests__/lookups-pickup-facts.test.ts src/lib/backlog/__tests__/lookups-workspace-spec.test.ts tests/unit/dashboard/routes/backlog-sequence.test.ts tests/unit/dashboard/routes/backlog-next.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "All six named test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8573.md: list each workspace's spec folder once, start all reads behind the sequence answer together, and measure the turns before and after."
+        },
+        "items": [
+          {
+            "id": "sequence-reads-at-once.ac1",
+            "title": "Given 40 feature workspaces and a readdir that does not answer yet, when buildClassifyLookups runs, then it emits one read for the spec folder of each of the 40 workspaces before any of them answers, and no second read of the same folder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequence-reads-at-once.ac2",
+            "title": "Given the same workspaces and specs on disk, when the lookups are built, then isPlanned and planFilesScope return the same values as before the change, for a monorepo and for a polyrepo workspace",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequence-reads-at-once.ac3",
+            "title": "Given lookups that have not answered yet, when loadStartSelectionInput runs, then it already reads the order books, and with an unknown bookId it still rejects with BookNotFoundError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequence-reads-at-once.ac4",
+            "title": "Given the measuring script of WI-1 with a loop that is busy for 150 ms per turn, when loadStartSelectionInput runs on this machine, then it returns in under 1000 ms on the branch, and the pull request shows the turns and milliseconds of the base commit and of the branch, and says that the first minute after a dashboard start is not covered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lanes-filled",
+        "title": "Backlog and Project Home: kept rows with ID, title and last known word",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T14:55:00.000Z",
+        "metadata": {
+          "issueLabel": "pan-8573",
+          "difficulty": "complex",
+          "kind": "frontend",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "home-filled"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/listPlaces.ts",
+            "src/dashboard/frontend/src/lib/listPlaces.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/useHeldLanes.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/useHeldLanes.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/PipelineSection.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/issueTable.module.css",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx",
+            "src/dashboard/frontend/tests/pan-8573-rows-filled.spec.ts",
+            "src/dashboard/frontend/tests/pan-8285-backlog-rows-stay.spec.ts",
+            "docs/ISSUE-VIEW.md",
+            "docs/BACKLOG-SEQUENCING.md",
+            "docs/screenshots/pan-8573/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/listPlaces.test.ts src/components/CommandDeck/useHeldLanes.test.tsx src/pages/__tests__/BacklogSequencerPage.test.tsx src/components/Stage/ProjectHome.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-8573-rows-filled.spec.ts tests/pan-8285-backlog-rows-stay.spec.ts",
+            "npm run lint:state-words",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The four named Vitest files pass",
+            "Both Playwright specs pass in their own browser context on an isolated dashboard",
+            "lint:state-words and lint:docs exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "owns": [
+            "remember title and word with a place"
+          ],
+          "interfaces": [
+            {
+              "name": "remembered place in overdeck.list-places",
+              "expects": "each row is { key, height?, title?, word?, issueId? } with strings, and a row without the new fields is still accepted"
+            }
+          ],
+          "parallelSafeReason": "It shares no file and no data with sequence-reads-at-once: that item changes only server files, and the answer keeps its content."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8573.md: remember title and word with each place, and draw every held lane row from the entry, the live state or the memory."
+        },
+        "items": [
+          {
+            "id": "lanes-filled.ac1",
+            "title": "Given a second visit to /backlog or Project Home and a sequence answer that is held back, when the page draws, then it renders each remembered lane row with its ID, its title from the live issue states and the word of its derived state, not dimmed, also for an issue that the ranking lacks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lanes-filled.ac2",
+            "title": "Given a second visit, no cached snapshot, and snapshot and sequence held back, when the page draws, then it renders each lane row dimmed with its ID, the remembered title and the remembered word; the lane counts stay “–”, and a press on a row opens its issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lanes-filled.ac3",
+            "title": "Given a memory of an older version without titles and no live issue, when the page draws, then it renders the ID with “Reading…”, and no lane contains an empty row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lanes-filled.ac4",
+            "title": "Given 1440 px and 390 px, when the held answers arrive last, then every row preserves its top within 0.5 px until the step, in a Playwright run with its own isolated browser context, and a dimmed row whose issue is in no lane any more counts in “1 change · Show” once everything is read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lanes-filled.ac5",
+            "title": "Given PAN8573_PICTURES=before and then =after, when the new Playwright spec runs with the answer held back, then it produces a PNG of Backlog and of Project Home at 1440 and at 390 px for each of the two in docs/screenshots/pan-8573/, and the pull request shows them side by side",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-filled",
+        "title": "Home: kept rows with title and last known word",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T14:55:00.000Z",
+        "metadata": {
+          "issueLabel": "pan-8573",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/useHomePlaces.tsx",
+            "src/dashboard/frontend/src/components/home/useHomePlaces.test.tsx",
+            "src/dashboard/frontend/src/components/home/sections/HomeNeedsYouSection.test.tsx",
+            "src/dashboard/frontend/tests/pan-8573-rows-filled.spec.ts",
+            "docs/ISSUE-VIEW.md",
+            "changelog.d/pan-8573.md",
+            "docs/screenshots/pan-8573/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/useHomePlaces.test.tsx src/components/home/sections/HomeNeedsYouSection.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-8573-rows-filled.spec.ts tests/pan-8285-home-rows-stay.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Both named Vitest files pass",
+            "Both Playwright specs pass in their own browser context on an isolated dashboard",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "excludes": [
+            "remember title and word with a place"
+          ],
+          "interfaces": [
+            {
+              "name": "remembered place in overdeck.list-places",
+              "expects": "each row is { key, height?, title?, word?, issueId? } with strings, and a row without the new fields is still accepted"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8573.md: draw a dimmed row with the remembered title and word, or “Reading…”, for each place of Home without a live row."
+        },
+        "items": [
+          {
+            "id": "home-filled.ac1",
+            "title": "Given a second visit to Home with no cached snapshot and the snapshot held back, when the page draws, then it renders each remembered issue dimmed with its title, its ID, the last word and only the button Open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-filled.ac2",
+            "title": "Given a remembered place of a paused agent or of a decision without a live row, when Home draws, then it renders the remembered title without an answer field or an answer key, and the browser's memory holds no text of a question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-filled.ac3",
+            "title": "Given a place without a remembered title, when Home draws, then it renders “Reading…” in the remembered height, with the ID in front for an issue; a place of a line such as “:empty” keeps its room as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-filled.ac4",
+            "title": "Given 1440 px and 390 px, when the snapshot arrives last, then every row of Home preserves its top within 0.5 px until the step, in a Playwright run with its own isolated browser context, and the counts of the sections leave the dimmed rows out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-filled.ac5",
+            "title": "Given PAN8573_PICTURES=before and then =after, when the new Playwright spec runs with the snapshot held back, then it produces a PNG of Home at 1440 and at 390 px for each of the two in docs/screenshots/pan-8573/, and the pull request shows them side by side",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "lanes-filled",
+        "to": "home-filled",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
