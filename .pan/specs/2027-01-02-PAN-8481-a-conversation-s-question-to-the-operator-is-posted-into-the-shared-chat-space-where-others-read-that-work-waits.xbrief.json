@@ -4,17 +4,17 @@
     "created": "2027-01-02T02:43:58.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8481: A conversation's question to the operator is posted into the shared chat space, where others read that work waits",
-    "updated": "2027-01-02T02:43:59.537Z"
+    "updated": "2027-01-02T02:44:19.303Z"
   },
   "plan": {
     "id": "pan-8481",
     "title": "A conversation's question to the operator is posted into the shared chat space, where others read that work waits",
-    "status": "proposed",
+    "status": "running",
     "uid": "2e5986b7-f806-43c8-b256-3cb702c4eaa4",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-02T02:43:58.000Z",
-    "updated": "2027-01-02T02:43:59.537Z",
+    "updated": "2027-01-02T02:44:19.303Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8481",
@@ -719,5 +719,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
