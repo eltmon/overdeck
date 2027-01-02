@@ -1,0 +1,39 @@
+{
+  "version": "1",
+  "issueId": "PAN-8539",
+  "created": "2027-01-02T10:01:25.724Z",
+  "updated": "2027-01-02T10:09:00.863Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "guard-late-requests": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8539",
+      "claimedAt": "2027-01-02T10:01:25.724Z",
+      "doneAt": "2027-01-02T10:09:00.863Z"
+    },
+    "guard-late-requests.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T10:09:00.863Z"
+    },
+    "guard-late-requests.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T10:09:00.863Z"
+    },
+    "guard-late-requests.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T10:09:00.863Z"
+    },
+    "guard-late-requests.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T10:09:00.863Z"
+    },
+    "guard-late-requests.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T10:09:00.863Z"
+    }
+  }
+}

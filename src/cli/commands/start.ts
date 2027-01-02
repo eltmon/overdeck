@@ -145,7 +145,7 @@ async function resolveExplicitHarnessFlag(
     const { canUseHarness } = await import('../../lib/harness-policy.js');
     const { getProviderAuthMode } = await import('../../lib/agents.js');
     const { resolveCodexPolicyContext } = await import('../../lib/codex/policy-context.js');
-    const authMode = await getProviderAuthMode(model);
+    const authMode = await getProviderAuthMode(model, harness);
     const decision = canUseHarness(harness, model, authMode, await resolveCodexPolicyContext(harness, model, authMode));
     if (!decision.allowed) {
       process.stderr.write(`${decision.reason}\n`);

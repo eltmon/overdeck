@@ -104,6 +104,8 @@ export async function getProviderEnvForModel(
       // Anthropic-compatible endpoint and never needs an API key.
       return await getCliproxyClientEnv();
     }
+    // PAN-8535: Pi and Oh My Pi sign in themselves; without a key here the launcher picks `openai-codex`.
+    if (route.kind === 'own-login') return {};
     // PAN-8474: Codex reads its key from the agent's own auth.json (codex/api-key-auth.ts), never from the environment.
     const { usesCodexHome, launchCommandKind } = getHarnessBehavior(harness);
     const readsKeyFromEnv = launchCommandKind === 'ohmypi-rpc';

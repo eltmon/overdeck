@@ -29,6 +29,7 @@ import { operatorInterventionEvent } from '../../../../lib/operator-intervention
 import { assessCpuPressure, type CpuPressureVerdict } from '../../../../lib/cloister/cpu-pressure.js';
 import { CodexAuthCheckError } from '../../../../lib/codex-auth.js';
 import { codexSubscriptionSpawnBlock } from '../../../../lib/codex/subscription-spawn-gate.js';
+import { preferredHarness } from '../../../../lib/harness-resolve.js';
 import { canUseHarness } from '../../../../lib/harness-policy.js';
 import { emitActivityEntry } from '../../../../lib/activity-logger.js';
 import { parseIssueId } from '../../../../lib/issue-id.js';
@@ -465,7 +466,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     // PAN-5633: only GPT subscription spawns use the shared Codex sign-in, so only they
     // are refused while it is expired or burned (a live Codex session failed a turn on it).
     const codexAuth = yield* Effect.tryPromise({
-      try: () => codexSubscriptionSpawnBlock(spawnModel, providerAuthMode),
+      try: () => codexSubscriptionSpawnBlock(spawnModel, providerAuthMode, { harness: preferredHarness(spawnModel, KNOWN_HARNESSES.has((body as any).harness) ? (body as any).harness : undefined) }),
       catch: (cause) => new CodexAuthCheckError({
         message: cause instanceof Error ? cause.message : String(cause),
         cause,
@@ -803,7 +804,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     let effectiveHarness: RuntimeName | null = null;
     if (userPickedHarness !== null) {
       const harnessDecision = yield* Effect.promise(async () =>
-        canUseHarness(userPickedHarness, spawnModel, await getProviderAuthMode(spawnModel))
+        canUseHarness(userPickedHarness, spawnModel, await getProviderAuthMode(spawnModel, userPickedHarness))
       );
       // PAN-1837 review fix (NFR-2): an explicitly requested harness that
       // policy denies must fail loudly, not silently substitute claude-code —

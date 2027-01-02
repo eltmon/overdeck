@@ -9,12 +9,16 @@
  */
 import type { CodexAuthStatus } from '../codex-auth.js';
 import { checkCodexAuthStatus } from '../codex-auth.js';
+import { openAiRoute } from '../openai-route.js';
 import { getProviderForModel } from '../providers.js';
+import type { RuntimeName } from '../runtimes/types.js';
 import type { AuthMode } from '../subscription-types.js';
 import { scanCodexAuthFailures } from './auth-failure-scan.js';
 
 export interface CodexSubscriptionSpawnGateDeps {
   readonly checkStatus?: () => Promise<CodexAuthStatus>;
+  /** The harness of the spawn; on its own ChatGPT login it does not use Codex's (PAN-8535). */
+  readonly harness?: RuntimeName;
 }
 
 /** True when a spawn of `model` under `authMode` signs in through the shared Codex credentials. */
@@ -33,6 +37,7 @@ export async function codexSubscriptionSpawnBlock(
   deps: CodexSubscriptionSpawnGateDeps = {},
 ): Promise<CodexAuthStatus | null> {
   if (!spawnUsesCodexSubscription(model, authMode)) return null;
+  if (deps.harness && (await openAiRoute(model, deps.harness)).kind === 'own-login') return null;
   const checkStatus = deps.checkStatus
     ?? (async () => checkCodexAuthStatus({ authFailures: await scanCodexAuthFailures().catch(() => []) }));
   const status = await checkStatus();

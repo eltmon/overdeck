@@ -100,6 +100,17 @@ describe('buildHarnessPolicyDecisions', () => {
     expect(apiKey[ANTHROPIC_MODEL]?.['prime-agent']).toEqual({ allowed: true });
   });
 
+  it('allows a subscription-only model on a tool whose own ChatGPT login holds the subscription (PAN-8535)', async () => {
+    const decisions = await buildHarnessPolicyDecisions(
+      ['gpt-5.5'],
+      async (_model, harness) => (harness === 'pi' ? 'subscription' : 'api-key'),
+    );
+
+    expect(decisions['gpt-5.5']?.pi).toEqual({ allowed: true });
+    expect(decisions['gpt-5.5']?.ohmypi?.allowed).toBe(false);
+    expect(decisions['gpt-5.5']?.codex?.allowed).toBe(false);
+  });
+
   it('ac3a: allows ohmypi for Anthropic + api-key (no ToS bar engaged)', async () => {
     const decisions = await buildHarnessPolicyDecisions(
       [ANTHROPIC_MODEL],

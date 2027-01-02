@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { CodexAuthStatus } from '../../codex-auth.js';
+vi.mock('../../openai-route.js', () => ({
+  openAiRoute: async (_model: string, harness?: string) => ({ kind: harness === 'pi' ? 'own-login' : 'chatgpt' }),
+}));
 import { codexSubscriptionSpawnBlock, spawnUsesCodexSubscription } from '../subscription-spawn-gate.js';
 
 const BURNED: CodexAuthStatus = {
@@ -28,6 +31,13 @@ describe('codexSubscriptionSpawnBlock (PAN-5633)', () => {
   it('lets a GPT-subscription spawn proceed while the Codex sign-in is valid', async () => {
     const valid: CodexAuthStatus = { status: 'valid', email: '', expiresAt: '' };
     await expect(codexSubscriptionSpawnBlock('gpt-5.6-sol', 'subscription', { checkStatus: async () => valid })).resolves.toBeNull();
+  });
+
+  it('does not check a GPT spawn on a tool that runs on its own ChatGPT login (PAN-8535)', async () => {
+    const checkStatus = vi.fn(async () => BURNED);
+    await expect(codexSubscriptionSpawnBlock('gpt-5.5', 'subscription', { checkStatus, harness: 'pi' })).resolves.toBeNull();
+    expect(checkStatus).not.toHaveBeenCalled();
+    await expect(codexSubscriptionSpawnBlock('gpt-5.5', 'subscription', { checkStatus, harness: 'codex' })).resolves.toBe(BURNED);
   });
 
   it('does not check a GPT spawn on API-key auth', async () => {
