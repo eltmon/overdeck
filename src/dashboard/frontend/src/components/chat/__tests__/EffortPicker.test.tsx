@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EffortPicker } from '../EffortPicker';
+import styles from '../../CommandDeck/styles/command-deck.module.css';
 
 describe('chat EffortPicker dropdown portal (PAN-4266)', () => {
   beforeEach(() => {
@@ -119,14 +120,15 @@ describe('chat EffortPicker chip label (PAN-4255)', () => {
 });
 
 describe('collapsible (PAN-6168)', () => {
-  it('renders the full and the compact label with the full accessible name', () => {
+  it('renders the full and the compact label and each names the button alone', () => {
     render(<EffortPicker value="high" onChange={vi.fn()} collapsible />);
 
-    const button = screen.getByRole('button', { name: 'Thinking: high' });
+    const button = screen.getByRole('button', { name: /Thinking: high/ });
+    expect(button).not.toHaveAttribute('aria-label');
     expect(button.getAttribute('title')).toMatch(/^Thinking: high/);
 
-    const compact = button.querySelector('span[aria-hidden="true"]');
-    expect(compact).toHaveTextContent('high');
+    const compact = button.querySelector(`.${styles.pickerLabelCompact}`);
+    expect(compact).toHaveTextContent(/^Thinking: high$/);
     expect(compact?.querySelector('svg.lucide-brain')).toBeInTheDocument();
   });
 

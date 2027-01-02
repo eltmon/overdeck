@@ -64,14 +64,14 @@ export function SendModeMenu({ value, onChange, steerKind, sessionAlive, schedul
         onClick={() => setOpen((o) => !o)}
         disabled={!sessionAlive && !newConversation}
         title={collapsible ? `${buttonLabel} · How your message reaches a busy agent` : 'How your message reaches a busy agent'}
-        aria-label={collapsible ? buttonLabel : undefined}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
       >
         <span className={collapsible ? `${styles.pickerLabel} ${styles.pickerLabelFull}` : styles.pickerLabel}>{buttonLabel}</span>
         {collapsible && (
-          <span className={styles.pickerLabelCompact} aria-hidden="true">
+          <span className={styles.pickerLabelCompact}>
+            <span className="sr-only">{'Send: '}</span>
             <Clock size={12} className="shrink-0" />
             <span className="min-w-0 truncate">{selected.short}</span>
           </span>

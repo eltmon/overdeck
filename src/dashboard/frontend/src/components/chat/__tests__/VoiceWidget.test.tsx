@@ -48,7 +48,9 @@ function renderWidget(overrides: Partial<typeof hookState> = {}, props: Partial<
 }
 
 function previewTextarea(): HTMLTextAreaElement {
-  return screen.getByPlaceholderText(/live transcript preview/i);
+  const preview = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Transcript' });
+  expect(preview.placeholder).toMatch(/live transcript preview/i);
+  return preview;
 }
 
 describe('VoiceWidget transcript preview', () => {

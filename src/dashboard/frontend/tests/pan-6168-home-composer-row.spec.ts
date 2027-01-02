@@ -273,9 +273,9 @@ test.describe('PAN-6168 Home composer toolbar row', () => {
 
       const sendMode = card.getByTestId('home-composer-send-mode');
       const effort = card.getByTestId('home-composer-effort');
-      await expect(sendMode.locator('span[aria-hidden="true"]')).toBeVisible();
+      await expect(sendMode.locator('[class*="pickerLabelCompact"]')).toBeVisible();
       await expect(sendMode.locator('[class*="pickerLabelFull"]').first()).toBeHidden();
-      await expect(effort.locator('span[aria-hidden="true"]')).toBeVisible();
+      await expect(effort.locator('[class*="pickerLabelCompact"]')).toBeVisible();
       await expect(effort.locator('[class*="pickerLabelFull"]').first()).toBeHidden();
     } finally {
       await closeContextQuietly(context);
@@ -291,10 +291,10 @@ test.describe('PAN-6168 Home composer toolbar row', () => {
 
       const sendMode = card.getByTestId('home-composer-send-mode');
       const effort = card.getByTestId('home-composer-effort');
-      await expect(sendMode.getByText('Send: normally')).toBeVisible();
-      await expect(sendMode.locator('span[aria-hidden="true"]')).toBeHidden();
-      await expect(effort.getByText('Thinking: high')).toBeVisible();
-      await expect(effort.locator('span[aria-hidden="true"]')).toBeHidden();
+      await expect(sendMode.locator('[class*="pickerLabelFull"]', { hasText: 'Send: normally' })).toBeVisible();
+      await expect(sendMode.locator('[class*="pickerLabelCompact"]')).toBeHidden();
+      await expect(effort.locator('[class*="pickerLabelFull"]', { hasText: 'Thinking: high' })).toBeVisible();
+      await expect(effort.locator('[class*="pickerLabelCompact"]')).toBeHidden();
     } finally {
       await closeContextQuietly(context);
     }

@@ -197,6 +197,7 @@ export function OpenRouterModelBrowser({
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
           <input
             type="text"
+            aria-label="Search models"
             placeholder="Search models..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}

@@ -230,7 +230,7 @@ function WaitingApprovals({ chatId }: { chatId: string }) {
       {waiting.map((entry) => (
         <li key={entry.effect.id} className="mx-auto flex max-w-2xl flex-wrap items-center gap-2 px-4 py-2 text-sm text-foreground">
           <span className="min-w-0 flex-1 basis-48 break-words">{entry.chain.at(-1)?.botName ?? 'The bot'} needs your approval: {stepName(entry)}{entry.tool ? '' : ` on ${plain(entry.effect.resource)}`}</span>
-          <button type="button" className={BUTTON} aria-label={`Look at ${stepName(entry)} and decide`} onClick={() => goToBots({ view: 'approvals', step: entry.effect.id })}>Look and decide</button>
+          <button type="button" className={BUTTON} aria-label={`Look and decide: ${stepName(entry)}`} onClick={() => goToBots({ view: 'approvals', step: entry.effect.id })}>Look and decide</button>
         </li>
       ))}
     </ul>

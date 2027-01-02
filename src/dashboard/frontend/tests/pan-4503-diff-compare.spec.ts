@@ -142,7 +142,7 @@ test('applying new refs writes them to the URL', async ({ browser }) => {
     await expect(fileButton(page, 'a.js')).toBeVisible();
 
     await page.getByLabel('Compare base ref').fill('aaaaaaa');
-    await page.getByLabel('Three-dot compare').click();
+    await page.getByLabel('A...B, three-dot compare').click();
     await page.getByRole('button', { name: 'Compare', exact: true }).click();
 
     await expect.poll(() => page.url()).toContain('diffBase=aaaaaaa');

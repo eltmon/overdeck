@@ -166,6 +166,7 @@ export function IssueComposer({ issueId, sessions }: IssueComposerProps) {
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <textarea
+          aria-label="Message to the agent"
           data-testid="issue-composer-input"
           value={text}
           onChange={(e) => setText(e.target.value)}

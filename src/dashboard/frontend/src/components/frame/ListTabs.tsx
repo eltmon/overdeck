@@ -29,7 +29,7 @@ function HeadContent({ list, facts }: { list: LeftList; facts: ListTabFacts }) {
   const dot = facts.needsYou > 0 ? 'bg-state-needs-you' : facts.working > 0 ? 'bg-activity' : null;
   return (
     <>
-      <span className="truncate">{LABELS[list]}</span>
+      <span className="truncate">{LABELS[list]}</span>{' '}
       {facts.count !== null && <span data-testid={`left-list-count-${list}`} className={styles.count}>{facts.count}</span>}
       {dot && <span data-testid={`left-list-dot-${list}`} className={`h-[7px] w-[7px] shrink-0 rounded-full ${dot}`} />}
     </>

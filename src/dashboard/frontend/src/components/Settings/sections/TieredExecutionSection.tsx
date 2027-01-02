@@ -400,7 +400,7 @@ export function TieredExecutionSection({
               type="button"
               role="switch"
               aria-checked={enabled}
-              aria-label="Enable tiered execution"
+              aria-label="Route work by difficulty: tiered execution"
               onClick={handleEnabledChange}
               className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${
                 enabled ? 'bg-primary' : 'bg-muted'
@@ -499,18 +499,19 @@ export function TieredExecutionSection({
                 {DIFFICULTIES.map((difficulty) => {
                   const currentCrew = crews.find((entry) => entry.id === assign[difficulty]);
                   const guardMessage = finalDifficultyGuard(difficulty);
+                  const crewLine = currentCrew ? `now ${crewLabel(currentCrew)}` : 'unassigned';
                   return (
                     <div key={difficulty} className="space-y-1">
                       <button
                         type="button"
-                        aria-label={`Assign ${difficulty} to new crew`}
+                        aria-label={`${difficulty} ${crewLine}: assign to new crew`}
                         disabled={guardMessage !== null}
                         title={guardMessage ?? undefined}
                         onClick={() => createCrew(difficulty)}
                         className="w-full rounded-md border border-border bg-background px-2.5 py-2 text-left text-xs text-foreground hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        <span className="block font-medium capitalize">{difficulty}</span>
-                        <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{currentCrew ? `now ${crewLabel(currentCrew)}` : 'unassigned'}</span>
+                        <span className="block font-medium capitalize">{difficulty}</span>{' '}
+                        <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{crewLine}</span>
                       </button>
                       {guardMessage && <p className="text-[10px] leading-tight text-destructive">{guardMessage}</p>}
                     </div>
@@ -556,24 +557,25 @@ export function TieredExecutionSection({
                   <div className="mt-3 flex flex-wrap gap-2">
                     {otherCrews.map((heir) => {
                       const cost = blendedCost(heir);
+                      const costLine = cost == null ? 'cost unknown' : `≈ ${formatPrice(cost)}/1M`;
                       return <button
                         key={heir.id}
                         type="button"
-                        aria-label={`Give ${handedOver} to ${crewLabel(heir)}`}
+                        aria-label={`Give ${handedOver} to ${crewLabel(heir)}, ${costLine}`}
                         onClick={() => handleRemoveWithHeir(crew.id, heir.id)}
                         className="rounded-md border border-border bg-background px-2.5 py-2 text-left text-xs text-foreground hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-primary"
                       >
-                        <span className="block font-medium">{crewLabel(heir)}</span>
-                        <span className="mt-0.5 block text-[11px] text-muted-foreground">{cost == null ? 'cost unknown' : `≈ ${formatPrice(cost)}/1M`}</span>
+                        <span className="block font-medium">{crewLabel(heir)}</span>{' '}
+                        <span className="mt-0.5 block text-[11px] text-muted-foreground">{costLine}</span>
                       </button>;
                     })}
                     {ownedDifficulties.length === 0 && ownedKinds.length > 0 && <button
                       type="button"
-                      aria-label={`Remove and clear ${kindOverrides}`}
+                      aria-label={`Clear ${kindOverrides}, that work routes by difficulty: remove the crew`}
                       onClick={() => handleRemoveWithHeir(crew.id, null)}
                       className="rounded-md border border-border bg-background px-2.5 py-2 text-left text-xs text-foreground hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-primary"
                     >
-                      <span className="block font-medium">Clear {kindOverrides}</span>
+                      <span className="block font-medium">Clear {kindOverrides}</span>{' '}
                       <span className="mt-0.5 block text-[11px] text-muted-foreground">that work routes by difficulty</span>
                     </button>}
                   </div>
@@ -719,7 +721,7 @@ export function TieredExecutionSection({
                   type="button"
                   role="switch"
                   aria-checked={config?.escalation?.enabled ?? false}
-                  aria-label="Enable tier escalation"
+                  aria-label="Enabled: tier escalation"
                   onClick={() => handleEscalationPatch({ enabled: !(config?.escalation?.enabled ?? false) })}
                   className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${
                     config?.escalation?.enabled ? 'bg-primary' : 'bg-muted'
@@ -789,7 +791,7 @@ export function TieredExecutionSection({
               className="w-32 rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary"
             />
           </label>
-          <label className="block space-y-1.5"><span className="text-xs font-medium text-foreground">After compaction</span><select aria-label="Compaction reroute" value={config?.compaction_reroute ?? 'off'} onChange={(event) => handleCompactionRerouteChange(event.target.value as 'off' | 'on')} className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs"><option value="off">bring back the same session as before</option><option value="on">re-plan remaining work; retire crews no longer needed</option></select></label>
+          <label className="block space-y-1.5"><span className="text-xs font-medium text-foreground">After compaction</span><select aria-label="After compaction" value={config?.compaction_reroute ?? 'off'} onChange={(event) => handleCompactionRerouteChange(event.target.value as 'off' | 'on')} className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs"><option value="off">bring back the same session as before</option><option value="on">re-plan remaining work; retire crews no longer needed</option></select></label>
           {replayThresholdError && <p className="mt-3 text-xs text-destructive">{replayThresholdError}</p>}
           </div>
         </details>

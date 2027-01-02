@@ -1,6 +1,7 @@
 /**
  * Facet filter panel for session list (PAN-457)
  */
+import { useId } from 'react';
 import { useMoneyFormat } from '../../lib/displayCurrency';
 import { Money } from '../shared/Money';
 
@@ -60,6 +61,7 @@ const SOURCE_OPTIONS = [
 ] as const;
 
 export function FacetPanel({ filters, facets, onChange }: Props) {
+  const fieldId = useId();
   const { formatCost } = useMoneyFormat();
   const showHarnesses = facets.harnesses.some((harness) => harness.value !== 'claude-code');
 
@@ -70,8 +72,8 @@ export function FacetPanel({ filters, facets, onChange }: Props) {
       </div>
 
       <div className="mb-4">
-        <label className="text-xs text-muted-foreground block mb-1">Source</label>
-        <div className="flex flex-wrap gap-1">
+        <div id={`${fieldId}-source`} className="text-xs text-muted-foreground block mb-1">Source</div>
+        <div role="group" aria-labelledby={`${fieldId}-source`} className="flex flex-wrap gap-1">
           {SOURCE_OPTIONS.map((source) => {
             const active = (filters.source ?? 'all') === source.value;
             return (
@@ -93,8 +95,8 @@ export function FacetPanel({ filters, facets, onChange }: Props) {
 
       {showHarnesses && (
         <div className="mb-4">
-          <label className="text-xs text-muted-foreground block mb-1">Harness</label>
-          <div className="flex flex-wrap gap-1">
+          <div id={`${fieldId}-harness`} className="text-xs text-muted-foreground block mb-1">Harness</div>
+          <div role="group" aria-labelledby={`${fieldId}-harness`} className="flex flex-wrap gap-1">
             {facets.harnesses.map((harness) => (
               <button
                 key={harness.value}
@@ -115,8 +117,9 @@ export function FacetPanel({ filters, facets, onChange }: Props) {
 
       {/* Time range */}
       <div className="mb-4">
-        <label className="text-xs text-muted-foreground block mb-1">Time range</label>
+        <label htmlFor={`${fieldId}-time-range`} className="text-xs text-muted-foreground block mb-1">Time range</label>
         <select
+          id={`${fieldId}-time-range`}
           value={filters.since ?? ''}
           onChange={(e) => onChange('since', e.target.value || undefined)}
           className="w-full bg-card border border-border rounded px-2 py-1 text-xs text-foreground focus:outline-none focus:border-primary"
@@ -146,8 +149,9 @@ export function FacetPanel({ filters, facets, onChange }: Props) {
 
       {/* Workspace filter */}
       <div className="mb-4">
-        <label className="text-xs text-muted-foreground block mb-1">Workspace path</label>
+        <label htmlFor={`${fieldId}-workspace-path`} className="text-xs text-muted-foreground block mb-1">Workspace path</label>
         <input
+          id={`${fieldId}-workspace-path`}
           type="text"
           list="conversation-workspaces"
           value={filters.workspace ?? ''}
@@ -161,8 +165,9 @@ export function FacetPanel({ filters, facets, onChange }: Props) {
       </div>
 
       <div className="mb-4">
-        <label className="text-xs text-muted-foreground block mb-1">Model</label>
+        <label htmlFor={`${fieldId}-model`} className="text-xs text-muted-foreground block mb-1">Model</label>
         <select
+          id={`${fieldId}-model`}
           value={filters.model ?? ''}
           onChange={(e) => onChange('model', e.target.value || undefined)}
           className="w-full bg-card border border-border rounded px-2 py-1 text-xs text-foreground focus:outline-none focus:border-primary"
@@ -189,8 +194,9 @@ export function FacetPanel({ filters, facets, onChange }: Props) {
       </div>
 
       <div className="mb-4">
-        <label className="text-xs text-muted-foreground block mb-1">Tag</label>
+        <label htmlFor={`${fieldId}-tag`} className="text-xs text-muted-foreground block mb-1">Tag</label>
         <input
+          id={`${fieldId}-tag`}
           type="text"
           list="conversation-tags"
           value={filters.tag ?? ''}
@@ -220,8 +226,9 @@ export function FacetPanel({ filters, facets, onChange }: Props) {
       </div>
 
       <div className="mb-4">
-        <label className="text-xs text-muted-foreground block mb-1">Tool</label>
+        <label htmlFor={`${fieldId}-tool`} className="text-xs text-muted-foreground block mb-1">Tool</label>
         <input
+          id={`${fieldId}-tool`}
           type="text"
           list="conversation-tools"
           value={filters.tool ?? ''}
@@ -251,8 +258,9 @@ export function FacetPanel({ filters, facets, onChange }: Props) {
       </div>
 
       <div className="mb-4">
-        <label className="text-xs text-muted-foreground block mb-1">File touched</label>
+        <label htmlFor={`${fieldId}-file-touched`} className="text-xs text-muted-foreground block mb-1">File touched</label>
         <input
+          id={`${fieldId}-file-touched`}
           type="text"
           list="conversation-files"
           value={filters.file ?? ''}
@@ -282,8 +290,8 @@ export function FacetPanel({ filters, facets, onChange }: Props) {
       </div>
 
       <div className="mb-4">
-        <div className="text-xs text-muted-foreground block mb-1">Workspace cost</div>
-        <div className="space-y-1 max-h-24 overflow-auto">
+        <div id={`${fieldId}-workspace-cost`} className="text-xs text-muted-foreground block mb-1">Workspace cost</div>
+        <div role="group" aria-labelledby={`${fieldId}-workspace-cost`} className="space-y-1 max-h-24 overflow-auto">
           {facets.workspaces.slice(0, 8).map((workspace) => (
             <button
               key={workspace.value}
@@ -298,8 +306,8 @@ export function FacetPanel({ filters, facets, onChange }: Props) {
       </div>
 
       <div className="mb-4">
-        <div className="text-xs text-muted-foreground block mb-1">Cost ranges</div>
-        <div className="flex flex-wrap gap-1">
+        <div id={`${fieldId}-cost-ranges`} className="text-xs text-muted-foreground block mb-1">Cost ranges</div>
+        <div role="group" aria-labelledby={`${fieldId}-cost-ranges`} className="flex flex-wrap gap-1">
           {facets.costRanges.map((range) => (
             <button
               key={range.value}
@@ -322,8 +330,8 @@ export function FacetPanel({ filters, facets, onChange }: Props) {
       </div>
 
       <div className="mb-4">
-        <div className="text-xs text-muted-foreground block mb-1">Enrichment levels</div>
-        <div className="flex flex-wrap gap-1">
+        <div id={`${fieldId}-enrichment-levels`} className="text-xs text-muted-foreground block mb-1">Enrichment levels</div>
+        <div role="group" aria-labelledby={`${fieldId}-enrichment-levels`} className="flex flex-wrap gap-1">
           {facets.enrichmentLevels.map((level) => (
             <button
               key={level.value}

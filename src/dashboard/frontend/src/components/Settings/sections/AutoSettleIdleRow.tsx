@@ -94,7 +94,7 @@ export function AutoSettleIdleRow() {
             onChange={(event) => setText(event.target.value)}
             onBlur={commit}
             onKeyDown={handleKeyDown}
-            aria-label="Days before an idle conversation is settled"
+            aria-label="Auto-settle idle conversations: days"
             data-testid="auto-settle-idle-days-input"
             className="w-16 bg-background border border-border rounded-md px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary"
           />

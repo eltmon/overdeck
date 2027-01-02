@@ -85,7 +85,7 @@ function show(ui = <HistoryManagedBotAutomation />, address = '/bots?view=rules'
 }
 const poll = () => act(async () => { await client.refetchQueries(); });
 const click = async (name: string | RegExp) => fireEvent.click(await screen.findByRole('button', { name }));
-const open = async (name: string) => { await click(`Details of ${name}`); await screen.findByTestId('bot-rule-preview'); };
+const open = async (name: string) => { await click(`More: ${name}`); await screen.findByTestId('bot-rule-preview'); };
 const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const shownRuns = () => screen.getAllByTestId('bot-rule-run').map((row) => [row.dataset['state'], within(row).queryByTestId('bot-rule-delivery')?.textContent ?? null]);
 
@@ -265,7 +265,7 @@ describe('a rule', () => {
       precheck: { kind: 'pull-request', ref: 'example/site#7', states: ['open'], checks: ['red'] },
     });
 
-    await click('Details of Morning report');
+    await click('More: Morning report');
     await click('Edit: Morning report');
     const edit = await screen.findByRole('form', { name: 'Edit Morning report' });
     expect([screen.getByLabelText('When'), screen.getByLabelText('Time')].map((field) => (field as HTMLInputElement).value)).toEqual(['weekdays', '09:00']);

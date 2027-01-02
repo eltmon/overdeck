@@ -45,7 +45,7 @@ describe('Issues in the command palette', () => {
     type('ABC-42');
     await settle();
     expect(reads).toEqual(['/api/issues?cycle=all&includeCompleted=true']);
-    const link = screen.getByRole('link', { name: 'Open ABC-42 in tracker' });
+    const link = screen.getByRole('link', { name: /: open ABC-42 in tracker$/ });
     expect(link).toHaveAttribute('href', closed.url);
     expect(link).toHaveAttribute('target', '_blank');
     fireEvent.keyDown(link, { key: 'Enter' });
@@ -137,7 +137,7 @@ describe('Issues in the command palette', () => {
     const { type } = mount();
     type('ABC-42');
     await settle();
-    const tracker = screen.getByRole('link', { name: 'Open ABC-42 in tracker' });
+    const tracker = screen.getByRole('link', { name: /: open ABC-42 in tracker$/ });
     expect(screen.getByRole('dialog', { name: 'Search' })).toContainElement(tracker);
     expect(tracker).toHaveTextContent('GitHub');
     expect(tracker.querySelector('svg[aria-hidden="true"]')).not.toBeNull();

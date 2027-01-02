@@ -857,11 +857,11 @@ describe('ComposerFooter attachments', () => {
     expect(toolbarEnd.contains(readoutSlot)).toBe(true);
   });
 
-  it("gives the Send button an aria-label naming its mode (thinking-send-compact.ac1)", () => {
+  it("names the Send button by its mode (thinking-send-compact.ac1)", () => {
     render(<ComposerFooter conversation={{ ...conversation, harness: 'claude-code' as const }} />);
 
     const send = sendModeButton();
-    expect(send).toHaveAttribute('aria-label', 'Send: normally');
+    expect(send).toHaveAccessibleName(/Send: normally/);
     expect(send.getAttribute('title')).toMatch(/^Send: normally · /);
   });
 

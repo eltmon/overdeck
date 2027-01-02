@@ -77,7 +77,7 @@ describe('NotificationPauseButton', () => {
     global.fetch = vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
     render(<NotificationPauseButton />);
 
-    const button = screen.getByRole('button', { name: 'Resume notifications' });
+    const button = screen.getByRole('button', { name: /^Paused.*, resume notifications$/ });
     expect(button.textContent).toMatch(/^Paused until/);
 
     await act(async () => { await vi.advanceTimersByTimeAsync(3_600_000); });
@@ -91,7 +91,7 @@ describe('NotificationPauseButton', () => {
     global.fetch = fetchMock as unknown as typeof fetch;
     render(<NotificationPauseButton />);
 
-    const button = screen.getByRole('button', { name: 'Resume notifications' });
+    const button = screen.getByRole('button', { name: /^Paused.*, resume notifications$/ });
     expect(button.textContent).toBe('Paused');
 
     await act(async () => { fireEvent.click(button); await vi.runAllTimersAsync(); });

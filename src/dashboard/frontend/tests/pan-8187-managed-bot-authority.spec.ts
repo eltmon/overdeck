@@ -85,12 +85,12 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await expect(section.getByText('You denied reply. ada sees only that a step was not allowed.')).toBeVisible();
     await expect(section.getByText('Nothing waits for you.')).toBeVisible();
 
-    await section.getByRole('button', { name: `Let bo ask ${name}` }).press('Enter');
+    await section.getByRole('button', { name: `Let them ask: bo, ${name}` }).press('Enter');
     const form = section.getByRole('form', { name: `Let bo ask ${name}` });
     await expect(form.getByRole('checkbox', { name: `${name} may answer bo without asking you` })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(form).toHaveCount(0);
-    await section.getByRole('button', { name: `Let bo ask ${name}` }).press('Enter');
+    await section.getByRole('button', { name: `Let them ask: bo, ${name}` }).press('Enter');
     await shot('form');
     await form.getByRole('button', { name: 'Let them ask' }).press('Enter');
     await expect(section.getByText(new RegExp(`^bo can ask ${name} now\\.`))).toBeVisible();

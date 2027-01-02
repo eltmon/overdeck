@@ -108,11 +108,11 @@ describe('MobileBrowserTab', () => {
     renderTab();
     await waitFor(() => expect(stream.props).not.toBeNull());
     act(() => stream.props!.onControl?.(youControl as Extract<BrowserViewerOutput, { type: 'control' }>));
-    fireEvent.click(await screen.findByRole('button', { name: 'Address' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Address: / }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Address' }), { target: { value: 'example.org' } });
     fireEvent.click(screen.getByRole('button', { name: 'Go' }));
     expect(stream.sent).toContainEqual({ type: 'navigate', url: 'https://example.org/' });
-    fireEvent.click(screen.getByRole('button', { name: 'Address' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Address: / }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Address' }), { target: { value: 'two words' } });
     fireEvent.click(screen.getByRole('button', { name: 'Go' }));
     await waitFor(() => expect(stream.sent.at(-1)).toEqual({ type: 'navigate', url: 'https://duckduckgo.com/?q=two%20words' }));

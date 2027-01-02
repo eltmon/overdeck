@@ -173,7 +173,7 @@ function History({ botId, note, editor }: { botId: string; note: ManagedBotNote 
               : <NoteDiff label={`Changes in version ${entry.revision}`} before={revisions[at + 1]?.text ?? ''} after={entry.text ?? ''} />}
             {entry.text !== null && entry.revision !== current && (
               <Actions busy={editor.busy} actions={[{
-                label: 'Restore this version', name: `Restore version ${entry.revision}`,
+                label: 'Restore this version', name: `Restore this version: ${entry.revision}`,
                 run: () => void editor.run(() => changeNote(note.id, { action: 'undo', to: entry.revision, revision: current! }), `Version ${entry.revision} is back, as a new version.`, { closes: [`history-${note.id}`], focus: { section: sectionOf(note.kind), row: note.id, button: true } }),
               }]} />
             )}

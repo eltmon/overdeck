@@ -168,6 +168,7 @@ export function Launcher({
         <input
           ref={setInputRef}
           autoFocus={autoFocus}
+          aria-label="Quick actions"
           data-testid={inputTestId}
           className={styles.launchInput}
           value={query}

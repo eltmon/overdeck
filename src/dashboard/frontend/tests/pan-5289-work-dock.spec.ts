@@ -219,7 +219,7 @@ test('the keys leave typed text alone in a composer', async ({ page }) => {
   // project Home has no composer since PAN-5294, so this uses the New
   // conversation dialog's First message field, a prompt editor.
   await openDeck(page);
-  await page.getByRole('button', { name: 'New conversation options' }).last().click();
+  await page.getByRole('button', { name: /^New conversation options/ }).last().click();
   await page.getByRole('menuitem', { name: 'New conversation with options…' }).click();
   const composer = page.getByRole('textbox', { name: 'First message' });
   await composer.click();

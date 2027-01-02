@@ -158,7 +158,7 @@ for (const { name, timezoneId, now, forMs, says } of TIMES) test(`every button o
   const chip = page.getByTestId('network-status-chip');
   await expect(chip).toHaveText(`${says} · GitHub data from before the start`, { timeout: 30_000 });
   await expect(page.getByTestId('low-cost-mode-pill')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId('agents-menu-trigger')).toHaveAttribute('aria-label', /^3 agents working/, { timeout: 30_000 });
+  await expect(page.getByTestId('agents-menu-trigger')).toHaveAccessibleName(/^3 agents working/, { timeout: 30_000 });
   for (const width of [1600, 1440, 1366, 1280, 1152, 1024, 900, 768, 640]) {
     await page.setViewportSize({ width, height: 844 });
     await steadyLayout(page);

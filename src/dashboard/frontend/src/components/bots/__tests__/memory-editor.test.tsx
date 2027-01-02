@@ -133,9 +133,9 @@ describe('editor.ac1', () => {
     const diff = within(versions).getByRole('region', { name: 'Changes in version 2' });
     expect(diff.querySelector('del')).toHaveTextContent('Removed: − Releases go out on Monday');
     expect(diff.querySelector('ins')).toHaveTextContent('Added: + Releases go out on Friday');
-    expect(within(versions).queryByRole('button', { name: 'Restore version 2' })).toBeNull();
+    expect(within(versions).queryByRole('button', { name: 'Restore this version: 2' })).toBeNull();
 
-    await press('Restore version 1');
+    await press('Restore this version: 1');
     expect(await screen.findByRole('status')).toHaveTextContent('Version 1 is back, as a new version.');
     expect(writes).toMatchObject([{ path: '/api/managed-bots/memory/n2/change', body: { action: 'undo', to: 1, revision: 2 } }]);
     expect(await within(await list('Notes')).findByText('Releases go out on Monday')).toBeInTheDocument();
@@ -174,7 +174,7 @@ describe('editor.ac2', () => {
     expect(document.body).not.toHaveTextContent('Lisbon');
 
     await press(/^History of the deleted note: Private to you/);
-    await press('Restore version 1');
+    await press('Restore this version: 1');
     expect(await screen.findByRole('button', { name: 'Edit: The board meets in Lisbon' })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('region', { name: 'Text for the bot' })).toHaveTextContent('Lisbon'));
   });
@@ -190,7 +190,7 @@ describe('editor.ac2', () => {
     expect(panel.querySelector('input[type=password], input:not([type]), textarea')).toBeNull();
 
     offers = [offer()];
-    await press('Load the tools again');
+    await press(/^Load again: /);
     await press('Allow get_issue');
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Ops may use get_issue now.'));
     // The one for the old account goes away with it.

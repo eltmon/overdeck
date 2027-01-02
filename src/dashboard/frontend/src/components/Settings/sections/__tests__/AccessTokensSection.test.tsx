@@ -120,7 +120,7 @@ describe('AccessTokensSection', () => {
 
     const note = await screen.findByTestId('require-token-mint-auto');
     expect(note).toHaveTextContent('On automatically because this machine has a machine link');
-    const toggle = screen.getByRole('switch', { name: '' });
+    const toggle = screen.getByRole('switch', { name: 'Require a token to sign in' });
     expect(toggle).toHaveAttribute('aria-checked', 'true');
     expect(toggle).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(toggle);
@@ -133,7 +133,7 @@ describe('AccessTokensSection', () => {
     renderSection({ formData: { dashboard: { require_token_mint: false } } as unknown as SettingsConfig, onSettingsChange });
     await screen.findByText('ci-bot');
     expect(screen.queryByTestId('require-token-mint-auto')).toBeNull();
-    const toggle = screen.getByRole('switch', { name: '' });
+    const toggle = screen.getByRole('switch', { name: 'Require a token to sign in' });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     expect(toggle).toHaveAttribute('aria-disabled', 'false');
     fireEvent.click(toggle);

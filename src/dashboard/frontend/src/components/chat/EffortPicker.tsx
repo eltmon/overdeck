@@ -113,14 +113,14 @@ export function EffortPicker({ value, onChange, disabled = false, availableLevel
         onClick={() => setOpen((o) => !o)}
         disabled={disabled}
         title={collapsible ? [buttonLabel, buttonTitle].filter(Boolean).join(' · ') : buttonTitle}
-        aria-label={collapsible ? buttonLabel : undefined}
         type="button"
         data-testid="effort-chip"
         data-observed={chip ? String(chip.observed) : undefined}
       >
         <span className={collapsible ? `${styles.pickerLabel} ${styles.pickerLabelFull}` : styles.pickerLabel}>{buttonLabel}</span>
         {collapsible && (
-          <span className={styles.pickerLabelCompact} aria-hidden="true">
+          <span className={styles.pickerLabelCompact}>
+            <span className="sr-only">{'Thinking: '}</span>
             <Brain size={12} className="shrink-0" />
             <span className="min-w-0 truncate">{compactLabel}</span>
           </span>

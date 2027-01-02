@@ -62,7 +62,7 @@ describe('PlanCard tiered execution control', () => {
 
     renderPlanCard()
 
-    const select = screen.getByRole('combobox') as HTMLSelectElement
+    const select = screen.getByRole('combobox', { name: 'Tiered execution' }) as HTMLSelectElement
     expect(select).toBeTruthy()
     expect(select.value).toBe('on')
     expect(select.options.length).toBe(3)

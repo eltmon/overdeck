@@ -169,16 +169,16 @@ describe('WorkDock', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Open project files' }))
     expect(useWorkDockStore.getState().byDeck[DECK]).toMatchObject({ rootOverride: 'project:p', rootOverrideAnchor: 'a1' })
     expect(screen.queryByText("This conversation's files are not on this machine")).toBeNull()
-    expect(screen.getByRole('button', { name: 'Follow the active tab' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Follow tab' })).toBeInTheDocument()
 
     // Another tab shows its own root; back on the anchor tab the override returns.
     rerender(wrap(<WorkDock {...props({ activePane: otherChat, conversations })} />, deck))
-    expect(screen.queryByRole('button', { name: 'Follow the active tab' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Follow tab' })).toBeNull()
     expect(scopeText()).toContain('For Other')
     rerender(wrap(<WorkDock {...props({ activePane: chatPane, conversations })} />, deck))
-    expect(screen.getByRole('button', { name: 'Follow the active tab' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Follow tab' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Follow the active tab' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Follow tab' }))
     expect(useWorkDockStore.getState().byDeck[DECK].rootOverride).toBeUndefined()
     expect(screen.getByText("This conversation's files are not on this machine")).toBeInTheDocument()
   })
@@ -305,7 +305,7 @@ describe('WorkDock after a Reveal (PAN-5289 review cycle 2)', () => {
 
     rerender(wrap(<WorkDock {...props({ activePane: issuePane, conversations: conversations() })} />))
     await waitFor(() => expect(scopeText()).toBe('Issue PAN-9 · Fix the gate'))
-    expect(screen.queryByRole('button', { name: 'Follow the active tab' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Follow tab' })).toBeNull()
   })
 
   it('keeps a conversation scope after revealing from it, visiting an issue tab and coming back', async () => {
@@ -320,7 +320,7 @@ describe('WorkDock after a Reveal (PAN-5289 review cycle 2)', () => {
     rerender(wrap(<WorkDock {...props({ activePane: chatPane, conversations: conversations() })} />))
     await waitFor(() => expect(scopeText()).toBe('For Fix the bug · Project P · main'))
     expect(useWorkDockStore.getState().byDeck[DECK].rootOverride).toBeUndefined()
-    expect(screen.queryByRole('button', { name: 'Follow the active tab' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Follow tab' })).toBeNull()
   })
 
   it('drops an unhandled reveal when the scope changes before the Files tab shows', async () => {

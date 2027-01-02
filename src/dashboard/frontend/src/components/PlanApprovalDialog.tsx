@@ -54,6 +54,7 @@ export function PlanApprovalDialog({
   const [feedback, setFeedback] = useState('')
   const pending = subject?.pendingProposedPlan
   const titleId = useId()
+  const feedbackId = useId()
 
   if (!isOpen || !subject || !pending) return null
 
@@ -171,10 +172,11 @@ export function PlanApprovalDialog({
 
         {showFeedback && (
           <div className={formStyles.field}>
-            <p className={formStyles.label}>
+            <label htmlFor={feedbackId} className={formStyles.label}>
               What should change?
-            </p>
+            </label>
             <textarea
+              id={feedbackId}
               value={feedback}
               onChange={(e) => setFeedback(e.target.value)}
               disabled={isSubmitting}

@@ -122,7 +122,7 @@ function Work({ progress, startOpen }: { progress: ManagedBotWorkProgress; start
     <li data-testid="bot-work" data-state={state} className="mx-auto max-w-2xl px-4 py-2 text-sm text-foreground">
       <div className="flex flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 basis-56 break-words">Sent from <WorkTargetLink target={target} issueId={issueId} /> · {about.join(' · ')}</p>
-        {(tasks.length > 0 || open.length > 0) && <button type="button" className={BUTTON} aria-expanded={isShown} aria-controls={moreId} aria-label={`Progress of ${plain(target.ref)}`} onClick={() => setIsShown(!isShown)}>{isShown ? 'Hide progress' : 'Show progress'}</button>}
+        {(tasks.length > 0 || open.length > 0) && <button type="button" className={BUTTON} aria-expanded={isShown} aria-controls={moreId} aria-label={`${isShown ? 'Hide' : 'Show'} progress: ${plain(target.ref)}`} onClick={() => setIsShown(!isShown)}>{isShown ? 'Hide progress' : 'Show progress'}</button>}
         {state === 'open' && issueId !== null && <button type="button" className={BUTTON} disabled={busy} aria-label={`Stop the work on ${plain(target.ref)}`} onClick={() => void stop()}>{busy ? 'Stopping…' : 'Stop'}</button>}
       </div>
       {pullRequests.length > 0 && (

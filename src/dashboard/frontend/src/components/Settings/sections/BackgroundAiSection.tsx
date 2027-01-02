@@ -93,14 +93,16 @@ export function BackgroundAiSection({
   // Render the model control for one background feature. Heterogeneous: chat
   // features use the chat-model select; memory uses provider+model; embeddings
   // use a dedicated provider+embedding-model picker; TTS edits its own model.
-  const backgroundModelControl = (key: BackgroundAiFeature) => {
+  const backgroundModelControl = ({ key, label }: { key: BackgroundAiFeature; label: string }) => {
+    const modelLabel = `${label}: model`;
+    const providerLabel = `${label}: provider`;
     const setConv = (patch: NonNullable<SettingsConfig['conversations']>) =>
       applyBackgroundModelPatch({ ...formData, conversations: { ...formData.conversations, ...patch } });
     switch (key) {
       case 'conversationTitles':
       case 'titleRefinement':
         return (
-          <select value={formData.conversations?.title_model || 'claude-haiku-5-5'}
+          <select aria-label={modelLabel} value={formData.conversations?.title_model || 'claude-haiku-5-5'}
             onChange={(e) => setConv({ title_model: e.target.value as ModelId })} className={`${bgSelectClass} max-w-[180px]`}>
             <RetiredModelOption value={formData.conversations?.title_model} />
             {chatModelOptionEls}
@@ -108,7 +110,7 @@ export function BackgroundAiSection({
         );
       case 'summaryFork':
         return (
-          <select value={formData.conversations?.compaction_model || 'claude-haiku-5-5'}
+          <select aria-label={modelLabel} value={formData.conversations?.compaction_model || 'claude-haiku-5-5'}
             onChange={(e) => setConv({ compaction_model: e.target.value as ModelId })} className={`${bgSelectClass} max-w-[180px]`}>
             <RetiredModelOption value={formData.conversations?.compaction_model} />
             {chatModelOptionEls}
@@ -116,7 +118,7 @@ export function BackgroundAiSection({
         );
       case 'conversationEnrichment':
         return (
-          <select value={formData.conversations?.enrichment?.quick_model || ''}
+          <select aria-label={modelLabel} value={formData.conversations?.enrichment?.quick_model || ''}
             onChange={(e) => setConv({ enrichment: { ...formData.conversations?.enrichment, quick_model: e.target.value || null } })}
             className={`${bgSelectClass} max-w-[180px]`}>
             <option value="">Auto (tier default)</option>
@@ -131,12 +133,12 @@ export function BackgroundAiSection({
           applyBackgroundModelPatch({ ...formData, memory: { ...formData.memory, ...patch } }, opts);
         return (
           <div className="flex flex-wrap items-center gap-1">
-            <select value={provider} onChange={(e) => setMem({ provider: e.target.value as 'anthropic' | 'cliproxy' | 'claude-cli' })} className={`${bgSelectClass} max-w-[110px]`}>
+            <select aria-label={providerLabel} value={provider} onChange={(e) => setMem({ provider: e.target.value as 'anthropic' | 'cliproxy' | 'claude-cli' })} className={`${bgSelectClass} max-w-[110px]`}>
               <option value="anthropic">Anthropic</option>
               <option value="cliproxy">cliproxy</option>
               <option value="claude-cli">Claude Code (subscription)</option>
             </select>
-            <input type="text" value={formData.memory?.model || ''}
+            <input type="text" aria-label={modelLabel} value={formData.memory?.model || ''}
               onChange={(e) => setMem({ model: e.target.value || undefined }, { debounce: true })}
               placeholder={provider === 'cliproxy' ? 'gpt-4.1-nano' : 'claude-haiku-5-5'}
               className="w-36 bg-background border border-border rounded-md px-2 py-1 text-[11px] font-mono text-foreground focus:ring-1 focus:ring-primary" />
@@ -149,14 +151,14 @@ export function BackgroundAiSection({
         const model = formData.conversations?.embedding_model || models[0]?.id || '';
         return (
           <div className="flex flex-wrap items-center gap-1">
-            <select value={provider}
+            <select aria-label={providerLabel} value={provider}
               onChange={(e) => { const p = e.target.value as 'openai' | 'voyage' | 'ollama'; setConv({ embedding_provider: p, embedding_model: EMBEDDING_MODELS_BY_PROVIDER[p]?.[0]?.id }); }}
               className={`${bgSelectClass} max-w-[100px]`}>
               <option value="openai">OpenAI</option>
               <option value="voyage">Voyage</option>
               <option value="ollama">Ollama</option>
             </select>
-            <select value={model} onChange={(e) => setConv({ embedding_model: e.target.value })} className={`${bgSelectClass} max-w-[170px]`}>
+            <select aria-label={modelLabel} value={model} onChange={(e) => setConv({ embedding_model: e.target.value })} className={`${bgSelectClass} max-w-[170px]`}>
               {models.map((m) => <option key={m.id} value={m.id} title={m.description}>{m.label}</option>)}
             </select>
           </div>
@@ -164,7 +166,7 @@ export function BackgroundAiSection({
       }
       case 'ttsSummarizer':
         return (
-          <select value={formData.tts_summarizer?.model || 'gpt-5.4-mini'}
+          <select aria-label={modelLabel} value={formData.tts_summarizer?.model || 'gpt-5.4-mini'}
             onChange={(e) => applyBackgroundModelPatch({ ...formData, tts_summarizer: { ...formData.tts_summarizer, model: e.target.value as ModelId } })}
             className={`${bgSelectClass} max-w-[180px]`}>
             <RetiredModelOption value={formData.tts_summarizer?.model} />
@@ -240,7 +242,7 @@ export function BackgroundAiSection({
                   </p>
                 )}
                 <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                  {backgroundModelControl(feature.key)}
+                  {backgroundModelControl(feature)}
                 </div>
                 {jevToggleError?.key === feature.key && (
                   <p data-testid="jev-toggle-error" role="alert" className="text-xs text-destructive mt-1">
@@ -298,7 +300,7 @@ export function BackgroundAiSection({
           <input
             type="password"
             autoComplete="off"
-            aria-label="TypeSafe API key"
+            aria-label="TypeSafe API key (Jev)"
             value={formData.api_keys?.typesafe ?? ''}
             onChange={(e) =>
               onSettingsChange(

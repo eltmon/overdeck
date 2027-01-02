@@ -1,4 +1,4 @@
-import { type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { type Dispatch, type MutableRefObject, type SetStateAction, useId } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Flag } from 'lucide-react';
 import { toast } from 'sonner';
@@ -41,6 +41,7 @@ export function CloisterSection({
   setCloisterFormData,
   setSaveStatus,
 }: CloisterSectionProps) {
+  const fieldId = useId();
   const queryClient = useQueryClient();
 
   const saveCloisterSnapshot = async (snapshot: CloisterConfig) => {
@@ -96,12 +97,13 @@ export function CloisterSection({
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
             <div className="min-w-0">
-              <span className="text-sm font-medium text-foreground">Max work agents</span>
+              <label htmlFor={`${fieldId}-max-work-agents`} className="text-sm font-medium text-foreground">Max work agents</label>
               <p className="text-xs text-muted-foreground mt-0.5">
                 Running work-agent ceiling used by auto-resume before the deacon defers more work.
               </p>
             </div>
             <input
+              id={`${fieldId}-max-work-agents`}
               type="number"
               min="1"
               step="1"
@@ -114,12 +116,13 @@ export function CloisterSection({
 
           <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
             <div className="min-w-0">
-              <span className="text-sm font-medium text-foreground">Reserved advancing slots</span>
+              <label htmlFor={`${fieldId}-reserved-advancing-slots`} className="text-sm font-medium text-foreground">Reserved advancing slots</label>
               <p className="text-xs text-muted-foreground mt-0.5">
                 Extra slots above the work cap reserved for review, test, and ship dispatch.
               </p>
             </div>
             <input
+              id={`${fieldId}-reserved-advancing-slots`}
               type="number"
               min="0"
               step="1"

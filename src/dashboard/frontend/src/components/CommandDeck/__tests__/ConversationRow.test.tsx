@@ -89,6 +89,13 @@ function renderRow(overrides: Partial<Conversation>, rowProps: Partial<React.Com
   );
 }
 
+it('is read by its title and state, without cost, model, time or its buttons (PAN-8428)', () => {
+  renderRow({ isWorking: true, sessionAlive: true, currentTool: 'Bash', model: 'claude-opus-5-5', totalCost: 1.2 });
+  const row = screen.getByRole('treeitem', { name: 'Test conversation, Working' });
+  expect(within(row).getByTestId('row-model')).not.toBeEmptyDOMElement();
+  expect(within(row).getAllByRole('button').length).toBeGreaterThan(0);
+});
+
 describe('ConversationRow model metadata', () => {
   // PAN-7110 D-11: the provider tag (harness and model) sits at the right end
   // of the meta line; the meta line's tooltip keeps branch and tokens only.
@@ -506,7 +513,7 @@ describe('ConversationRow verdict badges (PAN-4223 WI-22)', () => {
 
   it('links a builder\'s latest verdict to its critic, in the done tone for WOWED', () => {
     renderVerdict({ laneRole: 'builder', laneLatestVerdict: { value: 'WOWED', defects: null, criticId: 42, criticRoute: '42' } }, { variant: 'nested' });
-    const link = screen.getByRole('link', { name: 'open critic #42' });
+    const link = screen.getByRole('link', { name: 'WOWED, open critic #42' });
     expect(link).toHaveAttribute('href', '/conv/42');
     expect(link).toHaveTextContent('WOWED');
     expect(link.className).toContain('badge-bg-state-done');
@@ -514,7 +521,7 @@ describe('ConversationRow verdict badges (PAN-4223 WI-22)', () => {
 
   it('links a builder\'s latest verdict to a remote critic by its linked route', () => {
     renderVerdict({ laneRole: 'builder', laneLatestVerdict: { value: 'PASS', defects: 0, criticId: null, criticRoute: '@env-fly/c-fly' } }, { variant: 'nested' });
-    const link = screen.getByRole('link', { name: 'open critic @env-fly/c-fly' });
+    const link = screen.getByRole('link', { name: 'PASS 0, open critic @env-fly/c-fly' });
     expect(link).toHaveAttribute('href', '/conv/@env-fly/c-fly');
     expect(link).toHaveTextContent('PASS');
   });
@@ -1014,7 +1021,7 @@ describe('ConversationRow status slot (PAN-6564)', () => {
 
   it('shows a spawn failure in the status slot', () => {
     renderRow({ sessionAlive: false, spawnError: 'harness not found' });
-    const glyph = screen.getByLabelText(/Spawn failed/);
+    const glyph = screen.getByLabelText('Spawn failed: test-conversation');
     expect(glyph).toHaveClass(styles.conversationStatusError);
     expect(glyph.closest('[data-status-kind]')).toHaveAttribute('data-status-kind', 'error');
   });

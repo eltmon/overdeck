@@ -85,6 +85,7 @@ export function TestRemovalWaiverControl({ issueId }: { issueId: string }) {
               Head unavailable — cannot grant
             </div>}
       <textarea
+        aria-label="Reason for the removed tests"
         data-testid="waiver-reason"
         value={reason}
         onChange={(e) => setReason(e.target.value)}

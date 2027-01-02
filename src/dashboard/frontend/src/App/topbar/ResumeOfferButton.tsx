@@ -55,13 +55,13 @@ export function ResumeOfferButton() {
         <span className="tabular-nums">{finished}/{total}</span>
       </>
     );
-    label = `Resume run in progress: ${finished} of ${total} finished`;
+    label = `Resuming ${finished}/${total} sessions`;
     title = `${cause}: resuming one at a time, ${finished} of ${total} finished.`
       + (waitingForPressure ? ' Waiting for memory and CPU pressure to fall.' : '')
       + ' Open to see progress.';
   } else {
     text = 'Resuming…';
-    label = 'Resume run in progress';
+    label = 'Resuming stopped sessions';
     title = `${cause}: resuming one at a time. Open to see progress.`;
   }
 

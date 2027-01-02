@@ -103,7 +103,7 @@ describe('HomeFacts (PAN-5294 G-D10, PAN-6898)', () => {
       outside: 3,
       value: '2',
       caption: 'and 3 outside this project',
-      name: 'Needs you: 2 need you. Approve the plan, and 3 outside this project',
+      name: 'Needs you: 2 need you, and 3 outside this project. Approve the plan',
     },
   ])('says what needs you here and outside: $name', ({ asks, outside, value, caption, name }) => {
     renderFacts({ needsYou: needs(asks, outside) })

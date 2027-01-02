@@ -430,6 +430,7 @@ export function ProviderManagementSection({
                             type={showApiKey[provider.id] ? 'text' : 'password'}
                             value={apiKey}
                             id={`${PROVIDER_ROW_ID_PREFIX}${provider.id}-api-key`}
+                            aria-label={`${provider.name} API key`}
                             onChange={(e) => handleApiKeyChange(provider.id, e.target.value)}
                             placeholder={provider.placeholder}
                             autoComplete="off"
@@ -467,6 +468,7 @@ export function ProviderManagementSection({
                               type="text"
                               placeholder={provider.placeholder}
                               id={`${PROVIDER_ROW_ID_PREFIX}${provider.id}-api-key`}
+                              aria-label={`${provider.name} API key`}
                               onChange={(e) => handleApiKeyChange(provider.id, e.target.value)}
                               autoComplete="off"
                               className="w-full bg-background border border-border rounded-md px-3 py-1.5 text-xs font-mono mt-1.5 focus:ring-1 focus:ring-primary focus:border-primary text-foreground"
@@ -478,6 +480,7 @@ export function ProviderManagementSection({
                               type={showApiKey[provider.id] ? 'text' : 'password'}
                               value={apiKey}
                               id={`${PROVIDER_ROW_ID_PREFIX}${provider.id}-api-key`}
+                              aria-label={`${provider.name} API key`}
                               onChange={(e) => handleApiKeyChange(provider.id, e.target.value)}
                               placeholder={provider.placeholder}
                               autoComplete="off"

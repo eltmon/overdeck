@@ -58,6 +58,7 @@ export function RecoveryDialog({ secrets, onDone }: { secrets: ShownOnce; onDone
           <textarea
             readOnly
             rows={4}
+            aria-label="Recovery phrase"
             data-testid="vault-recovery-phrase"
             value={secrets.recoveryPhrase}
             className={`${formStyles.textarea} ${formStyles.mono}`}

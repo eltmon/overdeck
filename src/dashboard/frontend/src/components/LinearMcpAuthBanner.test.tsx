@@ -229,7 +229,7 @@ describe('LinearMcpAuthBanner', () => {
     render(<LinearMcpAuthBanner />);
 
     fireEvent.click(screen.getByText('Signed in from a different device? Paste the callback URL'));
-    fireEvent.change(screen.getByPlaceholderText(/Paste the localhost callback URL/), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Callback URL' }), {
       target: { value: 'http://localhost:48271/callback?code=abc&state=xyz' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Submit callback URL/ }));

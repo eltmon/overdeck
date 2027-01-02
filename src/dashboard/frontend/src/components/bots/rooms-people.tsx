@@ -206,9 +206,9 @@ export function PeopleManagedBotRooms({ botId }: { botId: string }) {
                 <Row key={person.id} title={name} detail={person.role === 'owner' ? 'Runs the bot' : `${person.role === 'member' ? 'Member' : 'Viewer'}${person.status === 'paused' ? ' · paused, so they have no access now' : ''}`}>
                   {person.role !== 'owner' && (
                     <>
-                      {person.status === 'active' && <button type="button" className={BUTTON} aria-label={`Make ${name} a ${person.role === 'member' ? 'viewer' : 'member'}`} onClick={() => void act(() => changePerson(person, { action: 'role', role: person.role === 'member' ? 'viewer' : 'member' }), `${name} is a ${person.role === 'member' ? 'viewer' : 'member'} now.`)}>{person.role === 'member' ? 'Make a viewer' : 'Make a member'}</button>}
+                      {person.status === 'active' && <button type="button" className={BUTTON} aria-label={`Make a ${person.role === 'member' ? 'viewer' : 'member'}: ${name}`} onClick={() => void act(() => changePerson(person, { action: 'role', role: person.role === 'member' ? 'viewer' : 'member' }), `${name} is a ${person.role === 'member' ? 'viewer' : 'member'} now.`)}>{person.role === 'member' ? 'Make a viewer' : 'Make a member'}</button>}
                       {person.status === 'paused'
-                        ? <button type="button" className={BUTTON} aria-label={`Let ${name} go on`} onClick={() => void act(() => changePerson(person, { action: 'resume' }), `${name} can go on.`)}>Let them go on</button>
+                        ? <button type="button" className={BUTTON} aria-label={`Let them go on: ${name}`} onClick={() => void act(() => changePerson(person, { action: 'resume' }), `${name} can go on.`)}>Let them go on</button>
                         : <button type="button" className={BUTTON} aria-label={`Pause ${name}`} onClick={() => void act(() => changePerson(person, { action: 'pause' }), `${name} has no access until you let them go on.`)}>Pause</button>}
                       <button type="button" className={BUTTON} aria-label={`Take out ${name}`} onClick={() => void takeOut(person)}>Take out</button>
                     </>

@@ -236,7 +236,7 @@ describe('HomeComposer', () => {
 
   it('sends the chosen effort level in the create payload (PAN-4254)', async () => {
     renderWithProviders(<HomeComposer />);
-    fireEvent.click(screen.getByRole('button', { name: /^Thinking: high$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Thinking: high/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Low' }));
 
     typeText('hello there');
@@ -769,11 +769,11 @@ describe('HomeComposer', () => {
 
     it('renders Thinking and Send mode as collapsible chips', () => {
       renderWithProviders(<HomeComposer />);
-      const effortButton = within(screen.getByTestId('home-composer-effort')).getByRole('button', { name: 'Thinking: high' });
-      expect(effortButton.querySelector('span[aria-hidden="true"]')).toBeInTheDocument();
+      const effortButton = within(screen.getByTestId('home-composer-effort')).getByRole('button', { name: /Thinking: high/ });
+      expect(effortButton.querySelector(`.${styles.pickerLabelCompact}`)).toHaveTextContent('Thinking: high');
 
-      const sendModeButton = within(screen.getByTestId('home-composer-send-mode')).getByRole('button', { name: /^Send: normally$/ });
-      expect(sendModeButton.querySelector('span[aria-hidden="true"]')).toBeInTheDocument();
+      const sendModeButton = within(screen.getByTestId('home-composer-send-mode')).getByRole('button', { name: /Send: normally/ });
+      expect(sendModeButton.querySelector(`.${styles.pickerLabelCompact}`)).toHaveTextContent('Send: normal');
     });
 
     it('marks the card as the home-composer container', () => {

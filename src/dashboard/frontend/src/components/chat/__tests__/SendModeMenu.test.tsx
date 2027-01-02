@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import { SendModeMenu, type DeliverAs } from '../SendModeMenu';
+import styles from '../../CommandDeck/styles/command-deck.module.css';
 
 // PAN-5295 WI-7 (D2-11): the composer's Send menu.
 
@@ -114,9 +115,9 @@ describe('collapsible (PAN-6168)', () => {
   it('renders the compact label for when the limit resets', () => {
     renderMenu({ value: 'when_limit_resets', newConversation: true, scheduleAvailable: true, collapsible: true, sessionAlive: false });
 
-    const btn = screen.getByRole('button', { name: 'Send: when the limit resets' });
-    const compact = btn.querySelector('span[aria-hidden="true"]');
-    expect(compact).toHaveTextContent('at reset');
+    const btn = screen.getByRole('button', { name: /Send: when the limit resets/ });
+    const compact = btn.querySelector(`.${styles.pickerLabelCompact}`);
+    expect(compact).toHaveTextContent(/^Send: at reset$/);
     expect(compact?.querySelector('svg.lucide-clock')).toBeInTheDocument();
   });
 

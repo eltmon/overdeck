@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { DEFAULT_EFFORT, EFFORT_LEVELS, type EffortLevel } from '@overdeck/contracts';
 
 /**
@@ -21,10 +22,11 @@ export function PlanEffortPicker({
   effort: EffortLevel;
   onChange: (level: EffortLevel) => void;
 }) {
+  const captionId = useId();
   return (
     <div>
-      <label className="text-sm font-medium text-foreground mb-1.5 block">Effort</label>
-      <div className="flex gap-2">
+      <div id={captionId} className="text-sm font-medium text-foreground mb-1.5 block">Effort</div>
+      <div role="group" aria-labelledby={captionId} className="flex gap-2">
         {EFFORT_LEVELS.map((level) => (
           <button
             key={level}

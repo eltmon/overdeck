@@ -330,7 +330,7 @@ export function FlywheelConversationPane({ onOpenSettings, target, onTargetHandl
       <footer className="border-t border-border px-4 py-2.5">
         <button
           type="button"
-          aria-label="Open Flywheel run config in Settings"
+          title="Open Flywheel run config in Settings"
           className="w-full text-left"
           onClick={onOpenSettings}
         >

@@ -132,11 +132,11 @@ describe('manage.ac1', () => {
   it('takes one person off the list, and says what a role still allows', async () => {
     messengers = [{ ...DISCORD, people: [{ id: '2', label: 'Bob' }] }];
     show(`/bots?view=accounts&messenger=${keyOf(DISCORD)}`);
-    await click('Take Bob off the list');
+    await click('Take off: Bob');
     const question = await screen.findByRole('alertdialog');
     expect(question.textContent).toContain('Somebody who has a role that a bot was given to can still ask that bot.');
     fireEvent.click(within(question).getByRole('button', { name: 'Take off' }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Take Bob off the list' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Take off: Bob' })).toBeNull());
     expect(posts[0]!.body).toMatchObject({ action: 'remove-person', person: '2', version: 1 });
   });
 });

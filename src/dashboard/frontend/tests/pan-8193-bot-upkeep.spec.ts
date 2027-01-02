@@ -86,7 +86,7 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await expect(section('Look around')).toContainText('No suggestions now.');
     await expect(section('Tidy the memory')).toContainText('Nothing to decide.');
     await shot('empty');
-    await section('Tidy the memory').getByRole('button', { name: 'Tidy the memory now' }).press('Enter');
+    await section('Tidy the memory').getByRole('button', { name: 'Tidy now: the memory' }).press('Enter');
     await nextPoll();
     await expect(section('Tidy the memory')).toContainText('There was nothing new, so no model was asked.', { timeout: 15_000 });
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Eye, EyeOff, Loader2, CheckCircle, XCircle, Globe } from 'lucide-react';
 import { toast } from 'sonner';
@@ -76,6 +76,7 @@ export function OpenRouterPage({
   onApiKeySaved,
   onToggleEnabled,
 }: OpenRouterPageProps) {
+  const apiKeyId = useId();
   const queryClient = useQueryClient();
   const [showKey, setShowKey] = useState(false);
   const [keyInput, setKeyInput] = useState(apiKey ?? '');
@@ -177,6 +178,7 @@ export function OpenRouterPage({
         <button
           onClick={onToggleEnabled}
           title={enabled ? 'Disable OpenRouter' : 'Enable OpenRouter'}
+          aria-label={enabled ? 'Disable OpenRouter' : 'Enable OpenRouter'}
           className={cn(
             'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none',
             enabled ? 'bg-primary' : 'bg-card'
@@ -193,10 +195,11 @@ export function OpenRouterPage({
 
       {/* API Key Section */}
       <div className="bg-card rounded-lg p-4 border border-border space-y-3">
-        <label className="text-sm font-medium text-muted-foreground">API Key</label>
+        <label htmlFor={apiKeyId} className="text-sm font-medium text-muted-foreground">API Key</label>
         <div className="flex flex-wrap gap-2">
           <div className="relative flex-1">
             <input
+              id={apiKeyId}
               type={showKey ? 'text' : 'password'}
               value={keyInput}
               onChange={(e) => handleKeyChange(e.target.value)}
@@ -210,6 +213,7 @@ export function OpenRouterPage({
             />
             <button
               onClick={() => setShowKey(!showKey)}
+              aria-label={showKey ? 'Hide key' : 'Show key'}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-muted-foreground"
             >
               {showKey ? <EyeOff className="size-4" /> : <Eye className="size-4" />}

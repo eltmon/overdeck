@@ -55,10 +55,10 @@ export function NeedsYouIndicator() {
     if (typeof shown === 'number') keepNeedsYouCount(shown);
   }, [shown]);
   const alert = count > 0 && !reading;
+  // The name starts with the shown words; what is missing stands behind them (PAN-8428).
+  const number = reading ? (lastCount === null ? '' : `: ${lastCount} last time`) : `: ${shown}`;
+  const label = `Needs you${number}${gapLine ? `. ${gapLine}` : ''}`;
   const lastTime = lastCount === null ? '' : ` Last time it was ${lastCount}.`;
-  const label = reading
-    ? `${gapLine}${lastTime}`
-    : shown === '–' ? gapLine! : `${count} thing${count === 1 ? '' : 's'} need you${gapLine ? `. ${gapLine}` : ''}`;
   const tone = alert
     ? 'badge-border-state-needs-you badge-bg-state-needs-you'
     : 'border-border bg-card';
@@ -71,7 +71,7 @@ export function NeedsYouIndicator() {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={label}
-        title={reading ? label : gapLine ?? undefined}
+        title={reading ? `${gapLine}${lastTime}` : gapLine ?? undefined}
         data-testid="flywheel-needs-you-indicator"
         onClick={() => setOpen((value) => !value)}
         className={`chrome-control inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent group-data-[out~=padding]/topbar:gap-1 group-data-[out~=padding]/topbar:px-1.5 ${tone}`}

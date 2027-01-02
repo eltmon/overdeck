@@ -76,13 +76,14 @@ export function ProjectGroupHeader({ projectKey, label, working, onOpenProject }
         <button
           type="button"
           className={`${styles.convProjectGroupOpen} list-row`}
-          aria-label={`Open ${label} project`}
           data-testid={`conversation-project-group-open-${projectKey}`}
           data-group-label=""
           onClick={() => onOpenProject(projectKey)}
         >
           {mark}
+          <span className="sr-only">{'Open '}</span>
           {name}
+          <span className="sr-only">{' project'}</span>
         </button>
       ) : (
         <span className={styles.convProjectGroupInert} data-group-label="">

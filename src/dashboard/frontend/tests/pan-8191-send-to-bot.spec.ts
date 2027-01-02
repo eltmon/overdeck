@@ -107,7 +107,7 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     const [work] = listManagedBotWorkOf({ chatId: new URL(page.url()).searchParams.get('chat')! });
     insertManagedBotWorkTasks(work!.id, 'mbj_made-up', [{ name: 'page', brief: 'Made up' }, { name: 'check', brief: 'Made up', kind: 'review', after: ['page'] }], Date.now());
     await expect(card).toContainText('0 of 2 tasks done', { timeout: 15_000 });
-    await card.getByRole('button', { name: 'Progress of ZBW-12' }).press('Enter');
+    await card.getByRole('button', { name: 'Show progress: ZBW-12' }).press('Enter');
     await expect(card.getByTestId('bot-work-task')).toHaveCount(2);
     await expect(card).toContainText('It starts when page is done.');
     await shot('chat');

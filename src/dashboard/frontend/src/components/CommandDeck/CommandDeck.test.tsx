@@ -851,7 +851,7 @@ describe('CommandDeck — project-scoped deck (PAN-1561)', () => {
     expect(screen.queryByRole('checkbox', { name: 'No context' })).toBeNull();
     expect(screen.queryByRole('checkbox', { name: 'Skip CLAUDE.md' })).toBeNull();
     // The New conversation split button, its pickers and the heading moved to the left column.
-    expect(screen.queryByRole('button', { name: 'New conversation options' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^New conversation options/ })).toBeNull();
     expect(screen.queryByText('Command Deck')).toBeNull();
     expect(document.querySelector('.resizeHandle')).toBeNull();
     expect(screen.getByTestId('stage').closest('.content')).not.toBeNull();

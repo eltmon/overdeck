@@ -108,7 +108,7 @@ function Decision({ item }: { item: ManagedBotItem }) {
         {decision.yours
           ? <>
               <p className="text-xs text-muted-foreground">This lets the bot do one exact step. An answer or a comment here does not allow it.</p>
-              <button type="button" className={`${BUTTON} mt-2`} aria-label={`Look at ${plain(decision.action)} and decide`} onClick={() => goToBots({ view: 'approvals', step: decision.id })}>Look and decide</button>
+              <button type="button" className={`${BUTTON} mt-2`} aria-label={`Look and decide: ${plain(decision.action)}`} onClick={() => goToBots({ view: 'approvals', step: decision.id })}>Look and decide</button>
             </>
           : <p className="text-xs text-muted-foreground">Only the operator can allow it.</p>}
       </div>
@@ -326,7 +326,7 @@ function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle
       {!over && <Decision item={item} />}
       {live.length > 0 && <p data-testid="bot-item-dependencies" className="mt-1 break-words text-xs text-muted-foreground">Not over yet: {live.map(({ kind, ref, state }) => `${DEPENDENCY[kind]} ${plain(ref)}, ${kind === 'issue' && issue && issue.state !== null ? issueWord(issue) : plain(state)}`).join('; ')}</p>}
       {item.undelivered && <p className="mt-1 text-xs text-foreground">The bot has not been told the latest yet, {UNDELIVERED[item.undelivered] ?? `(${plain(item.undelivered)})`}. Overdeck tries again.</p>}
-      <button ref={more} type="button" className={`${BUTTON} mt-2`} aria-expanded={isOpen} aria-controls={moreId} aria-label={`Details of ${name}`} onClick={() => { onToggle(); onDraft(null); }}>{isOpen ? 'Less' : 'More'}</button>
+      <button ref={more} type="button" className={`${BUTTON} mt-2`} aria-expanded={isOpen} aria-controls={moreId} aria-label={`${isOpen ? 'Less' : 'More'}: ${name}`} onClick={() => { onToggle(); onDraft(null); }}>{isOpen ? 'Less' : 'More'}</button>
       {isOpen && (
         <div id={moreId} className="mt-2">
           <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
