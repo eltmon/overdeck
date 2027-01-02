@@ -1,6 +1,7 @@
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { Effect, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
 
@@ -268,7 +269,7 @@ describe('POST /api/prereqs/installs/ollama-model (PAN-8471)', () => {
   it('starts the job, which gets no model from the request', async () => {
     const run = useInstaller();
     expect((await call('POST', '/api/prereqs/installs/ollama-model?model=other', AUTHED)).status).toBe(202);
-    await vi.waitFor(() => expect(run['ollama-model']).toHaveBeenCalledWith(expect.any(Function)));
+    await eventually(() => expect(run['ollama-model']).toHaveBeenCalledWith(expect.any(Function)));
     expect((await call('POST', '/api/prereqs/installs/ollama-model')).status).toBe(401);
   });
 });
