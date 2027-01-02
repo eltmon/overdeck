@@ -7,6 +7,8 @@
  */
 import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { claudeProjectsRoot } from '../../../../lib/runtimes/storage/claude-code.js';
+import { codexSessionsRoot } from '../../../../lib/runtimes/storage/codex.js';
 
 const LOG_LINES = 400;
 const FILE_BYTES = 200 * 1024;
@@ -80,12 +82,11 @@ export async function writeFailureRecord(folder: string, { baseUrl, home, person
   if (output) attempt(() => writeFileSync(join(folder, 'server.log'), output().split('\n').slice(-LOG_LINES).join('\n')));
 
   const keep = (file: string, name: string): void => attempt(() => writeFileSync(join(folder, name), readFileSync(file).subarray(-FILE_BYTES)));
-  const roots = [
-    ...(personHome ? [[personHome, '.claude/projects'], [personHome, '.codex/sessions']] as const : []),
-    [home, 'agents'] as const,
-  ];
-  for (const [base, below] of roots) {
-    attempt(() => { for (const file of transcriptsBelow(join(base, below))) keep(file, flatName(relative(base, file))); });
+  // Each root with the home that its file names start from.
+  const roots: (readonly [string, string])[] = [[home, join(home, 'agents')]];
+  if (personHome) roots.push([personHome, claudeProjectsRoot(personHome)], [personHome, codexSessionsRoot(join(personHome, '.codex'))]);
+  for (const [base, root] of roots) {
+    attempt(() => { for (const file of transcriptsBelow(root)) keep(file, flatName(relative(base, file))); });
   }
   keep(join(home, 'logs/hooks.log'), 'hooks.log');
 
