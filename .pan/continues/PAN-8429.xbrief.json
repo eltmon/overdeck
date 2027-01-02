@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8429",
   "created": "2027-01-02T13:25:44.204Z",
-  "updated": "2027-01-02T13:29:33.419Z",
+  "updated": "2027-01-02T13:29:34.577Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "issue-rows.ac4": {
       "status": "completed",
       "doneAt": "2027-01-02T13:29:33.419Z"
+    },
+    "tab-strips": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8429",
+      "claimedAt": "2027-01-02T13:29:34.576Z"
     }
   }
 }
