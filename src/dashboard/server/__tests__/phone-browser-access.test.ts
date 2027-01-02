@@ -2,6 +2,7 @@
  * PAN-6051 WI-1 (D-1): a paired phone reaches the browser viewer routes by
  * credential kind and an explicit route list; connectors, machine links and
  * agent tokens that hold `operate` stay refused. Real records, real gates.
+ * PAN-8567 WI-1: the same for the model lists and the hand-off.
  */
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -23,7 +24,7 @@ import { ServerBrowser } from '../../../lib/browser/server-browser.js';
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
 import { invalidateRemoteAccessConfig } from '../../../lib/remote-access/config.js';
 import type { ChannelMarker } from '../channel-peer.js';
-import { isBrowserViewerCredential, phoneMayUseBrowserRoute } from '../phone-browser-access.js';
+import { isBrowserViewerCredential, PHONE_MODEL_ROUTES, phoneMayUseBrowserRoute } from '../phone-browser-access.js';
 import { remoteGateRejection } from '../remote-request-gate.js';
 import { isPhoneBrowserRoute, PHONE_BROWSER_ROUTES, requiredScopeFor } from '../route-scopes.js';
 import { browserRouteLayer } from '../routes/browser.js';
@@ -71,6 +72,24 @@ const OUTSIDE_ROWS: ReadonlyArray<readonly [string, string]> = [
   ['DELETE', '/api/browser/closed-tabs/closed-1'],
   ['POST', '/api/agent-requests/r1/secret'],
   ['POST', '/api/agent-requests/r1/decline'],
+];
+
+/** PAN-8567 D-1: every row of `PHONE_MODEL_ROUTES`, with concrete paths. */
+const MODEL_ROWS: ReadonlyArray<readonly [string, string]> = [
+  ['GET', '/api/settings/available-models'],
+  ['GET', '/api/settings/harness-policy?models=claude-opus-5-6'],
+  ['GET', '/api/settings/openrouter/models'],
+  ['POST', '/api/conversations/c1/summary-fork'],
+];
+
+/** Neighbours of the model routes: a phone stays refused there. */
+const OUTSIDE_MODEL_ROWS: ReadonlyArray<readonly [string, string]> = [
+  ['GET', '/api/settings'],
+  ['GET', '/api/settings/handoff-authors'],
+  ['POST', '/api/conversations/c1/retitle'],
+  ['POST', '/api/conversations/@desk/c1/summary-fork'],
+  ['POST', '/api/conversations/%40desk%2Fc1/summary-fork'],
+  ['POST', '/api/conversations/@desk/summary-fork'],
 ];
 
 /** A `ChannelSocket` stand-in: just the symbol `isChannelSocket` checks for, and the marker. */
@@ -215,6 +234,39 @@ describe('other credentials holding operate stay refused (ac2)', () => {
       expect(authorizeBrowserViewerUpgrade(other.headers, 'GET', other.marker), other.name).toEqual({
         ok: false, status: 403, message: 'Forbidden: missing scope admin',
       });
+    }
+  });
+});
+
+describe('the model lists and the hand-off (PAN-8567 D-1)', () => {
+  const gates = (method: string, path: string, headers: Record<string, string>, marker: ChannelMarker | null) => {
+    const request = gateRequest(method, path, headers, marker);
+    return [remoteGateRejection(request, marker)?.status ?? null, rejectUnauthorizedDashboardRequest(request, marker)?.status ?? null];
+  };
+
+  it('keeps the four rows at admin in the scope table', () => {
+    expect(PHONE_MODEL_ROUTES).toHaveLength(MODEL_ROWS.length);
+    for (const [method, path] of MODEL_ROWS) expect(requiredScopeFor(method, path.split('?')[0]!), `${method} ${path}`).toBe('admin');
+  });
+
+  it('opens the four rows to a phone with operate, and none of their neighbours', () => {
+    for (const [method, path] of MODEL_ROWS) expect(gates(method, path, bearer(phoneToken), link(PHONE_KEY)), `${method} ${path}`).toEqual([null, null]);
+    for (const [method, path] of OUTSIDE_MODEL_ROWS) expect(gates(method, path, bearer(phoneToken), link(PHONE_KEY)), `${method} ${path}`).toEqual([403, 403]);
+  });
+
+  it('refuses a phone without operate and every other credential that holds operate', async () => {
+    phoneNoOperateToken = (await createAccessToken({
+      name: 'phone:old', kind: 'phone', scopes: ['read:state', 'tell'], phoneKey: PHONE_KEY, clientId: CLIENT_ID,
+    })).token;
+    const refused: ReadonlyArray<readonly [string, Record<string, string>, ChannelMarker | null]> = [
+      ['phone without operate', bearer(phoneNoOperateToken), link(PHONE_KEY)],
+      ['connector', bearer(connectorToken), link(CONNECTOR_KEY)],
+      ['machine', { ...bearer(machineToken), 'x-overdeck-link-actor': 'operator' }, link(MACHINE_KEY)],
+      ['agent token', bearer(agentToken), null],
+      ['plain token', bearer(plainToken), null],
+    ];
+    for (const [name, headers, marker] of refused) {
+      for (const [method, path] of MODEL_ROWS) expect(gates(method, path, headers, marker), `${name}: ${method} ${path}`).toEqual([403, 403]);
     }
   });
 });

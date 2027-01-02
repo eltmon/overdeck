@@ -225,6 +225,9 @@ export const DEFAULT_PRICING: ModelPricing[] = [
   // Mistral 5 Flash and Nano, Public Preview (docs.mistral.ai/models, 2026-12-29)
   { provider: 'custom', model: 'mistral-5-flash', inputPer1k: 0.00021, outputPer1k: 0.0006, cacheReadPer1k: 0.000025, currency: 'USD' },
   { provider: 'custom', model: 'mistral-5-nano', inputPer1k: 0.000105, outputPer1k: 0.0003, cacheReadPer1k: 0.0000125, currency: 'USD' },
+  // Grok 5 beta (docs.grok.com/docs/models, 2027-01-02): half the list price during the beta.
+  // The rate from 256K prompt tokens on is the tier in calculateCost.
+  { provider: 'custom', model: 'grok-5-beta', inputPer1k: 0.001, outputPer1k: 0.003, cacheReadPer1k: 0.0001, currency: 'USD' },
   // xAI Grok (docs.x.ai/docs/models). <200K-prompt rates; the >=200K double rate is in capability notes.
   // grok-4.7-build-fast sits above grok-4.7: getPricing prefix-matches in table order.
   // 4.7-build-fast and 4.6 rates verified against Grok's costUsdTicks (PAN-5078); 4.5 is within 0.3%.
@@ -290,7 +293,7 @@ export const DEFAULT_PRICING: ModelPricing[] = [
 // ============== Cost Calculation ==============
 
 /** Above this many input tokens in one call, `calculateCost` takes other prices for these models. */
-export const LONG_CONTEXT_ABOVE: Readonly<Record<string, number>> = { 'claude-sonnet-4': 200_000, 'claude-haiku-5-5': 100_000, 'muse-ember-1.0': 200_000 };
+export const LONG_CONTEXT_ABOVE: Readonly<Record<string, number>> = { 'claude-sonnet-4': 200_000, 'claude-haiku-5-5': 100_000, 'muse-ember-1.0': 200_000, 'grok-5-beta': 255_999 };
 
 /**
  * Calculate cost for token usage
@@ -331,13 +334,21 @@ export function calculateCost(usage: TokenUsage, pricing: ModelPricing): number 
     cacheMultiplier = 3;
   }
 
+  // Grok 5 beta: "from 256K prompt tokens on", so 256,000 is already the higher rate. xAI bills
+  // the whole request at 2x every component ($2/$6 in/out, $0.20 cached per MTok).
+  if (pricing.model === 'grok-5-beta' && long) {
+    inputMultiplier = 2;
+    outputMultiplier = 2;
+    cacheMultiplier = 2;
+  }
+
   // Input tokens
   cost += (usage.inputTokens / 1000) * pricing.inputPer1k * inputMultiplier;
 
   // Output tokens
   cost += (usage.outputTokens / 1000) * pricing.outputPer1k * outputMultiplier;
 
-  // Cache read tokens (only the Haiku 5.5 and Muse Ember tiers above multiply them)
+  // Cache read tokens (only the Haiku 5.5, Muse Ember and Grok 5 tiers above multiply them)
   if (usage.cacheReadTokens && pricing.cacheReadPer1k) {
     cost += (usage.cacheReadTokens / 1000) * pricing.cacheReadPer1k * cacheMultiplier;
   }

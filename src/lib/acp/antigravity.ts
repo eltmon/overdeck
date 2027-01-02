@@ -1,6 +1,5 @@
 import { mkdir } from "node:fs/promises";
 
-import { EFFORT_LEVELS } from "@overdeck/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
@@ -22,6 +21,7 @@ import {
   type AcpSpawnInput,
 } from "./session-runtime.js";
 import type { AcpTurnUsage } from "./transcript.js";
+import { nearestOfferedEffort } from "./runtime-model.js";
 
 import { ANTIGRAVITY_MODEL_IDS } from "../antigravity-models.js";
 
@@ -98,13 +98,9 @@ export function resolveAntigravityAuthMethodId(
  * ranked below it; else the lowest offered level.
  */
 export function clampAntigravityThoughtLevel(effort: string, offered: readonly string[]): string {
-  const rank = (level: string): number => (EFFORT_LEVELS as readonly string[]).indexOf(level);
-  const levels = offered.filter((level) => rank(level) >= 0).sort((a, b) => rank(a) - rank(b));
-  if (levels.length === 0) throw new Error("Antigravity offered no thought levels.");
-  if (levels.includes(effort)) return effort;
-  const requested = rank(effort);
-  const below = levels.filter((level) => rank(level) < requested);
-  return below.length > 0 ? below[below.length - 1]! : levels[0]!;
+  const value = nearestOfferedEffort(effort, offered);
+  if (value === undefined) throw new Error("Antigravity offered no thought levels.");
+  return value;
 }
 
 const ANTIGRAVITY_METHOD_LABELS: Readonly<Record<AntigravityAuthMethod, string>> = {

@@ -694,6 +694,16 @@ describe("AcpHost", () => {
     await expect(host.start()).rejects.toThrow("The selected model does not expose a reasoning effort setting (low requested).");
   });
 
+  it("drops the effort for a Grok model only the CLI knows, when it has no effort option (PAN-8565)", async () => {
+    const stub = await makeStubRuntime();
+    const host = new AcpHost({ agentId: "agent-grok-cli-only", provider: "grok",
+      workspace: process.cwd(), model: "grok/composer-2.5", effort: "low",
+      overdeckHome: await makeHome(), runtime: stub.runtime });
+    hosts.push(host);
+    await expect(host.start()).resolves.toBeUndefined();
+    expect(stub.setModels).toEqual(["composer-2.5"]);
+  });
+
   it("prints Grok sign-in remediation on an authentication failure (PAN-5078)", async () => {
     const overdeckHome = await makeHome();
     const stub = await makeStubRuntime({ startError: new Error("authentication required") });

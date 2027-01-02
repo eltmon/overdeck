@@ -56,3 +56,18 @@ describe('readGrokSignIn (PAN-5078)', () => {
     expect(JSON.stringify(await readGrokSignIn(homeWith(auth), NOW))).not.toContain('synthetic-key');
   });
 });
+
+describe('readGrokSignIn and the CLI version (PAN-8565)', () => {
+  const entry = { key: 'synthetic-key', refresh_token: 'synthetic-refresh' };
+  const V1 = JSON.stringify({ 'https://auth.x.ai::client': entry });
+  const V2 = JSON.stringify({ 'cursor::session': entry });
+
+  it.each([
+    ['grok 2.0.31 (6601fc1d2a9d, public 1.0.122) [unified]', V1, 'other-version'],
+    ['grok 2.0.31 (6601fc1d2a9d, public 1.0.122) [unified]', V2, 'ok'],
+    ['grok 1.0.122 (abc) [stable]', V1, 'ok'],
+    ['grok 1.0.122 (abc) [stable]', V2, 'other-version'],
+  ])('%s with that sign-in file answers %s', async (version, auth, reason) => {
+    await expect(readGrokSignIn(homeWith(auth), NOW, version)).resolves.toEqual({ signedIn: reason === 'ok', reason });
+  });
+});

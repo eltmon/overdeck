@@ -53,7 +53,8 @@ describe('ProviderManagementSection Grok Build row (PAN-5078)', () => {
     expect(screen.getByText('Grok sign-in')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Expand Grok Build details' }));
     expect(screen.getByText(/Overdeck uses Grok Build’s saved sign-in/)).toBeInTheDocument();
-    expect(screen.getByText('grok login')).toBeInTheDocument();
+    expect(screen.getAllByText('grok login')).toHaveLength(2); // signing in, and again after the move to CLI 2.x
+    expect(screen.getByText('grok update --channel unified')).toBeInTheDocument();
   });
 });
 

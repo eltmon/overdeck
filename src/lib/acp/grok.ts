@@ -13,6 +13,7 @@ import {
   type AcpSpawnInput,
 } from "./session-runtime.js";
 import type { AcpTurnUsage } from "./transcript.js";
+import { grokAgentStdioCommand } from "../grok-cli-models.js";
 
 export interface GrokAcpRuntimeInput extends Omit<AcpSessionRuntimeOptions, "authMethodId" | "spawn"> {
   readonly childProcessSpawner: ChildProcessSpawner.ChildProcessSpawner["Service"];
@@ -25,27 +26,12 @@ export const GROK_EFFORT_CONFIG_ID = "reasoning_effort";
 
 const GROK_SIGN_IN_REQUIRED = "Grok sign-in is required. Run grok login, then retry.";
 
-/**
- * `grok agent stdio` is Grok Build's persistent ACP agent. `--no-leader` keeps
- * one dedicated agent process per Overdeck agent even when the operator's
- * ~/.grok/config.toml enables leader mode; `--always-approve` covers Grok
- * subagents, whose permission asks never reach the ACP client.
- */
 export function buildGrokAcpSpawnInput(
   settings: { readonly binaryPath?: string } | null | undefined,
   cwd: string,
   environment?: NodeJS.ProcessEnv,
 ): AcpSpawnInput {
-  // An API key takes precedence over the browser sign-in in Grok Build, so an
-  // inherited XAI_API_KEY would silently move the agent onto API billing.
-  const env = { ...(environment ?? process.env) };
-  delete env.XAI_API_KEY;
-  return {
-    command: settings?.binaryPath || "grok",
-    args: ["agent", "--always-approve", "--no-leader", "stdio"],
-    cwd,
-    env,
-  };
+  return { ...grokAgentStdioCommand(settings?.binaryPath, environment), cwd };
 }
 
 /** Grok Build 1.0.77 reads the credentials `grok login` saved in ~/.grok/auth.json. */

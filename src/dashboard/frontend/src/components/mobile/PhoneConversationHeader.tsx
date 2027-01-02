@@ -8,7 +8,7 @@
 import { type ReactNode, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { connectionBreakText } from '@overdeck/contracts';
-import { Check, ChevronLeft, Loader2, MessageCircleQuestion, MessageSquare, MoreHorizontal, Pencil, Sparkles, Square, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { Check, ChevronLeft, Cpu, Loader2, MessageCircleQuestion, MessageSquare, MoreHorizontal, Pencil, Sparkles, Square, SquareTerminal, type LucideIcon } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 
@@ -32,6 +32,8 @@ import { useOwnerTabs } from './browser/MobileBrowserEntry';
 import { mobileConversationPath, navigateMobilePath } from './mobileNavigation';
 import { fetchMobileProjects, MOBILE_PROJECTS_QUERY_KEY } from './mobileProjects';
 import { conversationActions } from './phoneActions';
+import { focusOnMount } from './PhoneModelList';
+import { modelNameOf, PhoneFact, PhoneModelView, programNameOf } from './PhoneModelView';
 import { PhoneLinkList, type PhoneLink } from './PhoneNavigation';
 import { PhoneSheet } from './PhonePrimitives';
 
@@ -51,14 +53,20 @@ export interface PhoneConversationHeaderProps {
 export function PhoneConversationHeader({ header, about, slot, onBack }: PhoneConversationHeaderProps) {
   const { conversation, aboutOpen, onToggleAbout } = header;
   const [open, setOpen] = useState(false);
+  // In the same sheet, like "About this conversation": a second one would take the history step of the first.
+  const [modelOpen, setModelOpen] = useState(false);
   const ownRef = useRef<HTMLButtonElement>(null);
   const questions = useConversationQuestions();
   // "My questions" closes on a press outside of it, but not on this button, and gives the focus back to it.
   const moreRef = questions?.buttonRef ?? ownRef;
   const { project, native, canAbort, abort, rename, retitle } = useConversationHeaderActions(conversation, header.isWorking);
   const { fresh, waiting } = questions?.counts ?? { fresh: 0, waiting: 0 };
-  const close = () => {
+  const closeMenu = () => {
     setOpen(false);
+    setModelOpen(false);
+  };
+  const close = () => {
+    closeMenu();
     if (aboutOpen) onToggleAbout();
   };
 
@@ -116,7 +124,7 @@ export function PhoneConversationHeader({ header, about, slot, onBack }: PhoneCo
         convMutations={header.convMutations}
         archivePending={header.archivePending}
         onArchive={header.onArchive}
-        onClose={() => setOpen(false)}
+        onClose={closeMenu}
         triggerRef={moreRef}
         native={native}
         aboutOpen={aboutOpen}
@@ -132,11 +140,19 @@ export function PhoneConversationHeader({ header, about, slot, onBack }: PhoneCo
         // A page load would be cancelled by the sheet's step back, and would leave the phone app.
         onOpenConversation={(id) => navigateMobilePath(mobileConversationPath(String(id)))}
         renderSurface={(items) => (
-          <PhoneSheet title={aboutOpen ? 'About this conversation' : 'This conversation'} onClose={close} name="phone-conversation-sheet">
+          <PhoneSheet title={aboutOpen ? 'About this conversation' : modelOpen ? 'Model' : 'This conversation'} onClose={close} name="phone-conversation-sheet">
             {aboutOpen ? (
               <AboutView header={header} project={project} about={about} />
+            ) : modelOpen ? (
+              <PhoneModelView conversation={conversation} agentId={header.agentId} onClose={close} />
             ) : (
               <>
+                {/* Here too, because a stopped, starting or linked chat has no message box. */}
+                {native && (
+                  <div className="-mx-4">
+                    <PhoneLinkList label="Model" links={[{ label: 'Model', icon: Cpu, detail: `${modelNameOf(conversation)} · ${programNameOf(conversation)}`, onOpen: () => setModelOpen(true) }]} />
+                  </div>
+                )}
                 <FirstRows conversation={conversation} onClose={close} />
                 {header.showTerminal && isLiveMachineState(header.machineState) && <ViewChoice onClose={close} />}
                 {!native && isLiveMachineState(header.machineState) && <RenameRow conversation={conversation} rename={rename} onClose={close} />}
@@ -286,52 +302,40 @@ function RenameRow({ conversation, rename, onClose }: {
   );
 }
 
-/** The menu entry that opened this view is gone, so the focus goes to its first line. */
-const focusOnMount: (element: HTMLElement | null) => void = (element) => element?.focus();
-
 /** The second row of the desktop's header, with every text in full. */
 function AboutView({ header: { conversation, status }, project, about }: { header: ConversationHeaderProps; project: ConversationProjectChip | null | undefined; about: ReactNode }) {
   const { cwd, branch, pullRequest, totalCost } = conversation;
   return (
     <>
       <dl className="flex flex-col gap-3">
-        <Fact label="Title"><span tabIndex={-1} ref={focusOnMount} className="outline-none">{titleOf(conversation)}</span></Fact>
-        <Fact label="Status"><span className="inline-block first-letter:uppercase">{status.label}</span></Fact>
-        {conversation.origin === 'linked' && <Fact label="Machine">{conversation.machineLabel ?? 'Another machine'}</Fact>}
-        {project !== undefined && <Fact label="Project">{project?.name ?? 'No project'}</Fact>}
+        <PhoneFact label="Title"><span tabIndex={-1} ref={focusOnMount} className="outline-none">{titleOf(conversation)}</span></PhoneFact>
+        <PhoneFact label="Status"><span className="inline-block first-letter:uppercase">{status.label}</span></PhoneFact>
+        {conversation.origin === 'linked' && <PhoneFact label="Machine">{conversation.machineLabel ?? 'Another machine'}</PhoneFact>}
+        {project !== undefined && <PhoneFact label="Project">{project?.name ?? 'No project'}</PhoneFact>}
         {project?.folderOutsideProject && (
-          <Fact label="Folder outside project">
+          <PhoneFact label="Folder outside project">
             {`The folder is outside ${project.name} (${project.path}). The agent does not load that project's instruction files, such as CLAUDE.md.`}
-          </Fact>
+          </PhoneFact>
         )}
         {cwd && (
-          <Fact label="Folder">
+          <PhoneFact label="Folder">
             <span className="block select-text break-all font-mono">{cwd}</span>
             <button type="button" onClick={() => void copyPath(cwd)} className={`${BUTTON} mt-2`}>Copy folder</button>
-          </Fact>
+          </PhoneFact>
         )}
         {branch && (
-          <Fact label="Branch">
+          <PhoneFact label="Branch">
             <span className="block select-text break-all font-mono">{branch === 'HEAD' ? 'detached' : branch}</span>
             {conversation.isWorktree && <span className={MOBILE_ROW_META_CLASS}>In a worktree</span>}
-          </Fact>
+          </PhoneFact>
         )}
-        {pullRequest && <Fact label="Pull request"><PullRequestBadge link={pullRequest} extraCount={Math.max(0, (conversation.pullRequestCount ?? 1) - 1)} /></Fact>}
-        {totalCost !== undefined && totalCost > 0 && <Fact label="Cost"><Money usd={totalCost} className="tabular-nums" /></Fact>}
+        {pullRequest && <PhoneFact label="Pull request"><PullRequestBadge link={pullRequest} extraCount={Math.max(0, (conversation.pullRequestCount ?? 1) - 1)} /></PhoneFact>}
+        {totalCost !== undefined && totalCost > 0 && <PhoneFact label="Cost"><Money usd={totalCost} className="tabular-nums" /></PhoneFact>}
         {conversation.transcriptMissing && (
-          <Fact label="Transcript missing">This conversation had activity, but its history file no longer exists on disk. The history cannot be recovered.</Fact>
+          <PhoneFact label="Transcript missing">This conversation had activity, but its history file no longer exists on disk. The history cannot be recovered.</PhoneFact>
         )}
       </dl>
       {about}
     </>
-  );
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 break-words text-sm text-foreground">{children}</dd>
-    </div>
   );
 }

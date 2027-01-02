@@ -4,6 +4,7 @@ import { cn } from '../../../lib/utils';
 import { RetiredModelNotice, storedModelName } from '../../shared/RetiredModelNotice';
 import { MODELS_BY_PROVIDER } from '../modelCatalog';
 import { sessionModels } from '../sessionModels';
+import { accessOption, useUnavailableModels } from '../useModelAccess';
 import type { TierFitnessWarning } from '../../../../../../lib/agents/tier-fitness.js';
 import type { Harness, SettingsConfig, WorkhorsesConfig } from '../types';
 import {
@@ -28,10 +29,11 @@ export function WorkhorseOptions({ workhorses }: { workhorses: WorkhorsesConfig 
 
 /** PAN-7431: the catalog's session models; a saved value that is not one of them keeps an option with its name. */
 export function SessionModelOptions({ value }: { value: string }) {
+  const unavailable = useUnavailableModels();
   const offered = Object.keys(MODELS_BY_PROVIDER).some((id) => sessionModels(id).some((model) => model.id === value));
   return <>
     {!offered && !isWorkhorseModelRef(value) && <option value={value}>{storedModelName(value)}</option>}
-    {Object.entries(MODELS_BY_PROVIDER).map(([id, provider]) => <optgroup key={id} label={provider.name}>{sessionModels(id).map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}</optgroup>)}
+    {Object.entries(MODELS_BY_PROVIDER).map(([id, provider]) => <optgroup key={id} label={provider.name}>{sessionModels(id).map((model) => { const option = accessOption(model, unavailable); return <option key={model.id} value={model.id} disabled={option.disabled}>{option.label}</option>; })}</optgroup>)}
   </>;
 }
 

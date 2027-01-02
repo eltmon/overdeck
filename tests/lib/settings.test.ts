@@ -352,7 +352,7 @@ describe('settings', () => {
 
       const available = getAvailableModels(settings);
 
-      expect(available.xai).toEqual(['grok-4.7', 'grok-4.6', 'grok-4.5', 'grok-4.3']);
+      expect(available.xai).toEqual(['grok-5-beta', 'grok-4.7', 'grok-4.6', 'grok-4.5', 'grok-4.3']);
     });
 
     it('should return multiple providers when multiple API keys configured', async () => {

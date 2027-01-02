@@ -252,6 +252,26 @@ exposes project keys, names, paths, repos and tracker ids to every
 `read:state` holder, and paths were already derivable from conversation
 cwds under `read:conversations`.
 
+**What a paired phone may use beyond its scopes.** `phone-browser-access.ts`
+admits a credential of kind `phone` whose scopes satisfy `operate` to two named
+lists of `admin` routes: `PHONE_BROWSER_ROUTES` (PAN-6051) and
+`PHONE_MODEL_ROUTES` (PAN-8567):
+
+| `METHOD path` | Why the phone needs it |
+| --- | --- |
+| `GET /api/settings/available-models` | The models to choose from |
+| `GET /api/settings/openrouter/models` | The OpenRouter favorites among them |
+| `GET /api/settings/harness-policy` | Which program runs which model |
+| `POST /api/conversations/:name/summary-fork` | Continue with another model (hand-off) |
+
+Their scope in `ROUTE_SCOPES` stays `admin`. A row with `operate` would also open
+the hand-off to connectors, and to an isolated agent for its own conversation,
+past the fence on `POST /api/conversations`. The three reads answer names, prices
+and programs, and no key. A phone with `operate` could already start a
+conversation with any model (`POST /api/conversations`). A path on a linked
+machine, `/api/conversations/@<machine>/…/summary-fork`, is not in the list, so
+it stays refused.
+
 A `:param` segment matches exactly one non-empty segment; matching is exact and
 case-sensitive on the normalized path, so any mismatch needs `admin`. Three
 places read the table: the remote request gate, `authorizeDashboardUpgrade`,

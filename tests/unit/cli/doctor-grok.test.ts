@@ -35,7 +35,25 @@ describe('checkGrok (PAN-5078)', () => {
     await expect(checkGrok(probe, installed, async () => ({ signedIn: true, reason: 'ok' }))).resolves.toEqual([{
       name: 'Grok Build CLI',
       status: 'ok',
-      message: 'grok 1.0.77 (50ca579fa996) [stable], signed in',
+      message: 'grok 1.0.77 (50ca579fa996) [stable], signed in. For CLI 2.x run: grok update --channel unified, then grok login',
+    }]);
+  });
+
+  it('says that a 2.x CLI needs its own sign-in, and asks about the installed version (PAN-8565)', async () => {
+    const probe2 = async () => 'grok 2.0.31 (6601fc1d2a9d, public 1.0.122) [unified]\n';
+    const readSignIn = vi.fn(async () => ({ signedIn: false, reason: 'other-version' as const }));
+    await expect(checkGrok(probe2, installed, readSignIn)).resolves.toMatchObject([{
+      status: 'warn',
+      message: 'Signed out (CLI 1.x and 2.x each need their own sign-in)',
+      fix: 'Run grok login',
+    }]);
+    expect(readSignIn).toHaveBeenCalledWith('grok 2.0.31 (6601fc1d2a9d, public 1.0.122) [unified]');
+  });
+
+  it('says nothing about updating a 2.x CLI (PAN-8565)', async () => {
+    const probe2 = async () => 'grok 2.0.31 (6601fc1d2a9d, public 1.0.122) [unified]\n';
+    await expect(checkGrok(probe2, installed, async () => ({ signedIn: true, reason: 'ok' }))).resolves.toMatchObject([{
+      message: 'grok 2.0.31 (6601fc1d2a9d, public 1.0.122) [unified], signed in',
     }]);
   });
 });

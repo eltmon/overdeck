@@ -18,6 +18,7 @@ import { RetiredConversationNotice } from './RetiredConversationNotice';
 import type { ComposerEffort } from './useComposerEffort';
 import type { ContextWindowSnapshot } from '../../lib/contextWindow';
 import type { Conversation } from '../CommandDeck/ConversationList';
+import { PhoneModelButton } from '../mobile/PhoneModelButton';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 
 /** PAN-5295 D2-13: why a started conversation's model button cannot change the model. */
@@ -107,37 +108,38 @@ export function ComposerToolbar({
         >
           <Plus size={16} />
         </button>
-        {!native && (
-          <div className={`${styles.composerToolbarSlot} ${styles.composerModelSlot}`} data-testid="composer-model-slot">
-            {harness === 'antigravity' ? (
-              <AntigravityModelPicker
-                value={model}
-                onChange={onModelChange}
-                onComboChange={onComboChange}
-                disabled={isDisabled}
-                lockedReason={canEditModelBeforeStart ? undefined : agentId ? AGENT_MODEL_LOCKED : CONVERSATION_MODEL_LOCKED}
-                harness={harness}
-                onHarnessChange={onHarnessChange}
-                liveConversation={modelIsSet}
-                agentKey={agentId ?? conversation.tmuxSession}
-                sessionAlive={conversation.sessionAlive}
-                collapsible
-              />
-            ) : (
-              <ModelPicker
-                value={model}
-                onChange={onModelChange}
-                onComboChange={onComboChange}
-                disabled={isDisabled}
-                lockedReason={canEditModelBeforeStart ? undefined : agentId ? AGENT_MODEL_LOCKED : CONVERSATION_MODEL_LOCKED}
-                harness={harness}
-                onHarnessChange={onHarnessChange}
-                liveConversation={modelIsSet}
-                collapsible
-              />
-            )}
-          </div>
-        )}
+        {/* The phone app may not read the settings that the pickers need, so it has its own button and sheet (PAN-8567). */}
+        <div className={`${styles.composerToolbarSlot} ${styles.composerModelSlot}`} data-testid="composer-model-slot">
+          {native ? (
+            <PhoneModelButton conversation={conversation} agentId={agentId} />
+          ) : harness === 'antigravity' ? (
+            <AntigravityModelPicker
+              value={model}
+              onChange={onModelChange}
+              onComboChange={onComboChange}
+              disabled={isDisabled}
+              lockedReason={canEditModelBeforeStart ? undefined : agentId ? AGENT_MODEL_LOCKED : CONVERSATION_MODEL_LOCKED}
+              harness={harness}
+              onHarnessChange={onHarnessChange}
+              liveConversation={modelIsSet}
+              agentKey={agentId ?? conversation.tmuxSession}
+              sessionAlive={conversation.sessionAlive}
+              collapsible
+            />
+          ) : (
+            <ModelPicker
+              value={model}
+              onChange={onModelChange}
+              onComboChange={onComboChange}
+              disabled={isDisabled}
+              lockedReason={canEditModelBeforeStart ? undefined : agentId ? AGENT_MODEL_LOCKED : CONVERSATION_MODEL_LOCKED}
+              harness={harness}
+              onHarnessChange={onHarnessChange}
+              liveConversation={modelIsSet}
+              collapsible
+            />
+          )}
+        </div>
         {/*
           Model drift indicator. The picker holds the model that the
           *next* message will be sent with; if the running session's last
