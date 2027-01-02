@@ -16,7 +16,7 @@ import { getOverdeckDatabase } from '../overdeck/infra.js';
 export function noteStrikeMergedByPerson(
   issueId: string,
   request: { kind: string; byPerson?: true },
-  prNumber: number | undefined,
+  prNumber: number | null | undefined,
 ): void {
   if (request.kind !== 'strike' || !request.byPerson || !prNumber) return;
   try {
