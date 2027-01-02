@@ -7,10 +7,13 @@
  * - `POST /api/conversations/:name/result/open` (`operate`): opens the page in the person's own browser, 204.
  *   409 without a page, or when the caller does not sit at this computer.
  *
+ * - `GET /api/conversations/:name/result/picture` (`read:conversations`, PAN-8320): the newest stored picture of the
+ *   page, a JPEG. Its version in the address (`?v=`) is only for the cache of the browser. 404 without one.
+ *
  * The caller names the conversation, never a path. 404 for every conversation that is no simple thing. No agent
  * reaches the two writes: both agent fences refuse them.
  */
-import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 
 import { thingKind, type ThingResult } from '@overdeck/contracts';
@@ -18,16 +21,14 @@ import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { ServerBrowser } from '../../../lib/browser/server-browser.js';
-import { conversationSessionAlive } from '../../../lib/overdeck/conversation-liveness.js';
-import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
-import { readConversationWork } from '../../../lib/overdeck/conversation-working.js';
 import { getConversationByName, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { beganAsSimpleThing } from '../../../lib/overdeck/thing-folder.js';
 import { readThingPage } from '../../../lib/overdeck/thing-result.js';
 import { jsonResponse } from '../http-helpers.js';
-import { summarizeConversationActivity } from '../services/conversation/activity-summary.js';
 import { PanOpen } from '../services/open.js';
+import { sharedThingPictures } from '../services/thing-pictures.js';
 import { sharedThingResultTabs, viewerOf } from '../services/thing-result-tab.js';
+import { turnEnded } from '../services/thing-turn.js';
 import { sitsHere } from './conversation-files.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -45,20 +46,6 @@ const subject = Effect.gen(function* () {
 });
 
 const pageOf = ({ conv, name }: SimpleThing) => readThingPage(conv.cwd, name);
-
-/** Both the transcript and the live session must say so: some programs write whole messages in the middle of a turn. */
-async function turnEnded(conv: LegacyConversation): Promise<boolean> {
-  try {
-    const transcript = await resolveSessionFile(conv);
-    if (!transcript || !existsSync(transcript)) return false;
-    if (!(await summarizeConversationActivity(transcript, { harness: conv.harness })).turnEnded) return false;
-    if (!(await conversationSessionAlive(conv.tmuxSession))) return true;
-    const { isWorking, isKnown } = await readConversationWork(conv, transcript);
-    return isKnown && !isWorking;
-  } catch {
-    return false;
-  }
-}
 
 /** Opening a program that is missing throws outside the Effect, so ask first. */
 const opensFor = (here: boolean) => Effect.gen(function* () {
@@ -82,6 +69,8 @@ const getResult = httpHandler(Effect.gen(function* () {
     [Effect.promise(() => pageOf(thing)), Effect.promise(() => turnEnded(thing.conv)), browser.status],
     { concurrency: 'unbounded' },
   );
+  // Nobody waits for the picture: it is for the list of Home.
+  if (page && ended) void sharedThingPictures().want(browser, thing.conv, page.version);
   const here = sitsHere(request);
   const body: ThingResult = {
     name: thing.name,
@@ -93,6 +82,23 @@ const getResult = httpHandler(Effect.gen(function* () {
     ended,
   };
   return jsonResponse(body, { headers: { 'Cache-Control': 'no-store' } });
+}));
+
+const getPicture = httpHandler(Effect.gen(function* () {
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const rejected = rejectUnauthorizedDashboardRequest(request);
+  if (rejected) return rejected;
+  const thing = yield* subject;
+  if (!thing) return notFound();
+  const bytes = yield* Effect.promise(async () => {
+    const picture = await sharedThingPictures().stored(thing.conv.cwd);
+    return picture && readFile(picture.path).catch(() => null);
+  });
+  if (!bytes) return jsonResponse({ error: 'There is no picture yet' }, { status: 404 });
+  return HttpServerResponse.uint8Array(bytes, {
+    contentType: 'image/jpeg',
+    headers: { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=3600' },
+  });
 }));
 
 const postTab = httpHandler(Effect.gen(function* () {
@@ -129,6 +135,7 @@ const postOpen = httpHandler(Effect.gen(function* () {
 
 export const conversationResultRouteLayer = Layer.mergeAll(
   HttpRouter.add('GET', '/api/conversations/:name/result', getResult),
+  HttpRouter.add('GET', '/api/conversations/:name/result/picture', getPicture),
   HttpRouter.add('POST', '/api/conversations/:name/result/tab', postTab),
   HttpRouter.add('POST', '/api/conversations/:name/result/open', postOpen),
 );

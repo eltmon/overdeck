@@ -571,8 +571,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/conversations/:name/files/open', scope: 'operate' },
   // PAN-8319: the page of a simple thing. Its tab and the person's own browser are a person's act, as above.
   { method: 'GET', path: '/api/conversations/:name/result', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/conversations/:name/result/picture', scope: 'read:conversations' }, // PAN-8320
   { method: 'POST', path: '/api/conversations/:name/result/tab', scope: 'operate' },
   { method: 'POST', path: '/api/conversations/:name/result/open', scope: 'operate' },
+  { method: 'GET', path: '/api/things', scope: 'read:conversations' }, // PAN-8320: what was made in the simple view
   { method: 'POST', path: '/api/plan-usage/refresh', scope: 'operate' },
   // PAN-6058: the tightest limit, for /m and the desktop tray (passive: records no interest).
   { method: 'GET', path: '/api/plan-usage/tightest', scope: 'read:state' },

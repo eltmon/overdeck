@@ -138,7 +138,7 @@ export function ThingResult({ name, result, busy, onChange }: ThingResultProps) 
       data-component="thing-result"
       className="flex min-w-0 flex-col items-center gap-3.5 p-[18px] pb-8 *:w-full *:max-w-[min(760px,max(320px,calc((100dvh-250px)*1.5)))] max-lg:*:max-w-none lg:overflow-y-auto lg:p-7"
     >
-      <h2 className="text-base font-medium text-foreground [overflow-wrap:anywhere] lg:pr-[130px]">{page.title}</h2>
+      <h2 className="text-base font-medium text-foreground [overflow-wrap:anywhere] lg:pr-[290px]">{page.title}</h2>
       {inFrame ? (
         <div className="flex aspect-[760/505] shrink-0 flex-col overflow-hidden rounded-md border border-border" data-testid="thing-frame">
           {tabId !== null && (

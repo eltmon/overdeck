@@ -5,6 +5,7 @@ import { APPARMOR_PROFILE_PATH, apparmorProfile } from '../preview-browser-host.
 import { runSetup, type BrowserSetupDeps } from '../setup.js';
 
 const USER_CHROME = '/home/me/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome';
+const USER_MARKER = '/home/me/.cache/ms-playwright/chromium-1243/INSTALLATION_COMPLETE';
 const ROOT_CHROME = '/root/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome';
 
 function deps(options: {
@@ -20,7 +21,7 @@ function deps(options: {
   profileOnDisk?: string;
   rootOwned?: boolean;
 } = {}) {
-  const files = new Set(options.files ?? [USER_CHROME, '/usr/bin/apt-get']);
+  const files = new Set(options.files ?? [USER_CHROME, USER_MARKER, '/usr/bin/apt-get']);
   const lines: string[] = [];
   const written = new Map<string, string>();
   const run = vi.fn(async (_command: string, _args: readonly string[]) => 0);
@@ -64,6 +65,12 @@ describe('pan browser setup (PAN-6037, T3-34)', () => {
 
   it('downloads Chromium as the operator when it is missing', async () => {
     const { deps: d, run } = deps({ files: ['/usr/bin/apt-get'] });
+    await runSetup(d);
+    expect(run).toHaveBeenCalledWith(process.execPath, ['/opt/overdeck/node_modules/playwright-core/cli.js', 'install', 'chromium']);
+  });
+
+  it.each(['linux', 'win32'] as const)('downloads Chromium again when the last download was cut off (%s)', async (platform) => {
+    const { deps: d, run } = deps({ platform, files: [USER_CHROME, '/usr/bin/apt-get'] });
     await runSetup(d);
     expect(run).toHaveBeenCalledWith(process.execPath, ['/opt/overdeck/node_modules/playwright-core/cli.js', 'install', 'chromium']);
   });

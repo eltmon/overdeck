@@ -2,7 +2,8 @@
  * The one line about questions that wait, on the simple Home (PAN-8326). The frame that shows them is not
  * there, so the line opens the full view. The same questions as in "Needs you" (`usePendingInputSubjects`).
  * The line stands for their windows, which stay closed meanwhile, as on the full Home. One that the person
- * asks for, for example with a click on its notification, opens.
+ * asks for, for example with a click on its notification, opens. A question that a tile of the list shows is not counted
+ * here (PAN-8320), but its window stays closed too.
  */
 import { useAskUserQuestionUiStore } from '../../../lib/askUserQuestionUiStore';
 import { HOME_VIEW_FAILED, useSetHomeView } from '../../../lib/homeView';
@@ -10,11 +11,12 @@ import { useHoldPopups } from '../../../lib/loop/loopPopupHold';
 import { usePendingInputSubjects } from '../../../lib/useDecisions';
 import { SIMPLE_LINK } from './simpleButtons';
 
-export function WaitingQuestions() {
+/** `shown`: the conversations whose questions stand in a tile on this page. */
+export function WaitingQuestions({ shown = [] }: { shown?: readonly string[] }) {
   const ids = usePendingInputSubjects().map(({ agentId }) => agentId);
   const askedFor = useAskUserQuestionUiStore((state) => state.reopenId);
   useHoldPopups(ids.filter((id) => id !== askedFor));
-  const count = ids.length;
+  const count = ids.filter((id) => !shown.includes(id)).length;
   const showEverything = useSetHomeView();
   if (count === 0) return null;
   return (

@@ -79,6 +79,12 @@ on:
       - src/dashboard/server/routes/conversation-result.ts
       - src/dashboard/server/services/thing-result-tab.ts
       - src/dashboard/server/services/viewer-download.ts
+      # 7: the list of Home and its pictures (PAN-8320).
+      - src/lib/overdeck/made-things.ts
+      - src/dashboard/server/routes/made-things.ts
+      - src/dashboard/server/services/made-things.ts
+      - src/dashboard/server/services/thing-pictures.ts
+      - src/dashboard/server/services/thing-turn.ts
       - src/lib/browser/documents/**
       - src/lib/browser/engine-installer.ts
       # Codex: its host, its home with the sign-in, and no CLIProxy for it.
