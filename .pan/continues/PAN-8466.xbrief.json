@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8466",
   "created": "2027-01-02T04:18:15.250Z",
-  "updated": "2027-01-02T04:34:38.800Z",
+  "updated": "2027-01-02T04:34:39.371Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "cleanup-spares-part.ac4": {
       "status": "completed",
       "doneAt": "2027-01-02T04:34:38.800Z"
+    },
+    "whole-way-and-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8466",
+      "claimedAt": "2027-01-02T04:34:39.371Z"
     }
   }
 }
