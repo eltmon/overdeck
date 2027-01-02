@@ -13,7 +13,7 @@
  */
 import type { IntegrationChatCard } from '@overdeck/contracts';
 
-import { redactSensitiveText } from '../../../lib/secret-redaction.js';
+import { redactMessageText } from '../../../lib/secret-redaction.js';
 import { toWellFormedText } from '../../../lib/well-formed-text.js';
 import { ASK_HIDDEN_NOTE, parseAskValue, type ChatAskView } from './chat-ask-message.js';
 import type { ChatAnswer } from './chat-asks.js';
@@ -52,7 +52,7 @@ function questionCard(askId: string, view: Extract<ChatAskView, { kind: 'questio
     title: `${view.who} has a question`,
     text: [...position, details].join('\n\n'),
     buttons: [
-      ...view.buttons.map(({ label, value }, index) => ({ label: labelOf(redactSensitiveText(label)) || `Choice ${index + 1}`, value })),
+      ...view.buttons.map(({ label, value }, index) => ({ label: labelOf(redactMessageText(label)) || `Choice ${index + 1}`, value })),
       { label: SEND_LABEL, value: `ask:${askId}:${view.question}:send` },
     ],
     input: { label: view.clickable ? 'Or write your own answer' : 'Your answer' },

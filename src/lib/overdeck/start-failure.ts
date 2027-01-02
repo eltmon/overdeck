@@ -11,6 +11,7 @@ import { stripVTControlCharacters } from 'node:util';
 
 import { CODEX_APPSERVER_EVENTS_FILE } from '../runtimes/storage/codex.js';
 import { redactBundleText } from '../diagnostics/redact.js';
+import { redactMessageText } from '../secret-redaction.js';
 import { getOverdeckHome } from '../paths.js';
 import { readAgentPaneText } from '../terminal-backends/agent-pane-io.js';
 
@@ -52,22 +53,9 @@ async function readHostErrors(session: string, since: number): Promise<string> {
   return (await stat(file)).mtimeMs >= since - 1_000 ? await readFile(file, 'utf8') : '';
 }
 
-/** `Authorization: <scheme> <value>` and `Bearer <value>`, also inside JSON, where the quotes can have a backslash. */
-const AUTH_HEADER = /(\bauthorization[\\"']*\s*[:=]\s*[\\"']*)(?:(bearer|basic|token)\s+)?[^\s"',;\\]+/gi;
-const BEARER = /\b(bearer\s+)[^\s"',;\\]{8,}/gi;
-/** `"api_key": "<value>"`. The value ends at a quote that closes it, or at the next space when the line was cut. */
-const QUOTED_SECRET = /((?:api[_-]?key|private[_-]?key|token|secret|passw(?:or)?d|credential|cookie)[\w-]{0,40}[\\"']+\s*[:=]\s*[\\"']+)(?:[^\n]{0,4096}?(?=\\*["'](?:[\s,;:}\])]|$))|\S+)/gim;
-
-/**
- * A failed start is stored, logged and shown, so a secret without a known shape must go too. These rules are not in
- * `redactSensitiveText`: others use that one on prose, where "bearer authentication" is no secret.
- */
+/** A failed start is stored, logged and shown. The forms of a secret are the ones chat messages hide too. */
 export function withoutSecrets(text: string): string {
-  const withoutNamed = text
-    .replace(AUTH_HEADER, (_all, before: string, scheme?: string) => `${before}${scheme ? `${scheme} ` : ''}[REDACTED]`)
-    .replace(BEARER, '$1[REDACTED]')
-    .replace(QUOTED_SECRET, '$1[REDACTED]');
-  return redactBundleText(withoutNamed, { kind: 'text', home: homedir() });
+  return redactBundleText(redactMessageText(text), { kind: 'text', home: homedir() });
 }
 
 /** What the tool wrote last in the launch that began at `since`, without secrets; '' when it left nothing. Never throws. */

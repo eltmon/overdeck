@@ -12,7 +12,7 @@
  */
 import { INTEGRATION_CHAT_LIMITS } from '@overdeck/contracts';
 
-import { redactSensitiveText } from '../../../lib/secret-redaction.js';
+import { redactMessageText } from '../../../lib/secret-redaction.js';
 import { toWellFormedText } from '../../../lib/well-formed-text.js';
 import { closes, opensFence, type Fence } from './answer-line-breaks.js';
 import { CUT_NOTE } from './delegation-conversations.js';
@@ -25,7 +25,7 @@ const INFO_MAX_CHARS = 100;
 
 /** An answer that shows no secret and notifies nobody: Google reads `<users/…>` and `<chat-…>` as mentions. */
 export function safeGoogleChatText(text: string): string {
-  return redactSensitiveText(text).replace(/<(?=\/?chat-|users\/)/gi, '<\u200b');
+  return redactMessageText(text).replace(/<(?=\/?chat-|users\/)/gi, '<\u200b');
 }
 
 /** One line of at most as many characters as the Worker takes; empty when nothing of the label is left. */
