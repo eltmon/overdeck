@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8474",
   "created": "2027-01-02T06:05:36.217Z",
-  "updated": "2027-01-02T06:51:28.301Z",
+  "updated": "2027-01-02T07:23:50.010Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,10 @@
       "doneAt": "2027-01-02T06:21:43.370Z"
     },
     "agent-tabs-decision": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8474",
-      "claimedAt": "2027-01-02T06:21:43.845Z"
+      "claimedAt": "2027-01-02T06:21:43.845Z",
+      "doneAt": "2027-01-02T07:23:50.010Z"
     },
     "channels-bridge-removed": {
       "status": "completed",
@@ -183,6 +184,26 @@
     "openai-key-direct-tools.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T06:51:28.300Z"
+    },
+    "agent-tabs-decision.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:23:50.010Z"
+    },
+    "agent-tabs-decision.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:23:50.010Z"
+    },
+    "agent-tabs-decision.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:23:50.010Z"
+    },
+    "agent-tabs-decision.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:23:50.010Z"
+    },
+    "agent-tabs-decision.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:23:50.010Z"
     }
   }
 }
