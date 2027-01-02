@@ -1,0 +1,919 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T23:56:53Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8485: Chats: 👀 on a message when Overdeck has it, 👍 when the work starts",
+    "updated": "2027-01-02T00:04:06.111Z"
+  },
+  "plan": {
+    "id": "pan-8485",
+    "title": "Chats: 👀 on a message when Overdeck has it, 👍 when the work starts",
+    "status": "proposed",
+    "uid": "3e7a8fe4-4637-4d6b-a1af-9cb593e2f983",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-01T23:56:53Z",
+    "updated": "2027-01-02T00:04:06.111Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8485",
+        "label": "PAN-8485",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "chats",
+      "slack",
+      "google-chat",
+      "messengers",
+      "github"
+    ],
+    "narratives": {
+      "Problem": "A person who writes to Overdeck in a chat cannot see that the message arrived or that the work on it began, unless Overdeck posts a text.",
+      "Proposal": "One module sets 👀 on the message when Overdeck has it and 👍 when it sees that the turn has begun, through a small port for each service.",
+      "NonGoals": "- No automatic text is added or taken away; PAN-8484 takes them away.\n- No reaction in Linear, Jira, Rally or Apple's Messages; Linear keeps its own activities.\n- No setting and no flag for reactions.\n- Nobody enrols the production Google Cloud project in the Developer Preview.\n- No agent deploys the connect Worker or changes the Slack app; the operator allows it separately.\n- No second try for a reaction that failed, and none is taken away when work ends or a message is declined.\n- No reaction on a click, and none on a message that Overdeck only records because its service is switched off on this machine.\n- The new words of docs/legal/privacy.md do not go online before the operator's yes."
+    },
+    "autoDecisions": [
+      {
+        "summary": "👍 comes from a watcher that sees the turn, and not from a delivery that worked",
+        "rationale": "PRD D-2: conversations and bot chats have queues."
+      },
+      {
+        "summary": "Google Chat is built and stays silent; the production project does not join the preview",
+        "rationale": "PRD D-7: Google's terms allow no preview feature in a public app and no users outside one's own company."
+      },
+      {
+        "summary": "A reaction is tried once",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "stop, help, fixed answers and typed answers to a question get 👀 only",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "Settings learns from Slack's own refusal that a workspace lacks the right",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "Feishu and Lark show GLANCE in place of 👀",
+        "rationale": "PRD, table of the services: their list has no open eyes."
+      },
+      {
+        "summary": "Linear gets no new code",
+        "rationale": "PRD D-8."
+      },
+      {
+        "summary": "The privacy policy names reactions; the operator has to approve the words before they go online",
+        "rationale": "docs/legal/EVIDENCE.md asks for words when a company receives something that no block names, and no list names a reaction."
+      },
+      {
+        "summary": "A message that the gate refuses gets no 👀",
+        "rationale": "PRD FR-1: nothing will be done with it, and its writer gets the refusal as a text."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The issue asks for the same two marks in every chat service. Each service needs one small call and its tests, half of the files are tests and docs, and the items touch different files, so a split would only repeat the shared module.",
+      "expectedBehaviors": [
+        {
+          "id": "seen",
+          "expected": "The person's own message gets 👀 when Overdeck has it, also when it waits for an approval",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "👀 on the person's own message as soon as Overdeck has it, also when it waits for an approval."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "chat-path",
+            "criterion": "chat-path.ac1"
+          }
+        },
+        {
+          "id": "started",
+          "expected": "It gets 👍 when its turn begins, not when it is put into a queue",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the conversation or agent has begun the turn, not when the message was put into a queue"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reactions-core",
+            "criterion": "reactions-core.ac2"
+          }
+        },
+        {
+          "id": "one-reaction",
+          "expected": "In Telegram 👍 takes the place of 👀",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Where a service allows one reaction for a bot, 👍 takes the place of 👀."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "messengers",
+            "criterion": "messengers.ac3"
+          }
+        },
+        {
+          "id": "failure-is-silent",
+          "expected": "A failed reaction changes nothing else",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A reaction that fails never stops or delays the message, and posts no text instead."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reactions-core",
+            "criterion": "reactions-core.ac5"
+          }
+        },
+        {
+          "id": "set-once",
+          "expected": "Each reaction is set once, also after a restart",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Each one is set once, also after a restart."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reactions-core",
+            "criterion": "reactions-core.ac1"
+          }
+        },
+        {
+          "id": "slack-old-connection",
+          "expected": "Slack workspaces from before go on without reactions, and Settings says so in one sentence",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "until they connect again, and Settings says so in one sentence"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "slack",
+            "criterion": "slack.ac3"
+          }
+        },
+        {
+          "id": "google-chat-preview",
+          "expected": "In Google Chat nothing shows until Google lets our app react",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "until then nothing is shown, and no text comes back"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "google-chat",
+            "criterion": "google-chat.ac4"
+          }
+        },
+        {
+          "id": "every-service",
+          "expected": "Discord, Telegram, GitHub, Feishu and Lark react; Linear shows its own state; the rest show nothing",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "if there is no reaction, show nothing"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "messengers",
+            "criterion": "messengers.ac4"
+          }
+        },
+        {
+          "id": "mixed-versions",
+          "expected": "An older Worker and an older app go on working together with newer ones",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "an older Worker and an older app go on working together"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "google-chat",
+            "criterion": "google-chat.ac4"
+          }
+        },
+        {
+          "id": "docs-table",
+          "expected": "One table in the docs of who shows what, and a changelog entry",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one table in the docs of who shows what, and a changelog entry"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "chat reactions",
+          "owner": "chat-path",
+          "check": "With the real module and fake service calls, a Slack message that waits, is approved and is read by a busy conversation gets 👀 once and 👍 only after the user row is there"
+        },
+        {
+          "interface": "chat ports",
+          "owner": "chat-path",
+          "check": "startSlackDelegation and startGoogleChatDelegation register the ports of both relay files, and the returned function takes them out"
+        }
+      ],
+      "canonicalFilename": "2027-01-02-PAN-8485-chats-on-a-message-when-overdeck-has-it-when-the-work-starts.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "reactions-core",
+        "title": "One module keeps what each message shows and sees when its work starts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T23:56:53Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8485",
+          "requiresInspection": true,
+          "files_scope": [
+            "src/dashboard/server/services/chat-reactions.ts",
+            "src/dashboard/server/services/__tests__/chat-reactions.test.ts",
+            "src/dashboard/server/main.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/chat-reactions.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "every command exits 0 and the named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "slack",
+            "google-chat",
+            "messengers",
+            "github",
+            "chat-path"
+          ],
+          "interfaces": [
+            {
+              "name": "chat reactions",
+              "expects": "chatReactions.register(provider, port { react(target, step) }); seen(target), startsWhen(target, sign), startFailed(target) return void and never throw; rightMissingSince(provider, installationId) resolves with unix ms or null"
+            }
+          ],
+          "owns": [
+            "the store of the marks and signs",
+            "the decision that work has started"
+          ],
+          "parallelSafeReason": "It has no blocker, and nothing else can start before it."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8485.md: add chat-reactions.ts with its store, its signs and its watcher, and start it on the primary dashboard."
+        },
+        "items": [
+          {
+            "id": "reactions-core.ac1",
+            "title": "Given a message, when seen is called twice, also by a new instance over the same file, then the port receives one call with 'seen'; after 'started' a late seen sends nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reactions-core.ac2",
+            "title": "Given a Claude Code transcript with a message that came during a turn, when it is read through the reader of conversations and the one of agents, then tick sends no 'started' before the row that the model got, and exactly one after it, also when a new instance reads the file after a restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reactions-core.ac3",
+            "title": "Given a turn sign, when the turn has no chat message yet or the message is waiting or sending, then tick sends nothing and the sign survives; when it is running or answered, then it sends 'started'; when there is no turn record or the message is cancelled, failed or unknown, the sign is deleted and nothing is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reactions-core.ac4",
+            "title": "Given an agent sign, when runningAgentOf returns null for 30 minutes or startFailed is called, then the sign is deleted and no 'started' is sent, also when an agent runs later",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reactions-core.ac5",
+            "title": "Given a port that rejects, a file that cannot be written or a missing port, when any of the four calls is made, then it returns at once, throws nothing, makes no second try, and logs at most one line without the error's text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack",
+        "title": "Slack takes reactions, and Settings names the workspaces that do not",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T23:56:53Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8485",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/slack-web-api.ts",
+            "src/dashboard/server/services/slack-thread-relay.ts",
+            "src/dashboard/server/services/__tests__/slack-web-api.test.ts",
+            "src/dashboard/server/services/__tests__/slack-thread-relay.test.ts",
+            "services/connect/src/integrations/slack-api.ts",
+            "services/connect/src/integrations/slack-routes.ts",
+            "services/connect/slack-app-manifest.json",
+            "tests/unit/services/connect/integration-slack-api.test.ts",
+            "tests/unit/services/connect/integration-slack-routes.test.ts",
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations-slack.test.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/integrationsApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/slack-web-api.test.ts src/dashboard/server/services/__tests__/slack-thread-relay.test.ts tests/unit/services/connect/integration-slack-api.test.ts tests/unit/services/connect/integration-slack-routes.test.ts src/dashboard/server/routes/__tests__/anywhere-integrations-slack.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "every command exits 0 and the named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ],
+          "interfaces": [
+            {
+              "name": "chat reactions",
+              "expects": "chatReactions.register(provider, port { react(target, step) }); seen(target), startsWhen(target, sign), startFailed(target) return void and never throw; rightMissingSince(provider, installationId) resolves with unix ms or null"
+            },
+            {
+              "name": "chat ports",
+              "expects": "slackReactionPort(api) in slack-thread-relay.ts and googleChatReactionPort(api) in google-chat-relay.ts return a ReactionPort and read channel/space and message from the event id msg:<place>:<message>"
+            }
+          ],
+          "parallelSafeReason": "After its blockers it touches no file of another item, so it can run beside the others."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8485.md: add the reactions.add call and its port, the new bot scope in the Worker, and the sentence in Settings."
+        },
+        "items": [
+          {
+            "id": "slack.ac1",
+            "title": "Given the event msg:C1:1.2, when the port is asked for seen and then started, then reactions.add receives channel C1, timestamp 1.2 and the names eyes and thumbsup; an already_reacted answer resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack.ac2",
+            "title": "Given a workspace that was connected without reactions:write, when Slack answers missing_scope, then the port throws ReactionRightMissing, and GET of the integrations returns its id in slackWithoutReactions; after a newer installedAt it returns it no more, also when the next message meets missing_scope again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack.ac3",
+            "title": "Given slackWithoutReactions names a workspace, when the integrations panel renders, then it shows one sentence with the workspace name and Install Slack again; when the field is empty or absent, it shows none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack.ac4",
+            "title": "Given a new install, when Overdeck redirects to Slack, then the scope parameter contains reactions:write and the manifest contains the same thirteen bot scopes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "google-chat",
+        "title": "The machine can ask the Worker for a reaction in Google Chat, and a refusal stays silent",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T23:56:53Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-8485",
+          "requiresInspection": false,
+          "files_scope": [
+            "packages/contracts/src/connect.ts",
+            "services/connect/src/integrations/google-chat-call.ts",
+            "services/connect/src/integrations/google-chat-rest.ts",
+            "services/connect/src/integrations/google-chat-install.ts",
+            "src/dashboard/server/services/google-chat-api.ts",
+            "src/dashboard/server/services/google-chat-relay.ts",
+            "src/dashboard/server/services/__tests__/google-chat-api.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-relay.test.ts",
+            "tests/unit/services/connect/google-chat-call.test.ts",
+            "tests/unit/services/connect/google-chat-rest.test.ts",
+            "tests/unit/services/connect/integration-google-chat-calls.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/dashboard/server/services/__tests__/google-chat-api.test.ts src/dashboard/server/services/__tests__/google-chat-relay.test.ts tests/unit/services/connect/google-chat-call.test.ts tests/unit/services/connect/google-chat-rest.test.ts tests/unit/services/connect/integration-google-chat-calls.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "every command exits 0 and the named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ],
+          "interfaces": [
+            {
+              "name": "chat reactions",
+              "expects": "chatReactions.register(provider, port { react(target, step) }); seen(target), startsWhen(target, sign), startFailed(target) return void and never throw; rightMissingSince(provider, installationId) resolves with unix ms or null"
+            },
+            {
+              "name": "chat ports",
+              "expects": "slackReactionPort(api) in slack-thread-relay.ts and googleChatReactionPort(api) in google-chat-relay.ts return a ReactionPort and read channel/space and message from the event id msg:<place>:<message>"
+            }
+          ],
+          "parallelSafeReason": "After its blockers it touches no file of another item, so it can run beside the others."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8485.md: add the react call to the contract, the Worker and the machine, with its own limiter key and a rest after a refusal."
+        },
+        "items": [
+          {
+            "id": "google-chat.ac1",
+            "title": "Given a react call for a space on the list, when Google accepts it, then the Worker sends one POST to spaces/S/messages/M/reactions with the emoji 👀 for seen and 👍 for started, and returns op react; an ALREADY_EXISTS answer returns the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-chat.ac2",
+            "title": "Given Google answers 403 or 404 to a react call, when the Worker answers, then it returns refused and the space stays on the list, so a post to it still passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-chat.ac3",
+            "title": "Given a react call, when the limiter is asked, then its key is google-chat-react:<workspace>; a call with a malformed space, message or mark is rejected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-chat.ac4",
+            "title": "Given an older Worker that never answers the call, or a refusal, when more reactions are asked for within 24 hours, then the port sends no further frame and posts still go out; after 24 hours it sends one again; not_allowed and unknown_space start no such rest",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "messengers",
+        "title": "Telegram, Discord, Feishu and Lark show both reactions",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T23:56:53Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8485",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/managed-bots/messengers-door.ts",
+            "src/dashboard/server/services/managed-bots/messengers-telegram-api.ts",
+            "src/dashboard/server/services/managed-bots/messengers-telegram.ts",
+            "src/dashboard/server/services/managed-bots/messengers-discord-api.ts",
+            "src/dashboard/server/services/managed-bots/messengers-discord.ts",
+            "src/dashboard/server/services/managed-bots/localchat-lark-api.ts",
+            "src/dashboard/server/services/managed-bots/localchat-lark.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/messengers-door.test.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/messengers-telegram.test.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/messengers-discord.test.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/localchat-lark.test.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/localchat-messages.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/messengers-door.test.ts src/dashboard/server/services/managed-bots/__tests__/messengers-telegram.test.ts src/dashboard/server/services/managed-bots/__tests__/messengers-discord.test.ts src/dashboard/server/services/managed-bots/__tests__/localchat-lark.test.ts src/dashboard/server/services/managed-bots/__tests__/localchat-messages.test.ts"
+          ],
+          "expected_outputs": [
+            "every command exits 0 and the named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "chat reactions",
+              "expects": "chatReactions.register(provider, port { react(target, step) }); seen(target), startsWhen(target, sign), startFailed(target) return void and never throw; rightMissingSince(provider, installationId) resolves with unix ms or null"
+            }
+          ],
+          "parallelSafeReason": "After its blockers it touches no file of another item, so it can run beside the others."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8485.md: add an optional reaction to the messenger API, call it from the shared door, and implement it for three services."
+        },
+        "items": [
+          {
+            "id": "messengers.ac1",
+            "title": "Given a message of an allowed person, when the gate lets it pass or holds it, then the door records seen for it; a dropped reply, a message that the gate refuses, and a person who is not on the list get none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "messengers.ac2",
+            "title": "Given a message for a bot, when routes.accept returns, then the door stores a turn sign with that turn id and sends no started by itself",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "messengers.ac3",
+            "title": "Given seen and started, when Telegram is asked, then setMessageReaction receives one emoji each time, 👀 and then 👍, for the chat and the message of the event id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "messengers.ac4",
+            "title": "Given Discord or Lark, when a reaction is asked for, then Discord receives a PUT with the URL-encoded emoji, accepts a 204 without a body, and its invite link contains ADD_REACTIONS; Lark receives GLANCE and THUMBSUP",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "messengers.ac5",
+            "title": "Given a service that refuses the reaction, or the Messages app, when a message arrives, then the bot still receives it and nothing is posted in the chat",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "github",
+        "title": "GitHub comments and issues show both reactions",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T23:56:53Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8485",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/github-issue-comments.ts",
+            "src/lib/__tests__/github-issue-comments.test.ts",
+            "src/dashboard/server/services/factory-github.ts",
+            "src/dashboard/server/services/__tests__/factory-github.test.ts",
+            "src/dashboard/server/services/managed-bots/routes-tracker.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/routes-tracker.test.ts",
+            "src/dashboard/server/services/anywhere-boot.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/github-issue-comments.test.ts src/dashboard/server/services/__tests__/factory-github.test.ts src/dashboard/server/services/managed-bots/__tests__/routes-tracker.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "every command exits 0 and the named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "chat reactions",
+              "expects": "chatReactions.register(provider, port { react(target, step) }); seen(target), startsWhen(target, sign), startFailed(target) return void and never throw; rightMissingSince(provider, installationId) resolves with unix ms or null"
+            }
+          ],
+          "parallelSafeReason": "After its blockers it touches no file of another item, so it can run beside the others."
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8485.md: add the reaction call of the App, and call the module from issue delegation and from the bots on GitHub."
+        },
+        "items": [
+          {
+            "id": "github.ac1",
+            "title": "Given a request in a comment, when the gate lets it pass or holds it, then the comment gets eyes; a request in the issue text or an assignment marks the issue; a refused request, a sender without access and a duplicate get nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github.ac2",
+            "title": "Given a start that launches an agent, when the launch returns, then an agent sign is stored for the message; when the command fails, the sign is deleted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github.ac3",
+            "title": "Given a comment for an agent that runs, when the delivery is sent, then a message sign with the agent id and the nonce of the sent envelope is stored; when it failed or was saved as mail, none is stored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github.ac4",
+            "title": "Given a bot named in a review comment, when it is asked, then the POST goes to pulls/comments/<id>/reactions and a turn sign is stored; a review without a comment sends no reaction",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github.ac5",
+            "title": "Given GitHub answers 403 to a reaction, when the request runs, then the agent still starts and no comment is posted about it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-path",
+        "title": "Slack and Google Chat messages are marked on every way through Overdeck",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T23:56:53Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8485",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/chat-delegation-port.ts",
+            "src/dashboard/server/services/integration-handlers.ts",
+            "src/dashboard/server/services/factory-intake.ts",
+            "src/dashboard/server/services/factory-slack.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/__tests__/factory-intake.test.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-intake.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "every command exits 0 and the named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "chat reactions",
+              "expects": "chatReactions.register(provider, port { react(target, step) }); seen(target), startsWhen(target, sign), startFailed(target) return void and never throw; rightMissingSince(provider, installationId) resolves with unix ms or null"
+            },
+            {
+              "name": "chat ports",
+              "expects": "slackReactionPort(api) in slack-thread-relay.ts and googleChatReactionPort(api) in google-chat-relay.ts return a ReactionPort and read channel/space and message from the event id msg:<place>:<message>"
+            }
+          ],
+          "owns": [
+            "the check of both ports with the whole way of a message"
+          ],
+          "parallelSafeReason": "After its blockers it touches no file of another item, so it can run beside the others."
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8485.md: call the module from the shared delegation, the intake and the runner of connected places, and register both ports."
+        },
+        "items": [
+          {
+            "id": "chat-path.ac1",
+            "title": "Given a message that waits for an approval, when the intake is done, then seen is recorded once and the event is acknowledged, also when the handler's waits throws",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-path.ac2",
+            "title": "Given a thread reply that Overdeck drops, or a click on a button, when it is handled, then no reaction is sent; stop, help and a typed answer to a question get seen and no start sign",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-path.ac3",
+            "title": "Given a message that starts an agent, a conversation or a bot turn, or goes to a running one, when the door took it, then the sign of the table When the work has started is stored; a refused delivery and one that is saved as mail store none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-path.ac4",
+            "title": "Given a busy tied conversation, when a message waits for its turn, then no start sign is stored; when the runner delivers it, also after a restart, then a sign with the conversation and the id of the tied message is stored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-path.ac5",
+            "title": "Given a Slack port whose call never settles, when two messages arrive in one thread, then both are handled and answered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs say who shows what, and how it is rolled out",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T23:56:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8485",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md",
+            "docs/GOOGLE-CHAT-LIVE-CHECK.md",
+            "docs/managed-bots/messengers.md",
+            "docs/managed-bots/localchat.md",
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md",
+            "configuration/slack.mdx",
+            "configuration/google-chat.mdx",
+            "configuration/bots.mdx",
+            "configuration/github-app.mdx",
+            "src/lib/github-app-requirements.ts",
+            "changelog.d/pan-8485.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "every command exits 0 and the named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ],
+          "parallelSafeReason": "After its blockers it touches no file of another item, so it can run beside the others."
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8485.md: write the table, the rollout list, the pages for users, the evidence row and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the section in docs/CONNECT-SERVICE.md, when it renders, then one table shows for each of the eleven services its call, its two signs and its right, with Jira, Rally and Messages as nothing and Linear as its own activities",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the rollout list, when the Flywheel opens it, then it shows the operator's yes to the privacy words and the Worker first, then the scope in the Slack app, then the page and the Worker, all before the release, and says that a merge is no yes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given the Google Chat pages, when a person opens them, then they show that no reaction appears yet and why the public app may not join the preview; the changelog entry does not contain Google Chat",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given docs/legal/EVIDENCE.md, when the legal page test runs, then it exits 0, its row for PAN-8485 says yes, not approved, not online, and the blocks P58, P161 and P69 of privacy.md contain the word reactions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "reactions-core",
+        "to": "slack",
+        "type": "blocks"
+      },
+      {
+        "from": "reactions-core",
+        "to": "google-chat",
+        "type": "blocks"
+      },
+      {
+        "from": "reactions-core",
+        "to": "messengers",
+        "type": "blocks"
+      },
+      {
+        "from": "reactions-core",
+        "to": "github",
+        "type": "blocks"
+      },
+      {
+        "from": "reactions-core",
+        "to": "chat-path",
+        "type": "blocks"
+      },
+      {
+        "from": "reactions-core",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "slack",
+        "to": "chat-path",
+        "type": "blocks"
+      },
+      {
+        "from": "google-chat",
+        "to": "chat-path",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
