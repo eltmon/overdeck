@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8484",
   "created": "2027-01-01T23:57:31.115Z",
-  "updated": "2027-01-02T00:07:36.179Z",
+  "updated": "2027-01-02T00:11:05.227Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,26 @@
       "doneAt": "2027-01-02T00:07:35.602Z"
     },
     "messengers": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8484",
-      "claimedAt": "2027-01-02T00:07:36.179Z"
+      "claimedAt": "2027-01-02T00:07:36.179Z",
+      "doneAt": "2027-01-02T00:11:05.227Z"
+    },
+    "messengers.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:11:05.227Z"
+    },
+    "messengers.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:11:05.227Z"
+    },
+    "messengers.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:11:05.227Z"
+    },
+    "messengers.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:11:05.227Z"
     }
   }
 }
