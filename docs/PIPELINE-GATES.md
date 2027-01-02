@@ -3115,7 +3115,7 @@ other branch.
 
 ### Bare-host checks (PAN-5176)
 
-Four CI jobs in `.github/workflows/ci.yml` run `scripts/bare-host-smoke.sh`, which installs the packed `@overdeck/core` on a host with no `docker`, `tmux`, `systemctl`, `journalctl` or `brew` on `PATH` (see "Bare-host smoke" in `docs/RELEASING.md`). On Linux the smoke decides on `min(idle) - min(baseline)` over 5 windows per side, since 2 of the 5 are structurally elevated by the dashboard's own post-boot probes and a permanent periodic check, leaving 3 genuinely steady samples (PAN-5361); macOS keeps its single-window traced-cost measure.
+Four CI jobs in `.github/workflows/ci.yml` run `scripts/bare-host-smoke.sh`, which installs the packed `@overdeck/core` on a host with no `docker`, `tmux`, `systemctl`, `journalctl` or `brew` on `PATH` (see "Bare-host smoke" in `docs/RELEASING.md`). On Linux the smoke decides on `min(idle) - min(baseline)` over 5 windows per side, since 2 of the 5 are structurally elevated by the dashboard's own post-boot probes and a permanent periodic check, leaving 3 genuinely steady samples (PAN-5361); macOS keeps its single-window traced-cost measure. Before it measures the idle dashboard, the smoke waits at most 180 s for the start-up installations to end; `result.json` shows the outcome in its top-level `startInstalls` field, beside `panUp` and `idle` (PAN-8521).
 
 - `bare-host-linux` runs on every PR and every CI-triggering push to `main`.
 - `bare-host-macos` runs on every CI-triggering push to `main`, and on a PR that touches `src/dashboard/server/**`, `src/lib/**`, `src/cli/**`, `package.json`, `bun.lock`, the smoke script (`scripts/bare-host-smoke.sh` or `scripts/bare-host-smoke/**`) or `.github/**`. The `integrations` job computes that filter in its first step.
