@@ -101,12 +101,10 @@ mechanically rejects agent code pushes to main.
 
 A pull request that does not finish the ticket says "Part of #<n>" in its text and no closing word such as "Closes" before the number. Overdeck then leaves the ticket open after the merge.
 
-When such a part is merged and the ticket still asks for more, you go on by yourself. Do not ask the operator for the next plan or for a new agent:
+1. Before `pan done` of such a part, write to `.overdeck/next-part.md` what is left and how you would build it. The merge pauses you and ends your session, so this file must hold whatever the next agent must know. Git ignores it, and the planner reads it first.
+2. When you run again after the merge and the ticket still asks for more, run `pan plan next-part <ISSUE-ID>`. Do not ask the operator for the next plan or for a new agent.
 
-1. Write to `.overdeck/next-part.md` what is left and how you would build it. Git ignores the file, and the planner reads it first.
-2. Run `pan plan next-part <ISSUE-ID>`.
-
-The command ends your session, so write down first whatever the next agent must know. A planner then plans the next part, and a new work agent builds it on the same branch. On a refusal nothing has changed, and its text says what to do next: do that.
+The command ends your session. A planner then plans the next part, and a new work agent builds it on the same branch. On a refusal nothing has changed, and its text says what to do next: do that.
 
 ## Long commands: keep their output visible
 

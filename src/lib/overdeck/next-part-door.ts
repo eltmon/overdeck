@@ -20,9 +20,9 @@ import { getAgentDir, getAgentState } from '../agents/agent-state-read.js';
 import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
 import { planningHandoffStartedBy } from '../agents/provenance.js';
 import { readLiveTrackerIssueState } from '../cloister/issue-closed.js';
-import { appendPipelineEntry } from '../cloister/pipeline-journal.js';
+import { appendPipelineEntry, readPipelineJournal } from '../cloister/pipeline-journal.js';
 import { POST_MERGE_PAUSE_REASON } from '../cloister/post-merge-agent-release.js';
-import { resetPostMergeState } from '../cloister/post-merge-guard.js';
+import { postMergeInFlight, resetPostMergeState } from '../cloister/post-merge-guard.js';
 import type { SyncMainResult } from '../cloister/sync-main-workspace.js';
 import { internalDashboardOrigin } from '../cloister/work-agent-start.js';
 import { getInternalToken, INTERNAL_TOKEN_HEADER } from '../internal-token.js';
@@ -42,7 +42,7 @@ import { removeCompletionMarker } from './workspace-hygiene.js';
 
 export type NextPartRefusalCode =
   | 'not-this-agent' | 'not-supported' | 'issue-closed' | 'pr-unreadable' | 'part-not-merged' | 'ticket-finished'
-  | 'items-open' | 'planner-running' | 'paused' | 'main-conflict' | 'not-recorded';
+  | 'merge-not-settled' | 'items-open' | 'planner-running' | 'paused' | 'main-conflict' | 'not-recorded';
 
 export interface NextPartRefusal { error: string; code: NextPartRefusalCode }
 export interface NextPartAccepted { part: number; mergedPart: number; mergedPr: number; message: string }
@@ -55,7 +55,7 @@ export interface NextPartAnswer {
 }
 
 /** The pull request of the part, as the listing shows it: it holds no body. */
-export interface PartPullRequest { number: number; url: string; merged: boolean }
+export interface PartPullRequest { number: number; url: string; merged: boolean; mergedAt?: string | null }
 
 export interface PlannerStart { ok: boolean; reason?: string }
 
@@ -69,6 +69,8 @@ export interface NextPartDeps {
   readPullRequest(issueId: string, branch: string): Promise<PartPullRequest | null | undefined>;
   /** Null when the body was not read. */
   readPullRequestBody(issueId: string, prNumber: number): Promise<string | null>;
+  /** Whether this server still does what follows a merge: it pauses the agents and removes the stack. */
+  postMergeRuns(issueId: string): boolean;
   /** The items of the plan with the recorded status of each, null for one without a record. */
   readPlanItems(issueId: string, workspacePath: string): Array<{ id: string; status: string | null }>;
   readAgent(agentId: string): { paused?: boolean; pausedReason?: string; startedBy?: string } | null;
@@ -87,6 +89,11 @@ export interface NextPartDeps {
 
 /** The waits before the second and the third start of the planner. */
 const PLANNER_RETRY_WAITS_MS = [5_000, 30_000];
+
+/** The sweep that finds a merge nobody reported runs every 5 minutes; after two of them no entry will come. */
+const MERGE_ENTRY_WAIT_MS = 10 * 60_000;
+/** How far the clock of this computer may be behind the one of GitHub. */
+const CLOCK_SKEW_MS = 60_000;
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 const wait = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -117,9 +124,9 @@ async function readPartPullRequest(issueId: string, branch: string): Promise<Par
   const rows = await readRepoPullRequestsNow(projectPath);
   if (!rows) return undefined;
   const listed = choosePrForBranch(rows, branch);
-  if (listed) return listed;
+  if (listed) return { ...listed, mergedAt: rows.find(({ number }) => number === listed.number)?.mergedAt };
   const older = await readMergedPullRequestForBranch(projectPath, branch);
-  return older ? prFromGhRow(older) : null;
+  return older ? { ...prFromGhRow(older), mergedAt: older.mergedAt } : null;
 }
 
 async function readPartPullRequestBody(issueId: string, prNumber: number): Promise<string | null> {
@@ -176,6 +183,7 @@ const DEFAULT_DEPS: NextPartDeps = {
   isIssueClosed: async (issueId) => (await readLiveTrackerIssueState(issueId).catch(() => 'open')) === 'closed',
   readPullRequest: readPartPullRequest,
   readPullRequestBody: readPartPullRequestBody,
+  postMergeRuns: (issueId) => [issueId, issueId.toLowerCase()].some((id) => postMergeInFlight.has(id)),
   readPlanItems,
   readAgent: getAgentState,
   isAlive: (agentId) => isAlive(agentId),
@@ -233,6 +241,17 @@ function recordRequest(issueId: string, workspacePath: string, request: Omit<Nex
 }
 
 /**
+ * Whether Overdeck has done its own work after this merge. A request before that would be lost: the
+ * late `merge.completed` ends the recorded part, and the same steps close the new planner.
+ */
+function mergeSettled(issueId: string, workspacePath: string, mergedAt: string | null | undefined, deps: NextPartDeps): boolean {
+  if (deps.postMergeRuns(issueId)) return false;
+  const merged = Date.parse(mergedAt ?? '');
+  if (!Number.isFinite(merged) || Date.now() - merged >= MERGE_ENTRY_WAIT_MS) return true;
+  return readPipelineJournal(workspacePath).some(({ type, at }) => type === 'merge.completed' && Date.parse(at) >= merged - CLOCK_SKEW_MS);
+}
+
+/**
  * Checks whether the ticket can go on with its next part, records it, and answers 202 with the rest
  * of the work in `finish`. A refusal stops nothing and says what the agent does next.
  */
@@ -273,6 +292,9 @@ export async function requestNextPart(
   }
   if (finishesIssue(body, issueId)) {
     return refuse(409, 'ticket-finished', `Pull request #${pr.number} finished ${issueId}: its text does not call itself a part. Open a follow-up ticket for the rest.`);
+  }
+  if (!mergeSettled(issueId, workspacePath, pr.mergedAt, deps)) {
+    return refuse(503, 'merge-not-settled', `Overdeck still finishes the merge of pull request #${pr.number}. Run the command again in a minute.`);
   }
 
   const items = deps.readPlanItems(issueId, workspacePath);

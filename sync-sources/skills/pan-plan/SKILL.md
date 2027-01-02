@@ -125,7 +125,7 @@ This promotes the workspace xBRIEF to `.pan/specs/` in the project repo, syncs x
 pan plan next-part PAN-1071
 ```
 
-Use it when the pull request of a ticket is merged, said "Part of #<n>", and the ticket still asks for more. The work agent of the ticket runs it, and an operator or a conversation can run it too. It merges `origin/main` into the branch, ends the work session, starts a planner that knows the merged parts, and a new work agent builds the plan. What is left and how to build it goes into `.overdeck/next-part.md` of the workspace first; the planner reads it.
+Use it when the pull request of a ticket is merged, said "Part of #<n>", and the ticket still asks for more. The Flywheel, an operator, a conversation or the work agent of the ticket runs it; the merge itself starts nothing. It merges `origin/main` into the branch, ends the work session, starts a planner that knows the merged parts, and a new work agent builds the plan. What is left and how to build it goes into `.overdeck/next-part.md` of the workspace first; the planner reads it.
 
 A refusal stops and changes nothing, and its text names the next step: open items (`items-open`), a part that is not merged (`part-not-merged`), a pull request that finished the ticket (`ticket-finished`), a conflict with main (`main-conflict`), a pause that somebody set (`paused`). All codes are in `cli/pipeline-commands.mdx`. Give new items new IDs: `pan plan finalize` refuses the ID of a merged item (`merged-item-reused`).
 

@@ -52,6 +52,7 @@ A refusal stops nothing and changes nothing in the ticket. The command prints th
 | `pr-unreadable` | GitHub did not answer | Run the command again in a minute |
 | `part-not-merged` | The pull request of the part is open or missing | Finish the part with `pan done <id>`, and run the command after the merge |
 | `ticket-finished` | The merged pull request does not call itself a part ("Part of #n") | Open a follow-up ticket for the rest |
+| `merge-not-settled` | Overdeck still does its own steps after the merge | Run the command again in a minute |
 | `items-open` | The plan still has open items | Build them, or cancel the ones nobody needs |
 | `planner-running` | The next part is being planned already | Nothing to do |
 | `paused` | Somebody paused the work agent | Who paused it starts it again |

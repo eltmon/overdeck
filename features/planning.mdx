@@ -537,13 +537,13 @@ Before spawning a work agent, `pan start` also runs a plan-freshness preflight: 
 
 A large ticket can land in several pull requests. A pull request that does not finish the ticket says "Part of #n" in its text, and the ticket stays open after the merge.
 
-The work agent then goes on by itself. It writes what is left to `.overdeck/next-part.md` in the workspace and runs:
+The merge ends the work session. Before it, the work agent writes what is left to `.overdeck/next-part.md` in the workspace. Then one command goes on with the ticket:
 
 ```bash
 pan plan next-part PAN-123
 ```
 
-You can run the command too. This happens next:
+You, the Flywheel or a work agent that runs again can use it. Nothing runs it by itself after a merge. This happens next:
 
 1. Overdeck merges the newest `main` into the branch and ends the work session.
 2. A planner starts. It knows which parts are merged and with which items, and it plans only the rest.

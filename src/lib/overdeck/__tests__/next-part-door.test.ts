@@ -31,6 +31,7 @@ function deps(extra: Partial<NextPartDeps> = {}): NextPartDeps {
     isIssueClosed: async () => false,
     readPullRequest: async () => ({ number: 8420, url: 'https://github.com/o/r/pull/8420', merged: true }),
     readPullRequestBody: async () => PART,
+    postMergeRuns: () => false,
     readPlanItems: () => [{ id: 'one', status: 'completed' }, { id: 'two', status: 'cancelled' }],
     readAgent: () => ({ paused: true, pausedReason: POST_MERGE_PAUSE_REASON, startedBy: 'operator:cli:pan-start' }),
     isAlive: async (id) => (alive.has(id) ? { alive: true } : { alive: false, reason: 'no-session' }) as never,
@@ -96,6 +97,7 @@ describe('pan plan next-part: the request (PAN-8466)', () => {
     ['an open pull request', 409, 'part-not-merged', /#9 .*still open/, { readPullRequest: async () => ({ number: 9, url: '', merged: false }) }],
     ['no merged pull request', 409, 'part-not-merged', /pan done PAN-1/, { readPullRequest: async () => null }],
     ['a pull request that finished the ticket', 409, 'ticket-finished', /follow-up ticket/, { readPullRequestBody: async () => WHOLE }],
+    ['a merge whose steps still run', 503, 'merge-not-settled', /#8420.*again in a minute/, { postMergeRuns: () => true }],
     ['open items', 409, 'items-open', /: two, three\./, { readPlanItems: () => [{ id: 'one', status: 'completed' }, { id: 'two', status: 'pending' }, { id: 'three', status: null }] }],
     ['the pause of somebody', 409, 'paused', /waits for a decision.*who paused the agent/, { readAgent: () => paused }],
     ['a conflict with main', 409, 'main-conflict', /a\.ts, b\.ts.*git merge origin\/main/, { syncMain: async () => conflict }],
@@ -111,6 +113,33 @@ describe('pan plan next-part: the request (PAN-8466)', () => {
     const next = await ask();
     expect(next.status).toBe(202);
     await finished(next);
+  });
+
+  it('waits for the entry of a fresh merge, which would end the recorded part, but not for ever', async () => {
+    const mergedAt = new Date().toISOString();
+    const fresh = { readPullRequest: async () => ({ number: 8420, url: 'https://github.com/o/r/pull/8420', merged: true, mergedAt }) };
+    // The entry of an earlier part is not the one of this merge.
+    appendPipelineEntry(workspace, { type: 'merge.completed', issueId: 'PAN-1' });
+    vi.setSystemTime(Date.now() + 5 * 60_000);
+    const late = { readPullRequest: async () => ({ number: 8420, url: 'https://github.com/o/r/pull/8420', merged: true, mergedAt: new Date().toISOString() }) };
+    expect(await ask(late)).toMatchObject({ status: 503, body: { code: 'merge-not-settled' } });
+    expect(journal()).toEqual([]);
+
+    // With its entry the merge is settled, and the request stays recorded.
+    const settled = await ask(fresh);
+    expect(settled.status).toBe(202);
+    expect(readNextPart(workspace)).toMatchObject({ part: 2 });
+    await finished(settled);
+  });
+
+  it('goes on after ten minutes when the entry of the merge never came', async () => {
+    const mergedAt = new Date().toISOString();
+    const lost = { readPullRequest: async () => ({ number: 8420, url: 'https://github.com/o/r/pull/8420', merged: true, mergedAt }) };
+    expect(await ask(lost)).toMatchObject({ body: { code: 'merge-not-settled' } });
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    const answer = await ask(lost);
+    expect(answer.status).toBe(202);
+    await finished(answer);
   });
 
   it('refuses a live planner, and a second request beside the first', async () => {
