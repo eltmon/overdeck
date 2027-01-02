@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 
-import { ChatMessage, OUTLINE_PREVIEW_CHARS, formatContextEnvelope, userMessagePreview } from "../index"
+import { ChatMessage, OUTLINE_PREVIEW_CHARS, answeredQuestions, formatContextEnvelope, userMessagePreview } from "../index"
 
 const MESSAGE = "Fix the login page\nand run its tests"
 const PREVIEW = "Fix the login page and run its tests"
@@ -111,5 +111,36 @@ describe("ChatMessage kind", () => {
 
   it("rejects a kind that is not a message's", () => {
     expect(() => decode({ ...base, kind: "compaction" })).toThrow()
+  })
+})
+
+describe("answeredQuestions (PAN-8537)", () => {
+  const ONE = "Operator answered the pending question:\n\nQ: Which color?\nA: Blue"
+
+  it("reads the question and the answer, also inside paste tags", () => {
+    expect(answeredQuestions(ONE)).toEqual([{ question: "Which color?", answer: "Blue" }])
+    expect(answeredQuestions(paste(ONE))).toEqual([{ question: "Which color?", answer: "Blue" }])
+    expect(userMessagePreview(ONE)).toBe("Blue")
+  })
+
+  it("reads several answers, and keeps a paragraph of an answer that begins with Q:", () => {
+    const text = "Operator answered the pending questions:\n\nQ: First?\nA: One\n\nQ: not a question\n\nQ: Question 2\nA: Two"
+    expect(answeredQuestions(text)).toEqual([
+      { question: "First?", answer: "One\n\nQ: not a question" },
+      { question: null, answer: "Two" },
+    ])
+  })
+
+  it("leaves out what the picked choice of ask_operator does", () => {
+    const text = "Operator answered your question (q-1a2b3c4d):\n\nQ: Ship it?\nA: Yes\n(It goes out today)"
+    expect(answeredQuestions(text)).toEqual([{ question: "Ship it?", answer: "Yes" }])
+  })
+
+  it.each([
+    "Fix the login page",
+    "Operator answered the pending question: Which tree? A: Oak",
+    "Teammate mate, approved by the owner of this Overdeck, answered the pending question:\n\nQ: Which DB?\nA: Postgres",
+  ])("leaves another message as it is: %j", (text) => {
+    expect(answeredQuestions(text)).toBeNull()
   })
 })

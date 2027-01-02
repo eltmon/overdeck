@@ -5,6 +5,7 @@
  * bookmarked message. Mounted once per ConversationPanel, next to
  * ConversationPullRequestProvider.
  */
+import { answeredQuestions } from '@overdeck/contracts';
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -41,7 +42,9 @@ export interface ConversationBookmarksValue {
 
 /** D3: the default label offered when a message is first bookmarked. */
 export function defaultBookmarkLabel(text: string): string {
-  const firstNonEmptyLine = text.split('\n').find((line) => line.trim().length > 0) ?? '';
+  // PAN-8537: a bookmark of an answer to a question is named after what the person answered.
+  const shown = answeredQuestions(text)?.map(({ answer }) => answer).join(' ') ?? text;
+  const firstNonEmptyLine = shown.split('\n').find((line) => line.trim().length > 0) ?? '';
   const withoutPrefix = firstNonEmptyLine.replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+|\d+\.\s+)/, '');
   const cleaned = withoutPrefix.replace(/`/g, '').replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
   if (cleaned.length === 0) return 'Bookmarked message';
