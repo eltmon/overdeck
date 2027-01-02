@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8570",
   "created": "2027-01-02T15:47:20.117Z",
-  "updated": "2027-01-02T15:47:20.117Z",
+  "updated": "2027-01-02T15:55:07.293Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,34 @@
   "sessionHistory": [],
   "items": {
     "xai-in-pickers": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8570",
-      "claimedAt": "2027-01-02T15:47:20.117Z"
+      "claimedAt": "2027-01-02T15:47:20.117Z",
+      "doneAt": "2027-01-02T15:55:07.293Z"
+    },
+    "xai-in-pickers.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T15:55:07.293Z"
+    },
+    "xai-in-pickers.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T15:55:07.293Z"
+    },
+    "xai-in-pickers.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T15:55:07.293Z"
+    },
+    "xai-in-pickers.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T15:55:07.293Z"
+    },
+    "xai-in-pickers.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T15:55:07.293Z"
+    },
+    "xai-in-pickers.ac6": {
+      "status": "completed",
+      "doneAt": "2027-01-02T15:55:07.293Z"
     }
   }
 }
