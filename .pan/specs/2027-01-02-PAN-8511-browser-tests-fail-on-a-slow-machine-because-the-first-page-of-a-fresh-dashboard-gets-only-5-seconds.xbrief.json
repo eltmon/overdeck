@@ -4,17 +4,17 @@
     "created": "2027-01-02T04:43:46Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8511: Browser tests fail on a slow machine because the first page of a fresh dashboard gets only 5 seconds",
-    "updated": "2027-01-02T04:49:53.562Z"
+    "updated": "2027-01-02T04:50:13.628Z"
   },
   "plan": {
     "id": "pan-8511",
     "title": "Browser tests fail on a slow machine because the first page of a fresh dashboard gets only 5 seconds",
-    "status": "proposed",
+    "status": "running",
     "uid": "dd788788-e3bc-4ba5-95dc-71c55e95abfc",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-02T04:43:46Z",
-    "updated": "2027-01-02T04:49:53.562Z",
+    "updated": "2027-01-02T04:50:13.628Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8511",
@@ -312,5 +312,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
