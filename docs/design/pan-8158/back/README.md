@@ -16,7 +16,7 @@ None of these is in the mockup of #8158, which only has the first screen that th
 - **The line about questions** on the first screen, under the box. The windows of these questions stay closed there,
   as on the full Home, and a click on the line opens the full view.
 
-The trial of the first day is not built yet. It follows as the second pull request of #8326.
+The trial of the first day is in [../trial](../trial/README.md).
 
 ## Pictures
 

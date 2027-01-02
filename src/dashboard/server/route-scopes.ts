@@ -595,6 +595,12 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/shutdown/cancel', scope: 'admin' },
   { method: 'POST', path: '/api/shutdown/force-stop', scope: 'admin' },
   { method: 'POST', path: '/api/shutdown/force-all', scope: 'admin' },
+  // PAN-8467: the trial of the first day; the handlers also refuse every caller that is not at this computer.
+  { method: 'GET', path: '/api/trial', scope: 'admin' },
+  { method: 'POST', path: '/api/trial/start', scope: 'admin' },
+  { method: 'POST', path: '/api/trial/end', scope: 'admin' },
+  { method: 'POST', path: '/api/trial/keep', scope: 'admin' },
+  { method: 'POST', path: '/api/trial/delete', scope: 'admin' },
   // PAN-5845: the Resources page action door (preview → confirm token → execute).
   { method: 'POST', path: '/api/resources/actions/preview', scope: 'admin' },
   { method: 'POST', path: '/api/resources/actions/execute', scope: 'admin' },

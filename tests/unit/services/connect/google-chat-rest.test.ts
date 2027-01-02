@@ -6,7 +6,7 @@ import { readGoogleChatEvent } from '../../../../packages/contracts/src/google-c
 import type { Deps } from '../../../../services/connect/src/env.ts';
 import type { ChatRest } from '../../../../services/connect/src/integrations/google-chat-rest.ts';
 import { chatCallOf } from '../../../../services/connect/src/integrations/google-chat-call.ts';
-import { deleteMessage, downloadPiece, findDirect, listPeople, postMessage, updateMessage } from '../../../../services/connect/src/integrations/google-chat-rest.ts';
+import { addReaction, deleteMessage, downloadPiece, findDirect, listPeople, postMessage, updateMessage } from '../../../../services/connect/src/integrations/google-chat-rest.ts';
 import { sha256Hex } from '../../../../services/connect/src/inbox.ts';
 import type { ServiceAccount } from '../../../../services/connect/src/push/service-account.ts';
 import { ADA, BO, chatServiceAccount, clickEvent, NOW } from './google-chat-harness.ts';
@@ -28,7 +28,7 @@ afterEach(() => {
 
 interface Sent { method: string; path: string; query: Record<string, string>; headers: Headers; body: Json | null }
 
-/** Google: a token endpoint, the four documented addresses and the media address. Any other address throws. */
+/** Google: a token endpoint, the documented addresses and the media address. Any other address throws. */
 function google(answer: (sent: Sent) => Response | Promise<Response> = () => Response.json({})) {
   const sent: Sent[] = [];
   let tokenRequests = 0;
@@ -38,7 +38,7 @@ function google(answer: (sent: Sent) => Response | Promise<Response> = () => Res
     fetch: (async (input: string, init: RequestInit = {}) => {
       if (input === TOKEN_URL) return Response.json({ access_token: `chat-token-${++tokenRequests}`, expires_in: 3600 });
       const url = new URL(input);
-      const known = url.origin === 'https://chat.googleapis.com' && /^\/v1\/(spaces\/\w+\/(messages(\/client-[0-9a-f]{32})?|members)|spaces:findDirectMessage|media\/.+)$/.test(url.pathname);
+      const known = url.origin === 'https://chat.googleapis.com' && /^\/v1\/(spaces\/\w+\/(messages(\/client-[0-9a-f]{32}|\/[\w.]+\/reactions)?|members)|spaces:findDirectMessage|media\/.+)$/.test(url.pathname);
       if (!known) {
         unexpected.push(input);
         throw new Error(`unexpected request to ${input}`);
@@ -166,6 +166,18 @@ describe('the requests (PAN-7717 WI-3)', () => {
     expect(g.sent.map((sent) => [sent.method, sent.path, sent.query])).toEqual([['PATCH', path, { updateMask: 'text,cardsV2' }], ['PATCH', path, { updateMask: 'cardsV2' }]]);
     expect(g.sent[0].body).toEqual({ text: 'Answered.', markupSyntax: 'MARKUP_SYNTAX_MARKDOWN', cardsV2: [] });
     expect(Object.keys(g.sent[1].body ?? {})).toEqual(['cardsV2']);
+  });
+
+  it('reacts on a message of a person, and one that stands already is done (PAN-8485)', async () => {
+    const g = google();
+    const react = (mark: 'seen' | 'started') => addReaction(g.rest(), { op: 'react', space: 'AAAA', message: 'x.y', mark });
+    expect([await react('seen'), await react('started')]).toEqual([{ ok: true }, { ok: true }]);
+    expect(g.sent.map(({ method, path, body }) => [method, path, body])).toEqual([
+      ['POST', 'spaces/AAAA/messages/x.y/reactions', { emoji: { unicode: '👀' } }],
+      ['POST', 'spaces/AAAA/messages/x.y/reactions', { emoji: { unicode: '👍' } }],
+    ]);
+    const there = google(() => failure(409, { status: 'ALREADY_EXISTS' }));
+    expect(await addReaction(there.rest(), { op: 'react', space: 'AAAA', message: 'x.y', mark: 'seen' })).toEqual({ ok: true });
   });
 
   it('lists one page of the people who joined', async () => {

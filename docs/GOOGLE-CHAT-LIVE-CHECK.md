@@ -210,6 +210,12 @@ If two spaces do not work, give `keepLineBreaks` an option for the other encodin
 
 **Pictures and files** ([PAN-7880](https://github.com/eltmon/overdeck/issues/7880)): send a mention with a picture, one with a PDF and one with a file from Google Drive. For each file the recorder prints its source, its kind, its size and whether the app may download it. It asks for the first KiB only and keeps nothing of it. Measured on 2026-12-29: the app may download an uploaded picture and a PDF with its own access. Also send a picture without a mention: nothing may arrive. Since [PAN-7891](https://github.com/eltmon/overdeck/issues/7891) the files go to the machine; its live checks are in [CONNECT-SERVICE.md](CONNECT-SERVICE.md#files-of-chat-messages-rollout-pan-7891).
 
+**Reactions** ([PAN-8485](https://github.com/eltmon/overdeck/issues/8485)): no 👀 and no 👍 appear in Google Chat yet, and that is no fault. Google lets an app react only in its Developer Preview, whose terms allow no preview feature in a public app. So **never enrol the production project** in the preview.
+
+- **How to see that Google opened the call:** Google's page of `spaces.messages.reactions.create` no longer says "Developer Preview" for app authentication. Then mention Overdeck in a test space. 👀 appears by itself, without a new build, when the live Worker has PAN-8485.
+- **Until then** the log of the dashboard has at most one line a day for the refusal, `[chat-reactions] google-chat <event id> seen failed` or the same with `started`. After a refusal the machine makes no such call for 24 hours, so restart the dashboard to try again at once.
+- When it works, correct [CONNECT-SERVICE.md](CONNECT-SERVICE.md#-and--on-a-message-pan-8485) and `configuration/google-chat.mdx`, and write the changelog entry.
+
 ## 4. The production app
 
 **On 2026-12-29 the project of section 2a is used instead** (decision D-17 of the plan), for a test machine in one test space only. Steps 1 to 3 below are for a project in Overdeck's own Workspace. With the project of section 2a:

@@ -246,6 +246,34 @@ describe('StartWaitNotice', () => {
     await waitFor(() => expect(posts).toEqual(['/api/conversations/fresh/resume']));
   });
 
+  it('opens and closes the details of a failed start, and copies them (PAN-8476)', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const spawnError = 'Codex app-server session exited before readiness.\n\nError loading config.toml: line 9';
+    show({ state: 'failed', line: 'Codex did not start, because it cannot read its settings file.', action: { kind: 'retry' } }, { spawnError });
+    const details = screen.getByLabelText('Details of the failed start');
+    expect(details).not.toBeVisible();
+    const button = screen.getByRole('button', { name: 'Show details' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(button);
+    expect(details).toBeVisible();
+    expect(details.textContent).toBe(spawnError);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy details' }));
+    await screen.findByRole('button', { name: 'Copied' });
+    expect(writeText).toHaveBeenCalledWith(spawnError);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide details' }));
+    expect(details).not.toBeVisible();
+  });
+
+  it.each([
+    ['nobody knows more', { state: 'failed', line: 'Codex did not start' }, null],
+    ['the line says it all', { state: 'failed', line: 'It is not clear' }, 'It is not clear'],
+    ['it did not fail', { state: 'starting', line: 'Starting Codex' }, 'an old error'],
+  ] as const)('has no details when %s', (_case, { state, line }, spawnError) => {
+    show({ state, line, action: null }, { spawnError });
+    expect(screen.queryByRole('button', { name: 'Show details' })).toBeNull();
+  });
+
   it('links the place of a missing key', () => {
     show({ state: 'needs-you', line: 'OpenRouter needs an API key', action: { kind: 'settings', path: 'Settings → Providers → OpenRouter' } });
     expect(screen.getByRole('status')).toHaveTextContent('OpenRouter needs an API key');

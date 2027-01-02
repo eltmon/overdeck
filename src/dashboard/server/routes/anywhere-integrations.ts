@@ -62,6 +62,7 @@ import { listProjectsAsync } from '../../../lib/projects.js';
 import { canonicalJiraSite, JiraBindingConflictError, jiraBindingsSnapshot, markDisconnected, selectBinding } from '../../../lib/tracker/jira-bindings.js';
 import { type JiraOAuthError, type JiraOAuthErrorCode, type JiraOAuthRequest, parseJiraOAuthRequest } from '../../../lib/tracker/jira-request.js';
 import { channelOfRequest } from '../channel-peer.js';
+import { peerWords } from '../../../lib/trial/shared-things.js';
 import { jsonResponse } from '../http-helpers.js';
 import { currentDirectoryClient } from '../services/directory-client.js';
 import { googleChatOffered } from '../services/directory-health.js';
@@ -74,6 +75,7 @@ import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { currentJiraOAuthClient, jiraOAuthErrorOf } from '../services/jira-oauth.js';
 import { freshJiraSignInAvailability, jiraSignInAvailability, type JiraSignInAvailability, noteJiraSignInNotOffered } from '../services/jira-sign-in-availability.js';
 import { INTEGRATION_NAME_MAX_CHARS, INTEGRATION_USER_ID_RE, LinearApiError, listLinearMembers } from '../services/linear-agent-api.js';
+import { chatReactions } from '../services/chat-reactions.js';
 import { createSlackWebApi, listSlackChannelMembers, listSlackChannels, listSlackMembers, SlackApiError, type SlackChannel } from '../services/slack-web-api.js';
 import { hasDashboardInternalToken, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 
@@ -96,6 +98,8 @@ export interface IntegrationsResponse {
   readonly requests: readonly IntegrationRequestRow[];
   /** What this machine runs instead of only recording it. */
   readonly delegation: { readonly linear: boolean; readonly slack: boolean; readonly googleChat: boolean };
+  /** PAN-8485: the Slack workspaces that were connected without the right to react, by their ids. */
+  readonly slackWithoutReactions: readonly string[];
   /** PAN-6924 D-1: the last known answer; `unknown` while signed out. */
   readonly jiraSignIn: JiraSignInAvailability;
   /** Which grant each Jira site uses on this machine; null when the local file cannot be read. */
@@ -284,6 +288,13 @@ async function delegationOptIns(): Promise<IntegrationsResponse['delegation']> {
   }
 }
 
+/** Slack said that the right is missing after the workspace was last connected. */
+async function slackWithoutReactions(installs: readonly IntegrationInstallRow[]): Promise<string[]> {
+  const slack = installs.filter(({ provider }) => provider === 'slack');
+  const missingSince = await Promise.all(slack.map(({ workspaceId }) => chatReactions.rightMissingSince('slack', workspaceId)));
+  return slack.filter(({ installedAt }, index) => (missingSince[index] ?? 0) > installedAt).map(({ workspaceId }) => workspaceId);
+}
+
 function jiraBindingsView(): JiraBindingsView {
   const { defaultSite, sites } = jiraBindingsSnapshot();
   return {
@@ -323,6 +334,7 @@ export async function buildIntegrationsResponse(fresh: boolean): Promise<Integra
     installsError,
     requests: await recordedRequests(),
     delegation: await delegationOptIns(),
+    slackWithoutReactions: await slackWithoutReactions(installs ?? []),
     jiraSignIn: await jiraSignIn,
     jiraBindings: readableJiraBindings(),
   };
@@ -805,7 +817,7 @@ async function jiraRequestAnswer(body: unknown): Promise<HttpServerResponse.Http
     return jiraRequestError(jiraOAuthErrorOf(error));
   }
   const client = isPeerDashboardProcess() ? null : currentJiraOAuthClient();
-  if (client === null) return jiraRequestError({ code: 'offline', message: 'This dashboard does not hold the Jira sign-in. Sign in to overdeck.ai on the main dashboard and try again.' });
+  if (client === null) return jiraRequestError({ code: 'offline', message: peerWords('This dashboard does not hold the Jira sign-in. Sign in to overdeck.ai on the main dashboard and try again.') });
   try {
     return json(await client.call(request));
   } catch (error) {

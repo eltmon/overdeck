@@ -45,6 +45,7 @@ import {
   askWithin,
   checkStartReadiness,
   startFailedWait,
+  startFailure,
   startingWait,
   uncheckedDeliveryWait,
   type StartReadinessDeps,
@@ -436,10 +437,11 @@ export function createKeptStartDriver(deps: KeptStartDriverDeps): KeptStartDrive
     const { name } = conv;
     console.error(`[kept-start] ${name}: start failed: ${reason}`);
     return conclude(name, token, () => {
-      const delay = deps.isDraining() ? CHECK_MS : RETRY_DELAYS_MS[entry.failures++];
+      const delay = deps.isDraining() ? CHECK_MS
+        : startFailure(conv.harness, reason).final ? undefined : RETRY_DELAYS_MS[entry.failures++];
       if (delay === undefined) {
         entry.failures = 0;
-        return giveUp(name, token, reason, startFailedWait(conv.harness));
+        return giveUp(name, token, reason, startFailedWait(conv.harness, reason));
       }
       releaseStart(name, token);
       return delay;

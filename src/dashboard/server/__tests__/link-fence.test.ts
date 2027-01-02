@@ -120,6 +120,13 @@ describe('agent fence (PAN-4650 D-4650-7)', () => {
     }
   });
 
+  it('PAN-8467: refuses the trial of the first day, also to read', () => {
+    const agent = machine({ agentId: 'agent-pan-1' });
+    for (const [method, path] of [['GET', '/api/trial'], ['HEAD', '/API/Trial/'], ['POST', '/api/trial/start'], ['POST', '/api/trial/delete']] as const) {
+      expect(linkActorFence(agent, method, path), `${method} ${path}`).toBe('agent-fenced');
+    }
+  });
+
   it('fences agent actors from terminals, forwards and conversation writes, and leaves other credentials alone', () => {
     const agent = machine({ agentId: 'agent-pan-1' });
     expect(linkActorFence(agent, 'GET', '/ws/terminal')).toBe('agent-fenced');

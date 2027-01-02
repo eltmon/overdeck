@@ -99,6 +99,7 @@ function fakeDeps(
       openCheck: (check) => store.openCheck(check),
       closeCheck: (id) => store.closeCheck(id),
     }),
+    reactions: { seen: () => undefined, startsWhen: () => undefined, startFailed: () => undefined },
     projects: {
       repos: () => [{ owner: REPO.split('/')[0]!, repo: REPO.split('/')[1]!, prefix: 'PILOT' }],
       trackerOf: () => 'github',

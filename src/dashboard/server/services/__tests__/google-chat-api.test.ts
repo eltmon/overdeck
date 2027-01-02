@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatCallOf } from '../../../../../services/connect/src/integrations/google-chat-call.ts';
 import { createGoogleChatApi, DELETE_TIMEOUT_MS, FILE_PIECE_TIMEOUT_MS, GoogleChatPostError, isGoogleChatOffline, isGoogleChatTransient, type GoogleChatApi } from '../google-chat-api.js';
 import { PART_MAX_BYTES, safeGoogleChatText } from '../google-chat-text.js';
+import { googleChatReactionPort, REACTIONS_REST_MS } from '../google-chat-relay.js';
 import type { IntegrationDirectoryPort } from '../integration-requests.js';
 import { LINE_BREAK_ANSWERS } from './fixtures/line-break-answers.js';
 
@@ -418,5 +419,41 @@ describe('a text file of an answer (PAN-8250)', () => {
     expect(await outcome).toMatchObject({ message: 'too long' });
     await vi.runAllTimersAsync();
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe('a reaction (PAN-8485)', () => {
+  const MESSAGE = { provider: 'google-chat', installationId: '42', eventId: 'msg:AAAA:x.y' };
+  const DONE: Answer = { ok: true, answer: { op: 'react' } };
+
+  it('is one frame that the Worker reads', async () => {
+    answers = [DONE, DONE];
+    const port = googleChatReactionPort(api);
+    expect(await settle(port.react(MESSAGE, 'seen'))).toBeNull();
+    expect(await settle(port.react(MESSAGE, 'started'))).toBeNull();
+    const calls = sent.map(({ frame }) => frame.call);
+    expect(calls).toEqual([{ op: 'react', space: 'AAAA', message: 'x.y', mark: 'seen' }, { op: 'react', space: 'AAAA', message: 'x.y', mark: 'started' }]);
+    expect(calls.map(chatCallOf)).toEqual(calls);
+  });
+
+  it.each<[string, Answer]>([['an older Worker is silent', 'silent'], ['Google refuses it', refused('refused')]])('rests for 24 hours when %s, and posts still go out', async (_why, answer) => {
+    answers = [answer, POSTED, DONE];
+    const port = googleChatReactionPort(api);
+    expect(await settle(port.react(MESSAGE, 'seen'))).toBeInstanceOf(GoogleChatPostError);
+    expect(await settle(port.react(MESSAGE, 'started'))).toBeNull();
+    expect(sent).toHaveLength(1);
+    expect(await settle(post('w'))).toBeNull();
+    expect(sent).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(REACTIONS_REST_MS);
+    expect(await settle(port.react(MESSAGE, 'started'))).toBeNull();
+    expect(sent).toHaveLength(3);
+  });
+
+  it.each(['not_allowed', 'unknown_space', 'try_later'] as const)('does not rest after %s', async (error) => {
+    answers = [refused(error), DONE];
+    const port = googleChatReactionPort(api);
+    expect(await settle(port.react(MESSAGE, 'seen'))).toBeInstanceOf(GoogleChatPostError);
+    expect(await settle(port.react(MESSAGE, 'started'))).toBeNull();
+    expect(sent).toHaveLength(2);
   });
 });

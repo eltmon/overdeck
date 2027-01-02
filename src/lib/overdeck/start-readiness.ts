@@ -38,6 +38,7 @@ import {
   type SetupInstallTarget,
 } from '../setup-installer.js';
 import { UNCHECKED_DELIVERY } from './kept-start.js';
+import { explainStartFailure, type StartFailure } from './start-failure.js';
 import { herdrSessionName } from '../terminal-backends/select.js';
 
 /** What the check needs to know about a conversation. */
@@ -202,9 +203,13 @@ export function startingWait(harness: RuntimeName | null): ConversationStartWait
   return wait('starting', `Starting ${programOf(harness ?? 'claude-code').label}`);
 }
 
-/** The last try failed, although nothing was missing. */
-export function startFailedWait(harness: RuntimeName | null): ConversationStartWait {
-  return wait('failed', `${programOf(harness ?? 'claude-code').label} did not start`, RETRY);
+/** Why the last try failed, although nothing was missing. */
+export function startFailure(harness: RuntimeName | null, spawnError: string | null): StartFailure {
+  return explainStartFailure(programOf(harness ?? 'claude-code').label, spawnError);
+}
+
+export function startFailedWait(harness: RuntimeName | null, spawnError: string | null): ConversationStartWait {
+  return wait('failed', startFailure(harness, spawnError).line, RETRY);
 }
 
 /** Nobody knows yet which account the message goes to (PAN-8316). Nothing was checked or installed. */

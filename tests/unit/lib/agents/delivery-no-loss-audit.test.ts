@@ -364,6 +364,8 @@ const COMMENT_READERS = new Map<string, string>([
   ['dashboard/server/services/github-client.ts|`https://api.github.com/repos/${owner}/${repo}/issues/${number}/comments`,', 'no-text'],
   // PAN-8194: looks for a mark in what a bot posted, and answers yes or no.
   ['lib/github-issue-comments.ts|const path = { issue: `issues/${number}/comments${since}`, discussion: `pulls/${number}/comments${since}`, review: `pulls/${number}/reviews` }[where];', 'no-text'],
+  // PAN-8485: puts a reaction on an issue or a comment, and reads nothing of it.
+  ['lib/github-issue-comments.ts|const path = { issue: `issues/${id}`, comment: `issues/comments/${id}`, \'review-comment\': `pulls/comments/${id}` }[kind];', 'no-text'],
 ]);
 
 const READER_WORD = /^(held-back|adapter|pull-request|person|no-text)$/;

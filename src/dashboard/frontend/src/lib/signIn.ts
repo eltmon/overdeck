@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SIGN_IN_PROGRAM_OF, type SignInAction, type SignInProgram, type SignInState, type SignInWindowState, type StartAccount } from '@overdeck/contracts';
 import { accountNameOf } from '../components/home/simple/simpleAccount';
+import { HOME_VIEW_FAILED } from './homeView';
 import { popoutTerminal } from './popoutTerminal';
 import { dashboardMutationJsonHeaders } from './wsTransport';
 
@@ -49,15 +50,24 @@ async function readSignIn(target: SignInTarget): Promise<SignInState> {
   return res.json();
 }
 
-/** A click that did not work, in contrast to a read. */
-class SignInRefused extends Error {}
+/** A click that did not work, in contrast to a read. `words`: why, where the server has words for the person. */
+class SignInRefused extends Error {
+  constructor(status: number, readonly words: string | null) {
+    super(`The sign-in did not answer: ${status}`);
+  }
+}
+
+const wordsOf = (error: unknown): string => (error instanceof SignInRefused && error.words) || HOME_VIEW_FAILED;
 
 const post = async (target: SignInTarget, body: { do: SignInAction; code?: string }): Promise<Response> =>
   fetch(addressOf(target), { method: 'POST', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify(body) });
 
 async function postSignIn(target: SignInTarget, action: Exclude<SignInAction, 'code'>): Promise<SignInState & Partial<SignInWindowState>> {
   const res = await post(target, { do: action });
-  if (!res.ok) throw new SignInRefused(`The sign-in did not answer: ${res.status}`);
+  if (!res.ok) {
+    const { code, error } = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
+    throw new SignInRefused(res.status, code === 'trial' && error ? error : null);
+  }
   return res.json();
 }
 
@@ -83,8 +93,8 @@ export interface SignIn {
   reading: boolean;
   /** A click is being carried out. */
   busy: boolean;
-  /** The last click did not work. */
-  failed: boolean;
+  /** What to say when the last click did not work. */
+  failure: string | null;
   /** The page was opened again and nothing was clicked since. */
   openedAgain: boolean;
   /** A window that is no run was opened; until this time the sign-in may come from it. */
@@ -155,7 +165,9 @@ export function useSignIn(target: SignInTarget | null): SignIn {
     state: query.data,
     reading: query.isPending && query.isFetching,
     busy: step.isPending,
-    failed: result === 'failed' || step.isError || (step.isIdle && query.error instanceof SignInRefused),
+    failure: step.isError ? wordsOf(step.error)
+      : result === 'failed' ? HOME_VIEW_FAILED
+      : step.isIdle && query.error instanceof SignInRefused ? wordsOf(query.error) : null,
     openedAgain: step.isSuccess && step.variables === 'again',
     windowUntil: step.data?.sessionName && !step.data.run ? step.submittedAt + WINDOW_LIMIT_MS : null,
     act: (wanted) => {

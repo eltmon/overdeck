@@ -9,6 +9,8 @@ import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
 import { promisify } from 'node:util';
 
+import { isHiddenFromTrial } from './trial/identity.js';
+
 const execFileAsync = promisify(execFile);
 const SAFE_BINARY_NAME = /^[A-Za-z0-9._+-]+$/;
 
@@ -158,7 +160,10 @@ async function firstExecutable(
   return null;
 }
 
-/** Passes only native executables; a Windows-interop candidate is added to `windowsInterop` and refused. */
+/**
+ * Passes only native executables; a Windows-interop candidate is added to `windowsInterop` and refused. So is what a
+ * trial must not find (PAN-8467).
+ */
 export function nativeExecutableGate(
   options: ExecutableResolutionOptions,
   windowsInterop: string[],
@@ -166,6 +171,7 @@ export function nativeExecutableGate(
   const mountRoots = options.windowsMountRoots ?? windowsMountRoots();
   const accessNative = options.accessExecutable ?? ((path: string) => access(path, constants.X_OK));
   return async (path) => {
+    if (isHiddenFromTrial(path)) throw new Error(`A trial uses only its own programs, not ${path}`);
     await accessNative(path);
     if (isWindowsInteropPath(path, mountRoots)) {
       if (!windowsInterop.includes(path)) windowsInterop.push(path);

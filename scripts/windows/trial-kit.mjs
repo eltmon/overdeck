@@ -31,7 +31,7 @@ export const { readHerdrPaneText } = await import('../../src/lib/terminal-backen
 const { herdrSessionName } = await import('../../src/lib/terminal-backends/select.ts');
 
 export const ORIGIN = 'http://127.0.0.1:7825';
-const appLog = join(out, 'app.log');
+export const appLog = join(out, 'app.log');
 const herdrLog = join(home, 'logs', `herdr-${herdrSessionName()}.log`);
 export const tools = join(home, 'tools');
 export const tool = (...inner) => join(tools, 'bin', ...inner);

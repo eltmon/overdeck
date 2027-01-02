@@ -13,6 +13,8 @@ import { isObject } from './install-base.ts';
 
 const POST_ID_RE = /^[0-9A-Za-z_-]{1,64}$/;
 const PERSON_RE = /^\d{1,64}$/;
+/** Google's name of a message, such as `x.y`; only dots would be another address. */
+const MESSAGE_RE = /^(?!\.+$)[0-9A-Za-z_.-]{1,128}$/;
 const PAGE_RE = /^[\x21-\x7e]{1,2048}$/;
 /** What `encryptToken` writes: a key id and two base64 texts, joined by dots. */
 const TICKET_RE = /^[0-9A-Za-z+/=.]+$/;
@@ -26,7 +28,7 @@ const LINE_CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]+/g;
 // eslint-disable-next-line no-control-regex -- a value must not carry control characters
 const VALUE_RE = /^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]+$/;
 
-/** The call in a frame's `call`, or null when it is not one of the eight calls. */
+/** The call in a frame's `call`, or null when it is not one of the nine calls. */
 export function chatCallOf(value: unknown): IntegrationChatCall | null {
   if (!isObject(value)) return null;
   switch (value['op']) {
@@ -49,6 +51,11 @@ export function chatCallOf(value: unknown): IntegrationChatCall | null {
       const { space, page } = value;
       if (!isSpace(space) || (page !== null && !matches(PAGE_RE, page))) return null;
       return { op: 'people', space, page };
+    }
+    case 'react': {
+      const { space, message, mark } = value;
+      if (!isSpace(space) || !matches(MESSAGE_RE, message) || (mark !== 'seen' && mark !== 'started')) return null;
+      return { op: 'react', space, message, mark };
     }
     case 'spaces':
       return { op: 'spaces' };

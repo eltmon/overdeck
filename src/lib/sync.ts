@@ -16,6 +16,7 @@ import {
 } from './manifest.js';
 import { listProjectsSync } from './projects.js';
 import { planHooksSync, syncHooks, type HookItem, type HooksSyncResult } from './sync-hooks.js';
+import { isTrialProcess } from './trial/identity.js';
 import { convergesVendoredSkillFile } from './vendored-skills.js';
 import {
   ensureGlobalLayer,
@@ -735,6 +736,8 @@ export function mirrorProjectSkills(
   opts?: { manifestDir?: string },
 ): SkillsMirrorResult {
   const result: SkillsMirrorResult = { added: [], updated: [], removed: [] };
+  // It looks into every folder above, and above a trial are the person's own (PAN-8467).
+  if (isTrialProcess()) return result;
 
   const resolvedCwd = resolveSkillsRoot(cwd) ?? cwd;
   const sourceDir = join(resolvedCwd, 'skills');

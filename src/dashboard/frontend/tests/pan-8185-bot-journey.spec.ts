@@ -17,7 +17,9 @@ const PROJECT = 'zbw-site';
 const SECRET = 'Three changes landed this week';
 const QUESTION = 'Which release gets the repair?';
 const ORG = '3f2a7c1e-5b64-4d1a-9c52-8e0d6b7a1f01';
-const ADA = '7b1d9e42-0c3f-4a8e-b6d5-2f4c8a9e3d02';
+// The teammate. Keep a letter in the name that no hex digit has: the notification is searched for the name, random IDs included (PAN-8495).
+const PERSON = 'nora';
+const PERSON_ID = '7b1d9e42-0c3f-4a8e-b6d5-2f4c8a9e3d02';
 const ELSE = 'c94e6a10-71d2-4f3b-8a05-6d1b3e7f9c03';
 let dashboard: IsolatedDashboard | null = null;
 
@@ -57,9 +59,9 @@ async function askAsTeammate(botId: string, slug: string): Promise<{ step: strin
   let job = '';
   const admission = admissionManagedBotAuthority({ ...defaultManagedBotAdmissionDeps(), jobOfSession: (_kind: string, id: string) => (id === runner.id ? job : null) });
   const grant = `mbg_${slug}`;
-  insertManagedBotGrant({ id: grant, botId, principal: { kind: 'member', id: `${ORG}/${ADA}`, label: 'ada' }, rights: ['view', 'request'], projects: null }, null, Date.now());
-  const ada = { kind: 'member' as const, tokenId: 't-ada', userId: ADA, orgId: ORG, login: 'ada', scopes: [] };
-  const filed = await admission.request({ via: 'credential', credential: ada }, botId, { text: 'Sum up the week', operationId: `ada-${slug}-01` });
+  insertManagedBotGrant({ id: grant, botId, principal: { kind: 'member', id: `${ORG}/${PERSON_ID}`, label: PERSON }, rights: ['view', 'request'], projects: null }, null, Date.now());
+  const person = { kind: 'member' as const, tokenId: `t-${PERSON}`, userId: PERSON_ID, orgId: ORG, login: PERSON, scopes: [] };
+  const filed = await admission.request({ via: 'credential', credential: person }, botId, { text: 'Sum up the week', operationId: `${PERSON}-${slug}-01` });
   job = (filed.body as { job: { id: string } }).job.id;
   startManagedBotJob(job, runner, Date.now());
   confirmManagedBotBoundary(runner);
@@ -197,7 +199,7 @@ for (const [device, name, issue] of [['desk', 'Wide doctor', 'ZBW-12'], ['phone'
     // The notification names nothing, and leads to the step.
     const { pendingItemFromManagedBot, toNotification } = await import('../../../lib/push/classify.js');
     const notification = toNotification(pendingItemFromManagedBot({ id: step, what: 'step', sinceMs: Date.now() }), { includePreview: true, now: new Date().toISOString() });
-    for (const word of [name, SECRET, 'ada', issue]) expect(JSON.stringify(notification)).not.toContain(word);
+    for (const word of [name, SECRET, PERSON, issue]) expect(JSON.stringify(notification)).not.toContain(word);
     await open(page, device === 'phone' ? notification.url : notification.url.replace('/m/bots', '/bots'));
     await expect(page.locator(`[data-step="${step}"]`)).toBeFocused({ timeout: 30_000 });
     await expect(page.locator(`[data-step="${step}"]`)).toContainText(SECRET);
@@ -205,9 +207,9 @@ for (const [device, name, issue] of [['desk', 'Wide doctor', 'ZBW-12'], ['phone'
 
     // The access goes, and the step that waited for it goes with it.
     const authority = page.getByTestId('managed-bot-authority');
-    await press(authority.getByRole('button', { name: `Take away the access of ada to ${name}` }));
+    await press(authority.getByRole('button', { name: `Take away the access of ${PERSON} to ${name}` }));
     await press(page.getByRole('alertdialog').getByRole('button', { name: 'Take away' }));
-    await expect(authority.getByText(`ada cannot ask ${name} any more.`)).toBeVisible();
+    await expect(authority.getByText(`${PERSON} cannot ask ${name} any more.`)).toBeVisible();
     await expect(page.locator(`[data-step="${step}"]`)).toHaveCount(0);
     await open(page, `${base}?view=approvals&step=${step}`);
     await expect(page.getByTestId('managed-bot-step-outcome')).toContainText('This step does not wait for you any more.', { timeout: 30_000 });

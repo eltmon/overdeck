@@ -15,6 +15,7 @@ vi.mock('../github-app-auth.js', async (importOriginal) => ({
 
 import { GitHubRequestTimeoutError } from '../github-app-auth.js';
 import {
+  addReaction,
   createIssueComment,
   findAppIssueComment,
   GitHubIssueApiError,
@@ -59,6 +60,20 @@ describe('issue comments', () => {
     mocks.githubApi.mockResolvedValue({ id: 91 });
     await updateIssueComment('acme', 'web', 91, 'changed');
     expect(mocks.githubApi).toHaveBeenCalledWith('/repos/acme/web/issues/comments/91', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{"body":"changed"}' });
+  });
+
+  it('reacts on an issue, a comment and a review comment, and rejects what GitHub refuses (PAN-8485)', async () => {
+    mocks.githubApi.mockResolvedValue({ id: 1 });
+    await addReaction('acme', 'web', { kind: 'issue', id: 42 }, 'eyes');
+    await addReaction('acme', 'web', { kind: 'comment', id: 91 }, '+1');
+    await addReaction('acme', 'web', { kind: 'review-comment', id: 92 }, 'eyes');
+    expect(mocks.githubApi.mock.calls.map(([path, { method, body }]) => [method, path, body])).toEqual([
+      ['POST', '/repos/acme/web/issues/42/reactions', '{"content":"eyes"}'],
+      ['POST', '/repos/acme/web/issues/comments/91/reactions', '{"content":"+1"}'],
+      ['POST', '/repos/acme/web/pulls/comments/92/reactions', '{"content":"eyes"}'],
+    ]);
+    mocks.githubApi.mockRejectedValue(refusal(403));
+    expect(await caught(addReaction('acme', 'web', { kind: 'issue', id: 42 }, 'eyes'))).toMatchObject({ kind: 'refused', status: 403 });
   });
 
   it('deletes a comment of each kind by id (PAN-8484)', async () => {

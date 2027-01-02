@@ -38,6 +38,7 @@ vi.mock('../../../src/lib/config-yaml.js', async (importOriginal) => {
 import { execFile as mockedExecFile } from 'child_process';
 
 import {
+  readRuntimeProcessTable,
   createRuntimeCensusService,
   descendantPidsForSession,
   listHostTmuxPanes,
@@ -241,4 +242,13 @@ describe('runtime census', () => {
       .filter(([cmd]) => cmd === 'ps').length;
     expect(psCallsAfter).toBe(psCallsBefore + 1);
   });
+});
+
+it('starts no ps on Windows, which has none (PAN-8476)', async () => {
+  const psCalls = () => vi.mocked(mockedExecFile).mock.calls.filter(([cmd]) => cmd === 'ps').length;
+  const before = psCalls();
+  await expect(readRuntimeProcessTable('win32')).rejects.toThrow('no process list for the tmux census on Windows');
+  expect(psCalls()).toBe(before);
+  await readRuntimeProcessTable('linux');
+  expect(psCalls()).toBe(before + 1);
 });

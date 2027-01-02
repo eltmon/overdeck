@@ -118,6 +118,11 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/shutdown/cancel',                     kind: 'http', disposition: 'WRITE',      door: 'cancelShutdown (PAN-5342): endShutdown deletes the record and seeds the resume offer' },
   { surface: 'POST /api/shutdown/force-stop',                 kind: 'http', disposition: 'WRITE',      door: 'forceStopSession (PAN-5342): stop one pending session now' },
   { surface: 'POST /api/shutdown/force-all',                  kind: 'http', disposition: 'WRITE',      door: 'forceAll (PAN-5342): set force now on the shutdown record' },
+  { surface: 'GET /api/trial',                              kind: 'http', disposition: 'READ',       door: 'trialService.state (PAN-8467): whether a trial of the first day runs, ended or was kept, and what was made in it' },
+  { surface: 'POST /api/trial/start',                       kind: 'http', disposition: 'WRITE',      door: 'trialService.start (PAN-8467): make the marked folder and start the trial in it, or go on with the kept one' },
+  { surface: 'POST /api/trial/end',                         kind: 'http', disposition: 'WRITE',      door: 'trialService.end (PAN-8467): end every program of the trial; inside the trial, ask the Overdeck that started it' },
+  { surface: 'POST /api/trial/keep',                        kind: 'http', disposition: 'WRITE',      door: 'trialService.keep (PAN-8467): remove the question after the end from the mark' },
+  { surface: 'POST /api/trial/delete',                      kind: 'http', disposition: 'WRITE',      door: 'trialService.delete (PAN-8467): delete the marked folder when no program of it runs' },
   { surface: 'GET /api/telemetry/client-config',              kind: 'http', disposition: 'READ',       door: 'telemetryClientConfig (PAN-5100): the machine telemetry setting for the phone app' },
 
   // ── admin.ts ──────────────────────────────────────────────────────────────

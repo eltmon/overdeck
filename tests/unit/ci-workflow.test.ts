@@ -14,7 +14,7 @@ import { COLLECTOR_STEP, SETUP_FAILED_STEP } from '../../src/lib/cloister/ci-set
 
 const root = join(import.meta.dirname, '..', '..');
 interface Step { id?: string; name?: string; if?: string; uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown> }
-interface Job { name?: string; needs?: string | string[]; if?: string; outputs?: Record<string, string>; permissions?: Record<string, string>; strategy?: { matrix?: { group?: string[]; shard?: number[] } }; steps: Step[] }
+interface Job { name?: string; needs?: string | string[]; if?: string; outputs?: Record<string, string>; permissions?: Record<string, string>; 'timeout-minutes'?: number; strategy?: { matrix?: { group?: string[]; shard?: number[] } }; steps: Step[] }
 const jobs = (parse(readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8')) as { jobs: Record<string, Job> }).jobs;
 const needs = (job: Job): string[] => [job.needs ?? []].flat();
 const filters = parse(String(jobs.integrations!.steps.find((step) => step.id === 'f')!.with!.filters)) as Record<string, string[]>;
@@ -99,6 +99,10 @@ describe('the check `test` is a positive proof', () => {
 });
 
 describe('the browser parts', () => {
+  it('have 30 minutes each, so that a slow machine is not cut off', () => {
+    expect(jobs['test-e2e-shard']!['timeout-minutes']).toBe(30);
+  });
+
   it('take their number from the matrix', () => {
     const { name, strategy, steps } = jobs['test-e2e-shard']!;
     const parts = strategy!.matrix!.shard!;

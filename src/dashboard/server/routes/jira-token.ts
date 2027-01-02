@@ -27,6 +27,7 @@ import { JiraRestApi } from '../../../lib/tracker/jira-api.js';
 import { canonicalJiraSite, clearBinding, JiraBindingConflictError, jiraBindingsSnapshot } from '../../../lib/tracker/jira-bindings.js';
 import { isCloudJiraSite, type JiraProjectConfig } from '../../../lib/tracker/jira-config.js';
 import { findJiraProjectsAsync } from '../../../lib/tracker/tracker-projects.js';
+import { peerWords } from '../../../lib/trial/shared-things.js';
 import { wakePageStatus } from '../services/page-status-wake.js';
 import { errorAnswer, isExpectedGrant, isRecord, jiraBindingChanged, json, parseJsonBody, refuse } from './anywhere-integrations.js';
 
@@ -159,7 +160,7 @@ async function checkAndSave({ site: typedSite, email, token: typedToken, expecte
   const site = cloud ? origin : origin + (pathOf(url) || configuredPath(declared.length > 0 ? declared : savedAddress));
 
   if (bindingToForget(origin, expectedPreviousId) && isPeerDashboardProcess()) {
-    return json({ error: 'Change this on the main dashboard', code: 'offline' }, 503);
+    return json({ error: peerWords('Change this on the main dashboard'), code: 'offline' }, 503);
   }
   if (cloud && !email) throw NO_EMAIL;
   const token = usableToken(typedToken, saved?.jira, projects.length > 0 || savedAddress.length > 0);

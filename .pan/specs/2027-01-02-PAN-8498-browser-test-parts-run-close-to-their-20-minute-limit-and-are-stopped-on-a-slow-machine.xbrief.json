@@ -1,0 +1,121 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T02:10:00Z",
+    "updated": "2027-01-02T02:11:49.782Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8498"
+  },
+  "plan": {
+    "id": "pan-8498",
+    "title": "Give the browser test parts 30 minutes and stop sleeping through poll intervals",
+    "status": "running",
+    "uid": "5f0c2b7a-9d14-4c3e-8a6b-2e71d4f9a8c3",
+    "created": "2027-01-02T02:10:00Z",
+    "updated": "2027-01-02T02:11:49.782Z",
+    "narratives": {
+      "Problem": "The six parts of test-e2e-shard in .github/workflows/ci.yml may run 20 minutes each. Good runs of main take 12 to 17 minutes, so a slow machine is cut off although no test hangs (run 53229648136, part 5/6). Some specs also sleep through a poll interval of the page.",
+      "Proposal": "Raise the limit of a part to 30 minutes with a comment that says what is normal and when to look again; no new parts. Timed locally: pan-8332 spends 54.6 s of 66 s waiting for the 60 s network poll, pan-8188 and pan-8193 about 5 s at each 5 s list poll. Use page.clock.install and page.clock.fastForward there; no assertion changes. pan-8316 waits on real server processes, which a browser clock cannot move, so it stays as it is. Risk: a fast-forward while a poll is in flight skips nothing; the assertion then waits for the next poll within its unchanged timeout.",
+      "NonGoals": "No new parts, no refresh of playwright-ci-durations.json, no change to product code, no changelog entry."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "part-limit",
+        "title": "Raise the limit of a browser test part to 30 minutes",
+        "status": "pending",
+        "narrative": {
+          "Action": "Set timeout-minutes of test-e2e-shard to 30 in .github/workflows/ci.yml with a comment beside it, assert the value in tests/unit/ci-workflow.test.ts, and update the two places in docs/PIPELINE-GATES.md that name the old limit."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infrastructure",
+          "issueLabel": "pan-8498",
+          "requiresInspection": false,
+          "files_scope": [
+            ".github/workflows/ci.yml",
+            "tests/unit/ci-workflow.test.ts",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/ci-workflow.test.ts"
+          ],
+          "expected_outputs": [
+            "ci-workflow.test.ts reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "part-limit.ac1",
+            "title": "Given ci.yml, a browser test part has timeout-minutes 30 and the matrix still has six parts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "part-limit.ac2",
+            "title": "Given the limit in ci.yml, the comment beside it says what a normal part takes and when to look again, and docs name 30 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "poll-waits",
+        "title": "Move the page clock past poll intervals in three slow specs",
+        "status": "pending",
+        "narrative": {
+          "Action": "Install Playwright's clock and fast-forward it where pan-8332-full-bar.spec.ts, pan-8188-managed-bot-chats.spec.ts and pan-8193-bot-upkeep.spec.ts wait for the page's next poll. Keep every assertion."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-8498",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8332-full-bar.spec.ts",
+            "src/dashboard/frontend/tests/pan-8188-managed-bot-chats.spec.ts",
+            "src/dashboard/frontend/tests/pan-8193-bot-upkeep.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8332-full-bar.spec.ts tests/pan-8188-managed-bot-chats.spec.ts tests/pan-8193-bot-upkeep.spec.ts"
+          ],
+          "expected_outputs": [
+            "all three specs pass"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "poll-waits.ac1",
+            "title": "Given the three specs, they pass and every assertion they had is still there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "poll-waits.ac2",
+            "title": "Given a spec that waited for the next poll of the page, it moves the page clock past the interval instead",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2027-01-02-PAN-8498-give-the-browser-test-parts-30-minutes-and-stop-sleeping-through-poll-intervals.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

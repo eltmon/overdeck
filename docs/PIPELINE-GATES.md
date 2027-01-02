@@ -749,7 +749,8 @@ benchmark. See [TESTING.md](TESTING.md), "Frontend unit tests in CI".
 
 `test-e2e-shard` runs the frontend Playwright specs in six parts. Its matrix is
 the only place with the number. Measure the specs again when a part takes more
-than 12 minutes; the limit of a part is 20 minutes. See
+than 12 minutes; the limit of a part is 30 minutes (look at it again when a good
+run on `main` passes 22 minutes). See
 [TESTING.md](TESTING.md), "Frontend Playwright specs in CI".
 
 More jobs are not always faster: jobs over the limit wait for a free runner.
@@ -1356,7 +1357,7 @@ A job that reaches its `timeout-minutes` ends `CANCELLED` too, so it gives no
 verdict on the code. After a red result, `test` says which job that was
 (`scripts/ci/cut-off-jobs.mjs`, PAN-8304): in its log, as an error annotation and
 in the summary of the run, for example
-`test-e2e-shard (3/6): cut off after 20 minutes, 340 of 347 tests had passed, no
+`test-e2e-shard (3/6): cut off after 30 minutes, 340 of 347 tests had passed, no
 test had failed`. A job without a readable test total, such as `test-shard`, gets
 the sentence up to the minutes. The annotation of GitHub tells a limit from a
 newer push, so `test` says nothing about a job that a newer push cancelled. The

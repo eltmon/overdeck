@@ -628,6 +628,37 @@ The server decides it for all pages (`src/lib/overdeck/home-view.ts`, `GET` and 
   `helpSteps.ts`, and `troubleLine.ts` has the one line for what stops everything. The words there
   never name a command, and no raw error shows.
 
+**A trial of the first day** (PAN-8467): "Try the first day" starts a second server of the installed Overdeck that has
+everything a first start needs in one folder, `<OVERDECK_HOME>/trial/`:
+
+- **The folder:** `od/` (its `OVERDECK_HOME`), `home/` (its home folder), `cfg/`, `tmp/`, `bin/`, the log `trial.log` and
+  the mark `trial.json`. `src/lib/trial/identity.ts` is the one answer to "is this a trial": the variable
+  `OVERDECK_TRIAL`, the mark and both folders must agree.
+- **The environment** is a list of what goes in, never a copy (`src/lib/trial/environment.ts`). `PATH` has the folders of
+  the system only, and the programs that Overdeck installs or that can hold a conversation count only below the trial's
+  folder (`isHiddenFromTrial`), so a trial gets its own.
+- **The services:** a trial is a peer that serves its own home. `servesOwnHome()` in `boot-gates.ts` says which services
+  run there and not in another peer: the first sync, waiting messages, scheduled messages, sign-in resume and the
+  sweeps. No recurring schedule, Deacon, tracker, merge or update runs.
+- **Shared things of the computer:** `src/lib/trial/shared-things.ts` knows the sign-ins in the keyring and the refused
+  commands, and `routes/trial-guard.ts` the refused routes. CLIProxy has a port of its own, sound and the key proxy do
+  not start, and the cookies end in `_trial`, because cookies ignore the port.
+- **Start and end:** `services/trial-service.ts` starts the trial as a child with an IPC channel, which says when the
+  trial listens (`services/trial-self.ts` is the other side). When the channel closes, the trial ends itself. Then
+  `src/lib/trial/processes.ts` ends every process that carries the folder in its environment, also Herdr and tmux, which
+  outlive a server. After a crash the next start of the parent does the same.
+- **The routes:** `GET /api/trial` and `POST /api/trial/start|end|keep|delete` answer only the person on this computer.
+  In the trial itself the answer is `inside`. The server writes `data-trial` on `<html>` when there is a trial to follow,
+  so a page without one asks nothing.
+- **The pages:** `lib/trial.ts` has the entries and the state, `components/trial/TrialLine.tsx` the line in the trial
+  (`TrialWindow.tsx` puts it on a window without the frame of the dashboard), and `TrialEndedDialog.tsx` the question after the end. The desktop app shows the trial in a window with a session in memory
+  and without a preload (`apps/desktop/src/trial-window.ts`), which closes when the trial leads back.
+- **Delete** takes only a real folder with the mark and without a process, renames it to `trial-deleting-<time>` and then
+  removes it; the next start removes what is left of such a folder.
+- **Where:** `TRIAL_SYSTEMS` in `trial-service.ts` is Linux only until somebody has run a trial on Windows and macOS. A
+  container, a peer and a trial offer none. A browser test sets `OVERDECK_TRIAL_IN_PEER=1`
+  (`tests/pan-8467-trial.spec.ts`).
+
 **Home sheet** (PAN-6033, PAN-8034): the full Home is one page, `pages/HomePage.tsx`, with
 one order — heading and status line, composer, Get set up while a required check
 fails or no coding agent is installed (`useGetSetUpReport().showCard`, PAN-6202),
@@ -3127,7 +3158,8 @@ are empty. Only for `browser` may the program open a page on the screen of the s
 (`services/kept-start-service.ts`). It checks a waiting conversation every 5 s, and every 30 s once it has waited
 5 minutes for a person. The first delivery joins the kept messages in order with a blank line into one paste of at
 most 50 000 characters. A message that starts with `/` is never joined. The rest become ordinary queued messages. A
-launch that fails although nothing is missing is tried again after 5 s and 30 s; then the row is `failed`. A message
+launch that fails although nothing is missing is tried again after 5 s and 30 s; then the row is `failed`. A cause that
+another try cannot change, such as a missing part of Overdeck, makes it `failed` at once (PAN-8476). A message
 that arrives in the pause, or while the failing launch still runs, does not shorten the pause; **Try again** does. A peer
 dashboard starts only the conversations it created.
 
@@ -3156,7 +3188,20 @@ resumed a stopped start. A message that is left resumes the session by its own d
 
 **What the pages get.** Each waiting row of `GET /api/conversations` has `startWait`
 (`packages/contracts/src/start-wait.ts`): a state, one line, and at most one action for a person (`account`,
-`tool`, `sign-in`, `settings`, `retry`). `StartWaitNotice.tsx` renders it. The raw reason of a failed launch stays in `spawn_error`.
+`tool`, `sign-in`, `settings`, `retry`). `StartWaitNotice.tsx` renders it.
+
+**Why a start failed (PAN-8476).** `spawn_error` has what Overdeck saw and, after an empty line, what the tool wrote last
+in this launch: the last 20 lines, at most 2,000 characters, without secrets and without the path of the home folder.
+For Claude Code the first part already has its last five lines, so nothing follows.
+`explainStartFailure` (`src/lib/overdeck/start-failure.ts`) makes the line of `startWait` of it: one sentence that says why
+and what to do. It is computed from the row, so a restart of Overdeck changes nothing. **Show details** on the card shows
+the whole text. To add a known cause, add a row to `CAUSES` there.
+
+- Codex, the ACP agents and Prime Agent run behind a Node program of Overdeck, whose pane can close with it. Their
+  launcher sends stderr to `agents/<session>/launch-stderr.log`. Codex's own errors are in `appserver-events.jsonl`.
+- Every other tool draws its screen in the pane, so the last lines of the pane count. On Windows the pane of Pi and Kimi
+  Code closes with them, so there the details can have only what Overdeck saw.
+
 **Try again** is `POST /api/conversations/:name/resume`. To add a message, `POST` it to
 `/api/conversations/:name/scheduled-messages` with `forStart: true`. It answers 409 `already-started` when the start has begun
 to send, and the composer then uses the ordinary send. An agent's message to a waiting conversation gets a retryable 409.

@@ -78,11 +78,12 @@ const steps = (page: Page) => bar(page).getAttribute('data-out');
 
 /**
  * A project Home with a long project name, 14 agents, low-cost mode, sound on and the given signs.
- * `signs` is read on every request, so a test can end them.
+ * `signs` is read on every request, so a test can end them. With `clock`, a test can move the page's time.
  */
-async function openBar(browser: Browser, signs: Signs, { touch = false, theme = 'light' as 'light' | 'dark' } = {}) {
+async function openBar(browser: Browser, signs: Signs, { touch = false, theme = 'light' as 'light' | 'dark', clock = false } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: touch, locale: 'en-US' });
   const page = await context.newPage();
+  if (clock) await page.clock.install();
   // A seen incident: the Resume dialog does not open over the bar.
   await page.addInitScript((id) => localStorage.setItem('overdeck.restartRecovery.seenIncident', id), `reboot:${LOST_AT}`);
   await openSeededHome(page, dashboard.baseUrl, { theme, project: 'quiet', leftColumn: 'open' });
@@ -280,12 +281,13 @@ test('on a phone the health menu has the chips that the phone hides', async ({ b
 
 test('the bar takes its controls back when the signs end', async ({ browser }) => {
   const signs = { ...EVERY_SIGN };
-  const { context, page } = await openBar(browser, signs);
+  const { context, page } = await openBar(browser, signs, { clock: true });
   await resize(page, 640);
   await expect(page.getByTestId('topbar-quiet-controls')).toBeHidden();
 
   // The page asks again by itself: To approve and Resume in seconds, the network in a minute.
   Object.assign(signs, NO_SIGN);
+  await page.clock.fastForward('01:00');
   await expect(page.getByTestId('to-approve-indicator')).toHaveCount(0, { timeout: 30_000 });
   await expect(page.getByTestId('topbar-resume-offer')).toHaveCount(0, { timeout: 30_000 });
   await expect(page.getByTestId('network-status-chip')).toHaveCount(0, { timeout: 90_000 });

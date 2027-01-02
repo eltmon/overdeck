@@ -12,7 +12,8 @@
  *   running agy's own `agy login` (`--no-browser` on a headless host); `{ sessionName }` plus
  *   the terminal cookie. 409 when agy is not installed, 500 when its home cannot be made.
  * - `POST /api/settings/antigravity-auth/sign-out` → `agy logout`, then the status body.
- *   Sign-out is machine-wide: it signs out the operator's own agy too (D15).
+ *   Sign-out is machine-wide: it signs out the operator's own agy too (D15). So a trial of the first day
+ *   answers 409 to both and runs neither command (PAN-8467).
  * - `PUT /api/settings/antigravity-auth/mode { mode }` → saves the setting, then the status body.
  * - `GET /api/agents/:id/antigravity-credential` → the method and fallback the agent's last
  *   Antigravity launch resolved (`readAntigravityLaunchCredential`); 404 when none is
@@ -45,6 +46,7 @@ import { invalidateAntigravityServedModels } from '../../../lib/antigravity-serv
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { resolveHarnessBinary } from '../../../lib/harness-binary.js';
 import { jsonResponse } from '../http-helpers.js';
+import { trialSignInRefusal } from '../services/trial-sign-in.js';
 import { isHeadlessAuthHost, startAuthTerminal } from './codex-auth.js';
 import { httpHandler } from './http-handler.js';
 import { validateOrigin } from './origin-validation.js';
@@ -114,6 +116,8 @@ const postSignInRoute = HttpRouter.add(
     if (refused) return refused;
     const bin = yield* Effect.promise(() => resolveHarnessBinary('antigravity'));
     if (!bin) return jsonResponse({ error: NOT_INSTALLED }, { status: 409 });
+    const inTrial = yield* Effect.promise(() => trialSignInRefusal('agy', bin));
+    if (inTrial !== null) return jsonResponse({ error: inTrial }, { status: 409 });
     invalidateAntigravityServedModels();
     const command = yield* Effect.promise(() => agySignInCommand(bin, { headless: isHeadlessAuthHost() }).catch((error: unknown) => ({ error: errorText(error) })));
     if (typeof command !== 'string') return jsonResponse(command, { status: 500 });
@@ -130,6 +134,8 @@ const postSignOutRoute = HttpRouter.add(
     if (refused) return refused;
     const bin = yield* Effect.promise(() => resolveHarnessBinary('antigravity'));
     if (!bin) return jsonResponse({ error: NOT_INSTALLED }, { status: 409 });
+    const inTrial = yield* Effect.promise(() => trialSignInRefusal('agy', bin));
+    if (inTrial !== null) return jsonResponse({ error: inTrial }, { status: 409 });
     const signedOut = yield* Effect.promise(() => runAgyCommand(bin, ['logout'], AGY_LOGOUT_TIMEOUT_MS).then((r) => r.code === 0));
     invalidateAgySignInCache();
     invalidateAntigravityServedModels();

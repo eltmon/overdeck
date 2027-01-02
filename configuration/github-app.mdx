@@ -48,7 +48,7 @@ A **required** row has no other path in the code: without it something stops wor
 | Commit statuses | `statuses` | write | required | Overdeck reads the commit statuses of your CI tools and posts its own, which branch protection can require. |
 | Issues | `issues` | read | required | Overdeck reads your issues, their labels and whether they are closed. |
 | Checks | `checks` | write | optional | Overdeck also shows its verification result on the pull request; without it you see the result only in Overdeck. |
-| Issues | `issues` | write | optional | Overdeck can file follow-up issues and answer an issue you delegate from GitHub; any process that can read the App's token can then also change issues and their labels as the App's bot. |
+| Issues | `issues` | write | optional | Overdeck can file follow-up issues, answer an issue you delegate from GitHub and put 👀 and 👍 on your request; any process that can read the App's token can then also change issues and their labels as the App's bot. |
 | Actions | `actions` | read | optional | Overdeck reads the CI runs of a private repository as the App; without it, pan ci wait cannot say whether CI passed on its main branch. |
 | Workflows | `workflows` | write | optional | Agents can push commits that change files in .github/workflows, and Overdeck can merge a pull request whose workflow file main has changed too; without it an agent first merges main, or you merge on GitHub. |
 | Deployments | `deployments` | read | optional | Overdeck can follow your deployments when you use pan rollout. |

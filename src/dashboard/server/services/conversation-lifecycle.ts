@@ -48,7 +48,7 @@ import {
 import { repairStaleConversationRows } from './conversation-row-repair.js';
 import { pollAgentConversationRows } from './agent-row-lifecycle.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
-import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
+import { servesOwnHome } from '../../../lib/boot-gates.js';
 import { claudeProjectDir, sessionFilePath } from '../../../lib/runtimes/storage/claude-code.js';
 import { getHarnessBehavior } from '../../../lib/runtimes/behavior.js';
 import type { HarnessName } from '../../../lib/runtimes/types.js';
@@ -682,7 +682,7 @@ function scheduleNext(): void {
  * conversations. The primary is the one writer.
  */
 export function startConversationLifecycleService(): boolean {
-  if (isPeerDashboardProcess()) return false;
+  if (!servesOwnHome()) return false;
   console.log('[overdeck] ConversationLifecycleService started (10s poll)');
   scheduleNext();
   return true;

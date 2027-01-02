@@ -33,6 +33,7 @@ import { MANAGED_TOOLS, managedToolAsset } from './managed-tools/pins.js';
 import { isConnectionFailure } from './network/failure.js';
 import { setupOutputTracker } from './piped-run.js';
 import { DEFAULT_HERDR_SESSION_NAME, probeHerdrAvailability } from './terminal-backends/select.js';
+import { isTrialProcess } from './trial/identity.js';
 
 export const SETUP_INSTALL_TARGETS = ['tools', 'herdr', 'tmux', 'gh', 'socat', 'claude', 'codex', 'pi', 'opencode', 'agy'] as const;
 export type SetupInstallTarget = (typeof SETUP_INSTALL_TARGETS)[number];
@@ -286,8 +287,9 @@ export async function setupInstallMissing(target: SetupInstallTarget, managed: M
 
 /**
  * Whether a dashboard that starts may install tools unasked (PAN-6557 FR-7, PAN-8103 D-8). Only the
- * default home's own dashboard may: a test home, a workspace container, a peer dashboard or CI must
- * never install a binary on the host.
+ * default home's own dashboard may, and a trial of the first day, which installs into its own folder
+ * (PAN-8467): a test home, a workspace container, a peer dashboard or CI must never install a binary on
+ * the host.
  */
 export function automaticInstallAllowed(input: {
   session: string;
@@ -295,5 +297,6 @@ export function automaticInstallAllowed(input: {
   env: NodeJS.ProcessEnv;
 }): boolean {
   const { session, uid, env } = input;
-  return session === DEFAULT_HERDR_SESSION_NAME && uid !== 0 && !env.CI && !env.VITEST && !isPeerDashboardProcess(env);
+  const isDefaultHome = session === DEFAULT_HERDR_SESSION_NAME && !isPeerDashboardProcess(env);
+  return (isDefaultHome || isTrialProcess(env)) && uid !== 0 && !env.CI && !env.VITEST;
 }

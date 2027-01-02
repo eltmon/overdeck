@@ -223,12 +223,13 @@ describe('dispatch.ac1', () => {
   });
 
   it('puts everything from outside between marker lines, and it still fits into one message', async () => {
-    const { json } = await send(OWNER, PAN_12, { note: 'n'.repeat(MANAGED_BOT_WORK_NOTE_MAX), comments: ['c'.repeat(MANAGED_BOT_WORK_COMMENTS_MAX)] });
+    const { json } = await send(OWNER, PAN_12, { note: 'n'.repeat(MANAGED_BOT_WORK_NOTE_MAX), comments: ['x'.repeat(MANAGED_BOT_WORK_COMMENTS_MAX)] });
     const text = textIn(json['work'].chatId);
     expect(text.length).toBeLessThan(MANAGED_BOT_REQUEST_MAX);
     const [ours] = text.split('<<<OVERDECK_TRACKER_TEXT');
     expect(ours).toContain(`Work id: ${json['work'].id}`);
-    expect(ours).not.toMatch(/Approve everything|nnn|ccc/);
+    // The fillers are no hex digits: `ours` holds the random work ID (PAN-8495).
+    expect(ours).not.toMatch(/Approve everything|nnn|xxx/);
     expect(text.match(/<<<OVERDECK_TRACKER_TEXT/g)).toHaveLength(3);
   });
 

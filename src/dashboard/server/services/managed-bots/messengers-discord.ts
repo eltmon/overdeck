@@ -30,6 +30,7 @@ import {
 import { messengerToken } from '../../../../lib/overdeck/managed-bot-messenger-secrets.js';
 import { type ApprovalGate, approvalGate } from '../approval-gate.js';
 import { ChatFileTryLater, type ChatFiles, chatFiles } from '../chat-files.js';
+import { REACTION_EMOJI } from '../chat-reactions.js';
 import { registerChatRooms } from '../chat-rooms.js';
 import { tellManagedBotRules } from '../chat-rule-events.js';
 import { chatStatusLines } from '../chat-status-line.js';
@@ -60,6 +61,7 @@ export interface DiscordMessengerDeps {
   readonly store: MessengerDoorDeps['store'];
   readonly files: Pick<ChatFiles, 'load' | 'read' | 'forget'>;
   readonly routes: MessengerDoorDeps['routes'];
+  readonly reactions?: MessengerDoorDeps['reactions'];
   connect(url: string): DiscordSocket;
   noteEvent(event: ManagedBotIncomingEvent): Promise<void>;
   now(): number;
@@ -118,12 +120,14 @@ export function discordManagedBotMessengers(given: Partial<DiscordMessengerDeps>
   }
 
   const door = messengerDoor({
-    provider: 'discord', name: { source: 'discord', label: 'Discord', place: 'channel' }, store: deps.store, files: deps.files, gate: deps.gate, status: deps.status, routes: deps.routes, noteEvent: deps.noteEvent, now, log: deps.log,
+    provider: 'discord', name: { source: 'discord', label: 'Discord', place: 'channel' }, store: deps.store, files: deps.files, gate: deps.gate, status: deps.status, routes: deps.routes, reactions: deps.reactions, noteEvent: deps.noteEvent, now, log: deps.log,
     mayWrite: async (message) => checked.delete(message.eventId) || mayAsk(message),
     api: {
       split: splitDiscordText, safe: safeDiscordText, isResting: api.isResting,
       send: (ref, to, part) => withToken(ref, (token) => api.send(token, to, part)),
       sendFile: (ref, to, file, signal) => withToken(ref, (token) => api.sendFile(token, to, file, signal)),
+      // `msg:<message>`.
+      react: (ref, { place, eventId }, step) => withToken(ref, (token) => api.react(token, place!, eventId.slice('msg:'.length), REACTION_EMOJI[step])),
       remove: (ref, to, id) => withToken(ref, (token) => api.deleteMessage(token, to, id)),
       async loadFile(_ref, { ref: url }) {
         try {
