@@ -4,17 +4,17 @@
     "created": "2027-01-02T06:42:51Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8521: Mac smoke test fails on a slow runner: the tool check runs six times after the start and falls into the idle window",
-    "updated": "2027-01-02T06:55:47.959Z"
+    "updated": "2027-01-02T06:56:30.010Z"
   },
   "plan": {
     "id": "pan-8521",
     "title": "Mac smoke test fails on a slow runner: the tool check runs six times after the start and falls into the idle window",
-    "status": "proposed",
+    "status": "running",
     "uid": "81155177-c5a0-4c3f-b099-db4a1965e9f0",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-02T06:42:51Z",
-    "updated": "2027-01-02T06:55:47.959Z",
+    "updated": "2027-01-02T06:56:30.010Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8521",
@@ -340,5 +340,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
