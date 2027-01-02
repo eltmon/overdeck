@@ -19,6 +19,7 @@ reachable from outside, and overdeck.ai sees nothing of it.
 - Discord gets no privileged intent. So Overdeck reads the words only of direct messages and of messages that mention the bot. Everybody else's words stay unread, also in a thread.
 - Messages that Discord cannot replay after a long break are not fetched later. Nobody counts them.
 - Telegram cannot be asked whether a post arrived, and Overdeck does not look in Discord either. A post without an answer stays `unknown` and is not sent again.
+- A message for a bot gets 👀 when Overdeck has it, and 👍 when the turn of the bot runs. Discord needs the right to add reactions for it. [One table](../CONNECT-SERVICE.md#-and--on-a-message-pan-8485) says what each service shows.
 - There are no buttons, no edited lines and no slash commands in either service. Anonymous admins and channels cannot ask, because they name no person.
 - **Unverified live:** Telegram and Discord were fakes in the tests, with the bodies that their documentation shows. No message was sent to either service, and no real bot, group or server took part.
 

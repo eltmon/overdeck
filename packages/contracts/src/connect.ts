@@ -128,7 +128,7 @@ export type IntegrationChatCall =
   }
   | { readonly op: "update"; readonly postId: string; readonly space: string; readonly message: IntegrationChatMessage }
   | { readonly op: "people"; readonly space: string; readonly page: string | null }
-  /** PAN-8485: 👀 (`seen`) or 👍 (`started`) on a message of a person. A Worker from before it closes nothing and answers nothing. */
+  /** PAN-8485: 👀 (`seen`) or 👍 (`started`) on a message of a person. A Worker from before PAN-8485 gives no answer, and the connection stays open. */
   | { readonly op: "react"; readonly space: string; readonly message: string; readonly mark: "seen" | "started" }
   | { readonly op: "spaces" }
   | { readonly op: "direct"; readonly person: string }
