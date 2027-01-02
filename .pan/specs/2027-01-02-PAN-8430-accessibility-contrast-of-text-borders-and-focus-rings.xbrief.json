@@ -1,0 +1,686 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T08:44:28Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8430: Accessibility: contrast of text, borders and focus rings",
+    "updated": "2027-01-02T08:50:47.171Z"
+  },
+  "plan": {
+    "id": "pan-8430",
+    "title": "Accessibility: contrast of text, borders and focus rings",
+    "status": "proposed",
+    "uid": "6e4bf515-98a6-4e44-a169-08b8e69d62e3",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-02T08:44:28Z",
+    "updated": "2027-01-02T08:50:47.171Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8430",
+        "label": "PAN-8430",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "accessibility",
+      "frontend",
+      "themes"
+    ],
+    "narratives": {
+      "Problem": "Small text, the borders of fields and some focus rings are too faint in all eight themes, and a few elements show no focus at all.",
+      "Proposal": "Change the text tokens of Ledger and Broadsheet, map the text utilities to text shades, give fields their own border token and one focus rule, and prove it with a browser test on every desktop page.",
+      "NonGoals": "- Borders of cards, rows, outline buttons and dialogs, and buttons that open a list, do not get stronger.\n- Colors of a user's own color theme are not checked or corrected (`lib/uiTokenStyles.ts` stays).\n- The code colors of Shiki and Monaco, the text in a terminal and the Excalidraw canvas do not change.\n- An element with `tabIndex={-1}` that only code focuses, such as a heading after a page change, gets no ring.\n- God View keeps its own dark palette; only its faint text and its focus rings change.\n- The token values of Blueprint, Graphite, Iris, Kelp, Kiln and Rosewood stay; they only gain `--field-border` and three `--chrome-*` tokens. Text with a signal utility does take the existing text shade there.\n- Disabled controls are not measured.\n- Names of controls (#8428), rows that hold buttons (#8429), text size (#8433), forced colors and motion (#8434) and the sizes on the phone (#8435) belong to their own issues.\n- No setting or flag turns the new colors off.\n- No row is added to `scripts/a11y-baseline.txt`, and no size or lint allowance is raised.\n- The browser test opens one menu and no dialog; in other open menus and dialogs the unit test proves the tokens."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Text utilities such as text-success read the text shade of a signal color; the component classes stay.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Ledger and Broadsheet get a darker red, a slightly darker blue in dark mode and a lighter dark-mode ring.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Fields get their own border token, and --input and --border stay.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "One rule in index.css covers all fields; frames use the class field-frame.",
+        "rationale": "PRD D-4 and D-5"
+      },
+      {
+        "summary": "The browser test measures all 16 looks on every desktop page.",
+        "rationale": "PRD D-6, with a fallback in WI-5 if CI needs more than 90 s"
+      },
+      {
+        "summary": "The faint text and focus rings of God View are repaired too.",
+        "rationale": "The issue asks for all text and every focus, and God View is a desktop page; it needs two values and one rule."
+      },
+      {
+        "summary": "An icon that gets its color from a text utility takes the text shade too.",
+        "rationale": "PRD D-1: the utility cannot tell an icon from a word, and the text shade is the stronger one."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The colors live in shared tokens, one shared rule and one shared browser test that allows no fault, so a part alone would leave that test red. Most files get a mechanical change of one color name.",
+      "expectedBehaviors": [
+        {
+          "id": "text-readable",
+          "expected": "Every text has 4.5:1 with what is behind it, also under the pointer, in all eight themes, light and dark.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Text has 4.5:1, also under the pointer; borders of fields and focus rings have 3:1, in all eight themes, light and dark."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "text-places",
+            "criterion": "text-places.ac1"
+          }
+        },
+        {
+          "id": "field-borders-visible",
+          "expected": "The border of every field, list and text box has 3:1 in all eight themes, light and dark.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Text has 4.5:1, also under the pointer; borders of fields and focus rings have 3:1, in all eight themes, light and dark."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "field-borders",
+            "criterion": "field-borders.ac1"
+          }
+        },
+        {
+          "id": "focus-rings-strong",
+          "expected": "Every focus ring has 3:1, also the one of New and its arrow, in all eight themes, light and dark.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Text has 4.5:1, also under the pointer; borders of fields and focus rings have 3:1, in all eight themes, light and dark."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "focus-rings",
+            "criterion": "focus-rings.ac1"
+          }
+        },
+        {
+          "id": "focus-always-shown",
+          "expected": "Every element that takes the focus shows it, also on the Context page and in the field at the foot of an issue.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Every element that takes the focus shows it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "focus-rings",
+            "criterion": "focus-rings.ac3"
+          }
+        },
+        {
+          "id": "contrast-rows-gone",
+          "expected": "The list of known accessibility problems has no contrast row left.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`scripts/a11y-baseline.txt`: all rows `color-contrast@...`."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "text-places",
+            "criterion": "text-places.ac5"
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-02-PAN-8430-accessibility-contrast-of-text-borders-and-focus-rings.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "text-tokens",
+        "title": "Readable text colors in every theme",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T08:44:28Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8430",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/index.css",
+            "src/dashboard/frontend/src/themes/blueprint.css",
+            "src/dashboard/frontend/src/themes/studio.css",
+            "src/dashboard/frontend/tailwind.config.js",
+            "src/dashboard/frontend/src/__tests__/state-tokens-contrast.test.ts",
+            "src/dashboard/frontend/tests/pan-7134-theme-parity.spec.ts",
+            "src/dashboard/frontend/tests/pan-7134-blueprint.spec.ts",
+            "docs/design/pan-7134/look-baseline.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/__tests__/state-tokens-contrast.test.ts src/__tests__/index-css-theme-scopes.test.ts src/__tests__/overlay-tokens.test.ts src/hooks/__tests__/useColorTheme.test.ts",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7134-theme-parity.spec.ts tests/pan-7134-blueprint.spec.ts"
+          ],
+          "expected_outputs": [
+            "state-tokens-contrast.test.ts runs its text checks for ledger and broadsheet too and succeeds",
+            "the two pan-7134 specs succeed with the newly recorded look-baseline.json"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "text-places",
+            "field-borders",
+            "focus-rings"
+          ],
+          "parallelSafeReason": "It is the first item; nothing else starts before it is done."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8430.md: change the Ledger and Broadsheet text tokens in every copy, map the text utilities to text shades, and update the tests that hold the old look."
+        },
+        "items": [
+          {
+            "id": "text-tokens.ac1",
+            "title": "Given Ledger or Broadsheet, light or dark, when the unit test lays every text token over background, card, nav, muted, accent and overlay, plain and on its 8% tint, then it returns at least 4.5:1 for each pair",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "text-tokens.ac2",
+            "title": "Given the built CSS, `.text-success`, `.hover\\:text-destructive:hover` and `.group-hover\\:text-primary` resolve to the text shade, while `.bg-success` and `.text-primary-foreground` keep their token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "text-tokens.ac3",
+            "title": "Given Blueprint light, a `text-primary`, `text-success` or `text-destructive` element inside `.chrome-control` on the navy bar shows the header's color with at least 4.5:1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "text-tokens.ac4",
+            "title": "A solid `bg-destructive text-destructive-foreground` button, and the same for success, warning and info, shows its ink with at least 4.5:1 in Ledger and Broadsheet, light and dark",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "text-tokens.ac5",
+            "title": "Given an empty field without a class for its hint text, the hint text renders in `--muted-foreground` at full opacity",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "text-places",
+        "title": "Places that name a color themselves, and the browser test for text",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T08:44:28Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8430",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/pan-7134/look-baseline.json",
+            "scripts/a11y-baseline.txt",
+            "src/dashboard/frontend/src/components/Agents/FleetAgentsView.tsx",
+            "src/dashboard/frontend/src/components/AwaitingInputIndicator.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ActivityView/AgentSection.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ActivityView/index.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationTerminal.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/FeatureMetadata/TranscriptUpload.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/FolderPicker.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/GeneralSection.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectSettingsDisclosure.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/SessionView/IssueHeader.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/SessionView/ReviewSummary.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/SessionView/TestRemovalWaiverControl.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/SessionView/VerificationGatesPanel.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/SessionView/__tests__/VerificationGatesPanel.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneB.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/ContainerSection.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/CostsTab.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/DiscussionsTab.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/PrDiffTab.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectCiChip.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectDeployChip.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/conversation-thread.module.css",
+            "src/dashboard/frontend/src/components/CostBreakdownModal.tsx",
+            "src/dashboard/frontend/src/components/DeaconActivityView.tsx",
+            "src/dashboard/frontend/src/components/DiffCompareBar.tsx",
+            "src/dashboard/frontend/src/components/DiffPanel.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/confluence.css",
+            "src/dashboard/frontend/src/components/GodView/theme.css",
+            "src/dashboard/frontend/src/components/MetricsSummaryRow.tsx",
+            "src/dashboard/frontend/src/components/Settings/SavedVoicesTab.tsx",
+            "src/dashboard/frontend/src/components/Settings/TtsSystemVoicePicker.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/ApprovalDialog.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/anywhereDialog.module.css",
+            "src/dashboard/frontend/src/components/Settings/primitives/SettingsSidebarNav.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/CrewRow.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/TieredExecutionSection.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/CrewStage.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/HappenedFeed.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/shipTab.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/AgentBrowserCursor.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserAgentBadge.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDeviceToolbar.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserHistoryDialog.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/MarkupEditor.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/NoteDictation.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/NoteEditor.module.css",
+            "src/dashboard/frontend/src/components/Stage/stage.module.css",
+            "src/dashboard/frontend/src/components/TasksPanel.tsx",
+            "src/dashboard/frontend/src/components/autopreso/AutoPresoControls.tsx",
+            "src/dashboard/frontend/src/components/chat/ContextWindowMeter.module.css",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPlaceholders.tsx",
+            "src/dashboard/frontend/src/components/chat/EditFromHereDialog.module.css",
+            "src/dashboard/frontend/src/components/chat/HeldHandoffView.tsx",
+            "src/dashboard/frontend/src/components/chat/TriggerMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/conversationMachineState.test.ts",
+            "src/dashboard/frontend/src/components/chat/conversationMachineState.ts",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeader.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/CommandResultRow.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/PaneChoiceCard.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/__tests__/backgroundTaskOutput.test.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.tsx",
+            "src/dashboard/frontend/src/components/explorer/edit/editDialog.module.css",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelNeedsYouCards.tsx",
+            "src/dashboard/frontend/src/components/issue-view/AgentStepRow.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsageAlertCard.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/UsageLimitMark.tsx",
+            "src/dashboard/frontend/src/components/resources/ForecastBar.tsx",
+            "src/dashboard/frontend/src/components/resources/HostProcessesSection.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoomTopbar.tsx",
+            "src/dashboard/frontend/src/components/resources/SpawnGateVital.tsx",
+            "src/dashboard/frontend/src/components/resources/StackCard.tsx",
+            "src/dashboard/frontend/src/components/shared/ModalForm.module.css",
+            "src/dashboard/frontend/src/index.css",
+            "src/dashboard/frontend/tests/fixtures/desktop-pages.ts",
+            "src/dashboard/frontend/tests/pan-7134-blueprint.spec.ts",
+            "src/dashboard/frontend/tests/pan-8430-contrast.spec.ts",
+            "src/dashboard/frontend/tests/pan-8432-structure.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/ProjectCiChip.test.tsx src/components/CommandDeck/__tests__/ProjectDeployChip.test.tsx src/components/CommandDeck/SessionView/__tests__/VerificationGatesPanel.test.tsx src/components/chat/__tests__/conversationMachineState.test.ts src/components/chat/messagesTimeline/__tests__/backgroundTaskOutput.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8430-contrast.spec.ts tests/pan-8432-structure.spec.ts tests/pan-7134-blueprint.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7927-axe.spec.ts"
+          ],
+          "expected_outputs": [
+            "the text test of pan-8430-contrast.spec.ts reports no place on any desktop page",
+            "pan-7927-axe.spec.ts succeeds without a color-contrast row"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4"
+          ],
+          "parallelSafeReason": "It runs after text-tokens and blocks the later items, so no other item edits its files at the same time."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8430.md: point every own text color at its text shade, repair the faded words, and add the browser test that measures text on every desktop page."
+        },
+        "items": [
+          {
+            "id": "text-places.ac1",
+            "title": "Given any desktop page in any of the 16 looks, when the browser test measures its text at rest and the hint text of empty fields, then it returns no text below 4.5:1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "text-places.ac2",
+            "title": "Given the same pages with the pointer forced over links, buttons, fields, tabs and rows, the browser test returns no text below 4.5:1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "text-places.ac3",
+            "title": "The browser test shows at least 4.5:1 in all 16 looks for the time under a message, the separator beside it and the model name of a session row, each drawn in `--muted-foreground`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "text-places.ac4",
+            "title": "When a page holds a faint text, a faint hint text in a field or a text that gets faint under the pointer, the browser test fails and prints the page, the look, the ratio and the element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "text-places.ac5",
+            "title": "`scripts/a11y-baseline.txt` contains no row with `color-contrast`, and `pan-7927-axe.spec.ts` still refuses a new one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "field-borders",
+        "title": "Visible borders of fields",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T08:44:28Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8430",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/index.css",
+            "src/dashboard/frontend/src/themes/blueprint.css",
+            "src/dashboard/frontend/src/themes/studio.css",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/Stage/HomePane/homeMessageBox.module.css",
+            "src/dashboard/frontend/src/components/Stage/stage.module.css",
+            "src/dashboard/frontend/src/components/backlog/list/issueTable.module.css",
+            "src/dashboard/frontend/src/components/newConversation/NewConversationDialog.module.css",
+            "src/dashboard/frontend/src/components/CommandPalette.module.css",
+            "src/dashboard/frontend/src/components/home/simple/ChangeBox.tsx",
+            "src/dashboard/frontend/src/components/xbrief/document/dashboard-theme.css",
+            "src/dashboard/frontend/src/components/workspace/new/SmartWorkspaceField.tsx",
+            "src/dashboard/frontend/src/components/explorer/search/QuickOpen.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserBar.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserNewTab.tsx",
+            "src/dashboard/frontend/src/__tests__/state-tokens-contrast.test.ts",
+            "src/dashboard/frontend/tests/pan-8430-contrast.spec.ts",
+            "src/dashboard/frontend/tests/pan-7942-phone-themes.spec.ts",
+            "docs/design/pan-7134/look-baseline.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/__tests__/state-tokens-contrast.test.ts src/__tests__/index-css-theme-scopes.test.ts",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8430-contrast.spec.ts tests/pan-7942-phone-themes.spec.ts"
+          ],
+          "expected_outputs": [
+            "state-tokens-contrast.test.ts checks --field-border in all 16 looks and succeeds",
+            "the field tests on the desktop and on the phone report no field"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8430.md: add the token --field-border to every theme, let one rule give it to every field, and name it on the frames around fields."
+        },
+        "items": [
+          {
+            "id": "field-borders.ac1",
+            "title": "Given any desktop page in any of the 16 looks, when the browser test measures each input, select, textarea and message box, then the border of the field or of its frame returns at least 3:1 with what is around it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "field-borders.ac2",
+            "title": "Given the phone screens in any of the 16 looks, the phone test returns no field with a border below 3:1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "field-borders.ac3",
+            "title": "Given a field with an error class such as `border-destructive`, it still renders the error color and not `--field-border`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "field-borders.ac4",
+            "title": "The change preserves the values of `--border`, `--input` and `--border-overlay` in all themes, so that a card, an outline button and a dialog frame shows its old border",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "field-borders.ac5",
+            "title": "When a page holds a field with a border below 3:1, the browser test fails and prints the page, the look, the ratio and the field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "focus-rings",
+        "title": "Every focus is visible",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T08:44:28Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8430",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/index.css",
+            "src/dashboard/frontend/tailwind.config.js",
+            "src/dashboard/frontend/src/components/frame/newConversationButton.module.css",
+            "src/dashboard/frontend/src/components/context/ContextPage.css",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/Stage/HomePane/Launcher.tsx",
+            "src/dashboard/frontend/src/components/explorer/search/QuickOpen.tsx",
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoom.tsx",
+            "src/dashboard/frontend/src/components/resources/CoreServicesSection.tsx",
+            "src/dashboard/frontend/src/components/resources/HostProcessesSection.tsx",
+            "src/dashboard/frontend/src/components/resources/history/HistoryChart.tsx",
+            "src/dashboard/frontend/src/components/home/HomeComposerProjectChip.tsx",
+            "src/dashboard/frontend/src/components/flywheel/NeedsYouPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/OpenRouterPage.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/confluence.css",
+            "src/dashboard/frontend/src/components/frame/columnDividers.tsx",
+            "src/dashboard/frontend/src/components/Agents/panel-layout-storage.ts",
+            "src/dashboard/frontend/tests/pan-8430-contrast.spec.ts",
+            "docs/design/pan-7134/look-baseline.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8430-contrast.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7134-theme-parity.spec.ts tests/pan-8431-keyboard.spec.ts"
+          ],
+          "expected_outputs": [
+            "the focus test of pan-8430-contrast.spec.ts reports no element on any desktop page",
+            "pan-8431-keyboard.spec.ts succeeds"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8430.md: give fields, frames, the New button, menu rows and the listed controls a focus ring that stands out in every look."
+        },
+        "items": [
+          {
+            "id": "focus-rings.ac1",
+            "title": "Given any desktop page in any of the 16 looks, when the browser test focuses one element of each kind after a Tab press, then the ring of the element or of its frame returns at least 3:1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "focus-rings.ac2",
+            "title": "Given the focus on `New` or on its arrow, a ring inside the button shows in the color of the button's text in all 16 looks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "focus-rings.ac3",
+            "title": "Given the focus on `Edit source` or a source on `/context`, and given the focus in the field at the foot of an issue that can merge, a 2 px ring shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "focus-rings.ac4",
+            "title": "Given the menu of a card on the Board opened with the keyboard, the focused row shows a ring of at least 3:1 and not only a tint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "focus-rings.ac5",
+            "title": "When a page holds an element that takes the focus and shows nothing, the browser test fails and prints the page, the look and the element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "contrast-docs",
+        "title": "Documentation of contrast, fields and focus",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T08:44:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8430",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ACCESSIBILITY.md",
+            "docs/audits/pan-7927-accessibility.md",
+            "features/accessibility.mdx",
+            "design/style-guide/STYLE-GUIDE.md",
+            "sync-sources/dev-skills/pan-style-guide/SKILL.md",
+            "docs/design/pan-7134/comparison.md",
+            "changelog.d/pan-8430.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs finishes without an error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8430.md: describe the new test, the tokens and the class, mark the five findings as repaired, and write the changelog entry."
+        },
+        "items": [
+          {
+            "id": "contrast-docs.ac1",
+            "title": "`docs/ACCESSIBILITY.md` shows what `pan-8430-contrast.spec.ts` measures on which pages, what it refuses, its seconds in CI, and when to use `--field-border` and `field-frame`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contrast-docs.ac2",
+            "title": "The report shows A11Y-05, A11Y-11, A11Y-16, A11Y-17 and A11Y-18 with **Repaired.** and the old text after *Before:*, and its counts of open findings match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contrast-docs.ac3",
+            "title": "`features/accessibility.mdx` contains no row for #8430 under `What does not work yet`, and its `What works` part names readable text, field borders and focus rings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contrast-docs.ac4",
+            "title": "The token table of the style guide shows the new values, and neither the guide nor the `pan-style-guide` skill shows a recipe with `ring-ring/24`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "text-tokens",
+        "to": "text-places",
+        "type": "blocks"
+      },
+      {
+        "from": "text-places",
+        "to": "field-borders",
+        "type": "blocks"
+      },
+      {
+        "from": "field-borders",
+        "to": "focus-rings",
+        "type": "blocks"
+      },
+      {
+        "from": "focus-rings",
+        "to": "contrast-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
