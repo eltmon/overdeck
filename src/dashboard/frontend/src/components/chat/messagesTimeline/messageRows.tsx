@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, ClipboardList, GitBranchPlus, Loader2, Pencil, Split } from 'lucide-react';
 import { toast } from 'sonner';
 import { isReviewerContextMessage, isSummaryForkMessage, parseSlashCommandMessage, splitContextEnvelope } from '@overdeck/contracts';
@@ -24,6 +24,19 @@ import { useChannelMediaSrc } from '../../../lib/useChannelMediaSrc';
 import { useConnectionPhase } from '../../../lib/connectionState';
 import { heldMessageLine } from '../../../lib/heldMessages';
 import { flywheelTickNote, stripFlywheelTickLines } from '../../../lib/flywheelTickLine';
+
+/** PAN-8450: the line under a waiting message can take two lines and "Sending…" one, so a bubble that waited keeps its height. */
+function useHeightKeptAfterWaiting(waiting: boolean) {
+  const bubbleRef = useRef<HTMLDivElement>(null);
+  const waitedHeight = useRef(0);
+  useLayoutEffect(() => {
+    const bubble = bubbleRef.current;
+    if (!bubble) return;
+    if (waiting) waitedHeight.current = bubble.getBoundingClientRect().height;
+    else if (waitedHeight.current) bubble.style.minHeight = `${waitedHeight.current}px`;
+  });
+  return bubbleRef;
+}
 
 /** PAN-4642 WI-8: wraps a citable row body, painting pending-citation highlights.
  *  A separate component (not a conditional hook call) keeps the hook unconditional. */
@@ -104,6 +117,7 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
   // SendNowButton, because the button unmounts when the phase leaves 'live'
   // and a reconnect would otherwise forget a still-in-flight request.
   const [sendNowRunning, setSendNowRunning] = useState(false);
+  const bubbleRef = useHeightKeptAfterWaiting(message.deliveryState === 'held-offline' && connectionPhase !== 'live');
   const slashCommand = parseSlashCommandMessage(message.text);
   if (slashCommand) {
     return <SlashCommandDivider command={slashCommand.command} createdAt={message.createdAt} />;
@@ -188,6 +202,7 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
   return (
     <div className={`${styles.userMessageRow} group/msg`} data-message-id={message.id}>
       <div
+        ref={bubbleRef}
         className={styles.userMessageBubble}
         style={isPending && !message.received && !waitingLine ? { opacity: 0.6 } : undefined}
         title={isPending && !waitingLine ? 'Pending — waiting for agent to process' : undefined}

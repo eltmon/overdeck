@@ -1210,6 +1210,32 @@ describe('MessagesTimeline — pin on container resize (PAN-6670)', () => {
     expect(container.scrollTop).toBe(2000);
   });
 
+  it('does not scroll to the end while a held message goes out, until the transcript has something new (PAN-8450)', () => {
+    const held = { id: 'held', text: 'held ping', kind: 'prompt' as const, createdAt: '2027-01-01T10:00:00.000Z', clientMessageId: 'c1', heldOffline: true };
+    const sent: ChatMessage = { ...makeMessage('optimistic-c1', 'user', 90_000), clientMessageId: 'c1', deliveryState: 'pending', sendPhase: 'queued' };
+    useConnectionState.setState({ serverReachable: false, streamLive: false, restarting: true });
+    try {
+      const { rerender } = render(<MessagesTimeline messages={page(0, 4)} workLog={[]} streaming={false} failedMessages={[held]} />);
+      const container = screen.getByTestId('messages-timeline-scroll');
+      Object.defineProperty(container, 'scrollHeight', { configurable: true, value: 2000 });
+      Object.defineProperty(container, 'clientHeight', { configurable: true, value: 400 });
+      const pinObserver = findPinObserver(container);
+      const resize = () => act(() => { pinObserver.callback([], pinObserver as unknown as ResizeObserver); });
+      container.scrollTop = 1600;
+
+      act(() => { useConnectionState.setState({ serverReachable: true, streamLive: true, restarting: false }); });
+      rerender(<MessagesTimeline messages={[...page(0, 4), sent]} workLog={[]} streaming failedMessages={[]} />);
+      resize();
+      expect(container.scrollTop).toBe(1600);
+
+      rerender(<MessagesTimeline messages={[...page(0, 5), sent]} workLog={[]} streaming failedMessages={[]} />);
+      resize();
+      expect(container.scrollTop).toBe(2000);
+    } finally {
+      useConnectionState.setState({ serverReachable: true, streamLive: false, restarting: false });
+    }
+  });
+
   it('leaves an unpinned transcript where it is when the scroll container resizes', () => {
     render(<MessagesTimeline messages={page(0, 4)} workLog={[]} streaming={false} />);
     const container = screen.getByTestId('messages-timeline-scroll');

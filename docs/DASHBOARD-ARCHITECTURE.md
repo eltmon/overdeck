@@ -3359,6 +3359,11 @@ stops and starts a server and compares every position.
   normal user bubble (`lib/heldMessages.ts`, PAN-8450): after every other entry,
   in the order the messages were written, under the id of the bubble it becomes
   (`optimistic-<clientMessageId>`), so it stays where it is when it goes out.
+  The same row alone is not enough in a long conversation: from the moment the
+  server is back until the transcript has something new, a timeline that is
+  pinned to the end keeps the row's place on screen instead of scrolling for the
+  "Working…" row (`messagesTimeline/heldHandover.ts`), and a bubble whose
+  waiting line took two lines keeps its height.
   Under the text it says "Goes out when Overdeck is back, in a few seconds"
   (`restarting`) or "Goes out when the connection is back" (every other phase but
   `live`, where it reads "Sending…" while it waits its turn). **Cancel** is its

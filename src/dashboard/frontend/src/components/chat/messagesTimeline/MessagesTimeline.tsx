@@ -47,6 +47,7 @@ import { TimelineRowRenderer } from './TimelineRowRenderer';
 import { forkAnchorsFor } from './forkAnchors';
 import { useTimelineJump } from './useTimelineJump';
 import { useTranscriptReturn } from './useTranscriptReturn';
+import { useHeldHandover } from './heldHandover';
 import { createVisibleRange, measureVisibleRange } from '../messageBars/visibleRange';
 import { MessageBars } from '../messageBars/MessageBars';
 import { useBarJump } from '../messageBars/useBarJump';
@@ -302,6 +303,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     return () => ro.disconnect();
   }, []);
 
+  // PAN-8450: a held message that goes out keeps its place.
+  const handover = useHeldHandover(scrollContainerRef, isPinnedToBottomRef, failedMessages, messages, workLog);
+
   // Auto-scroll when inner content grows (e.g. AI streaming text into existing row)
   // This fires on every height change, complementing the row-count-based effect below.
   useLayoutEffect(() => {
@@ -311,15 +315,16 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     // PAN-6670: also watch the scroll container. A taller composer shrinks it without
     // changing the content height or firing a scroll event.
     const ro = new ResizeObserver(() => {
-      if (isPinnedToBottomRef.current && scrollContainerRef.current) {
+      if (isPinnedToBottomRef.current && scrollContainerRef.current && !handover.isHolding()) {
         scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
       }
+      handover.settle(scrollContainerRef.current, isPinnedToBottomRef.current);
       visibleRange.refresh();
     });
     ro.observe(inner);
     if (container) ro.observe(container);
     return () => ro.disconnect();
-  }, [visibleRange]);
+  }, [visibleRange, handover]);
 
   // PAN-4558: keep the visible content still when older rows are prepended.
   // The anchor records the first row and the scroll geometry after every
@@ -342,9 +347,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // Auto-scroll to bottom when row count changes (new message added)
   useEffect(() => {
     const el = scrollContainerRef.current;
-    if (!el || !isPinnedToBottomRef.current) return;
+    if (!el || !isPinnedToBottomRef.current || handover.isHolding()) return;
     el.scrollTop = el.scrollHeight;
-  }, [rows.length, streaming]);
+  }, [rows.length, streaming, handover]);
 
   // Reset scroll pinning when switching conversations. The component is reused
   // across reviewer switches (parent does not remount it), so without this the
@@ -398,6 +403,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     const el = scrollContainerRef.current;
     if (!el) return;
     visibleRange.refresh();
+    // While it holds, only the reader's own scroll moves the place to keep.
+    if (!handover.isHolding() || userScrollIntentRef.current) handover.settle(el, false);
     if (prependAnchorRef.current) {
       prependAnchorRef.current.scrollTop = el.scrollTop;
       prependAnchorRef.current.scrollHeight = el.scrollHeight;
@@ -418,7 +425,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       isPinnedToBottomRef.current = false;
       setShowScrollToBottom(true);
     }
-  }, [history?.hasOlder, history?.loadingOlder, onLoadOlder, visibleRange]);
+  }, [history?.hasOlder, history?.loadingOlder, onLoadOlder, visibleRange, handover]);
 
   const searchMatches = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase();
