@@ -118,40 +118,30 @@ relays. Overdeck publishes the `/hooks` path on port 8443. If you turn on Public
 [Public MCP for hosted bots](/configuration/mcp#public-mcp-for-hosted-bots)), it adds
 `/mcp`, `/.well-known` and `/oauth` on the same port.
 
+**Open the address.** Press **Open to the internet** in Settings → Anywhere → Triggers. Overdeck asks you first and names
+the address, then publishes `/hooks` with Tailscale. A new address can take some minutes to answer. **Close** in the same
+place ends it, and leaves the paths of Public MCP alone. You can open and close it only in a browser on this machine.
+
 **Prerequisites:**
 
-1. Tailscale is installed on this machine and signed in to your tailnet.
+1. Tailscale is installed on this machine, signed in to your tailnet, and lets your user change what it serves.
+   [Set up Tailscale](/configuration/tailscale) does all three.
 2. HTTPS certificates are on for the tailnet (admin console → DNS → HTTPS Certificates).
 3. The tailnet policy gives this machine the `funnel` node attribute.
-4. Your user may run Tailscale serve commands. Run this once:
 
-   ```bash
-   sudo tailscale set --operator=$USER
-   ```
+When one is missing, the panel says which, with a button or a link that leads there. Opening also saves this
+machine's `.ts.net` address as a trusted address, so a new browser then has to sign in to the dashboard.
 
-**Turn Funnel on** for the trigger route (replace `3011` if your dashboard API port is
-different; `pan triggers add` and the Settings panel print the command with your port):
+If another program already uses port 8443 of Tailscale, Overdeck names it and opens nothing: Funnel is
+allowed for a whole port, so opening beside that program would publish it too.
 
-```bash
-tailscale funnel --bg --https=8443 --set-path=/hooks http://127.0.0.1:3011/hooks
-```
-
-**Turn it off:**
-
-```bash
-tailscale funnel --https=8443 --set-path=/hooks off
-```
-
-The target URL repeats `/hooks` because Funnel strips the mount path before it proxies the
-request. Port 8443 keeps Funnel off port 443, where Tailscale Serve may publish your
+Port 8443 keeps Funnel off port 443, where Tailscale Serve may publish your
 dashboard to the tailnet; Funnel is allowed per host and port, so funneling 443 would also
 publish that dashboard. The public URL form is:
 
 ```
 https://<machine>.<tailnet>.ts.net:8443/hooks/<trigger id>/<url secret>
 ```
-
-Overdeck does not run the `tailscale` command itself.
 
 ## What the agent sees
 

@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { settingsPlaceLabel } from '@overdeck/contracts';
 
 import { formatRelativeTime } from '../../../lib/dashboard-utils';
 import { useConfirm } from '../../DialogProvider';
+import { settingsPlaceProps } from '../settingsPlace';
 import { AddTriggerDialog, SetSigningSecretDialog } from './AddTriggerDialog';
 import {
   ANYWHERE_TRIGGERS_QUERY_KEY,
@@ -13,6 +15,7 @@ import {
   removeTrigger,
   type TriggerRow,
 } from './anywhereApi';
+import { FunnelControl } from './FunnelControl';
 
 function targetText(trigger: TriggerRow): string {
   const target = trigger.target;
@@ -32,7 +35,7 @@ function verifyText(trigger: TriggerRow): string {
   return `${kind} signature · ${trigger.signingSecretSet ? 'signing secret set' : 'signing secret not set'}`;
 }
 
-/** Webhook triggers on this machine: add one, set its signing secret, or remove it after an in-app confirmation (PAN-4648 FR-8). */
+/** Webhook triggers on this machine: add one, set its signing secret, or remove it after an in-app confirmation (PAN-4648 FR-8). `FunnelControl` opens and closes their public address (PAN-8471). */
 export function TriggersPanel() {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
@@ -62,9 +65,9 @@ export function TriggersPanel() {
   };
 
   return (
-    <div data-component="anywhere-triggers-panel">
+    <div {...settingsPlaceProps('anywhere-triggers')} data-component="anywhere-triggers-panel" className="scroll-mt-4">
       <div className="flex items-center justify-between mb-2">
-        <h3 className="text-sm font-medium text-foreground">Triggers</h3>
+        <h3 className="text-sm font-medium text-foreground">{settingsPlaceLabel('anywhere-triggers')}</h3>
         <button
           type="button"
           onClick={() => setAdding(true)}
@@ -126,14 +129,9 @@ export function TriggersPanel() {
       <p className="text-xs text-muted-foreground px-4 pt-3">
         Events reach this machine directly through Tailscale Funnel; overdeck.ai never sees them.
       </p>
-      {data?.funnel?.command ? (
-        <code
-          data-testid="trigger-funnel-command"
-          className="mx-4 mt-1 block select-all overflow-x-auto whitespace-pre rounded-md border border-border bg-muted/30 px-2 py-1.5 font-mono text-xs text-foreground"
-        >
-          {data.funnel.command}
-        </code>
-      ) : null}
+      <div className="px-4 pt-2">
+        <FunnelControl surface="triggers" />
+      </div>
       <AddTriggerDialog open={adding} onClose={() => setAdding(false)} />
       <SetSigningSecretDialog trigger={secretFor} onClose={() => setSecretFor(null)} />
     </div>

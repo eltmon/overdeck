@@ -78,13 +78,14 @@ describe('pan triggers (PAN-4648)', () => {
     expect(await listPublicTriggers()).toEqual([]);
   });
 
-  it('adds a github project trigger and prints the URL, Funnel command and a generated secret once', async () => {
+  it('adds a github project trigger and prints the URL, the setting that opens the address and a generated secret once', async () => {
     await runTriggersAdd('gh', { project: 'overdeck', prompt: 'Handle this event.', verify: 'github', harness: 'codex' });
     const out = stdout.join('\n');
     expect(out).toMatch(HOOK_PATH);
     expect(out).toMatch(/signing secret \(paste into the GitHub webhook form\): [0-9a-f]{64}/);
     expect(out).toContain('https://<machine>.<tailnet>.ts.net:8443/hooks/trg_');
-    expect(out).toMatch(/tailscale funnel --bg --https=8443 --set-path=\/hooks http:\/\/127\.0\.0\.1:\d+\/hooks/);
+    expect(out).toContain('To let events in, press Open to the internet in Settings → Anywhere → Triggers.');
+    expect(out).not.toContain('tailscale ');
     expect(out).toContain('The URL is shown once. Save it now.');
     const [trigger] = await listPublicTriggers();
     expect(trigger.target).toEqual({ kind: 'project', projectKey: 'overdeck', harness: 'codex' });

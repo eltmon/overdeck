@@ -545,38 +545,20 @@ connect a hosted bot, it asks for consent, then turns on Public MCP and the
 overdeck.ai address. Its status line shows the address while it is on, and its
 **Turn off** turns both off.
 
-Public MCP is **off** by default. Turn it on in Settings → Anywhere → "Public MCP
-for hosted bots", or with `PUT /api/mcp/public` and the body `{ "enabled": true }`
-(root credentials only). The switch is `mcp.public.enabled` in
-`~/.overdeck/config.yaml`. A project `.pan.yaml` or `.overdeck.yaml` cannot turn
-it on. The dashboard reads the value once and keeps it, so a hand edit of
-`config.yaml` takes effect after a dashboard restart or the next switch change.
+Public MCP is **off** by default. To open it, press **Open to the internet** in Settings → Anywhere → Public MCP for
+hosted bots. Overdeck asks you first and names the address. Then it publishes the three paths `/mcp`, `/.well-known`
+and `/oauth` with Tailscale, and turns on the switch `mcp.public.enabled` in `~/.overdeck/config.yaml`. A new address can
+take some minutes to answer. **Close** turns the switch off and removes the paths. While
+[the overdeck.ai address](#public-mcp-through-overdeck-ai) is on, the switch stays on, because that address needs it.
+
+You can open and close it only in a browser on this machine. A phone, another computer and an agent can only see the
+state. A project `.pan.yaml` or `.overdeck.yaml` cannot turn the switch on. The dashboard reads the value once and keeps
+it, so a hand edit of `config.yaml` takes effect after a dashboard restart or the next change.
 
 **Prerequisites** are the same as for triggers (see
-[Publish with Tailscale Funnel](/configuration/triggers#publish-with-tailscale-funnel)):
-HTTPS certificates on the tailnet, the `funnel` node
-attribute for this machine, `sudo tailscale set --operator=$USER`, and this
-machine's `.ts.net` address saved as a trusted address. Without that trusted
-address the dashboard cannot build the public URL, and the sign-in documents
-answer 400.
-
-**Publish the paths** (replace `3011` if your dashboard API port is different;
-the Settings panel prints the commands with your port). Overdeck does
-not run `tailscale` for you yet:
-
-```bash
-tailscale funnel --bg --https=8443 --set-path=/mcp http://127.0.0.1:3011/mcp
-tailscale funnel --bg --https=8443 --set-path=/.well-known http://127.0.0.1:3011/.well-known
-tailscale funnel --bg --https=8443 --set-path=/oauth http://127.0.0.1:3011/oauth
-```
-
-**Remove them:**
-
-```bash
-tailscale funnel --https=8443 --set-path=/mcp off
-tailscale funnel --https=8443 --set-path=/.well-known off
-tailscale funnel --https=8443 --set-path=/oauth off
-```
+[Publish with Tailscale Funnel](/configuration/triggers#publish-with-tailscale-funnel)). When something is missing, the
+panel says what, with a button or a link that leads there. Opening also saves this machine's `.ts.net` address as a trusted address,
+so a new browser then has to sign in to the dashboard.
 
 Give the bot the public URL `https://<machine>.<tailnet>.ts.net:8443/mcp`.
 

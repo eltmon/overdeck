@@ -280,7 +280,7 @@ function ConnectBotDialogBody({ onClose, initialPlatform }: { onClose: () => voi
             ) : (
               <>
                 <p className={formStyles.hint}>
-                  Public MCP is off. Hosted bots need it: turn it on under Public MCP in <SettingsPath to="anywhere" onNavigate={onClose} />.
+                  Public MCP is off. Hosted bots need it: open the address in <SettingsPath to="anywhere-public-mcp" onNavigate={onClose} />.
                 </p>
                 <button
                   type="button"
