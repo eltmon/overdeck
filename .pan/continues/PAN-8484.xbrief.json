@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8484",
   "created": "2027-01-01T23:57:31.115Z",
-  "updated": "2027-01-02T00:05:33.946Z",
+  "updated": "2027-01-02T00:07:35.602Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,26 @@
       "doneAt": "2027-01-02T00:05:30.216Z"
     },
     "google-chat-delete": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8484",
-      "claimedAt": "2027-01-02T00:05:33.946Z"
+      "claimedAt": "2027-01-02T00:05:33.946Z",
+      "doneAt": "2027-01-02T00:07:35.602Z"
+    },
+    "google-chat-delete.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:07:35.602Z"
+    },
+    "google-chat-delete.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:07:35.602Z"
+    },
+    "google-chat-delete.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:07:35.602Z"
+    },
+    "google-chat-delete.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:07:35.602Z"
     }
   }
 }
