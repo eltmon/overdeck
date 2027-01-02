@@ -137,7 +137,7 @@ describe('docs/legal', () => {
       INTEGRATION_ALLOWLIST_MAX: `(at most ${INTEGRATION_ALLOWLIST_MAX})`,
       SLACK_THREAD_TTL_MS: `A thread counts for ${days(SLACK_THREAD_TTL_MS)}`,
       SLACK_THREADS_MAX: `(at most ${SLACK_THREADS_MAX.toLocaleString('en-US')})`,
-      SHARED_FILE_KEPT_MS: `The copy of a file that you send to a space is deleted after ${days(SHARED_FILE_KEPT_MS)}, or when you press Disconnect.`,
+      SHARED_FILE_KEPT_MS: `The copy of a file that went to a space is deleted after ${days(SHARED_FILE_KEPT_MS)}, or when you press Disconnect.`,
       HOST_RECONNECT_WINDOW_MS: `or ${minutes(HOST_RECONNECT_WINDOW_MS)} after the host is gone`,
       AUTOMATIC_SECONDS: `a countdown of ${AUTOMATIC_SECONDS.min} seconds to ${AUTOMATIC_SECONDS.max * 1000 / HOUR} hour`,
       EARLIER_MAX: `the last ${EARLIER_MAX} messages that a connected conversation answered`,

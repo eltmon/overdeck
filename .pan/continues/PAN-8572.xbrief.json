@@ -1,0 +1,70 @@
+{
+  "version": "1",
+  "issueId": "PAN-8572",
+  "created": "2027-01-02T14:38:06.006Z",
+  "updated": "2027-01-02T15:03:52.486Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2027-01-02T15:03Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2027-01-02T15:03:52.485Z"
+    }
+  ],
+  "items": {
+    "evidence-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8572",
+      "claimedAt": "2027-01-02T14:38:06.006Z",
+      "doneAt": "2027-01-02T14:47:46.251Z"
+    },
+    "release-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8572",
+      "claimedAt": "2027-01-02T14:40:09.742Z",
+      "doneAt": "2027-01-02T14:40:26.144Z"
+    },
+    "release-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:40:26.144Z"
+    },
+    "release-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:40:26.144Z"
+    },
+    "evidence-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:47:46.251Z"
+    },
+    "evidence-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:47:46.251Z"
+    },
+    "untrue-blocks": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8572",
+      "claimedAt": "2027-01-02T14:47:46.907Z",
+      "doneAt": "2027-01-02T14:48:42.112Z"
+    },
+    "untrue-blocks.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:48:42.112Z"
+    },
+    "untrue-blocks.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T14:48:42.112Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2027-01-02T15:03:52Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8572\n\n# Review — PAN-8572\n## Verdict: CHANGES REQUESTED — P58 and P161 now promise that the \"ask me first\" setting holds answers; plain text answers still go out at once\n## Context\n- Run ID: agent-pan-8572-review-79c28631\n- Manifest: .pan/review/agent-pan-8572-review-79c28631/context.json\n- Branch / workspace: feature/pan-8572, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8572 (PR #8579, draft)\n- HEAD reviewed: 79c2863134f19111e2f03fa0a7972b0dc3ba4bd7\n- Base / prior cycle SHA: ac841cc7a9e (origin/main) / 7a315fd1 (that run was superseded by a new commit and recorded no verdict; the only later change is one EVIDENCE.md row)\n- CodeRabbit, Semgrep, author replies: none\n\n## Blocking Findings\n### [requirements] New sentence in P58 and P161 is not true for answers without files — `docs/legal/privacy.md:137` and `:189`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (AC3, issue step 2 \"Be honest about yes\")\n- Trigger and changed-code connection: this PR adds to both blocks \"Answers and prepared messages go out at once, also with their files, unless you switched on that Overdeck asks you first.\" PAN-8465's setting is `integrations.outgoing.show_first`. A user switches it on, and somebody gets a normal text answer in Slack or Google Chat.\n- Expected: the sentence says what the setting holds back.\n- Observed: with the setting on, a text answer without files is still posted at once. In `chat-tie-runner.ts` `finish` (line 771) `keep` runs only when `files !== null`. Otherwise `holdAnswer` (line 775) decides, and `approval-kept-answers.ts` `holdAnswer` never reads `showFirst`; it holds only when that one message was approved with \"Show me the answer first\" (`answerFirst`). `chat-thread-relay.ts` `relayAnswer` uses the same `holdAnswer`. The setting only makes the gate remember that tick for a place (`approval-gate.ts:521`, `:702`). The user docs agree: `configuration/to-approve.mdx`, \"See them before they go out\", names only \"answers with files, messages that a conversation prepared and answers of a mixed turn\", and \"Show me the answer first\" says that answers to your own messages are posted at once.\n- Impact: the published policy gives a false assurance. A person who relies on it expects to see every answer before a whole channel or space does. It also contradicts P167 of the same page, which is right (\"Answers with files, and messages that a conversation prepared, ...\"). The old words made no such claim about answers, so this PR introduces it, and the operator is being asked to approve it.\n- Evidence: static trace of the code above and the docs text; not reproduced in a live chat.\n- Fix: in both blocks write for example \"Answers go out at once. Answers with files and prepared messages do too, unless you switched on that Overdeck asks you first.\" Change the same \"New\" text in `.tmp/pan-8572/blocks-need-yes.md` (1 and 2) and in the PR body, and tell the Flywheel, because the operator was asked about the wrong words.\n\n## Non-blocking Findings\n- `~` [requirements] P189, `docs/legal/privacy.md:342`: the certificate sentence covers only \"the addresses that you open to the internet\" (Funnel). The private HTTPS address that Overdeck sets up with `tailscale serve --https=443` (`src/lib/tailscale/serve.ts` `enableTailscaleServe`) requires tailnet HTTPS certificates too, so that computer's name also gets into public certificate logs, by the same Tailscale page that the evidence row cites. The block is new and not approved yet, so correct it in the same round: \"For HTTPS addresses of your computer in Tailscale, Let's Encrypt receives its name ...\". Static reading; no certificate was looked up.\n- `?` [requirements] P29: with `clickBaseUrl` set, the ntfy server gets the whole link (`ntfy-provider.ts` `Click`), which includes the page path with a conversation name, issue or entry id, not only \"the address of your dashboard\". \"a link to the page in your dashboard\" is more exact.\n- `?` [requirements] P170: \"The copy of such a file\" now follows a paragraph about spaces and ids, far from P168. \"The copy of a file that went to a space\" reads clearly; the pinned sentence in `legal-pages.test.ts` has to match.\n- Pre-existing: the comment in `src/dashboard/server/routes/triggers.ts:150` says that an offline inbox \"expires unused\". `services/connect/src/inbox.ts` `expire` deletes only events, so the new words of P72 are right and the comment is wrong. Product code is out of scope here.\n- Process: 11 points are on the page but not approved, and the changelog entry describes them as done. Both are right only after the operator's yes. The PR is a draft; keep it one until then.\n\n## Coverage\n| File | Result |\n| --- | --- |\n| configuration/to-approve.mdx | Reviewed. `spaceChanged`/`routeGone` delete the space only, not the connection; `makeWorkGrants.accounts` ends a grant only when the account is gone. The sentence is right. |\n| docs/CONNECT-SERVICE.md | Reviewed. One order in both lists; 13 bot scopes in the manifest incl. `reactions:write`; `0017_billing_end_and_health.sql` exists. The live Slack setting and remote D1 state were not checked. |\n| docs/legal/privacy.md | Reviewed every changed block: P58 and P161 blocked. P72, P88, P154, P158, P164, P165, P167, P168, P190 match the code. P29, P170, P189 see above. |\n| docs/legal/EVIDENCE.md | Reviewed, incl. the row for #8480. Spot-checked the \"no\" rows of the merges that the issue names for new receivers; found none. Not every \"no\" row was re-derived from its full diff. |\n| tests/unit/docs/legal-pages.test.ts | Reviewed. One pinned sentence follows P170; the check is not weaker. |\n| changelog.d/pan-8572.md | Reviewed, see Process. |\n| .pan/specs, .pan/continues | Reviewed; planning artifacts. |\n\nDimensions: correctness and requirements as above. Security: no code change and no secret in the diff. Performance: not applicable, docs only.\n\n| AC | Result |\n| --- | --- |\n| 1 every merge has a row | Met. A script compared every non-merge commit of `v0.104.1..origin/main` that touches the five folders with the table; none is missing. |\n| 2 approved rows, date | Met. No \"not approved\" for 7696, 7697, 8485, 8481; P1 is January 2, 2027. |\n| 3 untrue blocks have a new text, marked not approved | **Unmet** for P58 and P161: marked, but the new text is not true. |\n| 4 list sent with `pan tell` | Partly verified. `.tmp/pan-8572/blocks-need-yes.md` exists with old and new text; the sending rests on the author's issue comment. Its points 1 and 2 need the fix. |\n| 5 one release order | Met. |\n| 6 Google Chat sentence | Met. |\n\nNonGoals: met, no product code in the diff.\n\n## Verification\n- `npx vitest run tests/unit/docs/legal-pages.test.ts`: 11 passed at this HEAD.\n- `eslint` on the changed test file: clean (at 7a315fd1; the file is unchanged since).\n- `render-legal.mjs` output equals `.tmp/pan-8572/privacy.html` (at 7a315fd1; privacy.md is unchanged since).\n- Effect diagnostics: not applicable, no TypeScript source or compiler configuration changed.\n- CI of this HEAD: no test result was available when looked at once; unverified.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8572/.pan/review/agent-pan-8572-review-79c28631/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8572 -m \"Fixed review issues\"`"
+    }
+  ]
+}
