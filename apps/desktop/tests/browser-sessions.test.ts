@@ -40,6 +40,7 @@ function fakeSession() {
     setProxy: vi.fn(async () => undefined),
     resolveHost: vi.fn(async () => ({ endpoints: [] })),
     webRequest: {
+      onHeadersReceived: vi.fn(),
       onBeforeRequest: vi.fn((handler: BeforeRequestHandler) => {
         handlers.before = handler;
       }),

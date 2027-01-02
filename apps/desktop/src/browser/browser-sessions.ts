@@ -105,7 +105,7 @@ const originOf = (rawUrl: string | undefined): string | null => {
 
 /** The session parts this module configures; a fake in tests. */
 export type NativeSession = Pick<Session, "setPermissionRequestHandler" | "setPermissionCheckHandler" | "setProxy" | "resolveHost" | "on"> & {
-  readonly webRequest: Pick<Session["webRequest"], "onBeforeRequest" | "onBeforeSendHeaders">;
+  readonly webRequest: Pick<Session["webRequest"], "onBeforeRequest" | "onHeadersReceived" | "onBeforeSendHeaders">;
 };
 
 export interface BrowserSessionsDeps {

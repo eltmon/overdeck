@@ -17,11 +17,16 @@ function setup(rules: Partial<PartitionBlockRules> = {}, names: Record<string, r
     return { endpoints: addresses.map((address) => ({ address })) };
   });
   const onBeforeRequest = vi.fn();
-  const session = { resolveHost, webRequest: { onBeforeRequest } } as unknown as BlockableSession;
+  const onHeadersReceived = vi.fn();
+  const session = { resolveHost, webRequest: { onBeforeRequest, onHeadersReceived } } as unknown as BlockableSession;
   const replace = installPartitionBlocks(session, { patterns: PATTERNS, proxied: false, ...rules });
   const listener = onBeforeRequest.mock.calls[0]![0] as Listener;
   const cancelled = (url: string) => new Promise<boolean>((resolve) => listener({ url }, ({ cancel }) => resolve(cancel === true)));
-  return { cancelled, replace, resolveHost, onBeforeRequest };
+  const answered = onHeadersReceived.mock.calls[0]![0] as (details: object, callback: (response: { cancel?: boolean }) => void) => void;
+  /** Whether an answer of `https://site.test/a/b` with this status and header is refused. */
+  const redirectCancelled = (statusCode: number, responseHeaders?: Record<string, string[]>) =>
+    new Promise<boolean>((resolve) => answered({ url: "https://site.test/a/b", statusCode, responseHeaders }, ({ cancel }) => resolve(cancel === true)));
+  return { cancelled, redirectCancelled, replace, resolveHost, onBeforeRequest, onHeadersReceived };
 }
 
 describe("installPartitionBlocks", () => {
@@ -74,13 +79,14 @@ describe("installPartitionBlocks", () => {
   });
 
   it("takes new patterns without a second listener", async () => {
-    const { cancelled, replace, onBeforeRequest } = setup({ patterns: [] }, { "a.test": ["10.0.0.9"] });
+    const { cancelled, replace, onBeforeRequest, onHeadersReceived } = setup({ patterns: [] }, { "a.test": ["10.0.0.9"] });
     expect(await cancelled("https://a.test/")).toBe(false);
     replace({ patterns: PATTERNS, proxied: false });
     expect(await cancelled("https://a.test/")).toBe(true);
     replace({ patterns: [], proxied: false });
     expect(await cancelled("http://10.0.0.1/")).toBe(false);
     expect(onBeforeRequest).toHaveBeenCalledTimes(1);
+    expect(onHeadersReceived).toHaveBeenCalledTimes(1);
   });
 
   it("looks up no address literal and no scheme without a host", async () => {
@@ -89,6 +95,22 @@ describe("installPartitionBlocks", () => {
       expect(await cancelled(url), url).toBe(false);
     }
     expect(resolveHost).not.toHaveBeenCalled();
+  });
+
+  it("refuses a redirect to a blocked address at the answer that asks for it", async () => {
+    const { redirectCancelled } = setup({}, { "v4.test": ["10.0.0.9"], "site.test": ["93.184.215.14"] });
+    for (const status of [301, 302, 303, 307, 308]) expect(await redirectCancelled(status, { Location: ["http://10.0.0.1:8080/"] }), String(status)).toBe(true);
+    expect(await redirectCancelled(302, { location: ["//v4.test/x"] })).toBe(true);
+    expect(await redirectCancelled(302, { location: ["https://site.test/", "http://10.0.0.1/"] })).toBe(true);
+    expect(await redirectCancelled(302, { location: ["http://["] })).toBe(true);
+    expect(await redirectCancelled(302, { location: ["/c?to=http://10.0.0.1/"] })).toBe(false);
+  });
+
+  it("leaves every answer alone that is no redirect", async () => {
+    const { redirectCancelled } = setup();
+    expect(await redirectCancelled(201, { Location: ["http://10.0.0.1/"] })).toBe(false);
+    expect(await redirectCancelled(302, { "content-type": ["text/html"] })).toBe(false);
+    expect(await redirectCancelled(200)).toBe(false);
   });
 
   it("cancels the request when its own code fails", async () => {

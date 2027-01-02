@@ -6,6 +6,7 @@
  * server `/done` before that navigation, and then `/left` when the page went away or `/stayed` when it is
  * still there 3 s later (a refused navigation can do either). Only the counting servers decide what got
  * through: a blocked iframe also fires `load`, so an event in the page proves nothing.
+ * The redirect is asked for 100 times, because Electron let about one in ten through before PAN-8474.
  */
 import { createServer, type Server } from "node:http";
 import { networkInterfaces } from "node:os";
@@ -21,7 +22,7 @@ const KINDS = {
   iframe: (url) => settle((done) => { const frame = document.createElement("iframe"); frame.onload = done; frame.src = url; document.body.append(frame); }),
   image: (url) => settle((done) => { const image = new Image(); image.onload = image.onerror = done; image.src = url; }),
   fetch: get,
-  redirect: (url) => get("/redirect?to=" + encodeURIComponent(url)),
+  redirect: async (url) => { for (let i = 0; i < 100; i++) await get("/redirect?to=" + encodeURIComponent(url)); },
   worker: (url) => settle((done) => { const worker = new Worker("/worker.js"); worker.onmessage = done; worker.postMessage(url); }),
   "service-worker": async (url) => {
     await navigator.serviceWorker.register("/service-worker.js");

@@ -3,8 +3,9 @@
  *
  * The page's own debugger connection blocks addresses too (`applyTabBlocks` in the server's
  * navigation-policy.ts), but a worker, a service worker and a WebSocket get past it. This hook
- * sits on the Electron session, so it sees every request of the partition, each redirect hop
- * included. The server owns the rules and sends them as wildcard patterns; here they are only
+ * sits on the Electron session, so it sees every request of the partition. A redirect is refused at
+ * the answer that asks for it: with a debugger attached, which every native tab has, Electron can send
+ * the next request before the answer of `onBeforeRequest` arrives. The server owns the rules and sends them as wildcard patterns; here they are only
  * compared.
  *
  * A pattern is compared with `scheme://host[:port]/` and never with the path or the query:
@@ -28,9 +29,10 @@ export interface PartitionBlockRules {
 /** The session parts the hook needs; a fake in tests. */
 export interface BlockableSession {
   readonly resolveHost: (host: string) => Promise<{ readonly endpoints: ReadonlyArray<{ readonly address: string }> }>;
-  readonly webRequest: Pick<Session["webRequest"], "onBeforeRequest">;
+  readonly webRequest: Pick<Session["webRequest"], "onBeforeRequest" | "onHeadersReceived">;
 }
 
+const REDIRECTS: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 const DEFAULT_PORTS: Readonly<Record<string, string>> = { "http:": "80", "ws:": "80", "https:": "443", "wss:": "443" };
 
 /** One case-insensitive expression for all patterns, anchored at both ends; null for none. */
@@ -60,7 +62,7 @@ function namesHost(expression: RegExp, url: URL, host: string): boolean {
   return names.some((name) => ports.some((port) => expression.test(`${url.protocol}//${name}${port}/`)));
 }
 
-/** Installs the one `onBeforeRequest` listener of `session`; the answer replaces its rules. */
+/** Installs the one `onBeforeRequest` and the one `onHeadersReceived` listener of `session`; the answer replaces their rules. */
 export function installPartitionBlocks(session: BlockableSession, rules: PartitionBlockRules): (rules: PartitionBlockRules) => void {
   let expression = compilePatterns(rules.patterns);
   let proxied = rules.proxied;
@@ -78,6 +80,17 @@ export function installPartitionBlocks(session: BlockableSession, rules: Partiti
   session.webRequest.onBeforeRequest((details, callback) => {
     blocked(details.url).then(
       (cancel) => callback({ cancel }),
+      () => callback({ cancel: true }),
+    );
+  });
+
+  session.webRequest.onHeadersReceived((details, callback) => {
+    const targets = REDIRECTS.has(details.statusCode)
+      ? Object.entries(details.responseHeaders ?? {}).flatMap(([name, values]) => (name.toLowerCase() === "location" ? values : []))
+      : [];
+    if (targets.length === 0) return callback({});
+    Promise.all(targets.map(async (target) => blocked(new URL(target, details.url).href))).then(
+      (answers) => callback(answers.includes(true) ? { cancel: true } : {}),
       () => callback({ cancel: true }),
     );
   });
