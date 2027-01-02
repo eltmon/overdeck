@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8471",
   "created": "2027-01-02T03:48:58.763Z",
-  "updated": "2027-01-02T04:08:29.358Z",
+  "updated": "2027-01-02T04:08:29.845Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -138,6 +138,11 @@
     "funnel-buttons.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T04:08:29.358Z"
+    },
+    "link-button": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8471",
+      "claimedAt": "2027-01-02T04:08:29.845Z"
     }
   }
 }
