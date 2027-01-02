@@ -1,0 +1,75 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T12:22:49Z",
+    "updated": "2027-01-02T12:22:54.928Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8557"
+  },
+  "plan": {
+    "id": "pan-8557",
+    "title": "Full top bar test waits for the page's own Needs you number",
+    "status": "running",
+    "uid": "d7d85b9f-e136-4f14-aac1-e4193de0ff5e",
+    "created": "2027-01-02T12:22:49Z",
+    "updated": "2027-01-02T12:22:54.928Z",
+    "narratives": {
+      "Problem": "openBar in src/dashboard/frontend/tests/pan-8332-full-bar.spec.ts reloads the page; NeedsYouSync gives the first own number only after FIRST_ANSWERS_MS (5 s). resize writes 23 into needs-you-count before that, so React can overwrite it with 4+ and the assertion for 23 fails by chance.",
+      "Proposal": "In openBar wait until the indicator's accessible name no longer says 'Still reading' (the same wait as delayedSign in tests/fixtures/theme-pages.ts) before any resize. Risk: a feed answering after the 5 s could change the number again; the feeds here are fixed routes, so this is accepted.",
+      "NonGoals": "No change to product code, the indicator, or other specs."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "wait-own-count",
+        "title": "openBar waits for the page's own Needs you number",
+        "status": "pending",
+        "narrative": {
+          "Action": "In src/dashboard/frontend/tests/pan-8332-full-bar.spec.ts openBar, wait for flywheel-needs-you-indicator to stop saying 'Still reading' before returning. Test-only change: no documented surface changes."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8557",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8332-full-bar.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-8332-full-bar.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-8332-full-bar.spec.ts reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "wait-own-count.ac1",
+            "title": "Given the page has not shown its own Needs you number, openBar does not return, so no resize writes 23 before that number",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-own-count.ac2",
+            "title": "Given a first check that comes more than 5 s after the reload, every test in pan-8332-full-bar.spec.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "docsJustification": "Test-only change in one browser spec; no product behavior, command or documented surface changes.",
+      "canonicalFilename": "2027-01-02-PAN-8557-full-top-bar-test-waits-for-the-page-s-own-needs-you-number.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}
