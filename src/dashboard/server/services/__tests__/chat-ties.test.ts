@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PASSED_NO_MODEL, PASSED_OWNER, passedByApproval } from '../../../../../tests/helpers/passed.js';
 import { GOOGLE_CHAT_NAME } from '../google-chat-request.js';
 import { SLACK_NAME } from '../slack-request.js';
-import { firstWords, isTieLine, questionLine, TIE_TEXT, tiedMessage, tieText } from '../chat-tie-text.js';
+import { firstWords, isTieLine, isToldLine, questionLine, TIE_TEXT, tiedMessage, tieText } from '../chat-tie-text.js';
 import { chatFileKey } from '../chat-files.js';
 import { ChatTies, ChatTieStore, EARLIER_MAX, TIE_WAITING_MAX, type ChatTie, type TiedMessage, type TiePlace, type TieSaid } from '../chat-ties.js';
 
@@ -515,7 +515,8 @@ describe('the texts', () => {
     );
     // A stored message can have heard it (PAN-8484).
     expect(TIE_TEXT).not.toHaveProperty('stillWorking');
-    expect([isTieLine('stillWorking'), isTieLine('toString'), isTieLine(1)]).toEqual([true, false, false]);
+    expect([isTieLine('stillWorking'), isToldLine('stillWorking'), isToldLine('gone')]).toEqual([false, true, true]);
+    expect([isTieLine('gone'), isTieLine('toString'), isTieLine(1)]).toEqual([true, false, false]);
   });
 
   it('tells the conversation who wrote, where the answer goes and which message it is', () => {

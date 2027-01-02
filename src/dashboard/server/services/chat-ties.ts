@@ -38,7 +38,7 @@ import { getOverdeckHome } from '../../../lib/paths.js';
 import type { Passed } from './approval-gate.js';
 import { chatFileKey, type ChatFiles, type LeftChatFile } from './chat-files.js';
 import { REQUEST_MAX_CHARS } from './chat-request.js';
-import { firstWords, isTieLine, type QuotedWords, type TieLine, type ToldLine } from './chat-tie-text.js';
+import { firstWords, isTieLine, isToldLine, type QuotedWords, type TieLine, type ToldLine } from './chat-tie-text.js';
 import type { IntegrationInstalls } from './integration-installs.js';
 
 export const CHAT_TIES_FILENAME = 'integrations/chat-ties.json';
@@ -246,7 +246,7 @@ function messageOf(value: unknown): TiedMessage | null {
   if (!(entryId === undefined || isText(entryId)) || !(asked === undefined || typeof asked === 'string')) return null;
   if (typeof text !== 'string' || typeof quote !== 'boolean' || !isNumber(files) || !isOneOf(STATES, state) || !isNumber(at)) return null;
   if (!isTextOrNull(conversation) || !(sentAt === null || isNumber(sentAt)) || !Array.isArray(told) || !isNumber(attempts)) return null;
-  if (!isTextOrNull(answer) || !(closing === null || (closing !== 'stillWorking' && isTieLine(closing)))) return null;
+  if (!isTextOrNull(answer) || !(closing === null || isTieLine(closing))) return null;
   const fileRefs = refsOf(value['fileRefs']);
   const left = leftOf(value['left']);
   // `quotedText`: a message that waits since PAN-8019, before the writer was kept.
@@ -255,7 +255,7 @@ function messageOf(value: unknown): TiedMessage | null {
   // Nothing could be done with it: no conversation to read, or nothing to post.
   if ((state === 'sending' || state === 'sent') && (conversation === null || sentAt === null)) return null;
   if (state === 'answered' && answer === null && closing === null) return null;
-  return { id, tieId, eventId, thread, writer: { id: writerId, name, owner, ...(automatic === true ? { automatic } : {}) }, ...(entryId === undefined ? {} : { entryId }), text, ...(asked === undefined ? {} : { asked }), quote, ...(quoted === undefined ? {} : { quoted }), files, ...(fileRefs === undefined ? {} : { fileRefs }), ...(left === undefined ? {} : { left }), state, at, conversation, sentAt, told: told.filter(isTieLine), attempts, answer, closing, ...(value['attached'] === true ? { attached: true as const } : {}) };
+  return { id, tieId, eventId, thread, writer: { id: writerId, name, owner, ...(automatic === true ? { automatic } : {}) }, ...(entryId === undefined ? {} : { entryId }), text, ...(asked === undefined ? {} : { asked }), quote, ...(quoted === undefined ? {} : { quoted }), files, ...(fileRefs === undefined ? {} : { fileRefs }), ...(left === undefined ? {} : { left }), state, at, conversation, sentAt, told: told.filter(isToldLine), attempts, answer, closing, ...(value['attached'] === true ? { attached: true as const } : {}) };
 }
 
 function noticeOf(value: unknown): readonly ChatNotice[] {

@@ -46,9 +46,8 @@ export type TieLine = keyof typeof TIE_TEXT;
 /** What a stored message can have heard. Nothing says `stillWorking` any more (PAN-8484). */
 export type ToldLine = TieLine | 'stillWorking';
 
-export function isTieLine(value: unknown): value is ToldLine {
-  return typeof value === 'string' && (Object.hasOwn(TIE_TEXT, value) || value === 'stillWorking');
-}
+export const isTieLine = (value: unknown): value is TieLine => typeof value === 'string' && Object.hasOwn(TIE_TEXT, value);
+export const isToldLine = (value: unknown): value is ToldLine => value === 'stillWorking' || isTieLine(value);
 
 /** The line as a person reads it; `place` is what the provider calls a room. */
 export function tieText(line: TieLine, place: string): string {
