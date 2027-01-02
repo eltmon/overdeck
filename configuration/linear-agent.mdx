@@ -201,7 +201,7 @@ A second example, a mention: `ENG-50` is not delegated and no agent runs for it.
 
 - Plan approvals and permission prompts show only in the dashboard. A reply in Linear cannot answer them.
 - Answers collected for a question with several parts are kept only until the dashboard restarts. After a restart, the next reply answers part 1 again.
-- A conversation's answer is posted when its turn ends. Overdeck checks every 10 seconds. After 30 minutes it posts "The answer does not come here, because the conversation needs more than 30 minutes. You will find it in the Overdeck dashboard on this machine." and stops waiting. A turn that ends with no written answer gets "The conversation finished without a written answer. Open it in the Overdeck dashboard on this machine.".
+- A conversation's answer is posted when its turn ends. Overdeck checks every 10 seconds. After 30 minutes it posts "The answer does not come here, because the conversation needs more than 30 minutes. You will find it in the Overdeck dashboard on this machine." and stops waiting. A turn that ends with no written answer gets "No answer came. Please mention Overdeck again.".
 - A comment that mentions Overdeck on an issue that is delegated to Overdeck joins the run. It reaches the agent only when the agent is already running; a mention that starts or resumes the issue is not passed on. Reply in the session once the agent runs.
 - A mention conversation runs in the project's checkout with normal permissions. Only its instructions keep it from editing files or starting work.
 - When another session joins a run, Overdeck writes to the newest session only.

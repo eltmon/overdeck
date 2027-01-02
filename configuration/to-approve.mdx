@@ -207,7 +207,7 @@ Nothing waits for you when a message cannot go out. The conversation hears why, 
 | --- | --- |
 | The check for keys and passwords finds something, in the text or in a file that it names | Sends nothing. The conversation is asked for a clean version. |
 | A file changed or is gone since the conversation named it | Sends nothing. The conversation can name it again. |
-| Something else was written in the conversation during the turn, so the answer may be about something private | Posts none of it. The thread reads that the conversation was asked to send it by itself, and the conversation gets that request. A conversation without the chat tools cannot send it. |
+| Something else was written in the conversation during the turn, so the answer may be about something private | Posts none of it and asks the conversation to send the answer by itself. The thread reads nothing about that. A conversation that does not send it is reminded once. When nothing comes after that either, or the conversation has no chat tools, the thread reads "No answer came. Please mention Overdeck again." |
 | The service refuses the message, or does not confirm it | Tries once more only when that cannot post it twice. Then the conversation hears that it may be missing, or stand there in part. |
 | The conversation sent 60 messages within an hour | Sends no more until the hour allows it, and tells the conversation. |
 | Overdeck restarted while it sent it | Does not send it again, because it may have arrived. |

@@ -17,7 +17,7 @@ import type { AnswerSource, KeptAnswer } from '../approval-answer-files.js';
 import { AnswerFiles } from '../chat-answer-files.js';
 import { ChatFiles } from '../chat-files.js';
 import { ChatStatusLines } from '../chat-status-line.js';
-import { ChatTieRunner, TIE_CONFIRM_MS, TIE_GIVE_UP_MS, TIE_MAX_ATTEMPTS, TIE_TICK_MS, type ChatTiePort } from '../chat-tie-runner.js';
+import { ChatTieRunner, TIE_CONFIRM_MS, TIE_GIVE_UP_MS, TIE_MAX_ATTEMPTS, TIE_OWED_ENDED_MS, TIE_OWED_MS, TIE_TICK_MS, type ChatTiePort } from '../chat-tie-runner.js';
 import { tieText, type TieLine } from '../chat-tie-text.js';
 import { ChatTies, ChatTieStore, type ChatTieProvider, type TiedMessage, type TieSaid } from '../chat-ties.js';
 import { googleChatTiePort } from '../google-chat-relay.js';
@@ -523,8 +523,9 @@ describe('with messages of Overdeck going out at once (PAN-8465)', () => {
     delivered = [];
     await passes(3);
     expect(mixed).toEqual([]);
-    expect(posts).toEqual([line('mixedAsked')]);
-    expect(await states()).toEqual([]);
+    // The place hears nothing of it (PAN-8503).
+    expect(posts).toEqual([]);
+    expect(await states()).toEqual(['owed']);
     expect(delivered).toEqual([{
       name: 'otter',
       message: `From Overdeck: something else was written in this conversation while you answered chat message ${id} from the Slack channel "Design", so that answer was not posted. Send your answer to that message with the tool prepare_chat_message and reply_to "${id}", and write only what everybody there may read.`,
@@ -534,7 +535,7 @@ describe('with messages of Overdeck going out at once (PAN-8465)', () => {
     expect(await ties.notices()).toEqual([]);
   });
 
-  it('says only that the answer is not posted where the conversation has no tool', async () => {
+  it('asks to be mentioned again where the conversation has no tool, and names no reason (PAN-8503)', async () => {
     looked = false;
     canAttach = false;
     await asked();
@@ -542,7 +543,7 @@ describe('with messages of Overdeck going out at once (PAN-8465)', () => {
     answer = { kind: 'mixed', text: 'On Friday.' };
     delivered = [];
     await passes(3);
-    expect(posts).toEqual([line('mixed')]);
+    expect(posts).toEqual(['slack t1: No answer came. Please mention Overdeck again.']);
     expect(delivered).toEqual([]);
     expect(await ties.notices()).toEqual([]);
   });
@@ -579,6 +580,168 @@ describe('with messages of Overdeck going out at once (PAN-8465)', () => {
     await passes(1);
     expect(delivered).toHaveLength(1);
     expect(await ties.notices()).toEqual([]);
+  });
+});
+
+describe('an answer that the conversation was asked to send (PAN-8503)', () => {
+  const NONE = 'slack t1: No answer came. Please mention Overdeck again.';
+  /** A message whose turn was mixed; the request has reached the conversation. */
+  const owed = async (more: Partial<TieSaid> = {}): Promise<{ id: string; tieId: string }> => {
+    looked = false;
+    const tieId = await tie();
+    await say('when is it ready?', 'slack', more);
+    await passes(1);
+    const { id } = await only();
+    conversations['otter']!.activity = idle('m1');
+    answer = { kind: 'mixed', text: 'On Friday.' };
+    await passes(2);
+    delivered = [];
+    await passes(1);
+    expect(delivered).toHaveLength(1);
+    delivered = [];
+    return { id, tieId };
+  };
+  const later = async (ms: number): Promise<void> => {
+    clock += ms;
+    await passes(1);
+  };
+
+  it('reminds the conversation once after a fair time, and only then says that no answer came', async () => {
+    const { id } = await owed();
+    await later(TIE_OWED_MS - 2 * TIE_TICK_MS);
+    expect(await ties.notices()).toEqual([]);
+    await later(TIE_TICK_MS);
+    expect(posts).toEqual([]);
+    await passes(1);
+    expect(delivered.map(({ message }) => message)).toEqual([
+      `From Overdeck: your answer to chat message ${id} from the Slack channel "Design" has not been sent. Send it now with the tool prepare_chat_message and reply_to "${id}", and write only what everybody there may read. If you send nothing, Overdeck tells the channel that no answer came.`,
+    ]);
+    await later(TIE_OWED_MS);
+    expect(posts).toEqual([NONE]);
+    expect(await states()).toEqual([]);
+    await later(TIE_OWED_MS);
+    expect(delivered).toHaveLength(1);
+    expect(posts).toEqual([NONE]);
+  });
+
+  it('counts only the time in which the conversation is free', async () => {
+    await owed();
+    conversations['otter']!.activity = working;
+    await later(TIE_OWED_MS);
+    await later(TIE_OWED_MS);
+    conversations['otter']!.activity = idle('m2');
+    await passes(1);
+    expect(await ties.notices()).toEqual([]);
+    await later(TIE_OWED_MS);
+    expect(await ties.notices()).toHaveLength(1);
+  });
+
+  it('reminds a conversation whose session ended after a minute, and resumes it for that', async () => {
+    await owed();
+    conversations['otter']!.alive = false;
+    await passes(1);
+    await later(TIE_OWED_ENDED_MS);
+    await passes(1);
+    expect(resumed).toEqual(['otter']);
+    expect(delivered.map(({ message }) => message)).toEqual([expect.stringContaining('has not been sent')]);
+    conversations['otter']!.alive = false;
+    await passes(1);
+    await later(TIE_OWED_ENDED_MS);
+    expect(posts).toEqual([NONE]);
+  });
+
+  it.each(['gone', 'stopped'] as const)('says it at once where the conversation is %s, because nobody can be reminded', async (how) => {
+    await owed();
+    if (how === 'gone') successor['otter'] = 'gone';
+    else conversations['otter']!.stopped = true;
+    await passes(1);
+    expect(posts).toEqual([NONE]);
+    expect(await ties.notices()).toEqual([]);
+    expect(delivered).toEqual([]);
+  });
+
+  it('says it after a day also when the request never got through, and takes the request back', async () => {
+    looked = false;
+    await tie();
+    await say('when is it ready?');
+    await passes(1);
+    conversations['otter']!.activity = idle('m1');
+    answer = { kind: 'mixed', text: 'On Friday.' };
+    await passes(2);
+    conversations['otter']!.activity = working;
+    await later(TIE_GIVE_UP_MS);
+    expect(posts).toEqual([NONE]);
+    expect(await ties.notices()).toEqual([]);
+  });
+
+  it.each([['its thread', 't1'], ['a new message', null]] as const)('says nothing once the conversation sent a message to %s', async (_, thread) => {
+    const { tieId } = await owed();
+    await ties.answeredByHand(tieId, thread);
+    await later(TIE_OWED_MS);
+    await later(TIE_OWED_MS);
+    expect(posts).toEqual([]);
+    expect(delivered).toEqual([]);
+    expect(await states()).toEqual([]);
+  });
+
+  it('says nothing after an admin sent an answer again', async () => {
+    const { tieId } = await owed();
+    await runner.resend((await ties.all()).find(({ id }) => id === tieId)!, 'On Friday.');
+    await later(TIE_OWED_MS);
+    expect(posts).toEqual(['slack null: On Friday.']);
+    expect(await states()).toEqual([]);
+  });
+
+  it('still knows after a restart that it reminded', async () => {
+    await owed();
+    await passes(1);
+    await later(TIE_OWED_MS);
+    restart();
+    await passes(1);
+    await later(TIE_OWED_MS);
+    expect(posts).toEqual([NONE]);
+  });
+
+  it('holds up no later message', async () => {
+    await owed();
+    await say('and the budget?', 'slack', { thread: 't2' });
+    await passes(1);
+    expect(delivered.map(({ message }) => message)).toEqual([expect.stringContaining('and the budget?')]);
+  });
+
+  it('answers the question that opened its thread in the place itself', async () => {
+    await owed({ asked: 'when is it ready?' });
+    successor['otter'] = 'gone';
+    await passes(1);
+    expect(posts).toEqual(['slack null: Olive asked: "when is it ready?"\n\nNo answer came. Please mention Overdeck again.']);
+  });
+
+  it.each<[TieAnswer['kind']]>([['none'], ['mixed']])('a turn that is %s says nothing where the conversation brought a message to the thread itself', async (kind) => {
+    looked = false;
+    canAttach = kind !== 'mixed';
+    const tieId = await tie();
+    await say('the patch please');
+    await passes(1);
+    await ties.answeredByHand(tieId, 't1');
+    conversations['otter']!.activity = idle('m1');
+    answer = { kind } as TieAnswer;
+    await passes(2);
+    expect(posts).toEqual([]);
+    expect(await states()).toEqual([]);
+  });
+
+  it('a mixed turn that already brought a message is asked for, and owes nothing', async () => {
+    looked = false;
+    const tieId = await tie();
+    await say('the patch please');
+    await passes(1);
+    await ties.answeredByHand(tieId, 't1');
+    conversations['otter']!.activity = idle('m1');
+    answer = { kind: 'mixed', text: 'There.' };
+    await passes(2);
+    expect(await states()).toEqual([]);
+    expect(await ties.notices()).toHaveLength(1);
+    expect(posts).toEqual([]);
   });
 });
 
@@ -1194,7 +1357,8 @@ describe('a question for the operator (PAN-8481)', () => {
     conversations['otter']!.activity = idle('the-end');
     answer = { kind: 'mixed' };
     await passes(2);
-    expect(posts).toEqual([line('mixedAsked')]);
+    expect(posts).toEqual([]);
+    expect(await states()).toEqual(['owed']);
   });
 
   it('a question that was closed without an answer ends the message', async () => {

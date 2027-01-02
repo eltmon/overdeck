@@ -89,6 +89,38 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+describe('a message of the place that a prepared one answers (PAN-8503)', () => {
+  const state = async (): Promise<unknown> => (await ties.messages()).map(({ message }) => [message.state, message.sentByHand]);
+
+  it.each(['sent', 'waits'] as const)('is noted as answered when the prepared message %s', async (how) => {
+    showFirst = how === 'waits';
+    await connect(LAUNCH, '#launch');
+    const id = await read(LAUNCH);
+    expect(await prepare({ replyTo: id })).toMatchObject({ ok: true });
+    expect(await state()).toEqual([['sending', true]]);
+  });
+
+  it('is over when it was owed, and its thread is still known', async () => {
+    await connect(LAUNCH, '#launch');
+    const id = await read(LAUNCH);
+    await ties.change({ id, state: 'sending' }, { state: 'owed' });
+    await ties.notify('otter', 'Send it.', id);
+    expect(await prepare({ replyTo: id })).toMatchObject({ ok: true });
+    expect(await state()).toEqual([]);
+    expect(await ties.notices()).toEqual([]);
+    expect(await prepare({ replyTo: id })).toMatchObject({ ok: true, thread: 'reply' });
+  });
+
+  it('stays owed when nothing was kept', async () => {
+    await connect(LAUNCH, '#launch');
+    const id = await read(LAUNCH);
+    await ties.change({ id, state: 'sending' }, { state: 'owed' });
+    outcome = 'being-sent';
+    expect(await prepare({ replyTo: id })).toMatchObject({ ok: false });
+    expect(await state()).toEqual([['owed', undefined]]);
+  });
+});
+
 describe('the place', () => {
   it('refuses a conversation without one, and one whose place belongs to another conversation', async () => {
     const refusal = {
