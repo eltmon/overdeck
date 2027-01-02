@@ -50,6 +50,9 @@ const agentState = vi.hoisted(() => ({
 const swarm = vi.hoisted(() => ({
   slots: [] as Array<{ itemId: string; slotIndex: number; agentId?: string }>,
 }));
+// PAN-8472: the resolver must not depend on how much memory this machine has free.
+const memory = vi.hoisted(() => ({ allows: vi.fn() }));
+vi.mock('../start-memory.js', () => ({ memoryAllowsStart: memory.allows }));
 vi.mock('../feedback-commit-author.js', () => ({ findCommitAuthorConversation: async () => null }));
 vi.mock('../deacon-swarm-record.js', () => ({
   readSwarmSlotAssignments: () => swarm.slots,
@@ -114,6 +117,7 @@ describe('resolveIssueFeedbackTarget — resurrection-first delivery (PAN-2209 +
     agentState.states.clear();
     agentState.afterRead = undefined;
     swarm.slots = [];
+    memory.allows.mockResolvedValue({ allows: true, detail: 'band ok' });
     // Default: a successful resume brings the session up.
     resume.resumeAgent.mockImplementation(async (id: string) => {
       tmux.liveSessions.add(id);
@@ -328,6 +332,87 @@ describe('resolveIssueFeedbackTarget — resurrection-first delivery (PAN-2209 +
     expect(resume.resumeAgent).not.toHaveBeenCalled();
     expect(spawn.workAgent).not.toHaveBeenCalled();
     expect(target).toMatchObject({ needsYou: true });
+  });
+});
+
+describe('resolveIssueFeedbackTarget — too little memory to start an agent (PAN-8472)', () => {
+  const AGENT = 'agent-pan-9999';
+  const short = () => memory.allows.mockResolvedValue({ allows: false, detail: 'band soft, 512 MiB available' });
+  const healthyWorkspace = () => {
+    filesystem.existingPaths.add('/repo/workspaces/feature-pan-9999');
+    filesystem.existingPaths.add('/repo/workspaces/feature-pan-9999/.overdeck');
+    filesystem.existingPaths.add('/repo/workspaces/feature-pan-9999/.overdeck/continue.json');
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    tmux.liveSessions.clear();
+    filesystem.existingPaths.clear();
+    agentState.states.clear();
+    agentState.afterRead = undefined;
+    swarm.slots = [];
+    memory.allows.mockResolvedValue({ allows: true, detail: 'band ok' });
+  });
+
+  it('answers waitsForMemory for a stopped work agent, and neither resumes nor starts it', async () => {
+    agentState.states.set(AGENT, { id: AGENT, status: 'stopped' });
+    healthyWorkspace();
+    short();
+
+    expect(await resolveIssueFeedbackTarget('PAN-9999')).toEqual({
+      waitsForMemory: true,
+      reason: 'Too little memory is free to start agent-pan-9999 for PAN-9999 (band soft, 512 MiB available)',
+    });
+    expect(resume.resumeAgent).not.toHaveBeenCalled();
+    expect(spawn.workAgent).not.toHaveBeenCalled();
+  });
+
+  it('waits on the start path too, when the agent has no registry row', async () => {
+    healthyWorkspace();
+    short();
+
+    expect(await resolveIssueFeedbackTarget('PAN-9999')).toMatchObject({ waitsForMemory: true });
+    expect(spawn.workAgent).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a pipeline pause', { paused: true, pausedReason: 'needs-you: verification failed 3x' }],
+    ['a trouble mark', { troubled: true, consecutiveFailures: 3 }],
+  ])('leaves %s in place while it waits', async (_label, mark) => {
+    agentState.states.set(AGENT, { id: AGENT, status: 'stopped', ...mark });
+    short();
+
+    expect(await resolveIssueFeedbackTarget('PAN-9999')).toMatchObject({ waitsForMemory: true });
+    expect(agentState.states.get(AGENT)).toMatchObject(mark);
+    expect(agentState.clearPaused).not.toHaveBeenCalled();
+    expect(agentState.clearTroubled).not.toHaveBeenCalled();
+  });
+
+  it('returns a live agent whatever the memory reading', async () => {
+    tmux.liveSessions.add(AGENT);
+    short();
+
+    expect(await resolveIssueFeedbackTarget('PAN-9999')).toEqual({ agentId: AGENT });
+    expect(memory.allows).not.toHaveBeenCalled();
+  });
+
+  it('reports an operator pause as needs-you, not as waiting', async () => {
+    agentState.states.set(AGENT, { id: AGENT, status: 'stopped', paused: true, pausedBy: 'operator' });
+    short();
+
+    expect(await resolveIssueFeedbackTarget('PAN-9999')).toMatchObject({ needsYou: true });
+  });
+
+  it('asks about memory once, and tries no swarm slot while it waits', async () => {
+    const SLOT = 'agent-pan-9999-slot-1';
+    swarm.slots = [{ itemId: 'item-1', slotIndex: 1, agentId: SLOT }];
+    agentState.states.set(AGENT, { id: AGENT, status: 'stopped' });
+    agentState.states.set(SLOT, { id: SLOT, status: 'stopped' });
+    short();
+
+    expect(await resolveIssueFeedbackTarget('PAN-9999')).toMatchObject({ waitsForMemory: true });
+    expect(memory.allows).toHaveBeenCalledOnce();
+    expect(resume.resumeAgent).not.toHaveBeenCalled();
   });
 });
 

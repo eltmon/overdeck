@@ -252,6 +252,20 @@ describe('tickConflictRepair', () => {
     expect(conflictEntries()[1].data).toEqual({ head: 'aaaa1111', reason: 'conflict survived one repair attempt' });
   });
 
+  it('journals nothing and raises nothing while the agent waits for memory, and asks again (PAN-8472)', async () => {
+    approve();
+    const resolveTarget = vi.fn(async () => ({ waitsForMemory: true, reason: 'too little memory' }) as const);
+    const { deps, deliver, surfaceNeedsYou } = makeDeps({ resolveTarget });
+
+    expect(await tickConflictRepair(deps)).toEqual([]);
+    expect(await tickConflictRepair(deps)).toEqual([]);
+
+    expect(resolveTarget).toHaveBeenCalledTimes(2);
+    expect(deliver).not.toHaveBeenCalled();
+    expect(surfaceNeedsYou).not.toHaveBeenCalled();
+    expect(conflictEntries()).toEqual([]);
+  });
+
   it('journals the escalation even when Needs-you cannot be raised', async () => {
     approve();
     const { deps } = makeDeps({

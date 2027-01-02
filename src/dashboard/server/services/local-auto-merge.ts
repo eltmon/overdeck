@@ -149,6 +149,7 @@ async function sendConflictRepair(issueId: string, workspacePath: string, repo: 
   };
 
   const to = await (deps.resolveTarget ?? resolveIssueFeedbackTarget)(issueId);
+  if ('waitsForMemory' in to) return null; // Nothing is journaled, so the next pass asks again.
   if ('needsYou' in to) return escalate(to.reason);
   const { paths } = await probeBranchConflictPaths(issueId, workspacePath, repo.targetBranch, { targetCommit: target });
   const prompt = buildConflictRepairPrompt({ issueId, head: pair.head, conflictPaths: paths, localTarget: repo.targetBranch });

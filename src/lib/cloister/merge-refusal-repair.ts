@@ -153,6 +153,7 @@ async function settle(issueId: string, workspacePath: string, deps: MergeRefusal
     return escalate('agents may not be messaged now');
   }
   const target = await (deps.resolveTarget ?? resolveIssueFeedbackTarget)(issueId);
+  if ('waitsForMemory' in target) return null; // Nothing is journaled, so the next pass asks again.
   if ('needsYou' in target) return escalate('no agent can be reached');
   const prompt = refusal.workflowFiles ? buildWorkflowMergePrompt(issueId, refusal) : buildUnreviewedWorkspacePrompt(issueId, refusal);
   let failure: string | null = null;

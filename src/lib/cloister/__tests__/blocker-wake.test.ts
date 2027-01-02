@@ -113,6 +113,22 @@ describe('tickBlockerWake', () => {
     expect(wokenEntries()).toHaveLength(1);
   });
 
+  it('records nothing while the agent waits for memory, and wakes it on a later tick (PAN-8472)', async () => {
+    declare('PAN-4437-a', ['PAN-4307']);
+    const resolveTarget = vi.fn<NonNullable<BlockerWakeDeps['resolveTarget']>>(
+      async () => ({ waitsForMemory: true, reason: 'too little memory' }),
+    );
+    const { deps, deliver, surfaceNeedsYou } = makeDeps({ resolveTarget });
+
+    expect(await tickBlockerWake(deps)).toEqual([]);
+    expect(deliver).not.toHaveBeenCalled();
+    expect(surfaceNeedsYou).not.toHaveBeenCalled();
+    expect(wokenEntries()).toEqual([]);
+
+    resolveTarget.mockResolvedValue({ agentId: 'agent-pan-4437' });
+    expect(await tickBlockerWake(deps)).toEqual([`${ISSUE}: woke agent-pan-4437 for PAN-4437-a`]);
+  });
+
   it('sends nothing while one blocker has not merged', async () => {
     declare('PAN-4437-a', ['PAN-4307', 'PAN-9999']);
     const { deps, deliver } = makeDeps();

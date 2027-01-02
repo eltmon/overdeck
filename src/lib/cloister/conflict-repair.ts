@@ -283,8 +283,9 @@ async function dispatchRepair(
   issueId: string,
   gate: ConflictRepairGateResult,
   head: string,
-): Promise<string> {
+): Promise<string | null> {
   const target = await d.resolveTarget(issueId);
+  if ('waitsForMemory' in target) return null; // Nothing is journaled, so the next pass asks again.
   if ('needsYou' in target) {
     d.log(`[conflict-repair] ${issueId}: no work agent to repair ${head}: ${target.reason}`);
     await escalate(d, workspacePath, issueId, gate, head, 'unreachable');
