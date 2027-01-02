@@ -9228,7 +9228,8 @@ viewport, regardless of what transforms sit between its call site and
 top — document order among equal z-index siblings is what puts a confirm
 dialog opened from the drawer above it. Giving such a dialog a higher z-index
 than 100 would hide any confirm it later opens, since the confirm renders at
-the same `z-[100]` tier.
+the same `z-[100]` tier. A popover that opens a dialog stays below 100, or it
+covers its own question: the System health popover is `z-[90]`.
 
 **Toasts and dialogs:** at 600 px and less the shared `Modal` is a sheet at the
 bottom of the window, where toasts also stand. While one is open there,

@@ -301,7 +301,7 @@ export function SystemHealthPill({ compact = false, signal = null, sign, notices
   }, []);
 
   // PAN-5342: the shutdown dialog opens from System controls; close the popover
-  // (z-[200]) so it does not sit on top of the dialog's scrim.
+  // so it does not stay open behind the dialog.
   useEffect(() => {
     if (!open) return;
     const onShutdownOpen = () => closePopover(false);
@@ -454,7 +454,7 @@ export function SystemHealthPill({ compact = false, signal = null, sign, notices
             // PAN-8332: a control that opens something over the page says so; the focus stays with that.
             if (navigated || (event.target as Element).closest('[data-closes-menu]')) closePopover(false);
           }}
-          className="absolute right-0 top-full z-[200] mt-2 w-[min(24rem,calc(100vw-1rem))] max-h-[calc(100vh-1rem)] overflow-auto rounded-xl border border-border bg-popover p-3 text-sm shadow-lg max-sm:left-2 max-sm:right-2 max-sm:w-auto"
+          className="absolute right-0 top-full z-[90] mt-2 w-[min(24rem,calc(100vw-1rem))] max-h-[calc(100vh-1rem)] overflow-auto rounded-xl border border-border bg-popover p-3 text-sm shadow-lg max-sm:left-2 max-sm:right-2 max-sm:w-auto"
         >
           <div className="mb-3 flex items-start justify-between gap-3">
             <div>
