@@ -4,17 +4,17 @@
     "created": "2027-01-02T13:18:31Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8429: Accessibility: buttons inside buttons, and wrong roles",
-    "updated": "2027-01-02T13:25:09.900Z"
+    "updated": "2027-01-02T13:25:33.718Z"
   },
   "plan": {
     "id": "pan-8429",
     "title": "Accessibility: buttons inside buttons, and wrong roles",
-    "status": "proposed",
+    "status": "running",
     "uid": "244dfd79-c823-45ea-8228-83ffc8d509bc",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-02T13:18:31Z",
-    "updated": "2027-01-02T13:25:09.900Z",
+    "updated": "2027-01-02T13:25:33.718Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8429",
@@ -575,5 +575,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
