@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8485",
   "created": "2027-01-02T00:06:53.364Z",
-  "updated": "2027-01-02T00:15:00.127Z",
+  "updated": "2027-01-02T00:15:00.962Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "slack.ac4": {
       "status": "completed",
       "doneAt": "2027-01-02T00:15:00.127Z"
+    },
+    "google-chat": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8485",
+      "claimedAt": "2027-01-02T00:15:00.962Z"
     }
   }
 }
