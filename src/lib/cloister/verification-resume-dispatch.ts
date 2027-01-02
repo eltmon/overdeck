@@ -11,17 +11,25 @@
  * tree must be clean; only the issue's own continue file, which a resume
  * appends to without committing, does not count (PAN-5925). A pass with no marker (no verified head was readable
  * when it was taken) has no head to compare, so only the tree is checked, as the door did
- * before. If a check fails, nothing is pushed or dispatched, the reason is
- * journalled as `review.resume-declined`, and deacon-lite's
- * `recoverUndispatchedReviews` re-requests the review through the normal door,
- * as it does for an undispatched `verification.passed`. See
- * docs/PIPELINE-GATES.md.
+ * before. Last, the ticket must be known to be open (PAN-8523): the dashboard
+ * may have been down while it was closed. If a check fails, nothing is pushed or
+ * dispatched, the reason is journalled as `review.resume-declined`, and
+ * deacon-lite's `recoverUndispatchedReviews` takes it from there, as for an
+ * undispatched `verification.passed`: it re-requests the review through the
+ * normal door, once the ticket is open. See docs/PIPELINE-GATES.md.
  */
 import { appendPipelineEntry } from './pipeline-journal.js';
 import { snapshotWorkspaceHeads } from '../git-utils.js';
+import { askIssueState } from './issue-closed.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
 import { primaryShaFromAnchor, readPrimaryHead8 } from './verified-head.js';
 import { readVerificationDispatchOwed } from './verification-worker-supervisor.js';
+
+async function ticketReason(issueId: string): Promise<string | null> {
+  const state = await askIssueState(issueId);
+  if (state === 'open') return null;
+  return state === 'closed' ? 'the ticket is closed' : 'the tracker does not say whether the ticket is open';
+}
 
 /**
  * Whether the resumed request may push and dispatch. `dirtyError` reads the
@@ -35,13 +43,15 @@ export async function confirmResumedDispatch(
 ): Promise<boolean> {
   const owed = readVerificationDispatchOwed(issueId);
   const head = await snapshotWorkspaceHeads(issueId, workspacePath).catch(() => undefined);
-  // Decline only on evidence: a marker whose head differs, or a dirty tree.
+  // Decline only on evidence: a marker whose head differs, a dirty tree, or a
+  // ticket that is not known to be open.
   // PAN-5881: journal `dirtyError()`'s own message (which names the dirty or
   // unreadable member repo) rather than a fixed "uncommitted changes" string
   // that hid an unreadable-tree failure as if it were ordinary dirt.
   const reason = owed && head !== owed.head
     ? 'the head moved after verification passed'
-    : await dirtyError();
+    // PAN-8523: asked last, so a request that stays here anyway costs no question.
+    : await dirtyError() ?? await ticketReason(issueId);
   if (!reason) return true;
 
   const canonicalIssueId = issueId.toUpperCase();
@@ -49,7 +59,7 @@ export async function confirmResumedDispatch(
   const verifiedHead = owed
     ? primaryShaFromAnchor(owed.head, resolveWorkspaceRepoRoots(issueId, workspacePath)[0]?.repoKey)?.slice(0, 8)
     : await readPrimaryHead8(issueId, workspacePath);
-  console.warn(`[verification-adoption] ${canonicalIssueId}: review not dispatched — ${reason}; deacon-lite re-requests it`);
+  console.warn(`[verification-adoption] ${canonicalIssueId}: review not dispatched — ${reason}`);
   appendPipelineEntry(workspacePath, {
     type: 'review.resume-declined',
     issueId: canonicalIssueId,

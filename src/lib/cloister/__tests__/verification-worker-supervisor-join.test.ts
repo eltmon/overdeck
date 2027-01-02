@@ -22,6 +22,12 @@ const mocks = vi.hoisted(() => ({
   results: [] as Array<Record<string, unknown>>,
   failConsumptionWrite: false,
   announceVerificationFailure: vi.fn(),
+  ticket: 'open' as 'open' | 'closed' | 'unknown',
+}));
+
+vi.mock('../issue-closed.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../issue-closed.js')>()),
+  askIssueState: async () => mocks.ticket,
 }));
 
 vi.mock('node:fs', async (importOriginal) => {
@@ -550,6 +556,31 @@ describe('a review dispatch owed across a restart (PAN-4622)', () => {
     const lines = readFileSync(join(mocks.workspace, '.overdeck', 'pipeline.jsonl'), 'utf-8').trim().split('\n');
     return JSON.parse(lines[lines.length - 1]!);
   }
+
+  beforeEach(() => { mocks.ticket = 'open'; });
+
+  it.each([
+    ['closed', 'the ticket is closed'],
+    ['unknown', 'the tracker does not say whether the ticket is open'],
+  ] as const)('dispatches nothing at boot when the ticket is %s, and keeps the pass owed (PAN-8523)', async (ticket, reason) => {
+    const head = commit('a');
+    registerFinishedWorker(head);
+    expect(await review()).toEqual({ outcome: 'passed' });
+    mocks.ticket = ticket;
+    const { pipeline, pushBranch, dispatchReview } = resumingStarter();
+
+    expect(await adoptSurvivingVerificationWorkers()).toEqual(['PAN-1']);
+    await vi.waitFor(() => expect(pipeline.isInFlight('PAN-1')).toBe(false));
+
+    expect(pushBranch).not.toHaveBeenCalled();
+    expect(dispatchReview).not.toHaveBeenCalled();
+    expect(journalTail()).toMatchObject({
+      type: 'review.resume-declined',
+      source: 'verification-adoption',
+      data: { reason, head: head.slice(0, 8) },
+    });
+    expect(readVerificationWorkerState('PAN-1')?.dispatchOwed?.head).toBe(head);
+  });
 
   it('records the owed head in the same write as the consumption, for a request-review pass only', async () => {
     const head = commit('a');

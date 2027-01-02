@@ -1432,11 +1432,16 @@ worker already ran:
   entry or a line that cannot be parsed declines too. For a polyrepo issue the tree check runs in every member repo root
   (`resolveWorkspaceRepoRoots`), never in the wrapper directory, which is not a
   git repository; the manual door's dirty check does the same (PAN-5881). A pass with no marker has no head to compare, so only the tree is
-  checked, as the door did before. If either check fails, nothing is pushed or dispatched, the reason (naming
+  checked, as the door did before. Last, the ticket must be known to be open
+  (`askIssueState`, PAN-8523): the dashboard may have been down while it was
+  closed. A closed ticket and a tracker that gives no answer decline like a
+  dirty tree. If a check fails, nothing is pushed or dispatched, the reason (for the tree, naming
   the dirty or unreadable member path) is journalled as `review.resume-declined` (with the verified primary head8 in
   `data.head`, or the current one when there is no marker), and `recoverUndispatchedReviews` treats that tail like an
   undispatched `verification.passed`: it re-requests the review through the
-  normal door once the entry is 5 minutes old and the head still matches. The
+  normal door once the entry is 5 minutes old and the head still matches. It
+  skips a closed ticket, and while the tracker is silent it waits for the next
+  pass ("Closed tickets" below). The
   marker stays, so that request dispatches without re-running the gates.
 - **Only Overdeck's own requests skip the continue file (PAN-5925).** The
   door's dirty check stays strict for every request an agent or a person makes
@@ -5359,7 +5364,10 @@ running is skipped and logged, never stacked.
    - The `autonomous` resume gate proceeds. A paused, troubled,
      stopped-by-user or failure-backoff agent is never resumed; a
      stopped-by-user agent raises one Needs-you item.
-   - The issue is open and not merged.
+   - The issue is known to be open and is not merged. A closed one is not
+     asked about again for that launch generation. While the tracker gives no
+     answer (PAN-8523) the agent waits for a later tick without spending its
+     attempt, one line says so, and other crashed agents are still resumed.
    - The deacon is not frozen and the boot is not `--no-resume`.
    - The memory governor admits (`assessMemoryPressure()` band `ok`).
 
