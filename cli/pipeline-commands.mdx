@@ -40,6 +40,24 @@ pan plan next-part PAN-1148             # part 1 is merged: plan the next part o
 
 See [Planning](/features/planning) for what planning produces and when to skip it.
 
+### Refusals of pan plan next-part
+
+A refusal stops nothing and changes nothing in the ticket. The command prints the reason; `--json` adds the code.
+
+| Code | Why | Next step |
+| --- | --- | --- |
+| `not-this-agent` | Another agent than the work agent of the ticket ran it | Report to the work agent that your item is done |
+| `not-supported` | The workspace is remote, or the ticket spans several repositories or projects, has no GitHub repository, or stays on this computer | Open a follow-up ticket for the rest |
+| `issue-closed` | The ticket is closed | Open a follow-up ticket for the rest |
+| `pr-unreadable` | GitHub did not answer | Run the command again in a minute |
+| `part-not-merged` | The pull request of the part is open or missing | Finish the part with `pan done <id>`, and run the command after the merge |
+| `ticket-finished` | The merged pull request does not call itself a part ("Part of #n") | Open a follow-up ticket for the rest |
+| `items-open` | The plan still has open items | Build them, or cancel the ones nobody needs |
+| `planner-running` | The next part is being planned already | Nothing to do |
+| `paused` | Somebody paused the work agent | Who paused it starts it again |
+| `main-conflict` | `origin/main` conflicts with the branch | Run `git merge origin/main`, solve the named files, commit, and run the command again |
+| `not-recorded` | The request could not be written to the journal of the workspace | Run the command again; if it fails twice, report it with `pan ask <id>` |
+
 ## Open a local xBRIEF
 
 With Node.js 22 or later, open a saved plan without starting the dashboard.

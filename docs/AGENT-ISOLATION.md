@@ -216,6 +216,11 @@ acts in the operator's own Chrome, which is outside the sandbox. `chromeHelperRe
   rights, so the server's 403 for a work agent's token does not apply to it; the command itself holds a work agent to
   one finalize of its own provisional spec, by the `OVERDECK_AGENT_ID` the job gets from the token (`selfJobEnv`). It
   refuses a swarm slot, whose role is also `work`. Its staged-file check runs git through `hostGitEnv`.
+- **The next part of a ticket (PAN-8466).** `pan plan next-part` is forwarded for `work` only. It posts to
+  `POST /api/issues/:id/next-part`, whose door accepts the work agent of that issue and no swarm slot. The server does
+  everything after the answer, because the job's caller is the session that the door ends. The work agent can write the
+  journal and `.overdeck/next-part.md`, so the planner's prompt takes only checked numbers, item IDs and a link from
+  the journal, and names the notes file without its text.
 - **Branch push (PAN-6131).** `pan task push <issue>` (`src/cli/commands/task-push.ts`, rules in
   `src/lib/work/branch-push.ts`) is a forwarded `work`/`strike` verb with no flags but `--json`, so the host
   pushes over ssh and the key never enters the sandbox. The workspace comes from the job's cwd
