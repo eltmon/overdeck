@@ -114,6 +114,14 @@ describe('turnChanged and workSteps', () => {
   ];
   const [first, second] = simpleTurns({ messages, workLog });
 
+  it('finds an earlier turn by the file that a call of Claude Code wrote, and not by one that it read', () => {
+    const wrote = (tool: string, more: object = {}) =>
+      turnChanged(simpleTurns({ messages, workLog: [work(2, { toolTitle: tool, toolInput: { file_path: '/home/me/Overdeck/Game/index.html' }, ...more })] })[0]!, false, at(20));
+    expect(wrote('Write')).toBe(true);
+    expect(wrote('Read')).toBe(false);
+    expect(wrote('Write', { tone: 'error' })).toBe(false);
+  });
+
   it('finds the turn that changed the thing', () => {
     expect(turnChanged(first!, false, at(6))).toBe(true);
     expect(turnChanged(second!, true, at(6))).toBe(false);

@@ -120,13 +120,6 @@ export function simpleTurns({ messages, workLog }: Transcript): SimpleTurn[] {
   return turns;
 }
 
-/** Whether this turn changed the thing. `changedAt`: when the newest file of the thing changed, null without a page. */
-export function turnChanged(turn: SimpleTurn, isLast: boolean, changedAt: string | null): boolean {
-  if (changedAt === null) return false;
-  return turn.parts.some((part) => !isMessage(part) && (part.changedFiles?.length ?? 0) > 0)
-    || (isLast && timeOf(changedAt) >= timeOf(turn.at));
-}
-
 const nameOf = (path: string): string => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 
 function fileOf(entry: WorkLogEntry): string | null {
@@ -137,6 +130,17 @@ function fileOf(entry: WorkLogEntry): string | null {
 
 const WRITES = /^(write|edit|multiedit|create|str_replace|apply_patch)/i;
 const LOOKS = /^(read|view|open)/i;
+
+/** Codex names the files that changed; Claude Code names a file in its call. */
+const wroteFile = (entry: WorkLogEntry): boolean =>
+  (entry.changedFiles?.length ?? 0) > 0 || (entry.tone === 'tool' && fileOf(entry) !== null && WRITES.test(entry.toolTitle ?? entry.label));
+
+/** Whether this turn changed the thing. `changedAt`: when the newest file of the thing changed, null without a page. */
+export function turnChanged(turn: SimpleTurn, isLast: boolean, changedAt: string | null): boolean {
+  if (changedAt === null) return false;
+  return turn.parts.some((part) => !isMessage(part) && wroteFile(part))
+    || (isLast && timeOf(changedAt) >= timeOf(turn.at));
+}
 
 /** What "Show details" lists, in plain words (D-14). Without `answer` every sentence of the turn is in it. */
 export function workSteps(turn: SimpleTurn, answer: ChatMessage | null): string[] {
