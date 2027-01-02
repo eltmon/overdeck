@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8540",
   "created": "2027-01-02T09:55:58.843Z",
-  "updated": "2027-01-02T09:57:52.470Z",
+  "updated": "2027-01-02T10:25:36.402Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,30 @@
       "doneAt": "2027-01-02T09:57:48.890Z"
     },
     "outdated-activity": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8540",
-      "claimedAt": "2027-01-02T09:57:52.470Z"
+      "claimedAt": "2027-01-02T09:57:52.470Z",
+      "doneAt": "2027-01-02T10:25:36.402Z"
+    },
+    "outdated-activity.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T10:25:36.402Z"
+    },
+    "outdated-activity.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T10:25:36.402Z"
+    },
+    "outdated-activity.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T10:25:36.402Z"
+    },
+    "outdated-activity.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T10:25:36.402Z"
+    },
+    "outdated-activity.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T10:25:36.402Z"
     }
   }
 }
