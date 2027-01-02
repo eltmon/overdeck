@@ -13,7 +13,7 @@ import { createIssueComment, findAppIssueComment, GitHubIssueApiError, updateIss
 import { missingHomeForOutside } from '../../../lib/issue-home.js';
 import { redactSensitiveText } from '../../../lib/secret-redaction.js';
 import {
-  pendingQuestionsOf, runningAgentOf, stalledStartText, STARTING_REQUEST_NOTES, workStartNoticeOf, type WorkStartNotice,
+  pendingQuestionsOf, runningAgentOf, stalledStartText, NORMAL_REQUEST_NOTES, workStartNoticeOf, type WorkStartNotice,
 } from './delegation-agents.js';
 import { githubAnswerable, githubStartInFlight } from './factory-github.js';
 import { GITHUB_NOTE_TEXT, type GitHubDelegationRecord as Run, type GitHubDelegationStore } from './github-delegations.js';
@@ -106,7 +106,7 @@ export function renderStatus(run: Run, { derived, planning, questions, notice, n
     const shown = (set: PendingQuestion) => questionShown(run, set);
     if (questions.some(shown)) lines.push('- Waiting for an answer to the question below.');
     if (!questions.every(shown)) lines.push('- A decision is waiting in Overdeck.');
-    if (note && !(stalled && STARTING_REQUEST_NOTES.has(run.note!))) lines.push(`- Last request (${who}): ${note}`);
+    if (note && !NORMAL_REQUEST_NOTES.has(run.note!)) lines.push(`- Last request (${who}): ${note}`);
   } else if (!run.gateLines?.some(({ writer }) => writer === run.requestedBy)) {
     // The gate line of the same person says it already.
     lines.push(note);

@@ -55,20 +55,20 @@ const SLACK_POSTING = {
   enabled: async () => (await loadConfigNoMigration()).config.integrations.slack.delegation,
 };
 
-/** How the status line of a question is posted in its thread and changed there (PAN-8249). */
+/** How the status line of a question is posted in its thread and deleted there (PAN-8249). */
 export function slackStatusPost(
-  api: Pick<SlackWebApi, 'postLine' | 'updateLine'>,
+  api: Pick<SlackWebApi, 'postLine' | 'deleteLine'>,
   { installationId, channel, threadTs }: { readonly installationId: string; readonly channel: string; readonly threadTs: string },
 ): ChatStatusPost {
   return {
     post: (text) => api.postLine(installationId, { channel, threadTs, text }),
-    change: (ts, text) => api.updateLine(installationId, { channel, ts }, text),
+    remove: (ts) => api.deleteLine(installationId, { channel, ts }),
     mayRetry: (error) => isSlackTransient(error) || gaveNoAnswer(error),
   };
 }
 
 /** How the tied channels are posted to (PAN-7880). */
-export function slackTiePort(api: Pick<SlackWebApi, 'post' | 'postLine' | 'updateLine' | 'file'>): ChatTiePort {
+export function slackTiePort(api: Pick<SlackWebApi, 'post' | 'postLine' | 'deleteLine' | 'file'>): ChatTiePort {
   return {
     ...SLACK_POSTING,
     name: SLACK_NAME,

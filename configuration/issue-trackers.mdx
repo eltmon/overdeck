@@ -135,12 +135,13 @@ Overdeck edits one status comment as work progresses. A public issue gets a dash
 **Overdeck** is working on WEB-42: in review.
 
 - Pull request: [#57](https://github.com/acme/web/pull/57)
-- Last request (alice): sent to the agent.
 
 [Open WEB-42 in Overdeck](https://overdeck.localhost/issues/WEB-42)
 
 Write `@overdeck-agent` and a message in a new comment to reach the agent, or `@overdeck-agent stop` to stop it.
 ```
+
+The comment does not confirm a request that went through. When one did not, for example because the message did not reach the agent, it has a line that begins with `Last request (alice):` and says why.
 
 If the agent does not start after planning, the status comment says so instead. Alice writes `@overdeck-agent` in a new comment to try again, after fixing what the dashboard shows.
 
@@ -152,7 +153,7 @@ If the agent does not start after planning, the status comment says so instead. 
 
 If the start is only put off, for example because the machine already runs as many agents as allowed, the comment says `Planning is done, and the agent is waiting to start.` Overdeck then tries again by itself, unless automatic starts are paused in Overdeck, which the comment also says. A mention starts the agent now. While a requested start is under way, the comment says `starting`. The comment never shows the error text, which can name local paths.
 
-When Mia, who also has write access, asks for work, the status comment says that her request waits. Overdeck changes this line when Alice decides. GitHub notifies nobody when a comment changes, so Mia looks at the issue to see it.
+When Mia, who also has write access, asks for work, the status comment says that her request waits. When Alice approves it, the line goes away. When she declines it, the line says so. GitHub notifies nobody when a comment changes, so Mia looks at the issue to see it.
 
 ```text
 - mia: Your message waits for alice's approval. No model has read it.
@@ -461,13 +462,7 @@ Alice owns this Overdeck: its Rally API key is hers, and she is in `allowed_user
 @overdeck start
 ```
 
-Within a minute Overdeck starts `US100` in the project `Enterprise Application` and posts:
-
-```html
-Overdeck started US100 in Enterprise Application. Updates appear here. <a href="https://overdeck.localhost/issues/US100">Open US100 in Overdeck</a>
-```
-
-Later posts look like this:
+Within a minute Overdeck starts `US100` in the project `Enterprise Application`. It posts nothing about that, and answers only when something did not start. Later posts look like this:
 
 ```html
 <a href="https://github.com/acme/enterprise/pull/12">Pull request #12</a> is open for US100.
@@ -488,7 +483,7 @@ Your own post starts work at once. You are the user of the Rally API key. You ca
 Your message waits for the owner&#39;s approval. No model has read it.
 ```
 
-After your decision Overdeck posts one more answer: that you approved or declined it, or why nothing started.
+That answer stays. When you approve the post, Overdeck adds nothing. It answers once more when you decline it, or when nothing started, and says why.
 
 Overdeck acts on a post only when Rally confirms who wrote it. Overdeck checks that Rally sets a post's author itself and that clients cannot change it. If Rally does not confirm it, Overdeck starts nothing and answers:
 
@@ -790,20 +785,19 @@ The table uses the names of Jira Cloud, which shows both conditions as **Compare
 
 You add the label `overdeck` to `ACME-12`. Overdeck reads the change from Jira, sees that you made it, runs `pan start ACME-12 --plan auto` and writes its status comment. The agent asks "Which database?" with the options Postgres and SQLite, and Overdeck posts the question as a comment. You comment `/overdeck 1`, and the agent gets Postgres as its answer. After review and checks pass, Overdeck comments that ACME-12 is ready to merge. It posts one result comment per run, so after the merge only the status comment changes, to "merged". If the merge comes before "ready to merge", as in a repository without checks, the result comment says that ACME-12 is done. The run goes through the usual planning, review and test pipeline, with the configured roles and every human hold.
 
-Overdeck keeps one status comment per run and edits it in place without notifying anyone:
+Overdeck keeps one status comment per run and edits it in place without notifying anyone. It does not confirm a request that went through; a line `Last request (Ed Lane):` appears only when one did not, and says why:
 
 ```text
 **[Overdeck]** is working on ACME-12: in review.
 
 - Pull request: [#57](https://github.com/acme/web/pull/57)
-- Last request (Ed Lane): answer sent to the agent.
 
 [Open ACME-12 in Overdeck](https://box.tail1234.ts.net/issues/ACME-12). Stop with `/overdeck stop`, or write to the agent with `/overdeck <message>`.
 
 `Overdeck status 3b1f0c1d-…`
 ```
 
-When Dana, who is on the trigger's list, adds the label instead, nothing starts yet. The status comment says that her request waits, and it changes when you decide in [To approve](/configuration/to-approve):
+When Dana, who is on the trigger's list, adds the label instead, nothing starts yet. The status comment says that her request waits. The line goes away when you approve the request in [To approve](/configuration/to-approve), and says so when you decline it:
 
 ```text
 **[Overdeck]** ACME-12:

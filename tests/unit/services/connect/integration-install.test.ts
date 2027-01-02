@@ -673,11 +673,12 @@ function promptedEvent(userId: string, activityId = 'activity-1'): Record<string
 
 const ACTIVITY_OK = (): Response => jsonAnswer({ data: { agentActivityCreate: { success: true } } });
 
-/** The `content` of every agentActivityCreate the stub Linear API received. */
+/** The `content` of every agentActivityCreate the stub Linear API received, and `ephemeral` when it was sent. */
 function activities(t: ReturnType<typeof setup>): unknown[] {
   return t.linear.graphqlBodies
     .filter((b) => b.query.includes('agentActivityCreate'))
-    .map((b) => (b.variables['input'] as { content: unknown }).content);
+    .map((b) => b.variables['input'] as { content: object; ephemeral?: boolean })
+    .map(({ content, ephemeral }) => ({ ...content, ...(ephemeral === undefined ? {} : { ephemeral }) }));
 }
 
 async function installed(): Promise<ReturnType<typeof setup>> {
@@ -699,7 +700,7 @@ describe('IntegrationInstallHost /event (PAN-6140 WI-6)', () => {
     expect(t.order).toEqual(['account:/integration-event']);
     await Promise.all(t.waits);
     expect(t.order).toEqual(['account:/integration-event', 'linear:/graphql']);
-    expect(activities(t)).toEqual([{ type: 'thought', body: 'Overdeck got your message. The answer comes here.' }]);
+    expect(activities(t)).toEqual([{ type: 'thought', body: 'Overdeck got your message. The answer comes here.', ephemeral: true }]);
     expect(t.linear.graphqlBodies[0]?.variables['input']).toMatchObject({ agentSessionId: SESSION });
 
     const forwards = t.accountCalls.filter((c) => c.path === '/integration-event');

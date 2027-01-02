@@ -75,10 +75,9 @@ You can let the messages of a person go on by themselves after some seconds, unl
 
 **Example.** Mia writes "@Overdeck web: why is CI red?" in Slack, and you switched this on for Mia with 30 seconds.
 
-1. The thread reads "Your message goes on in 30 seconds unless Ed stops it. No model has read it."
-2. Your phone shows a notification with the time.
-3. You do nothing. The same line changes to "Your message went on automatically. Overdeck works on it now."
-4. Under **Decided**, the message has the line "Approved automatically after 30 s".
+1. Your phone shows a notification with the time. The thread shows nothing, because Mia has nothing to do.
+2. You do nothing. After 30 seconds the message goes on, and the next thing in the thread is the answer.
+3. Under **Decided**, the message has the line "Approved automatically after 30 s".
 
 To change this later, take the tick away on any card of the person, or open **Settings → Anywhere → Automatic approval**. Under **Their messages go on to Overdeck**, it lists each person with the service, their id there, the seconds and the day on which you switched it on. New seconds count for countdowns that start later. **Remove** ends it for one person. **Pause all** stops every countdown, also those of [messages of Overdeck](#let-messages-of-overdeck-go-out-after-a-countdown), and after **Resume** each one starts again in full.
 
@@ -109,14 +108,14 @@ In a channel or space that is connected to a conversation ([Slack](/configuratio
 1. The thread reads "Your message waits for Ed's approval. No model has read it."
 2. Your phone shows "Approval · a message". You tap it, and the card opens.
 3. You change the text to "Say why the login page fails. Change nothing.", tick **Show me the answer first** and approve.
-4. The line of step 1 changes to "Ed approved your message. Overdeck works on it now." The thread still has one line, and nobody gets a second notification.
-5. The answer comes into **To approve**, and the thread gets a new line: "The answer waits for Ed." You read it and press **Send**.
+4. The line of step 1 goes away. Nothing takes its place, so nobody gets a second notification.
+5. The answer comes into **To approve**, and the thread gets a new line: "The answer waits for Ed's approval." You read it and press **Send**. The answer appears, and the line goes away.
 
-So after your approval the thread reads:
+So while the answer waits for you, the thread reads:
 
 > **Mia:** @Overdeck web: fix the login page and tell me what was wrong
 >
-> **Overdeck:** Ed approved your message. Overdeck works on it now.
+> **Overdeck:** The answer waits for Ed's approval.
 
 ### Requests without words
 
@@ -141,13 +140,20 @@ Until you approve, the question stays open, so you can answer it yourself.
 - **A shared session:** a line under the prompt box of the guest for each prompt that waits and for the last one that ended, also after they connect again.
 - **A team member:** a list **Your messages** on `/team`, with what waits and the last five that ended.
 
-- **Slack and Google Chat:** one line in the thread, which first says that the message waits. When you approve, Overdeck changes that line instead of writing a second one. If somebody deleted the line, nothing takes its place, and the answer still comes. A decline, a message that ended without your decision, and an answer that waits for you are lines of their own.
-- **Telegram, Discord, Feishu, Lark and Messages:** a line in the same chat for each step. An earlier line is not changed.
-- **Linear:** a line in the session for each step.
-- **GitHub and Jira:** a line in Overdeck's status comment on the issue, such as "mia: Your message waits for Ed's approval. No model has read it.". Overdeck changes that comment instead of writing new ones, and a changed comment notifies nobody. So the writer sees your decision when they look at the issue.
-- **Rally:** an answer in the discussion.
+In a chat or tracker, the writer reads "Your message waits for Ed's approval. No model has read it." When you approve, or a countdown ends, Overdeck posts nothing about that. What becomes of the line depends on the service:
 
-If the message [counts down](#approve-automatically-after-a-countdown), the writer reads "Your message goes on in 30 seconds unless Ed stops it. No model has read it." After that it reads "Your message went on automatically. Overdeck works on it now.", or "Your message waits for Ed's approval now." if you stopped it. In Slack and Google Chat, these texts are the same one line, which changes. If somebody deleted that line, the writer does not see the countdown there.
+| Service | When the message goes on |
+| --- | --- |
+| Slack, Google Chat, Telegram, Discord, Feishu, Lark | The line is deleted. |
+| GitHub | The line leaves the status comment. When the message was for a [managed bot](/configuration/bots#managed-bots), the line is a comment of its own, and that comment is deleted. |
+| Jira | The line leaves the status comment. |
+| Linear, Messages, Rally | The line stays, because Overdeck cannot delete it there. |
+
+Some services refuse to delete an older post. Telegram allows it for 48 hours, and Feishu and Lark as long as your company set, which is 24 hours by default. The line then stays, nothing is posted in its place, and the answer still comes.
+
+Overdeck does write when the writer has to know something: that you declined the message, that it ended without your decision, that it did not arrive, or that its answer waits for you. The line about the answer goes away as in the table, when you send the answer, when you press **Do not send**, and after 7 days. A changed status comment in GitHub or Jira notifies nobody, so there the writer sees it when they look at the issue.
+
+If the message [counts down](#approve-automatically-after-a-countdown), a chat or tracker shows nothing of the countdown. When you stop the countdown, the writer reads "Your message waits for Ed's approval now.", unless a line says already that the message waits. A guest of a shared session and a team member do see the countdown and your approval, in the places above.
 
 ### What can happen before you decide
 
@@ -216,7 +222,7 @@ With it on, answers with files, messages that a conversation prepared and answer
 
 ## Show me the answer first
 
-Tick this box to read an answer before it is posted. It is there for Slack, Google Chat and the conversations that a mention opens in Linear. The answer then waits in the same list. You can send it, edit it, or press **Do not send**; the thread then reads that you do not share an answer.
+Tick this box to read an answer before it is posted. It is there for Slack, Google Chat and the conversations that a mention opens in Linear. The answer then waits in the same list. You can send it, edit it, or press **Do not send**. Until then the thread reads "The answer waits for Ed's approval." After that the line goes away, and when you did not send the answer, nothing says so.
 
 It holds for this one answer, also when messages of Overdeck [go out at once](#messages-of-overdeck-go-out-at-once). With [the setting](#see-them-before-they-go-out) on, Overdeck also remembers the box for the channel or space, and in direct messages for the person. Answers to your own messages are posted at once, unless the same answer may also answer a message whose answer you wanted to see. Pull requests, results and other fixed lines are never held.
 
@@ -236,7 +242,7 @@ Nothing is uploaded before the answer goes out. An answer with a download link t
 
 A file that Overdeck does not attach is listed with the reason in a list that only you see, for example "Not attached: .env (it may hold a key, a password or a sign-in)". The text that is posted says that a file is missing and why. It does not name one that may hold a secret or that lies outside the conversation's folders. When no file is left, the button is **Send** as usual.
 
-**Example.** You ask in the channel `#launch`: "@Overdeck send me the login fix as a patch". The thread reads "The answer has files, so it waits for Ed." The card shows the text and `login-fix.patch`, and you press **Send with 1 file**.
+**Example.** You ask in the channel `#launch`: "@Overdeck send me the login fix as a patch". The thread reads "The answer waits for Ed's approval." The card shows the text and `login-fix.patch`, and you press **Send with 1 file**.
 
 If a file does not arrive, the text is not posted either. The card says why and which files arrived. Press the button again to send the rest, or press **Send without the files**. When it says that Slack did not confirm the files, look in the channel first, or they may stand there twice.
 

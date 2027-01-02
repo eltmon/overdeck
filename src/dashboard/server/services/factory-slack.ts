@@ -51,7 +51,7 @@ import { hasLoadableFile } from './chat-files.js';
 import { everybodyAllowed } from './chat-place-people.js';
 import { approvedQuote, isQuoteAlone, waitingQuote } from './chat-request.js';
 import { registerChatRooms } from './chat-rooms.js';
-import { chatStatusLines, type ChatStatusLines } from './chat-status-line.js';
+import { chatStatusLines, type ChatStatusLines, showGateStatus } from './chat-status-line.js';
 import { emptyChatRecord } from './chat-threads.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
 import type { IntegrationHandler, IntegrationHandlerOutcome, IntegrationHandlerRegistry, IntegrationInstallOptions } from './integration-handlers.js';
@@ -77,7 +77,7 @@ export interface SlackHandlerDeps extends ChatDelegationDeps<SlackThreadRecord> 
   /** The answers to questions and permission requests in direct messages (PAN-6602). */
   readonly asks: Pick<SlackAsks, 'click' | 'reply' | 'idle'>;
   /** The one status line of a question (PAN-8249). */
-  readonly status: Pick<ChatStatusLines, 'show'>;
+  readonly status: Pick<ChatStatusLines, 'show' | 'clear'>;
   config(): Promise<NormalizedIntegrationsConfig['slack']>;
   readonly github: GitHubProjectLookups;
 }
@@ -286,7 +286,7 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
       },
       async status(command, status, text) {
         const ask = askOf(command, null);
-        if (ask !== null) await deps.status.show({ provider: 'slack', ...ask }, status, text, slackStatusPost(deps.api, ask));
+        if (ask !== null) await showGateStatus(deps.status, { provider: 'slack', ...ask }, status, text, slackStatusPost(deps.api, ask));
       },
       async current(command) {
         const ask = askOf(command, null);

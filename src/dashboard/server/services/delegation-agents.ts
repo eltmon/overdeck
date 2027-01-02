@@ -118,8 +118,8 @@ export function stalledStartText(notice: Exclude<WorkStartNotice, 'starting'>, a
   return { headline: 'Planning is done, and the agent is waiting to start.', bullet: `${why} ${ask} to start it now.` };
 }
 
-/** The request results that a stalled start makes untrue, so its comment leaves them out. */
-export const STARTING_REQUEST_NOTES: ReadonlySet<string> = new Set(['starting', 'resuming', 'already_running']);
+/** The results of a request that went its normal way. A status comment says none of them (PAN-8484); its first line has the state. */
+export const NORMAL_REQUEST_NOTES: ReadonlySet<string> = new Set(['starting', 'resuming', 'already_running', 'message_sent', 'answer_sent']);
 
 /** The agent's open question sets (`getAgentPendingQuestions`). */
 export async function pendingQuestionsOf(agentId: string): Promise<readonly PendingQuestion[]> {
