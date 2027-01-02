@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8474",
   "created": "2027-01-02T06:05:36.217Z",
-  "updated": "2027-01-02T06:39:11.364Z",
+  "updated": "2027-01-02T06:42:00.557Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -137,9 +137,26 @@
       "doneAt": "2027-01-02T06:39:10.800Z"
     },
     "five-keys-gone": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8474",
-      "claimedAt": "2027-01-02T06:39:11.363Z"
+      "claimedAt": "2027-01-02T06:39:11.363Z",
+      "doneAt": "2027-01-02T06:42:00.557Z"
+    },
+    "five-keys-gone.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:42:00.557Z"
+    },
+    "five-keys-gone.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:42:00.557Z"
+    },
+    "five-keys-gone.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:42:00.557Z"
+    },
+    "five-keys-gone.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T06:42:00.557Z"
     }
   }
 }
