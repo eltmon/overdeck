@@ -36,15 +36,18 @@ export function handlePeerOwners(credential: DashboardCredential | null): Answer
   return { status: 200, body };
 }
 
+/** Empty for a text that is no JSON, which the check of its fields answers. */
+function changeOf(text: string): { peer?: unknown; owner?: unknown } {
+  try {
+    return (JSON.parse(text) as { peer?: unknown; owner?: unknown } | null) ?? {};
+  } catch {
+    return {};
+  }
+}
+
 export async function handlePeerOwnerChange(credential: DashboardCredential | null, bodyText: string): Promise<Answer> {
   if (!isPersonCredential(credential)) return PERSON_ONLY;
-  let body: { peer?: unknown; owner?: unknown } | null = null;
-  try {
-    body = JSON.parse(bodyText) as typeof body;
-  } catch {
-    // The check below answers it.
-  }
-  const { peer, owner } = body ?? {};
+  const { peer, owner } = changeOf(bodyText);
   if (typeof peer !== 'string' || (owner !== 'mine' && owner !== 'other' && owner !== null)) {
     return { status: 400, body: { error: "the body must be { peer, owner } with owner 'mine', 'other' or null" } };
   }
