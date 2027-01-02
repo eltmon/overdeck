@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8466",
   "created": "2027-01-02T04:18:15.250Z",
-  "updated": "2027-01-02T04:29:45.123Z",
+  "updated": "2027-01-02T04:29:50.085Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "next-part-door.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T04:29:45.122Z"
+    },
+    "planner-knows-parts": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8466",
+      "claimedAt": "2027-01-02T04:29:50.084Z"
     }
   }
 }
