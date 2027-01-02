@@ -28,6 +28,7 @@ import { registerDesktopProtocol } from "./protocol.js";
 import { initializeAutoUpdater, checkForUpdates, downloadUpdate, quitAndInstall, getUpdateStatus, onUpdateStatusChange } from "./updater.js";
 import { planBoot } from "./boot.js";
 import { showWindowsNotice, WINDOWS_NOTICE_REVISION, windowsNoticeDue } from "./windows-notice.js";
+import { createTrialWindow } from "./trial-window.js";
 import { guardNavigation, installDashboardCsp, installPermissionHandlers, isTrustedSender } from "./window-security.js";
 import { createChildWindowRegistry, repointWindow } from "./child-windows.js";
 import { createBrowserSessions, nativePartitionName, useChromeUserAgentForGuests } from "./browser/browser-sessions.js";
@@ -104,6 +105,8 @@ export const IPC = {
   QUIT_AND_INSTALL: "pan:quit-and-install",
   RESTART_DASHBOARD: "pan:restart-dashboard",
   RAISE_WINDOW: "pan:raise-window",
+  OPEN_TRIAL: "pan:open-trial",
+  CLOSE_TRIAL: "pan:close-trial",
 } as const;
 
 // ─── State ────────────────────────────────────────────────────────────────────
@@ -116,6 +119,14 @@ export let isQuitting = false;
 const terminalWindows = new Map<string, BrowserWindow>();
 /** PAN-6404: pane windows and pop-outs the dashboard opened with window.open. */
 const childWindows = createChildWindowRegistry();
+/** PAN-8467: a second Overdeck of this computer, for a trial of the first day. */
+const trialWindow = createTrialWindow({
+  create: (options) => new BrowserWindow(options),
+  dashboardUrl: resolveWindowUrl,
+  isLocal: () => getActiveDashboard().kind !== "remote",
+  openExternal: (url) => void openExternalSafe(url),
+  showDashboard: () => mainWindow?.show(),
+});
 let localServerStarted = false;
 let firstQuestionsHandled = false;
 /** PAN-8129: this boot is local and the Windows dialog is still to show. */
@@ -399,6 +410,9 @@ function registerIpcHandlers(): void {
     win.show();
     win.focus();
   });
+
+  onTrusted(IPC.OPEN_TRIAL, (_event, url: unknown) => trialWindow.open(url));
+  onTrusted(IPC.CLOSE_TRIAL, () => trialWindow.close());
 
   onTrusted(IPC.SET_ALWAYS_ON_TOP, (_event, value: unknown) => {
     const focused = BrowserWindow.getFocusedWindow();
@@ -692,6 +706,7 @@ function onLocalServerReady(port: number, wsUrl: string): void {
   // reuse the existing window and repoint it at the current server URL.
   repointTerminalWindows(serverUrl);
   childWindows.repointAll(serverUrl);
+  trialWindow.close(); // It ended with the server that started it.
   if (mainWindow && !mainWindow.isDestroyed()) {
     void mainWindow.loadURL(codeLinks.startUrl(resolveWindowUrl()));
     return;
@@ -811,7 +826,10 @@ export function createWindow(): BrowserWindow {
 
   hardenDashboardWindow(win);
   // PAN-6404: pane windows close with the main window (macOS hides it on close, so they stay there).
-  win.on("closed", () => childWindows.destroyAll());
+  win.on("closed", () => {
+    childWindows.destroyAll();
+    trialWindow.close();
+  });
   if (getActiveDashboard().kind !== "remote") {
     installWebviewGuard(win.webContents, {
       isMinted: browserSessions.isMinted,

@@ -6,7 +6,7 @@
  * process-wide skips: `OVERDECK_DISABLE_SCHEDULED_MESSAGES=1`, a peer
  * dashboard, a frozen Deacon, and an overlapping tick.
  */
-import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
+import { servesOwnHome } from '../../../lib/boot-gates.js';
 import { recoverInterruptedScheduledMessages } from '../../../lib/overdeck/conversation-scheduled-messages.js';
 import { isDeaconGloballyPaused } from '../../../lib/overdeck/control-settings.js';
 import {
@@ -48,7 +48,7 @@ export function startScheduledMessagePatrol(deps: ScheduledMessagePatrolDeps = {
   if (process.env.OVERDECK_DISABLE_SCHEDULED_MESSAGES === '1') return false;
   // A peer dashboard shares the primary's database and conversations; only the
   // primary may deliver to them.
-  if (isPeerDashboardProcess()) return false;
+  if (!servesOwnHome()) return false;
   if (timer) return false;
 
   const log = deps.log ?? console.log;

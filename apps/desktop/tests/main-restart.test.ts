@@ -231,8 +231,29 @@ describe("child windows (PAN-6404)", () => {
     expect(grandchild.url).toBe("http://127.0.0.1:7826/popout/conversation/7");
   });
 
-  it("closing the main window destroys its child windows", () => {
+  it("the window of a trial closes with the server that started the trial, and never moves to it (PAN-8467)", () => {
+    const sender = { senderFrame: { url: "http://127.0.0.1:7826/", parent: null } };
+    const openTrial = () => {
+      electron.ipcOn.get("pan:open-trial")!(sender, "http://127.0.0.1:41234");
+      return electron.FakeBrowserWindow.all.at(-1)!;
+    };
+    const trial = openTrial();
+    expect(trial.url).toBe("http://127.0.0.1:41234");
+    newestReady()(7826, "ws://127.0.0.1:7826");
+    expect(trial.isDestroyed()).toBe(true);
+    expect(trial.loadURL).toHaveBeenCalledOnce();
+    const next = openTrial();
+    electron.ipcOn.get("pan:close-trial")!({ senderFrame: { url: "http://127.0.0.1:41234/", parent: null } });
+    expect(next.isDestroyed()).toBe(false);
+    electron.ipcOn.get("pan:close-trial")!(sender);
+    expect(next.isDestroyed()).toBe(true);
+  });
+
+  it("closing the main window destroys its child windows, and the one of a trial", () => {
+    electron.ipcOn.get("pan:open-trial")!({ senderFrame: { url: "http://127.0.0.1:7826/", parent: null } }, "http://127.0.0.1:41234");
+    const trial = electron.FakeBrowserWindow.all.at(-1)!;
     mainWindow().emit("closed");
+    expect(trial.isDestroyed()).toBe(true);
     expect(child.isDestroyed()).toBe(true);
     expect(grandchild.isDestroyed()).toBe(true);
   });

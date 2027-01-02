@@ -17,10 +17,11 @@ import { getClaudeAuthStatus } from './claude-auth.js';
 import { isClaudeSignedIn, readClaudeStatus } from './claude-code/sign-in-status.js';
 import { runGh } from './github-quota/run-gh.js';
 import { isGhTokenGood } from './github-quota/user-token.js';
-import { resolveHarnessBinary } from './harness-binary.js';
+import { resolveExecutable, resolveHarnessBinary } from './harness-binary.js';
 import { connectHerdrSocket } from './herdr-setup/server-probe.js';
 import { hostTerminalBackendName, probeHerdrAvailability } from './terminal-backends/select.js';
 import type { TerminalBackendName } from './terminal-backends/types.js';
+import { isSignInHiddenFromTrial } from './trial/shared-things.js';
 
 const MEMO_TTL_MS = 60_000;
 
@@ -84,6 +85,8 @@ async function probeClaudeLogin(): Promise<ClaudeLoginCheck> {
 
 /** Only the yes comes without a request, and only while no person asks for a new check (PAN-7755). Every other answer is GitHub's. */
 async function probeGhLogin(force: boolean): Promise<GhLoginCheck> {
+  // The keyring belongs to the computer, so a trial reads as signed out (PAN-8467).
+  if (isSignInHiddenFromTrial('gh')) return { installed: await resolveExecutable('gh') !== null, ok: false };
   if (!force && await isGhTokenGood()) return { installed: true, ok: true };
   try {
     // Caller `cli` is never paused: a quota pause must not read as "not signed in" (PAN-6698).

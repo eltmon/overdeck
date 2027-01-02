@@ -1,3 +1,5 @@
+import { isTrialProcess } from './trial/identity.js';
+
 export type BootGateSource = 'flag' | 'env' | 'default';
 
 export type BootGateOptions = {
@@ -35,6 +37,15 @@ function isTruthyGateValue(value: string | undefined): boolean {
  */
 export function isPeerDashboardProcess(env: NodeJS.ProcessEnv = process.env): boolean {
   return isTruthyGateValue(env.OVERDECK_DISABLE_DEACON);
+}
+
+/**
+ * Whether this dashboard runs the services that only the owner of a home may run, such as the sync and the watch
+ * over conversations. A peer shares the home of another dashboard. A trial (PAN-8467) is a peer, so nothing in it
+ * merges, polls or cleans up, but its home is its own.
+ */
+export function servesOwnHome(env: NodeJS.ProcessEnv = process.env): boolean {
+  return !isPeerDashboardProcess(env) || isTrialProcess(env);
 }
 
 /**

@@ -167,3 +167,20 @@ agy login --no-browser
   next try starts the program again, with a new address.
 - A system on which a typed code does not reach a program goes into `WINDOW_WITHOUT_SCREEN` in `setup-sign-in.ts`. It
   keeps its window there.
+
+## In a trial of the first day
+
+A trial (PAN-8467) has its own home folder, so a sign-in that lies in a file there is its own. A sign-in in the keyring
+belongs to the whole computer: a trial would show that of the person, and signing out there would sign the person out.
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Claude Code | a file of the trial | **the keyring** | a file of the trial |
+| Codex | a file of the trial | a file of the trial | a file of the trial |
+| agy | **the keyring** | **the keyring** | **the keyring** |
+| `gh` | **the keyring** | **the keyring** | **the keyring** |
+
+Where the table says the keyring, a trial never starts the sign-in or the sign-out of the program, and every reader of
+the sign-in answers "signed out". The page says "You are signed in on this computer already. A trial cannot show this
+step here.", or only the second sentence when nobody is signed in. `signInBelongsToComputer` in
+`src/lib/trial/shared-things.ts` is the one place that knows the table.

@@ -617,6 +617,37 @@ The server decides it for all pages (`src/lib/overdeck/home-view.ts`, `GET` and 
   `helpSteps.ts`, and `troubleLine.ts` has the one line for what stops everything. The words there
   never name a command, and no raw error shows.
 
+**A trial of the first day** (PAN-8467): "Try the first day" starts a second server of the installed Overdeck that has
+everything a first start needs in one folder, `<OVERDECK_HOME>/trial/`:
+
+- **The folder:** `od/` (its `OVERDECK_HOME`), `home/` (its home folder), `cfg/`, `tmp/`, `bin/`, the log `trial.log` and
+  the mark `trial.json`. `src/lib/trial/identity.ts` is the one answer to "is this a trial": the variable
+  `OVERDECK_TRIAL`, the mark and both folders must agree.
+- **The environment** is a list of what goes in, never a copy (`src/lib/trial/environment.ts`). `PATH` has the folders of
+  the system only, and the programs that Overdeck installs or that can hold a conversation count only below the trial's
+  folder (`isHiddenFromTrial`), so a trial gets its own.
+- **The services:** a trial is a peer that serves its own home. `servesOwnHome()` in `boot-gates.ts` says which services
+  run there and not in another peer: the first sync, waiting messages, scheduled messages, sign-in resume and the
+  sweeps. No recurring schedule, Deacon, tracker, merge or update runs.
+- **Shared things of the computer:** `src/lib/trial/shared-things.ts` knows the sign-ins in the keyring and the refused
+  commands, and `routes/trial-guard.ts` the refused routes. CLIProxy has a port of its own, sound and the key proxy do
+  not start, and the cookies end in `_trial`, because cookies ignore the port.
+- **Start and end:** `services/trial-service.ts` starts the trial as a child with an IPC channel, which says when the
+  trial listens (`services/trial-self.ts` is the other side). When the channel closes, the trial ends itself. Then
+  `src/lib/trial/processes.ts` ends every process that carries the folder in its environment, also Herdr and tmux, which
+  outlive a server. After a crash the next start of the parent does the same.
+- **The routes:** `GET /api/trial` and `POST /api/trial/start|end|keep|delete` answer only the person on this computer.
+  In the trial itself the answer is `inside`. The server writes `data-trial` on `<html>` when there is a trial to follow,
+  so a page without one asks nothing.
+- **The pages:** `lib/trial.ts` has the entries and the state, `components/trial/TrialLine.tsx` the line in the trial
+  (`TrialWindow.tsx` puts it on a window without the frame of the dashboard), and `TrialEndedDialog.tsx` the question after the end. The desktop app shows the trial in a window with a session in memory
+  and without a preload (`apps/desktop/src/trial-window.ts`), which closes when the trial leads back.
+- **Delete** takes only a real folder with the mark and without a process, renames it to `trial-deleting-<time>` and then
+  removes it; the next start removes what is left of such a folder.
+- **Where:** `TRIAL_SYSTEMS` in `trial-service.ts` is Linux only until somebody has run a trial on Windows and macOS. A
+  container, a peer and a trial offer none. A browser test sets `OVERDECK_TRIAL_IN_PEER=1`
+  (`tests/pan-8467-trial.spec.ts`).
+
 **Home sheet** (PAN-6033, PAN-8034): the full Home is one page, `pages/HomePage.tsx`, with
 one order — heading and status line, composer, Get set up while a required check
 fails or no coding agent is installed (`useGetSetUpReport().showCard`, PAN-6202),

@@ -16,7 +16,7 @@ import { readFile, stat } from 'node:fs/promises';
 
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { resolveCodexRolloutPath } from '../agents/transcript-resolver.js';
-import { isPeerDashboardProcess } from '../boot-gates.js';
+import { servesOwnHome } from '../boot-gates.js';
 import { classifyNativeCodexAuth, getNativeCodexAuthPath } from '../codex-auth.js';
 import { postCodexHostOp, type HostOpOutcome } from '../codex/app-server-client.js';
 import { readCodexSignInRun, type CodexSignInRun } from '../conversations/codex-sign-in-run.js';
@@ -152,7 +152,7 @@ export interface SignInResumeWatchDeps extends SignInResumeDeps {
 
 /** Starts the watch; false in a peer dashboard, which shares the primary's conversations, and when it already runs. */
 export function startSignInResumeWatch(deps: SignInResumeWatchDeps = {}): boolean {
-  if (isPeerDashboardProcess() || timer) return false;
+  if (!servesOwnHome() || timer) return false;
   let running = false;
   const runTick = () => {
     if (running) return;

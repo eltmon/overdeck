@@ -5,6 +5,8 @@ import { createServer } from 'node:net';
 import { homedir as osHomedir } from 'node:os';
 import { delimiter, dirname, join, relative, sep } from 'node:path';
 import { getOverdeckHome } from '../paths.js';
+import { isTrialProcess } from '../trial/identity.js';
+import { TRIAL_CANNOT_SHOW } from '../trial/shared-things.js';
 import {
   resolveNode24Runtime,
   writeOkShim,
@@ -135,6 +137,8 @@ export async function ensureOpenKnowledge(
   if (!options.autoInstall) {
     throw new OpenKnowledgeError(`open-knowledge is not installed. Install it manually with \`${MANUAL_INSTALL_COMMAND}\`.`);
   }
+  // `npm install -g` writes into the folder of the Node.js that it finds, which can be the person's own.
+  if (isTrialProcess()) throw new OpenKnowledgeError(TRIAL_CANNOT_SHOW);
 
   const plan = await (options.resolveSetupPlan ?? (() => resolveOpenKnowledgeInstallPlan({ ...options, runCommand })))();
   if (plan.kind === 'ready') {
