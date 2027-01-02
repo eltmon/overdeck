@@ -31,7 +31,9 @@ export const guardedLayoutStorage: LayoutStorage = {
  * "live".
  */
 export const PANEL_SEPARATOR_CLASS = [
-  'relative w-px shrink-0 cursor-col-resize bg-border outline-none transition-colors',
+  'relative w-px shrink-0 cursor-col-resize bg-border transition-colors',
+  // Around the line, which is too thin for a ring inside it.
+  '[outline:none] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
   "before:absolute before:inset-y-0 before:-left-1 before:-right-1 before:content-['']",
   'hover:bg-muted-foreground data-[separator=active]:bg-foreground data-[separator=focus]:bg-muted-foreground',
 ].join(' ');

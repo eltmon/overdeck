@@ -595,9 +595,11 @@ export function IssueCard({ issue, standing, reading, workAgent, workAgents = []
             {activeAgent ? formatRuntime(activeAgent.startedAt) : '—'}
           </span>
           <span
-            className="w-[18px] h-[18px] rounded-full grid place-items-center text-[9px] font-semibold text-white border border-border shrink-0"
+            className="w-[18px] h-[18px] rounded-full grid place-items-center text-[9px] font-semibold border border-border shrink-0"
             style={{
               background: avatarGradient(activeAgent?.id ?? issue.identifier),
+              // White has 2.1:1 on the yellow end.
+              color: '#04120c',
             }}
           >
             {cardAvatarInitials(activeAgent?.id ?? issue.identifier)}

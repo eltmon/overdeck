@@ -15,8 +15,8 @@ export function SpawnGateVital({ spawnGate }: SpawnGateVitalProps) {
   const tone = gate.state === 'BLOCKED'
     ? 'gate-blocked border-destructive text-destructive'
     : gate.state === 'SOFT'
-      ? 'gate-soft border-amber-500 text-amber-700'
-      : 'gate-open border-emerald-500 text-emerald-700';
+      ? 'gate-soft border-amber-500 text-warning'
+      : 'gate-open border-emerald-500 text-success';
 
   return (
     <div className={`min-h-24 border-l-2 bg-background px-4 py-3 ${tone}`} aria-label="Spawn gate">

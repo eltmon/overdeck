@@ -1,0 +1,68 @@
+{
+  "version": "1",
+  "issueId": "PAN-8543",
+  "created": "2027-01-02T10:51:01.533Z",
+  "updated": "2027-01-02T11:42:13.994Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2027-01-02T11:42Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2027-01-02T11:42:13.994Z"
+    }
+  ],
+  "items": {
+    "no-silent-answer": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8543",
+      "claimedAt": "2027-01-02T10:51:01.533Z",
+      "doneAt": "2027-01-02T10:51:17.188Z"
+    },
+    "no-silent-answer.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T10:51:17.188Z"
+    },
+    "no-silent-answer.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T10:51:17.188Z"
+    },
+    "no-silent-answer.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T10:51:17.188Z"
+    },
+    "no-edit-fixed-text": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8543",
+      "claimedAt": "2027-01-02T10:51:31.350Z",
+      "doneAt": "2027-01-02T10:53:44.713Z"
+    },
+    "no-edit-fixed-text.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T10:53:44.713Z"
+    },
+    "no-edit-fixed-text.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T10:53:44.713Z"
+    },
+    "no-edit-fixed-text.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T10:53:44.713Z"
+    },
+    "no-edit-fixed-text.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T10:53:44.713Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2027-01-02T11:42:13Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8543\n\nPull request: https://github.com/eltmon/overdeck/pull/8556 (head `bac54369`)\n\nSource: check_run:test-e2e-shard (5/6)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (5/6)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/165029953593/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/53288965511/job/165029953593  \n```\n3-4577-9c46-317b1b1ad6f2.__actions_cache]\n##[end-action id=__e52aedae-1443-4577-9c46-317b1b1ad6f2.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/f117d3ce-6b8b-44d7-8b70-cccc3c8c087b' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (3118) (node)\nTerminate orphan process: pid (3132) (overdeck-spawn-helper)\nTerminate orphan process: pid (3236) (node)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

@@ -33,10 +33,10 @@ export function statusColor(check: { state?: string; conclusion?: string; status
 } {
   const verdict = (check.conclusion || check.state || check.status || '').toUpperCase();
   if (verdict === 'SUCCESS' || verdict === 'COMPLETED') {
-    return { bg: 'color-mix(in srgb, var(--success, #10b981) 18%, transparent)', fg: 'var(--success, #10b981)', label: 'pass' };
+    return { bg: 'color-mix(in srgb, var(--success, #10b981) 18%, transparent)', fg: 'var(--success-foreground)', label: 'pass' };
   }
   if (verdict === 'FAILURE' || verdict === 'CANCELLED' || verdict === 'TIMED_OUT' || verdict === 'ACTION_REQUIRED' || verdict === 'STARTUP_FAILURE') {
-    return { bg: 'color-mix(in srgb, var(--destructive) 18%, transparent)', fg: 'var(--destructive)', label: 'fail' };
+    return { bg: 'color-mix(in srgb, var(--destructive) 18%, transparent)', fg: 'var(--destructive-foreground)', label: 'fail' };
   }
   if (verdict === 'PENDING' || verdict === 'IN_PROGRESS' || verdict === 'QUEUED' || verdict === 'WAITING') {
     return { bg: 'color-mix(in srgb, var(--activity) 18%, transparent)', fg: 'var(--activity)', label: 'run' };
@@ -49,9 +49,9 @@ export function statusColor(check: { state?: string; conclusion?: string; status
 
 function diffLineColor(line: string): string | undefined {
   if (line.startsWith('+++ ') || line.startsWith('--- ')) return 'var(--muted-foreground)';
-  if (line.startsWith('+')) return 'var(--success, #10b981)';
-  if (line.startsWith('-')) return 'var(--destructive)';
-  if (line.startsWith('@@')) return 'var(--primary)';
+  if (line.startsWith('+')) return 'var(--success-foreground)';
+  if (line.startsWith('-')) return 'var(--destructive-foreground)';
+  if (line.startsWith('@@')) return 'var(--primary-ink)';
   if (line.startsWith('diff ')) return 'var(--foreground)';
   return undefined;
 }
@@ -65,7 +65,7 @@ function StateBadge({ pr }: { pr: PullRequestData }) {
     bg = pr.isDraft
       ? 'color-mix(in srgb, var(--muted-foreground) 18%, transparent)'
       : 'color-mix(in srgb, var(--success, #10b981) 18%, transparent)';
-    fg = pr.isDraft ? 'var(--muted-foreground)' : 'var(--success, #10b981)';
+    fg = pr.isDraft ? 'var(--muted-foreground)' : 'var(--success-foreground)';
     label = pr.isDraft ? 'draft' : 'open';
   } else if (stateUpper === 'MERGED') {
     bg = 'color-mix(in srgb, #a855f7 18%, transparent)';
@@ -73,7 +73,7 @@ function StateBadge({ pr }: { pr: PullRequestData }) {
     label = 'merged';
   } else if (stateUpper === 'CLOSED') {
     bg = 'color-mix(in srgb, var(--destructive) 18%, transparent)';
-    fg = 'var(--destructive)';
+    fg = 'var(--destructive-foreground)';
     label = 'closed';
   }
   return (
@@ -369,8 +369,8 @@ export function PrDiffTab({ issueId }: PrDiffTabProps) {
                       fontSize: 11,
                     }}
                   >
-                    <span style={{ color: 'var(--success, #10b981)' }}>+{f.additions}</span>{' '}
-                    <span style={{ color: 'var(--destructive)' }}>−{f.deletions}</span>
+                    <span style={{ color: 'var(--success-foreground)' }}>+{f.additions}</span>{' '}
+                    <span style={{ color: 'var(--destructive-foreground)' }}>−{f.deletions}</span>
                   </span>
                   <div
                     style={{

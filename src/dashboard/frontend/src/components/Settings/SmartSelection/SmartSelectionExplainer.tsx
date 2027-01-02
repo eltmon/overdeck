@@ -10,7 +10,7 @@ export function SmartSelectionExplainer() {
   return (
     <section className="mb-12">
       <h2 className="text-2xl font-bold mb-2 flex items-center gap-2">
-        <span className="material-symbols-outlined text-[#a078f7]">auto_awesome</span>
+        <span className="material-symbols-outlined text-signal-review">auto_awesome</span>
         Smart Model Selection
       </h2>
       <p className="text-muted-foreground mb-6">
@@ -20,7 +20,7 @@ export function SmartSelectionExplainer() {
       <div className="bg-card rounded-xl p-6 border border-border shadow-sm">
         {/* Philosophy */}
         <div className="flex items-start gap-3 mb-6">
-          <span className="material-symbols-outlined text-[#a078f7] text-2xl">psychology</span>
+          <span className="material-symbols-outlined text-signal-review text-2xl">psychology</span>
           <div>
             <h3 className="font-semibold mb-2">Opinionated Selection</h3>
             <p className="text-sm text-muted-foreground">
@@ -33,7 +33,7 @@ export function SmartSelectionExplainer() {
 
         {/* How it works */}
         <div className="flex items-start gap-3 mb-6">
-          <span className="material-symbols-outlined text-[#a078f7] text-2xl">tune</span>
+          <span className="material-symbols-outlined text-signal-review text-2xl">tune</span>
           <div>
             <h3 className="font-semibold mb-2">You Control Cost</h3>
             <p className="text-sm text-muted-foreground">

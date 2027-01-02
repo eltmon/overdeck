@@ -34,7 +34,7 @@ export function CommandPaletteFrame({ query, onQueryChange, searching, onClose, 
         <div className={styles.header} onKeyDown={event => {
           if (event.target instanceof HTMLButtonElement && event.key === 'Enter') event.stopPropagation();
         }}>
-          <div className={styles.field}>
+          <div className={`${styles.field} field-frame`}>
             <Search size={16} />
             <Command.Input
               ref={inputRef}

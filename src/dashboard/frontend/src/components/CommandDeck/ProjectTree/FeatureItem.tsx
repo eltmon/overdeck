@@ -63,22 +63,22 @@ interface FeatureItemProps {
 function StatusIcon({ status, agentStatus, stateLabel, isRally, isReady }: { status: string; agentStatus: string | null; stateLabel: string; isRally?: boolean; isReady?: boolean }) {
   // Merge-ready takes precedence — human action needed
   if (isReady) {
-    return <GitMerge size={14} style={{ color: 'var(--primary)' }} />;
+    return <GitMerge size={14} style={{ color: 'var(--primary-ink)' }} />;
   }
   // Rally feature: layers icon with color based on state
   if (isRally) {
-    const color = stateLabel === 'Done' ? 'var(--success)'
-      : stateLabel === 'In Progress' ? 'var(--warning)'
+    const color = stateLabel === 'Done' ? 'var(--success-foreground)'
+      : stateLabel === 'In Progress' ? 'var(--warning-foreground)'
       : 'var(--muted-foreground)';
     return <Layers size={14} style={{ color }} />;
   }
   // Green spinner: only when agent is truly actively running
   if (status === 'running') {
-    return <Loader2 size={14} className={styles.spinning} style={{ color: 'var(--success)' }} />;
+    return <Loader2 size={14} className={styles.spinning} style={{ color: 'var(--success-foreground)' }} />;
   }
   // Yellow triangle: agent exists but not actively working (suspended, idle with session, needs attention)
   if (agentStatus === 'suspended' || stateLabel === 'In Progress' || stateLabel === 'Suspended') {
-    return <AlertTriangle size={14} style={{ color: 'var(--warning)' }} />;
+    return <AlertTriangle size={14} style={{ color: 'var(--warning-foreground)' }} />;
   }
   // Check: has planning context
   if (status === 'has_state') {
@@ -505,7 +505,7 @@ export function FeatureItem({ feature, isSelected, onSelect, onOpenFullPage, sel
           <span className={styles.featureTitleLine}>
             <IssueRowDot feature={feature} />
             {feature.isShadow ? (
-              <span className={styles.featureStatus}><Eye size={14} style={{ color: 'var(--primary)' }} /></span>
+              <span className={styles.featureStatus}><Eye size={14} style={{ color: 'var(--primary-ink)' }} /></span>
             ) : feature.isRally ? (
               <span className={styles.featureStatus}>
                 <StatusIcon status={feature.status} agentStatus={feature.agentStatus} stateLabel={feature.stateLabel} isRally={feature.isRally} isReady={isReady} />

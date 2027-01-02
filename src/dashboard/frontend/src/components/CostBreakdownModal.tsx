@@ -42,11 +42,11 @@ interface CostBreakdownData {
 const STAGE_CONFIG: Record<string, { label: string; color: string }> = {
   planning: { label: 'Planning', color: 'text-signal-review' },
   implementation: { label: 'Implementation', color: 'text-primary' },
-  review: { label: 'Review', color: 'text-amber-400' },
+  review: { label: 'Review', color: 'text-warning' },
   test: { label: 'Testing', color: 'text-success' },
-  merge: { label: 'Merge', color: 'text-emerald-400' },
+  merge: { label: 'Merge', color: 'text-success' },
   advisor: { label: 'Advisor', color: 'text-foreground' },
-  interactive: { label: 'Interactive', color: 'text-cyan-400' },
+  interactive: { label: 'Interactive', color: 'text-signal-cost' },
   unknown: { label: 'Other', color: 'text-muted-foreground' },
 };
 
@@ -130,7 +130,7 @@ export function CostBreakdownModal({ issueId, isOpen, onClose }: CostBreakdownMo
             {/* Total */}
             <div className="flex items-baseline justify-between">
               <span className="text-muted-foreground text-sm">Total Cost</span>
-              <span className="text-2xl font-bold text-emerald-400"><Money usd={totalCost} /></span>
+              <span className="text-2xl font-bold text-success"><Money usd={totalCost} /></span>
             </div>
             {(data.unknownCacheWrite ?? 0) > 0 && (
               <p className="text-xs text-muted-foreground">{unknownCacheWriteText(data.unknownCacheWrite ?? 0)}</p>

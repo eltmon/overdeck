@@ -97,12 +97,12 @@ export function VerificationGatesPanel({ issueId, fallbackTranscript }: { issueI
     ? `Quality gates running${artifact.currentGate ? ` — ${artifact.currentGate}` : ''}…`
     : `Quality gates ${artifact.outcome}`;
   const headingColor = live
-    ? 'var(--info)'
+    ? 'var(--info-foreground)'
     : artifact.outcome === 'passed'
-      ? 'var(--success)'
+      ? 'var(--success-foreground)'
       : artifact.outcome === 'skipped'
         ? 'var(--muted-foreground)'
-        : 'var(--destructive)';
+        : 'var(--destructive-foreground)';
   const failing = artifact.gates.filter((gate) => !gate.passed && (gate.output || gate.error));
 
   return (
@@ -117,8 +117,8 @@ export function VerificationGatesPanel({ issueId, fallbackTranscript }: { issueI
         {artifact.gates.map((gate) => (
           <div key={gate.name} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontFamily: 'var(--font-mono, monospace)' }}>
             {gate.passed
-              ? <CircleCheck size={13} style={{ color: 'var(--success)', flexShrink: 0 }} />
-              : <CircleX size={13} style={{ color: 'var(--destructive)', flexShrink: 0 }} />}
+              ? <CircleCheck size={13} style={{ color: 'var(--success-foreground)', flexShrink: 0 }} />
+              : <CircleX size={13} style={{ color: 'var(--destructive-foreground)', flexShrink: 0 }} />}
             <span>{gate.name}</span>
             <span style={{ color: 'var(--muted-foreground)' }}>{(gate.durationMs / 1000).toFixed(1)}s</span>
             {!gate.required && <span style={{ color: 'var(--muted-foreground)', fontSize: 10 }}>optional</span>}
@@ -126,7 +126,7 @@ export function VerificationGatesPanel({ issueId, fallbackTranscript }: { issueI
         ))}
         {live && artifact.currentGate && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontFamily: 'var(--font-mono, monospace)' }}>
-            <Loader2 size={13} className="animate-spin" style={{ color: 'var(--info)', flexShrink: 0 }} />
+            <Loader2 size={13} className="animate-spin" style={{ color: 'var(--info-foreground)', flexShrink: 0 }} />
             <span>{artifact.currentGate}</span>
             <span style={{ color: 'var(--muted-foreground)' }}>running…</span>
           </div>
@@ -143,7 +143,7 @@ export function VerificationGatesPanel({ issueId, fallbackTranscript }: { issueI
       </div>
       {failing.map((gate) => (
         <div key={`out-${gate.name}`} style={{ marginTop: 14 }}>
-          <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--destructive)', marginBottom: 4 }}>
+          <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--destructive-foreground)', marginBottom: 4 }}>
             {gate.name} output
           </div>
           <pre style={{

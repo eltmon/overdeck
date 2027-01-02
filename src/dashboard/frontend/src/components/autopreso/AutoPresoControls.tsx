@@ -3,7 +3,7 @@ import type { AutoPresoMode, WarmupStatus } from '../../hooks/useAutoPresoWebSoc
 
 function warmupIcon(status: WarmupStatus) {
   if (status === 'warming') return <Loader2 className="h-4 w-4 animate-spin text-primary" />;
-  if (status === 'ready') return <CheckCircle2 className="h-4 w-4 text-green-500" />;
+  if (status === 'ready') return <CheckCircle2 className="h-4 w-4 text-success" />;
   if (status === 'failed') return <AlertCircle className="h-4 w-4 text-destructive" />;
   return <Circle className="h-4 w-4 text-muted-foreground" />;
 }

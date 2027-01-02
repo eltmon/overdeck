@@ -61,9 +61,9 @@ function formatLogTime(iso: string): string {
 
 const LOG_LEVEL_COLORS: Record<string, string> = {
   info: 'var(--muted-foreground)',
-  warn: 'var(--warning)',
-  action: 'var(--primary)',
-  error: 'var(--destructive)',
+  warn: 'var(--warning-foreground)',
+  action: 'var(--primary-ink)',
+  error: 'var(--destructive-foreground)',
 };
 
 const LOG_LEVEL_LABELS: Record<string, string> = {
@@ -123,7 +123,7 @@ export function DeaconStatus() {
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
       >
-        <Shield size={12} style={{ color: status.isRunning ? 'var(--success)' : 'var(--muted-foreground)', flexShrink: 0 }} />
+        <Shield size={12} style={{ color: status.isRunning ? 'var(--success-foreground)' : 'var(--muted-foreground)', flexShrink: 0 }} />
         <span className={styles.deaconTitle}>Deacon</span>
         <span className={styles.deaconMeta}>
           {status.isRunning ? timeAgo(status.deaconLite.lastRunAt ?? undefined) : 'stopped'}

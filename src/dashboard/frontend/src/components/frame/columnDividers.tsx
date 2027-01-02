@@ -11,6 +11,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from 'react';
+import { RESIZE_HANDLE_FOCUS } from '../shared/resizeHandle';
 
 export const LEFT_COLUMN_LISTS_SPLIT_KEY = 'overdeck.ui.leftColumnListsSplit';
 export const SPLIT_MIN = 15;
@@ -118,7 +119,7 @@ export function ColumnDivider({
         aria-valuemax={valueNow === undefined ? undefined : valueMax}
         tabIndex={0}
         data-testid={testId}
-        className="group absolute inset-x-0 -top-1 flex h-2 cursor-row-resize touch-none select-none items-center justify-center outline-none"
+        className={`group absolute inset-x-0 -top-1 flex h-2 cursor-row-resize touch-none select-none items-center justify-center ${RESIZE_HANDLE_FOCUS}`}
         onMouseDown={(event) => event.preventDefault()}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}

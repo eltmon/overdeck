@@ -160,7 +160,7 @@ export function ContainerSection({
                       }
                     }}
                     disabled={refreshDbPending}
-                    className="w-full text-left px-3 py-1.5 text-xs text-amber-400 hover:bg-white/5 flex items-center gap-2 disabled:opacity-50"
+                    className="w-full text-left px-3 py-1.5 text-xs text-warning hover:bg-white/5 flex items-center gap-2 disabled:opacity-50"
                   >
                     <Database className="w-3 h-3" />{refreshDbPending ? 'Refreshing...' : 'Refresh DB'}
                   </button>

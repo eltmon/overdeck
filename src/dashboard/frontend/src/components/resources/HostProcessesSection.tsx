@@ -21,11 +21,11 @@ export function HostProcessesSection({ processes, filter, onFocusRow }: HostProc
               key={process.id}
               type="button"
               data-row-id={`process:${process.id}`}
-              className={`grid w-full grid-cols-[1fr_140px_140px_1fr] items-center gap-3 bg-background px-4 py-3 text-left text-sm hover:bg-muted/40 focus:bg-muted focus:outline-none ${retained ? 'opacity-60' : ''}`}
+              className="grid w-full grid-cols-[1fr_140px_140px_1fr] items-center gap-3 bg-background px-4 py-3 text-left text-sm hover:bg-muted/40 focus:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               onFocus={() => onFocusRow(`process:${process.id}`)}
             >
               <span>
-                <span className="block font-medium text-foreground">{process.label}</span>
+                <span className={`block font-medium ${retained ? 'text-muted-foreground' : 'text-foreground'}`}>{process.label}</span>
                 <span className="block text-xs text-muted-foreground">{process.owner.label} · {process.pidCount} pids</span>
               </span>
               <span className="font-mono-ui text-xs text-muted-foreground">{retained ? `0% now · ${process.peakCpuPercent}% peak` : `${process.cpuPercent}% CPU`}</span>

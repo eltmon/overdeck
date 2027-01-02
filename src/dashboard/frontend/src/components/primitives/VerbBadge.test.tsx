@@ -89,7 +89,7 @@ describe('VerbBadge', () => {
           </span>
         </span>
         <span
-          class="inline-flex items-center gap-[5px] rounded-[var(--radius-sm)] border px-[6px] py-[2px] text-[10px] font-medium uppercase leading-none tracking-[0.05em] border-[#ff6a00] bg-[#ff6a00]/15 text-[#ff6a00]"
+          class="inline-flex items-center gap-[5px] rounded-[var(--radius-sm)] border px-[6px] py-[2px] text-[10px] font-medium uppercase leading-none tracking-[0.05em] border-[#ff6a00] bg-[#ff6a00]/15 text-warning"
           data-component="verb-badge"
           data-variant="STRIKE RUNNING"
         >

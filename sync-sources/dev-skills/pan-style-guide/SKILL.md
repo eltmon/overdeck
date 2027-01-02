@@ -146,7 +146,7 @@ Broadsheet vs. browser default under Ledger), and the background treatment
 corner wash via a new `--wash` token — not a retargeted `--accent`, which
 stays the hover-surface token in both themes). New tokens: `--primary-ink`
 (text-safe accent), `--body-foreground`/`--faint-foreground` (rounding
-`--foreground`/`--muted-foreground` out to a four-tier ramp), `--wash`,
+`--foreground`/`--muted-foreground` out to a ramp; faint equals muted since PAN-8430), `--wash`,
 `--surface-overlay`/`--surface-overlay-field`/`--border-overlay`/`--overlay-scrim`
 (PAN-4755 — the modal panel's own surface/field/border/scrim, lighter than
 `--background` in both modes and never the same values as
@@ -267,7 +267,10 @@ Each has a `-foreground` text variant (≥ 4.5:1 on every surface, enforced by
   `bg-{signal}/8 border-{signal}/32`: Tailwind 3 drops a `/N` modifier on a
   `var()`-based color, so those opacity utilities emit no CSS at all
   (PAN-6328).
-- A `-foreground` token is text for its 8% tint only. Never put it on the
+- A signal token is a fill and a border; its `-foreground` is the text, on every surface
+  and on its 8% tint. `text-success` and its like draw that text color, and `text-primary` draws
+  `--primary-ink`; in a CSS module or an inline style write `var(--success-foreground)` or
+  `var(--primary-ink)` yourself (PAN-8430). Never put a `-foreground` on the
   solid `bg-{signal}` fill: purple-on-purple measures 1.5–1.8:1, and white on
   `--signal-review` is only 3.96:1. A signal-colored button uses the tint:
   `border badge-bg-{signal} badge-border-{signal} hover:border-{signal}
@@ -322,6 +325,20 @@ Both themes — these are plain CSS classes, not Tailwind utilities, so they
 render identically under Ledger and Broadsheet. Adopt them one page at a time, on pages you are already touching; there is no bulk Tailwind config
 change that fixes opacity modifiers on `var()`-based tokens globally.
 
+### Fields and focus (every theme, PAN-8430)
+
+- The edge of a field is `--field-border` (3:1 in every theme). `index.css` gives it to every `input`,
+  `select` and `textarea`: inside them `border-border` and `border-input` draw it. Never leave a field
+  without an edge.
+- `index.css` also draws the focus ring of fields, menu rows and options. Write none there.
+- A field with an icon, buttons or chips beside it in one box: the box gets `field-frame` and
+  `border border-field-border`, the field no border. The box then shows the ring.
+- Everything else that takes the focus: `focus-visible:outline focus-visible:outline-2
+  focus-visible:outline-offset-2 focus-visible:outline-ring`, with `-outline-offset-2` where a parent
+  clips. `ring-ring` or `text-muted-foreground` with an opacity (`/70`) draws nothing. `outline-none` is only for a heading
+  or panel with `tabIndex={-1}`.
+- Muted is the faintest text there is: no opacity on it.
+
 ### Conversation tree (both themes, guide §8)
 
 The conversation list (PAN-7110): **one status mark per row** in a 14 px box, the title on
@@ -348,6 +365,7 @@ finding.
 ```
 bg-gray-800 / text-white / border-gray-700   → bg-card / text-foreground / border-border
 bg-blue-600 / text-blue-400                  → bg-primary / text-primary
+color: var(--success) (a fill as text)       → var(--success-foreground)
 hardcoded hex (#22c55e, #ef4444, …)          → semantic tokens
 slate-* grays (cold)                         → neutral-* (warm) — everywhere
 bg-signal-review text-signal-review-foreground  → badge-bg-signal-review badge-border-signal-review border text-signal-review-foreground

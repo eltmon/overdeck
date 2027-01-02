@@ -167,7 +167,7 @@ export function CostsTab({ issueId }: CostsTabProps) {
     return (
       <div
         data-testid="costs-tab-error"
-        style={{ padding: 16, fontSize: 12, color: 'var(--destructive)' }}
+        style={{ padding: 16, fontSize: 12, color: 'var(--destructive-foreground)' }}
       >
         Failed to load costs.
       </div>

@@ -105,14 +105,14 @@ function VersionShipOutcomeView({ outcome }: { outcome: VersionShipOutcome | nul
   if (!outcome) return <p className="text-[11px] text-muted-foreground">No batch version ship has been recorded yet.</p>;
   if (outcome.status === 'passed') {
     return (
-      <p className="text-[11px] text-emerald-400">
+      <p className="text-[11px] text-success">
         Version {outcome.version ?? 'unknown'} shipped for {shortName(outcome.batch)} at {new Date(outcome.at).toLocaleString()}.
       </p>
     );
   }
   if (outcome.status === 'pending') {
     return (
-      <p className="text-[11px] text-amber-400">
+      <p className="text-[11px] text-warning">
         batch {shortName(outcome.batch)} merged without a version — ship one from the batch card&apos;s Ship version action.
       </p>
     );
@@ -120,7 +120,7 @@ function VersionShipOutcomeView({ outcome }: { outcome: VersionShipOutcome | nul
   if (outcome.status === 'partial') {
     const failed = outcome.paths?.filter(path => !path.ok) ?? [];
     return (
-      <div className="text-[11px] text-amber-400">
+      <div className="text-[11px] text-warning">
         <p>Partial propagation — these paths do not report {outcome.version ?? 'the requested version'}:</p>
         <ul className="mt-1 list-disc space-y-0.5 pl-4 font-mono text-[10.5px]">
           {failed.map(path => <li key={path.path}>{path.path}</li>)}
@@ -129,7 +129,7 @@ function VersionShipOutcomeView({ outcome }: { outcome: VersionShipOutcome | nul
     );
   }
   return (
-    <p className="text-[11px] text-red-400">
+    <p className="text-[11px] text-destructive">
       Version ship failed for {shortName(outcome.batch)}: {outcome.errorCode ?? 'unknown failure'}
     </p>
   );
@@ -182,7 +182,7 @@ function VersionShipSettings({ projectKey }: { projectKey: string }) {
     setEditing(true);
   };
   const fieldError = (field: string) => fieldErrors[field]
-    ? <p className="mt-0.5 text-[10px] text-red-400">{fieldErrors[field]}</p>
+    ? <p className="mt-0.5 text-[10px] text-destructive">{fieldErrors[field]}</p>
     : null;
   const inputClass = 'w-full rounded border border-input bg-background px-2 py-1.5 font-mono text-[11px] text-foreground outline-none focus:border-primary';
 
@@ -201,7 +201,7 @@ function VersionShipSettings({ projectKey }: { projectKey: string }) {
       {isLoading ? (
         <p className="mt-2 text-[11px] text-muted-foreground">Loading version ship…</p>
       ) : isError ? (
-        <div className="mt-2 text-[11px] text-red-400" role="alert">
+        <div className="mt-2 text-[11px] text-destructive" role="alert">
           <p>Could not load version ship configuration: {error instanceof Error ? error.message : 'unknown error'}</p>
           <button type="button" disabled={isFetching} onClick={() => void refetch()} className="mt-1 font-medium text-primary hover:underline disabled:opacity-50">{isFetching ? 'Retrying…' : 'Retry'}</button>
         </div>
@@ -297,7 +297,7 @@ function VersionShipSettings({ projectKey }: { projectKey: string }) {
             {(data.config.push ?? []).map(path => <div key={path}>push: <span className="text-foreground">{path}</span></div>)}
             {data.config.commit_message && <div>commit: <span className="text-foreground">{data.config.commit_message}</span></div>}
           </div>
-          <button type="button" disabled={mutation.isPending} onClick={() => mutation.mutate(null)} className="text-[11px] text-red-400 hover:underline disabled:opacity-50">Remove version sync</button>
+          <button type="button" disabled={mutation.isPending} onClick={() => mutation.mutate(null)} className="text-[11px] text-destructive hover:underline disabled:opacity-50">Remove version sync</button>
         </div>
       ) : (
         <div className="mt-2">
@@ -405,7 +405,7 @@ function SastGateSetting({ projectKey }: { projectKey: string }) {
                     fontWeight: 600,
                     cursor: 'pointer',
                     background: active ? 'color-mix(in srgb, var(--primary) 16%, transparent)' : 'transparent',
-                    color: active ? 'var(--primary)' : 'var(--muted-foreground)',
+                    color: active ? 'var(--primary-ink)' : 'var(--muted-foreground)',
                   }}
                 >
                   {o.label}
@@ -510,8 +510,8 @@ export function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
     errorLabel: 'Failed to save the auto-merge default',
   });
   const options: Array<{ v: 'auto' | 'hold' | null; label: string; color: string }> = [
-    { v: 'auto', label: '⚡ Auto', color: 'var(--success)' },
-    { v: 'hold', label: '🔒 Hold for UAT', color: 'var(--warning)' },
+    { v: 'auto', label: '⚡ Auto', color: 'var(--success-foreground)' },
+    { v: 'hold', label: '🔒 Hold for UAT', color: 'var(--warning-foreground)' },
     { v: null, label: 'Global default', color: 'var(--muted-foreground)' },
   ];
   return (
@@ -600,7 +600,7 @@ export function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
                 fontWeight: 600,
                 cursor: 'pointer',
                 background: active ? 'color-mix(in srgb, var(--primary) 16%, transparent)' : 'transparent',
-                color: active ? 'var(--primary)' : 'var(--muted-foreground)',
+                color: active ? 'var(--primary-ink)' : 'var(--muted-foreground)',
               }}
             >
               {o.label}

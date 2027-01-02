@@ -105,7 +105,7 @@ export function ConversationTerminal({ conversation }: ConversationTerminalProps
               className={styles.conversationResumeControls}
             />
             {resumeMutation.isError && (
-              <p style={{ color: 'var(--destructive)', fontSize: 12 }}>
+              <p style={{ color: 'var(--destructive-foreground)', fontSize: 12 }}>
                 {(resumeMutation.error as Error).message}
               </p>
             )}

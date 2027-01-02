@@ -193,11 +193,11 @@ export function TasksPanel({ issueId }: TasksPanelProps) {
 }
 
 const AC_STATUS_ICONS: Record<string, { color: string; symbol: string }> = {
-  completed:   { color: '#22c55e', symbol: '✓' },
-  in_progress: { color: '#eab308', symbol: '●' },
-  pending:     { color: '#6b7280', symbol: '○' },
-  blocked:     { color: '#6b7280', symbol: '○' },
-  cancelled:   { color: '#6b7280', symbol: '○' },
+  completed:   { color: 'var(--success-foreground)', symbol: '✓' },
+  in_progress: { color: 'var(--warning-foreground)', symbol: '●' },
+  pending:     { color: 'var(--muted-foreground)', symbol: '○' },
+  blocked:     { color: 'var(--muted-foreground)', symbol: '○' },
+  cancelled:   { color: 'var(--muted-foreground)', symbol: '○' },
 };
 
 function legacyTaskTitle(planId: string, item: XBriefItem): string {
@@ -232,9 +232,7 @@ function TaskItem({ task, planDoc }: { task: TaskTask; planDoc: XBriefDocument |
       className={`rounded border text-xs ${
         statusBucket === 'working'
           ? 'border-activity/40 bg-activity/5'
-          : statusBucket === 'done'
-            ? 'border-border bg-card/50 opacity-60'
-            : 'border-border bg-card/50'
+          : 'border-border bg-card/50'
       }`}
     >
       <div className="flex items-start gap-2 p-2">
@@ -246,7 +244,7 @@ function TaskItem({ task, planDoc }: { task: TaskTask; planDoc: XBriefDocument |
           <Circle className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
         )}
         <div className="flex-1 min-w-0">
-          <div className="text-foreground break-words leading-tight">
+          <div className={`break-words leading-tight ${statusBucket === 'done' ? 'text-muted-foreground' : 'text-foreground'}`}>
             {task.title || task.name || task.id}
           </div>
           <div className="flex flex-wrap items-center gap-1 mt-1">

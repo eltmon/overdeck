@@ -27,7 +27,7 @@
   cursor: pointer;
 }
 .close:hover { background: var(--accent); color: var(--foreground); }
-.close:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.close:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 /* Badges: square, tinted from the state tokens. */
 .badge {

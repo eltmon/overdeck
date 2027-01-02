@@ -59,10 +59,10 @@ describe('FleetAgentsView', () => {
     expectNoRemovedViews();
   });
 
-  it('dims zero counts and makes a nonzero need-you the loud, clickable count', () => {
+  it('leaves the glyph of a zero count without a state color and makes a nonzero need-you the loud, clickable count', () => {
     renderAt('/agents');
-    expect(metaPart('waiting')).toHaveClass('opacity-50');
-    expect(metaPart('live')).not.toHaveClass('opacity-50');
+    expect(metaPart('waiting').firstElementChild).not.toHaveClass('text-state-waiting');
+    expect(metaPart('live').firstElementChild).toHaveClass('text-state-live');
     const needsYou = metaPart('needs-you');
     expect(needsYou.tagName).toBe('BUTTON');
     expect(needsYou).toHaveClass('text-state-needs-you', 'font-medium');
@@ -78,7 +78,7 @@ describe('FleetAgentsView', () => {
     liveCounts = { live: 1, needsYou: 0, waiting: 0, idle: 0 };
     renderAt('/agents');
     expect(metaPart('needs-you').tagName).toBe('SPAN');
-    expect(metaPart('needs-you')).toHaveClass('opacity-50');
+    expect(metaPart('needs-you').firstElementChild).not.toHaveClass('text-state-needs-you');
   });
 
   it('the header preview toggle collapses and restores the Live preview', () => {

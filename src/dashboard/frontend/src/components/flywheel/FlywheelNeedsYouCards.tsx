@@ -213,7 +213,7 @@ export function FlywheelNeedsYouCards({ tick, inFlight, nowMs, onNavigateIssue, 
               data-needs-you-key={card.key}
               className={
                 (jumpId
-                  ? 'group -mx-1 cursor-pointer rounded-sm px-1 py-0.5 hover:bg-[color-mix(in_srgb,var(--warning)_14%,transparent)]'
+                  ? 'group -mx-1 cursor-pointer rounded-sm px-1 py-0.5 hover:[--muted-foreground:var(--body-foreground)] hover:bg-[color-mix(in_srgb,var(--warning)_14%,transparent)]'
                   : '-mx-1 rounded-sm px-1 py-0.5')
                 // A Needs-you item opened this page for this card (flywheelReveal).
                 + ' data-[revealed=true]:bg-[color-mix(in_srgb,var(--warning)_18%,transparent)] data-[revealed=true]:ring-1 data-[revealed=true]:ring-warning'

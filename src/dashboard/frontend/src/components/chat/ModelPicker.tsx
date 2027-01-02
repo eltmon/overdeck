@@ -724,7 +724,7 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
           {/* Main panel */}
           <div className={styles.pickerMainPanel}>
             {/* Search bar */}
-            <div className={styles.pickerSearchWrapper}>
+            <div className={`${styles.pickerSearchWrapper} field-frame`}>
               <Search size={11} className={styles.pickerSearchIcon} />
               <input
                 ref={searchRef}

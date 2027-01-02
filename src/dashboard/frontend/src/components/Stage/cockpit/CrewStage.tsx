@@ -41,9 +41,9 @@ const STATE_COPY: Record<CrewState, string> = {
   done: 'done for now',
 }
 const STATE_TEXT: Record<CrewState, string> = {
-  working: 'text-blue-500',
-  listening: 'text-teal-500',
-  reviewing: 'text-violet-500',
+  working: 'text-info',
+  listening: 'text-foreground',
+  reviewing: 'text-signal-review',
   idle: 'text-muted-foreground',
   done: 'text-muted-foreground/70',
 }

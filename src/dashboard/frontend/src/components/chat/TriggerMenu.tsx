@@ -138,7 +138,7 @@ export function TriggerMenu({ items, filter, selectedIndex, onSelect, onClose, a
       )}
       {runs.map((run, runNumber) => (
         <div key={`${runNumber}-${run.category}`}>
-          <div className="text-xs font-semibold uppercase tracking-wider text-gray-500 px-3 py-1.5">
+          <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-3 py-1.5">
             {run.category}
           </div>
           {run.items.map((item, indexInRun) => {

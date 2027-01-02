@@ -112,6 +112,8 @@ describe('a message', () => {
       expect.objectContaining({ service: 'machine', writerId: 'machine:env-desk', writerName: 'desk', text: 'please rebase\nand push', target: expect.objectContaining({ conversation: 'lead', issueId: null }) }),
       expect.objectContaining({ service: 'app', writerId: `token:${app.tokenId}`, writerName: 'Her script', text: 'hi', placeLabel: 'Message to agent-pan-1', target: expect.objectContaining({ issueId: 'PAN-1' }) }),
     ]));
+    // A message can be edited (PAN-8543).
+    expect(both.filter((entry) => entry.fixedText)).toEqual([]);
     expect(doors.message).not.toHaveBeenCalled();
   });
 
@@ -181,6 +183,7 @@ describe('an answer', () => {
     expect(await waiting()).toMatchObject({
       text: 'SQLite', quoted: 'Which DB?\nIt must be small.', quotedWriter: 'agent-pan-1', placeLabel: 'Answer to agent-pan-1', target: expect.objectContaining({ issueId: 'PAN-1' }),
     });
+    expect(await waiting()).not.toHaveProperty('fixedText');
     expect(doors.answer).not.toHaveBeenCalled();
   });
 
@@ -212,7 +215,7 @@ describe('an answer', () => {
   it('with several parts is given as it was or not at all', async () => {
     doors.openQuestions.mockResolvedValue([DB, TWO]);
     await ask(machine, ANSWER, { answers: ['SQLite', '5432'], toolUseId: 'tu-2' });
-    expect(await waiting()).toMatchObject({ text: 'Q: Which DB?\nA: SQLite\n\nQ: Which port?\nA: 5432' });
+    expect(await waiting()).toMatchObject({ text: 'Q: Which DB?\nA: SQLite\n\nQ: Which port?\nA: 5432', fixedText: true });
     expect(await approve({ text: 'Q: Which DB?\nA: no' })).toMatchObject({ status: 502, body: { error: 'Not sent: Several answers cannot be edited here. Approve them unchanged, or decline them.' } });
     expect((await approve()).status).toBe(200);
     expect(doors.answer).toHaveBeenCalledExactlyOnceWith('agent-pan-1', { toolUseId: 'tu-2', answers: ['SQLite', '5432'] }, expect.any(String));
@@ -327,7 +330,7 @@ describe('a start', () => {
   it.each(STARTS)('ac1, ac2, ac3: of %s shows every field, and runs once after the yes', async (_case, kind, path, body, text) => {
     const credential = kind === 'machine' ? machine : app;
     expect((await ask(credential, path, body)).status).toBe(202);
-    expect(await waiting()).toMatchObject({ text, service: kind });
+    expect(await waiting()).toMatchObject({ text, service: kind, fixedText: true });
     expect(doors.start).not.toHaveBeenCalled();
     expect((await approve()).status).toBe(200);
     expect(doors.start).toHaveBeenCalledExactlyOnceWith({ act: expect.any(String), path: path.replace('PAN-12', ':id'), target: path.includes('PAN-12') ? 'PAN-12' : null, body }, credential);

@@ -652,7 +652,7 @@ function ComposerFooterInput({
       {/* Single unified container — T3Chat style */}
       <ComposerBody
         body={body}
-        className={styles.composerBox!}
+        className={`${styles.composerBox} field-frame`}
         testId="conversation-composer-card"
         attachInputTestId="composer-attach-input"
         above={(

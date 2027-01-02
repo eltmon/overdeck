@@ -58,7 +58,7 @@ export function IssueTableHead({ filter, onFilter, placeholder, sort, onSort, on
   return (
     <div className={styles.stick} data-testid="issue-table-head">
       <div className={styles.toolbar}>
-        <label className={styles.find}>
+        <label className={`${styles.find} field-frame`}>
           <Search aria-hidden className="h-[13px] w-[13px] shrink-0" />
           <input
             type="search"

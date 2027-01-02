@@ -231,7 +231,7 @@ export function IssueHeader({ issueId, title, url }: IssueHeaderProps) {
                 gap: 4,
                 fontSize: 10,
                 fontWeight: 600,
-                color: ac.percent === 100 ? 'var(--success)' : 'var(--muted-foreground)',
+                color: ac.percent === 100 ? 'var(--success-foreground)' : 'var(--muted-foreground)',
               }}
             >
               <span
@@ -300,7 +300,7 @@ export function IssueHeader({ issueId, title, url }: IssueHeaderProps) {
             gap: 6,
             padding: '3px 12px',
             fontSize: 11,
-            color: 'var(--destructive)',
+            color: 'var(--destructive-foreground)',
             background: 'color-mix(in srgb, var(--destructive) 8%, transparent)',
             borderBottom: '1px dashed var(--border)',
           }}
@@ -322,7 +322,7 @@ export function IssueHeader({ issueId, title, url }: IssueHeaderProps) {
             gap: 6,
             padding: '3px 12px',
             fontSize: 11,
-            color: 'var(--warning)',
+            color: 'var(--warning-foreground)',
             background: 'color-mix(in srgb, var(--warning) 8%, transparent)',
             borderBottom: '1px dashed var(--border)',
           }}

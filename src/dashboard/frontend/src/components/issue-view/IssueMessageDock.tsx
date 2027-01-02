@@ -204,7 +204,7 @@ function FirstMessageBox({ issueId, endedName, projectKey, onCreated }: {
       <div className={styles.composerFooter}>
         <ComposerBody
           body={body}
-          className={styles.composerBox!}
+          className={`${styles.composerBox} field-frame`}
           testId="issue-first-message"
           attachInputTestId="issue-first-message-attach-input"
           editor={{

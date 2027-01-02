@@ -187,7 +187,7 @@ export function MachineRoom({
                 <button
                   key={row.id}
                   type="button"
-                  className="grid w-full grid-cols-[120px_1fr_140px_120px] items-center gap-3 bg-background px-4 py-3 text-left text-sm hover:bg-muted/40 focus:bg-muted focus:outline-none"
+                  className="grid w-full grid-cols-[120px_1fr_140px_120px] items-center gap-3 bg-background px-4 py-3 text-left text-sm hover:bg-muted/40 focus:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                   onFocus={() => setFocusedRowId(row.id)}
                 >
                   <span className="text-xs uppercase text-muted-foreground">{row.kind}</span>

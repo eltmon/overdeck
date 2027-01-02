@@ -111,6 +111,8 @@ describe('a request waits', () => {
       expect.objectContaining({ ...common, text: 'Start ALP-1.', target: expect.objectContaining({ issueId: 'ALP-1', projectKey: 'alpha', projects: [] }) }),
       expect.objectContaining({ ...common, text: 'please rebase\nand push' }),
     ]);
+    // A start cannot be edited, a message can (PAN-8543).
+    expect((await feed()).entries.map((entry) => entry.fixedText)).toEqual([true, undefined]);
     nothingRan();
     expect(audit).toEqual([]);
   });
@@ -200,6 +202,7 @@ describe('an answer', () => {
   it('waits with the question and the agent that asked, and is given once in the name of the member', async () => {
     await answers();
     expect(await waiting()).toMatchObject({ text: 'Postgres', quoted: 'Which DB?\nFor the new table', quotedWriter: 'agent-alp-1', writerName: 'mate' });
+    expect(await waiting()).not.toHaveProperty('fixedText');
     nothingRan();
     expect((await approve()).status).toBe(200);
     expect(doors.answer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ decisionId: 'toolu_1', member: MATE }), ['Postgres'], FROM);
@@ -213,7 +216,7 @@ describe('an answer', () => {
 
   it('with several parts shows each question, and is given as it was or not at all', async () => {
     await answers(['Postgres', 'Friday'], [DB, { question: 'When?' }]);
-    expect(await waiting()).toMatchObject({ text: 'Q: Which DB?\nA: Postgres\n\nQ: When?\nA: Friday', quoted: 'Which DB?\nFor the new table\n\nWhen?' });
+    expect(await waiting()).toMatchObject({ text: 'Q: Which DB?\nA: Postgres\n\nQ: When?\nA: Friday', quoted: 'Which DB?\nFor the new table\n\nWhen?', fixedText: true });
     const error = 'Not sent: Several answers cannot be edited here. Approve them unchanged, or decline them.';
     expect(await approve({ text: 'Q: Which DB?\nA: SQLite\n\nQ: When?\nA: Friday' })).toMatchObject({ status: 502, body: { error } });
     expect(await waiting()).toMatchObject({ status: 'waiting', lastError: error });

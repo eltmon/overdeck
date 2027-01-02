@@ -74,6 +74,7 @@ export default {
         },
         border: 'var(--border)',
         input: 'var(--input)',
+        'field-border': 'var(--field-border)',
         ring: 'var(--ring)',
         // ─── Signal colors ───
         info: {
@@ -117,6 +118,20 @@ export default {
         'phone-action-ink': 'var(--phone-action-ink, var(--primary-foreground))',
         'phone-danger': 'var(--phone-danger, var(--destructive-foreground))',
         'overlay-scrim': 'var(--overlay-scrim)',
+      },
+      // PAN-8430 — a signal color is a fill and too faint as text, so `text-success` and its like
+      // (also `hover:` and `group-hover:`) draw the text shade. `bg-*` and `border-*` keep the fill.
+      // Each needs `foreground` too, or `text-primary-foreground` is not generated.
+      // --primary is a fill and misses 3 to 1 on some surfaces; --ring is measured (PAN-8430).
+      ringColor: { primary: { DEFAULT: 'var(--ring)', foreground: 'var(--primary-foreground)' } },
+      outlineColor: { primary: { DEFAULT: 'var(--ring)', foreground: 'var(--primary-foreground)' } },
+      textColor: {
+        // A page without the dashboard's index.css may have no --primary-ink.
+        primary: { DEFAULT: 'var(--primary-ink, var(--primary))', foreground: 'var(--primary-foreground)' },
+        ...Object.fromEntries(['success', 'warning', 'destructive', 'info', 'signal-review', 'signal-cost'].map((name) => [
+          name, { DEFAULT: `var(--${name}-foreground)`, foreground: `var(--${name}-foreground)` },
+        ])),
+        activity: 'var(--state-live-foreground)',
       },
       spacing: {
         // PAN-7942 — the smallest tap target: 48 px on the phone, 44 px where the desktop reuses a phone component.

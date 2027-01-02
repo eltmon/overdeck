@@ -827,13 +827,12 @@ export const MessagesTimeline = memo(function MessagesTimeline({
           aria-label="Search conversation"
           style={{
             width: 260,
-            background: 'var(--input, var(--background))',
+            background: 'var(--background)',
             color: 'var(--foreground)',
             border: '1px solid var(--border)',
             borderRadius: 6,
             padding: '5px 8px',
             fontSize: 12,
-            outline: 'none',
           }}
         />
         <span style={{ minWidth: 54, textAlign: 'center', fontSize: 12, color: 'var(--muted-foreground)' }}>
