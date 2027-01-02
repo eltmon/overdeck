@@ -6,7 +6,8 @@ import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
 import { renderWithStarts as render } from './__tests__/renderWithStarts';
 import { blankPlaces, makeActions } from './__tests__/sheetFixtures';
 import { NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../../lib/needsYouPush';
-import type { Placed } from '../useHomePlaces';
+import { writePlaces } from '../../../lib/listPlaces';
+import { useHomePlaces, type Placed } from '../useHomePlaces';
 import { HomeNeedsYouSection } from './HomeNeedsYouSection';
 
 vi.mock('../../../lib/simple/useSimpleActions', () => ({ useSimpleActions: () => makeActions() }));
@@ -58,6 +59,25 @@ describe('HomeNeedsYouSection', () => {
     render(<HomeNeedsYouSection cards={[]} onOpenIssue={vi.fn()} />);
     expect(screen.getByText(SIMPLE_STRINGS.home.nothingNeedsYou)).toBeInTheDocument();
     expect(document.getElementById('home-needs')).not.toBeNull();
+  });
+
+  it('puts the line of a question without a place into the room of a kept row (PAN-8573)', () => {
+    writePlaces('home:*', [{ group: 'needs', rows: [{ key: 'decision:old', height: 61, title: 'Release today' }] }, { group: 'merge', rows: [{ key: 'PAN-1', height: 50 }] }], window.innerWidth);
+    function Held({ cards }: { cards: SimpleNeedsYouCard[] }) {
+      const { placed } = useHomePlaces({
+        name: 'home:*', reading: true, needsKnown: false, covered: new Set(), byIdentifier: new Map(), onOpenIssue: vi.fn(),
+        groups: [{ group: 'needs', keys: cards.map(({ item }) => item.key), limit: Infinity }, { group: 'merge', keys: ['PAN-1'], limit: 3 }],
+      });
+      return <HomeNeedsYouSection cards={cards} onOpenIssue={vi.fn()} placed={placed} />;
+    }
+    const view = render(<Held cards={[]} />);
+    expect(screen.getByTestId('home-kept-row')).toHaveTextContent('Release today');
+    view.rerender(<Held cards={[card('decision:new')]} />);
+    expect(screen.queryByTestId('home-kept-row')).toBeNull();
+    const line = screen.getByTestId('needs-you-waiting');
+    expect(line.closest<HTMLElement>('[data-place]')).toHaveAttribute('data-place', 'decision:old');
+    expect(line.closest<HTMLElement>('[data-place]')!.style.minHeight).toBe('61px');
+    localStorage.clear();
   });
 
   it('keeps its title and says "–" while it has only a blank place, and not that nothing needs you (PAN-8285)', () => {

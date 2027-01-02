@@ -949,6 +949,11 @@ list with groups uses the same module.**
   and drawn nowhere; after that, also each row that is not in its own group. At 0 it is not there.
 - **What a held row says.** Its true word, never that of the group it stands in, and no button of that group. An issue
   that runs already has no **Start** in the backlog, and Home offers only **Open**.
+- **The places of Home** do the same. A place whose key is no issue, a paused agent or a card of "Needs you" such as a
+  decision, remembers its title and its issue too (`says` of `homeGroups`), but never the text of a question, also where
+  that text is the title of the card. Such a place says "Reading…" alone. A kept row of Home offers **Open** when it has
+  an issue, else nothing, and ↓ and ↑ pass it, so no key answers a question that may be answered already. The line about a waiting
+  question takes its room. A place of a line that is no row, such as "Nothing needs you", stays empty.
 - **The counts** come from what is drawn, so no issue counts twice, and leave kept rows out, so no number comes from the
   memory. "–" means that a group has only kept rows: they stood there, and nobody knows yet whether they still do. A
   kept row that is in no group when everything is read was visible, so it is one of the "changes"; a place that said

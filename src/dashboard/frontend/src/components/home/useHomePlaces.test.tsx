@@ -3,22 +3,22 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SimpleIssueDerivation } from '../../lib/simple/derive';
 import type { HomeRows } from '../../lib/simple/homeRows';
-import { readPlaces, writePlaces, type GroupPlaces } from '../../lib/listPlaces';
+import { readPlaces, writePlaces, type GroupPlaces, type Place } from '../../lib/listPlaces';
 import { d } from './sections/__tests__/sheetFixtures';
 import { ShowMore } from './sheet/ShowMore';
 import { homeGroups, sumOf, useHomePlaces, type HomeGroup, type HomeGroupName, type HomePlaces } from './useHomePlaces';
 
 const NAMES: HomeGroupName[] = ['news', 'needs', 'merge', 'plan', 'filed', 'working', 'paused', 'finished'];
 type Known = Partial<Record<HomeGroupName, string[]>>;
-interface Props { known: Known; reading?: boolean; issues?: SimpleIssueDerivation[]; covered?: string[]; limit?: number; needsKnown?: boolean }
+interface Props { known: Known; says?: Partial<Record<HomeGroupName, HomeGroup['says']>>; reading?: boolean; issues?: SimpleIssueDerivation[]; covered?: string[]; limit?: number; needsKnown?: boolean }
 
 let places: HomePlaces;
 const mounts = vi.fn();
 function Row({ id }: { id: string }) {
   return <input ref={(element) => { if (element) mounts(id); }} aria-label={id} />;
 }
-function Page({ known, reading = true, issues = [], covered = [], limit = 3, needsKnown = false }: Props) {
-  const groups = NAMES.map((group): HomeGroup => ({ group, keys: known[group] ?? [], limit }));
+function Page({ known, says = {}, reading = true, issues = [], covered = [], limit = 3, needsKnown = false }: Props) {
+  const groups = NAMES.map((group): HomeGroup => ({ group, keys: known[group] ?? [], limit, says: says[group] }));
   places = useHomePlaces({
     name: 'home:*', reading, needsKnown, groups, covered: new Set(covered), byIdentifier: new Map(issues.map((issue) => [issue.issue.identifier.toLowerCase(), issue])), onOpenIssue: vi.fn(),
   });
@@ -32,10 +32,10 @@ function Page({ known, reading = true, issues = [], covered = [], limit = 3, nee
   );
 }
 
-/** What stands in a group: `A` its own row, `A=word` the row of an issue that moved, `(A)` a blank place. */
+/** What stands in a group: `A` its own row, `A=word` the row of an issue that moved or is remembered, `(A)` a place of which nothing is known. */
 const drawn = (group: HomeGroupName) => [...document.querySelectorAll<HTMLElement>(`[data-group="${group}"] [data-place]`)].map((element) => {
   const key = element.dataset.place!;
-  if (element.childNodes.length === 0) return `(${key})`;
+  if (element.childNodes.length === 0 || element.querySelector('[data-testid="home-reading-row"]')) return `(${key})`;
   return element.querySelector('input') ? key : `${key}=${element.textContent}`;
 });
 const remember = (groups: Record<string, string[] | { keys: string[]; more: true }>) => writePlaces('home:*', Object.entries(groups).map(([group, value]): GroupPlaces => {
@@ -86,6 +86,73 @@ describe('useHomePlaces', () => {
     render(<div data-testid="filled">{needs.fill(<b>line</b>)}</div>);
     expect(screen.getByTestId('filled').innerHTML).toMatch(/data-place=":empty" style="min-height: 50px;?" class="[^"]*"><b>line/);
     expect(places.placed('working', [<Row key="PAN-6" id="PAN-6" />]).fill(<b />)).toBeNull();
+  });
+
+  describe('a place that nothing live knows (PAN-8573)', () => {
+    const rememberRows = (group: HomeGroupName, ...rows: Place[]) => writePlaces('home:*', [{ group, rows: rows.map((row) => ({ height: 50, ...row })) }], window.innerWidth);
+    const kept = () => screen.queryAllByTestId('home-kept-row');
+    const buttons = () => kept().map((row) => [...row.querySelectorAll('button')].map(({ textContent }) => textContent));
+
+    it('says what this browser last showed for an issue, and offers only Open', () => {
+      rememberRows('merge', { key: 'PAN-3', title: 'Last title', word: 'Ready to merge' });
+      render(<Page known={{}} />);
+      expect(drawn('merge')).toEqual(['PAN-3=Last titlePAN-3 · Ready to mergeOpen']);
+      expect(buttons()).toEqual([['Open']]);
+      // ↓ and ↑ pass it (useHomeKeys).
+      expect(kept()[0]).not.toHaveAttribute('data-key-row');
+      expect(screen.getByText('Last title')).toHaveClass('text-muted-foreground');
+    });
+
+    it('says it for a paused agent and for a decision, which has no Open without an issue', () => {
+      writePlaces('home:*', [
+        { group: 'needs', rows: [{ key: 'decision:1', height: 50, title: 'Release today' }] },
+        { group: 'paused', rows: [{ key: 'agent-pan-4', height: 50, title: 'Title PAN-4', word: 'Paused by you', issueId: 'PAN-4' }] },
+      ], window.innerWidth);
+      render(<Page known={{}} />);
+      expect([drawn('needs'), drawn('paused')]).toEqual([['decision:1=Release today'], ['agent-pan-4=Title PAN-4PAN-4 · Paused by youOpen']]);
+      expect(buttons()).toEqual([[], ['Open']]);
+      expect(kept()[0]!.querySelectorAll('a, input, textarea')).toHaveLength(0);
+    });
+
+    it('says "Reading…" without a remembered title, with the ID of an issue, and keeps the room of a line', () => {
+      writePlaces('home:*', [
+        { group: 'needs', rows: [{ key: ':empty', height: 50 }, { key: 'decision:1', height: 70 }] }, { group: 'merge', rows: [{ key: 'PAN-3', height: 50 }] }, { group: 'paused', rows: [{ key: 'agent-1', height: 50 }] },
+      ], window.innerWidth);
+      render(<Page known={{}} />);
+      const texts = [...document.querySelectorAll<HTMLElement>('[data-place]')].map((element) => [element.dataset.place, element.textContent, element.style.minHeight]);
+      expect(texts).toEqual([[':empty', '', '50px'], ['decision:1', 'Reading…', '70px'], ['PAN-3', 'PAN-3Reading…', '50px'], ['agent-1', 'Reading…', '50px']]);
+      for (const row of screen.getAllByTestId('home-reading-row')) expect(row).toHaveClass('absolute');
+    });
+
+    it('is in no count, and its place takes the line of "Needs you"', () => {
+      rememberRows('needs', { key: 'PAN-1' }, { key: 'decision:2', title: 'Release today' });
+      render(<Page known={{}} issues={[d('PAN-1')]} />);
+      expect(places.stateOf('needs').count).toBe(1);
+      render(<div data-testid="filled">{places.placed('needs', []).fill(<b>line</b>)}</div>);
+      const filled = [...screen.getByTestId('filled').querySelectorAll<HTMLElement>('[data-place]')].map(({ dataset, textContent, style }) => [dataset.place, textContent!.slice(0, 11), style.minHeight]);
+      expect(filled).toEqual([['PAN-1', 'Title PAN-1', '50px'], ['decision:2', 'line', '50px']]);
+      cleanup();
+      rememberRows('needs', { key: 'decision:2', title: 'Release today' });
+      render(<Page known={{}} />);
+      expect(places.stateOf('needs').count).toBe('–');
+    });
+
+    it('is a change when it is in no group after everything is read, unless a row of "Needs you" stands for it', () => {
+      rememberRows('paused', { key: 'agent-1', title: 'One', issueId: 'PAN-1' }, { key: 'agent-2', title: 'Two', issueId: 'PAN-2' }, { key: 'agent-3' });
+      const view = render(<Page known={{}} covered={['PAN-2']} />);
+      expect(places.changes).toBe(0);
+      view.rerender(<Page known={{}} covered={['PAN-2']} reading={false} />);
+      expect(places.changes).toBe(1);
+    });
+
+    it('is written with what its row said: of the issue, else of the group', () => {
+      const unnamed = d('PAN-2', { issue: { title: 'PAN-2' } });
+      render(<Page known={{ merge: ['PAN-1', 'PAN-2'], paused: ['agent-1'] }} says={{ paused: new Map([['agent-1', { title: 'Mine', word: 'Paused by you', issueId: 'PAN-3' }]]) }} issues={[d('PAN-1'), unnamed]} reading={false} />);
+      expect(readPlaces('home:*', window.innerWidth)).toEqual([
+        { group: 'merge', rows: [{ key: 'PAN-1', height: 41, title: 'Title PAN-1', word: 'Building' }, { key: 'PAN-2', height: 41, word: 'Building' }] },
+        { group: 'paused', rows: [{ key: 'agent-1', height: 41, title: 'Mine', word: 'Paused by you', issueId: 'PAN-3' }] },
+      ]);
+    });
   });
 
   it('keeps the height of the first draw where nothing is remembered, until the step', () => {
@@ -151,7 +218,7 @@ describe('useHomePlaces', () => {
     remember({ working: ['PAN-1', 'PAN-2', 'PAN-3'] });
     const page = (reading: boolean) => <Page known={{ needs: ['decision:2'] }} issues={[d('PAN-1'), d('PAN-2')]} covered={['PAN-2']} reading={reading} />;
     render(page(true)).rerender(page(false));
-    // PAN-1 left all groups, and the decision about PAN-2 waits for a place. PAN-3 is blank: nothing is known of it.
+    // PAN-1 left all groups, and the decision about PAN-2 waits for a place. PAN-3 said only "Reading…".
     expect(places.changes).toBe(2);
     expect(places.stateOf('working').count).toBe(2);
   });
@@ -187,6 +254,21 @@ describe('homeGroups', () => {
     expect(keysOf(asked, 'needs')).toEqual([':accept', 'a', 'b']);
     const ofIssue = ['issue:PAN-4', 'decision:4'].map((key) => ({ item: { key, issueId: 'PAN-4' } }) as unknown as HomeRows['cards'][number]);
     expect(keysOf(homeGroups({ ...ROWS, cards: ofIssue }, [], { gap: false, chosen: false }), 'needs')).toEqual(['PAN-4', 'decision:4']);
+  });
+
+  it('remembers what a paused agent and a card of its own say, but never a question (PAN-8573)', () => {
+    const item = (key: string, over: object) => ({ item: { key, title: 'Release today', ask: 'Now or on Monday?', ...over } }) as unknown as HomeRows['cards'][number];
+    const groups = homeGroups({
+      ...ROWS,
+      cards: [
+        item('decision:1', {}), item('decision:2', { issueId: 'PAN-4', title: 'PAN-4 — Title' }), item('issue:PAN-5', { issueId: 'PAN-5' }),
+        item('decision:q', { decision: { agentQuestion: {} } }), item('flywheel:r', { title: 'Now or on Monday?' }),
+      ],
+      paused: [{ agent: { id: 'agent-pan-1' }, derivation: d('PAN-1') }, { agent: { id: 'agent-x' }, derivation: undefined }] as unknown as HomeRows['paused'],
+    }, [], { gap: false, chosen: false });
+    const saysOf = (name: HomeGroupName) => [...groups.find(({ group }) => group === name)!.says!];
+    expect(saysOf('needs')).toEqual([['decision:1', { title: 'Release today' }], ['decision:2', { title: 'Title', issueId: 'PAN-4' }]]);
+    expect(saysOf('paused')).toEqual([['agent-pan-1', { title: 'Title PAN-1', word: 'Paused by you', issueId: 'PAN-1' }]]);
   });
 
   it('adds the counts that are known', () => {

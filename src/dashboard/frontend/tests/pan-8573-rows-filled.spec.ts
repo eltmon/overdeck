@@ -232,3 +232,107 @@ for (const { name, address } of PAGES) {
     await expect(row(page, 'PAN-32')).toHaveCount(0);
   });
 }
+
+// ─── Home ────────────────────────────────────────────────────────────────────
+
+const HOME_ISSUES = [
+  { id: 'PAN-51', title: 'Show the size of a download before it starts', issue: { state: 'in_review' }, derived: { state: 'ready', pr: { ...pr(51, 'approved'), state: 'open' } } },
+  { id: 'PAN-52', title: 'Remember the last open project', issue: { hasPlan: true }, derived: { state: 'planned' } },
+  { id: 'PAN-53', title: 'Keep the merge queue moving while one shard retries', issue: { state: 'in_progress' }, derived: { state: 'working' }, agent: { status: 'running' } },
+  { id: 'PAN-54', title: 'Group the release notes by area', issue: { state: 'in_progress' }, derived: { state: 'working' }, agent: { status: 'stopped', paused: true, pausedReason: 'operator' } },
+  { id: 'PAN-55', title: 'Move the public API docs into their own repository', issue: { state: 'done', status: 'Done' }, derived: { state: 'merged', pr: pr(55, 'approved') }, agent: { status: 'stopped' } },
+];
+const QUESTION = 'Publish 14 fixes now, or wait for Monday?';
+const DECISION = {
+  key: 'decision:@env/z', kind: 'decision', title: 'Release the fix today', ask: QUESTION, since: ago(1),
+  decision: { id: '@env/z', source: 'conversation', label: 'Release the fix today', kinds: ['askUserQuestion'], since: ago(1), blocking: true, remote: true, machineLabel: 'laptop' },
+};
+const HOME_AGENTS = HOME_ISSUES.flatMap(({ id, agent }) => (agent ? [{
+  id: `agent-${id.toLowerCase()}`, issueId: id, role: 'work', runtime: 'claude-code', model: 'claude-opus-5-5', startedAt: ago(1), lastActivity: ago(0.1), ...agent,
+}] : []));
+const HOME_SNAPSHOT = {
+  ...SNAPSHOT, agents: HOME_AGENTS,
+  backendPanes: [{ id: 'pane-53', issue: 'PAN-53', role: 'work', harness: 'claude-code', model: 'claude-opus-5-5', state: 'working' }],
+  derivedIssueStates: HOME_ISSUES.map(({ id, derived }) => ({ issueId: id, ...derived })),
+  issues: HOME_ISSUES.map(({ id, title, issue }) => ({
+    id, identifier: id, title, createdAt: ago(300), updatedAt: ago(1), status: 'Todo', state: 'todo', priority: 3, labels: [], url: `https://github.test/issues/${id.slice(4)}`, source: 'github', ...issue,
+  })),
+};
+const HOME_ROWS = [DECISION.title, ...HOME_ISSUES.map(({ title }) => title)];
+/** The tops of the rows of Home by their titles, and the end of the last section. */
+const homeTops = (page: Page): Promise<Record<string, number>> => page.evaluate((titles) => Object.fromEntries([
+  ...[...document.querySelectorAll('[data-component="home-page"] .list-row')].map((entry) => [titles.find((title) => entry.textContent!.includes(title)) ?? entry.textContent!, entry.getBoundingClientRect().top]),
+  ['end', document.getElementById('home-finished')!.getBoundingClientRect().bottom],
+]), HOME_ROWS);
+async function homeSettled(page: Page): Promise<void> {
+  await expect(page.getByTestId('home-status-needs-you').locator('b')).toHaveText('1', SOON);
+  await expect(page.locator('[data-component="home-page"] .list-row')).toHaveCount(HOME_ROWS.length);
+  await expect(page.getByTestId('list-changes')).toHaveCount(0);
+  await page.evaluate(() => document.fonts.ready);
+}
+
+for (const width of [1440, 390]) {
+  test(`home, ${width} px: with nothing live yet, each row is dimmed and offers only Open`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1400 });
+    const held = await open(page, HOME_SNAPSHOT);
+    held.say('feeds', needsYou(DECISION));
+    await held.load(`${dashboard.baseUrl}/`, []);
+    await homeSettled(page);
+    expect(await page.evaluate(() => localStorage.getItem('overdeck.list-places'))).not.toContain('Publish 14 fixes');
+
+    await withoutCache(page);
+    await held.load(`${dashboard.baseUrl}/`, ['snapshot', 'feeds']);
+    await expect(page.locator('[data-component="home-page"] [data-place]')).toHaveCount(HOME_ROWS.length, SOON);
+    await shot(page, 'home');
+    if (PICTURE === 'before') return;
+
+    const kept = page.getByTestId('home-kept-row');
+    await expect(kept).toHaveCount(HOME_ROWS.length);
+    for (const { id, title } of HOME_ISSUES) {
+      const own = kept.filter({ hasText: title });
+      await expect(own).toContainText(new RegExp(`${id} · \\S`));
+      await expect(own.getByRole('button')).toHaveText(['Open']);
+    }
+    // Its question may be answered already, and it has no issue to open.
+    await expect(kept.filter({ hasText: DECISION.title }).getByRole('button')).toHaveCount(0);
+    for (const count of ['needs-you', 'working', 'paused', 'ready', 'finished']) await expect(page.getByTestId(`home-status-${count}`).locator('b')).toHaveText('–');
+    const before = await homeTops(page);
+
+    await held.release('snapshot');
+    await held.release('feeds');
+    await homeSettled(page);
+    await expect(kept).toHaveCount(0);
+    expectStill(before, await homeTops(page), `home, snapshot last, ${width} px`);
+  });
+}
+
+test('one browser remembers Backlog and Home, and the places of an older version stay without their words', async ({ page }) => {
+  if (PICTURE === 'before') return;
+  await page.setViewportSize({ width: 1440, height: 1400 });
+  const held = await open(page);
+  const [backlog, home] = [`${dashboard.baseUrl}/backlog`, `${dashboard.baseUrl}/`];
+  const homePlaces = page.locator('[data-component="home-page"] [data-place]');
+  await held.load(backlog, []);
+  await settled(page);
+  await held.load(home, []);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('overdeck.list-places'))).toContain('"home:*"');
+
+  await withoutCache(page);
+  await held.load(backlog, ['snapshot', 'sequence']);
+  for (const { id, title } of RUNNING) await expect(row(page, id).locator('[data-cell="title"]')).toHaveText(title, SOON);
+  await held.load(home, ['snapshot', 'feeds']);
+  await expect(page.getByTestId('home-kept-row').filter({ hasText: RUNNING[0]!.title })).toBeVisible(SOON);
+  const places = await homePlaces.count();
+
+  await page.evaluate(() => {
+    const lists = JSON.parse(localStorage.getItem('overdeck.list-places')!) as { groups: { rows: { key: string; height?: number }[] }[] }[];
+    for (const { groups } of lists) for (const group of groups) group.rows = group.rows.map(({ key, height }) => ({ key, height }));
+    localStorage.setItem('overdeck.list-places', JSON.stringify(lists));
+  });
+  await held.load(home, ['snapshot', 'feeds']);
+  await expect(homePlaces).toHaveCount(places, SOON);
+  await expect(page.getByTestId('home-kept-row')).toHaveCount(0);
+  await expect(page.getByTestId('home-reading-row').filter({ hasText: RUNNING[0]!.id })).toHaveText(`${RUNNING[0]!.id}Reading…`);
+  await held.load(backlog, ['snapshot', 'sequence']);
+  for (const { id } of RUNNING) await expect(row(page, id).locator('[data-cell="title"]')).toHaveText('Reading…', SOON);
+});
