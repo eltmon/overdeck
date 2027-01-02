@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8471",
   "created": "2027-01-02T03:48:58.763Z",
-  "updated": "2027-01-02T03:59:33.013Z",
+  "updated": "2027-01-02T04:05:39.706Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,9 +88,30 @@
       "doneAt": "2027-01-02T03:59:32.424Z"
     },
     "funnel-server": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8471",
-      "claimedAt": "2027-01-02T03:59:33.013Z"
+      "claimedAt": "2027-01-02T03:59:33.013Z",
+      "doneAt": "2027-01-02T04:05:39.706Z"
+    },
+    "funnel-server.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:05:39.706Z"
+    },
+    "funnel-server.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:05:39.706Z"
+    },
+    "funnel-server.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:05:39.706Z"
+    },
+    "funnel-server.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:05:39.706Z"
+    },
+    "funnel-server.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:05:39.706Z"
     }
   }
 }
