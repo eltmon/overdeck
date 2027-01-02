@@ -1,0 +1,75 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T01:45:34.070Z",
+    "updated": "2027-01-02T01:45:38.541Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8495"
+  },
+  "plan": {
+    "id": "pan-8495",
+    "title": "Bot journey browser test no longer fails by chance on a random ID",
+    "status": "running",
+    "uid": "7fe8daa7-bc6f-43f6-b924-d9e6cb39c70e",
+    "created": "2027-01-02T01:45:34.070Z",
+    "updated": "2027-01-02T01:45:38.541Z",
+    "narratives": {
+      "Problem": "pan-8185-bot-journey.spec.ts searches the whole JSON of a phone notification for the teammate name ada. The same JSON holds bot:mbe_<32 hex digits>, which can contain ada.",
+      "Proposal": "Rename the teammate to nora (n, o, r are no hex digits) and hold the name in one constant used by the fixture and by the check. Chosen over checking only the readable fields: the search stays on the whole notification, so a leak into url or a new field still fails. A scan of the other tests found no second case. Risk: the Playwright spec is not part of test:related, so run it by name.",
+      "NonGoals": "No product change, no docs, no changelog entry."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "teammate-name",
+        "title": "Give the teammate a name that no hex ID can spell",
+        "status": "pending",
+        "narrative": {
+          "Action": "In src/dashboard/frontend/tests/pan-8185-bot-journey.spec.ts replace the teammate name ada by nora, held in one constant that the grant, the credential, the button texts and the notification check use."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-8495",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8185-bot-journey.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx playwright test tests/pan-8185-bot-journey.spec.ts"
+          ],
+          "expected_outputs": [
+            "the spec reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "teammate-name.ac1",
+            "title": "Given a notification whose tag holds a random hex ID, the search for the teammate name cannot match inside that ID",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "teammate-name.ac2",
+            "title": "Given a notification that holds the teammate name in any field, the check fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "docsJustification": "Only a browser test changes. No behavior of the product and no documented surface changes, as the issue states.",
+      "canonicalFilename": "2027-01-02-PAN-8495-bot-journey-browser-test-no-longer-fails-by-chance-on-a-random-id.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}
