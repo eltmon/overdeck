@@ -506,8 +506,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
           ? 'Top up your credits on the provider dashboard, or switch this agent to a different model.'
           : err.probeResult.kind === 'auth'
             ? 'Check your API key in Settings → Providers.'
-            : err.probeResult.kind === 'access'
-            ? 'Pick another model, or ask xAI for beta access.'
+            : err.probeResult.kind === 'access' ? 'Pick another model, or ask xAI for beta access.'
             : 'The provider may be temporarily unavailable. Try again later or switch models.',
         providerHealth: {
           provider: err.provider.name,
