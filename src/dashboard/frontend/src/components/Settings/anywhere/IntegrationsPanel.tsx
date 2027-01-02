@@ -19,6 +19,8 @@
  * A Jira sign-in (PAN-6924) is listed too, but managed under Tracker Keys: disconnecting it must also
  * change which account this machine uses for the site.
  *
+ * PAN-7697: an install that needs a new sign-in says on which day overdeck.ai deletes it.
+ *
  * PAN-7895: while the add-people store has a target, the picker of that install is open with the people of
  * one channel or space; without that install the panel says so.
  *
@@ -36,6 +38,7 @@ import { type AddPeopleTarget, useAddPeopleStore } from './addPeopleLink';
 import { apiError, isOk } from './anywhereApi';
 import { IntegrationAllowlist } from './IntegrationAllowlist';
 import {
+  deletionDay,
   fetchIntegrations,
   INTEGRATIONS_QUERY_KEY,
   IntegrationsLoadError,
@@ -165,6 +168,7 @@ function InstallTitle({ install }: { install: IntegrationInstallRow }) {
 /** One person's Jira sign-in: the site, who signed in and on which machine. */
 function JiraInstallRow({ install }: { install: IntegrationInstallRow }) {
   const machine = install.target.thisMachine ? 'this machine' : (install.target.label ?? 'another machine');
+  const day = deletionDay(install);
   return (
     <li data-install-id={install.workspaceId} className="px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -174,6 +178,7 @@ function JiraInstallRow({ install }: { install: IntegrationInstallRow }) {
             {install.jiraPerson === undefined ? `Jira sign-in on ${machine}` : `Jira sign-in of ${install.jiraPerson} on ${machine}`}
             {' · '}Connected {relativeTime(install.installedAt)}
           </p>
+          {day !== null && <p className="text-xs text-muted-foreground mt-0.5">Reconnect in Tracker Keys by {day}. After that, overdeck.ai deletes this sign-in.</p>}
         </div>
         <button type="button" onClick={() => openSettingsSection('tracker-keys')} className={buttonClass}>
           Manage in Tracker Keys
@@ -189,6 +194,7 @@ function isTarget(install: IntegrationInstallRow, target: AddPeopleTarget): bool
 
 function InstallRow({ install, place, showProvider, actions }: { install: IntegrationInstallRow; place: string | null; showProvider: boolean; actions: InstallActions }) {
   const text = APP_TEXT[appOf(install)];
+  const day = deletionDay(install);
   return (
     <li data-install-id={install.workspaceId} className="px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -201,6 +207,7 @@ function InstallRow({ install, place, showProvider, actions }: { install: Integr
             {' · '}
             {install.installer.name} (always allowed)
           </p>
+          {day !== null && <p className="text-xs text-muted-foreground mt-0.5">Reconnect by {day}. After that, overdeck.ai deletes this installation and its allowlist.</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           {install.status === 'reconnect' ? (

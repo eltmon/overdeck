@@ -5,7 +5,7 @@ import { AUTOMATIC_SECONDS, type MessageService, type ToApproveFeed } from '@ove
 
 import type { ForeignMessageRecord } from '../../../lib/overdeck/foreign-message-records.js';
 
-const SERVICE_NAMES: Record<MessageService, string> = {
+export const SERVICE_NAMES: Record<MessageService, string> = {
   slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear', github: 'GitHub', jira: 'Jira', rally: 'Rally',
   telegram: 'Telegram', discord: 'Discord', feishu: 'Feishu', lark: 'Lark', imessage: 'Messages',
   'shared-session': 'Shared session', team: 'Team',
@@ -29,6 +29,7 @@ export const BAD_PEOPLE = refuse(400, 'bad-people', 'Send { id, seconds }, { id,
 export const NO_PERSON = refuse(404, 'unknown-person', 'Automatic approval is not switched on for this person any more.');
 export const NO_CERTAIN_PERSON = refuse(400, 'no-person', 'Nobody can be sure whom this message is for, so it cannot go out by itself.');
 export const PEOPLE_NOT_READ = refuse(409, 'people-not-read', 'Overdeck could not check who can read this place now, so it was not switched on. Try again later.');
+export const GOES_OUT_AT_ONCE = refuse(409, 'goes-out-at-once', 'Messages of Overdeck go out at once now, so there is nothing to count down. Send this one yourself.');
 export const NO_ANSWER_TO_HOLD = refuse(400, 'no-answer-first', 'No answer to this message can be shown to you first.');
 export const NOTHING_TO_SEND = refuse(409, 'nothing-to-send', 'The message has no words, and none of its files can be passed on. Add a text, or decline it.');
 export const NO_FILE = refuse(404, 'unknown-file', 'There is no such file. The files of a message are deleted when it was decided.');

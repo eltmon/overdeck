@@ -12,6 +12,7 @@
  *   and bots it names, and so are its answers. Not even the operator sees one of others here.
  * - What was due for later is checked when its time comes: who wrote it and whom it is for must still be in.
  * - A stop is asked for what waits and for what runs separately. Each run shows the stop until its computer has confirmed it.
+ * - The operator in person deletes a post they can read, and everybody else in the room their own (`rooms-delete.ts`). No agent does.
  *
  * Nobody here reads which step of a bot waits for a yes, or how it was decided: for everybody but the operator, `code` is one of `OPEN_CODES`.
  */
@@ -46,6 +47,7 @@ import { listLinks } from '../../../../lib/anywhere/link-store.js';
 import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.js';
 import { displayRootOf } from '../../../../lib/overdeck/conversation-groups.js';
 import { getManagedBotChatFile } from '../../../../lib/overdeck/managed-bot-chat-records.js';
+import { deleteManagedBotRequest, listOpenManagedBotRoomDeletions } from '../../../../lib/overdeck/managed-bot-delete-records.js';
 import { listManagedBotHandoffs, listOpenManagedBotRoomHandoffs, MANAGED_BOT_HANDOFF_OVER, type ManagedBotHandoffRecord } from '../../../../lib/overdeck/managed-bot-handoff-records.js';
 import { listManagedBotMembers } from '../../../../lib/overdeck/managed-bot-member-records.js';
 import { getManagedBot, listManagedBots, managedBotMirrorOf, type ManagedBotOperation } from '../../../../lib/overdeck/managed-bot-records.js';
@@ -79,8 +81,9 @@ import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { type ManagedBotAdmission, type ManagedBotCaller, managedBotRefusals as refusals, objectWith } from './authority-admission.js';
 import { defaultManagedBotHostRequest, type ManagedBotHostRequest } from './chats-away.js';
 import { chatAnswer, isSamePrincipal, MANAGED_BOT_OPERATOR_LABEL } from './chats-binding.js';
-import { keepManagedBotChatFile, readManagedBotChatFile } from './chats-files.js';
+import { forgetManagedBotChatFile, keepManagedBotChatFile, readManagedBotChatFile } from './chats-files.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
+import { deletingManagedBotRooms, type ManagedBotDeletions, pauseForLateHooks } from './rooms-delete.js';
 import type { ManagedBotHandoffs } from './rooms-handoff.js';
 
 export interface ManagedBotRoomDeps {
@@ -88,6 +91,8 @@ export interface ManagedBotRoomDeps {
   self: () => Promise<{ readonly id: string; readonly label: string }>;
   links: () => Promise<ReadonlyArray<{ environmentId: string; label: string; revokedAt: string | null }>>;
   toHost: ManagedBotHostRequest;
+  /** Waits, in a deletion, until nothing of a stopped agent is on its way any more (`rooms-delete.ts`). */
+  pause: () => Promise<void>;
   /** The bots that linked computers share with the operator of this one (`rooms-membership.ts`). */
   sharedBots: (credential: DashboardCredential | null) => Promise<readonly SharedManagedBot[]>;
 }
@@ -103,6 +108,10 @@ export interface ManagedBotRooms {
   addFile(credential: DashboardCredential | null, roomId: string, body: unknown): Promise<ManagedBotAnswer>;
   file(credential: DashboardCredential | null, fileId: string, query: URLSearchParams): Promise<{ name: string; type: string; bytes: Buffer } | null>;
   stopWork(credential: DashboardCredential | null, roomId: string, body: unknown): Promise<ManagedBotAnswer>;
+  /** Deletes one post with the answers to it, or a closed room with everything in it. The copies at bots follow. */
+  remove(credential: DashboardCredential | null, roomId: string, body: unknown): Promise<ManagedBotAnswer>;
+  /** The door for linked computers: a request they sent is deleted here, with its chat and its session. */
+  deleteRequest: ManagedBotDeletions['deleteRequest'];
   /** Looks once at everything that is due or waits. */
   pass(): Promise<void>;
   start(): void;
@@ -138,6 +147,7 @@ function operationOf(operationId: unknown, request: unknown): ManagedBotOperatio
 }
 
 interface Access {
+  readonly credential: DashboardCredential | null;
   readonly caller: ManagedBotCaller;
   readonly room: ManagedBotRoomRecord;
   readonly me: ManagedBotRoomMemberRecord;
@@ -154,6 +164,14 @@ const mayRead = (me: ManagedBotRoomMemberRecord, post: ManagedBotRoomPostRecord)
   return post.seq > me.afterSeq && (isAuthor || !post.isDirect || post.to.includes(me.id));
 };
 
+/** What was never posted is only its author's, and nobody's when it was deleted. */
+const sees = (me: ManagedBotRoomMemberRecord, post: ManagedBotRoomPostRecord): boolean =>
+  mayRead(me, post) && (post.state === 'posted' || (post.state === 'deleted' ? post.code !== 'not-posted' : isSamePrincipal(post.author, me.principal!)));
+
+/** Somebody at a screen, or the operator of a linked computer. Nobody can tell a person from a program behind the other ones. */
+const mayDeleteSomething = (credential: DashboardCredential | null): boolean =>
+  isPersonCredential(credential) || credential?.kind === 'member' || (credential?.kind === 'machine' && credential.actor === 'operator');
+
 /** How a run stands: as its request does, and before there is one as its own code says. */
 function standing(run: ManagedBotRoomRunRecord, handoff: ManagedBotHandoffRecord | undefined): { readonly status: ManagedBotHandoffStatus; readonly code: string | null; readonly cancel: 'asked' | 'confirmed' | null } {
   if (handoff) return { status: handoff.status, code: handoff.code, cancel: handoff.cancel ?? (run.isStopped && !MANAGED_BOT_HANDOFF_OVER.has(handoff.status) ? 'asked' : null) };
@@ -161,18 +179,19 @@ function standing(run: ManagedBotRoomRunRecord, handoff: ManagedBotHandoffRecord
   return { status: run.code === null ? 'sending' : 'refused', code: run.code, cancel: run.isStopped ? 'asked' : null };
 }
 
-export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'identify'>, handoffs: Pick<ManagedBotHandoffs, 'askFromRoom' | 'cancelFromRoom'>, deps: ManagedBotRoomDeps): ManagedBotRooms {
+export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'identify'>, handoffs: Pick<ManagedBotHandoffs, 'askFromRoom' | 'cancelFromRoom' | 'inTurn' | 'endChat' | 'deletionFrom'>, deps: ManagedBotRoomDeps): ManagedBotRooms {
   const callerOf = (credential: DashboardCredential | null) => admission.identify({ via: 'credential', credential });
   const mayAdminister = async (credential: DashboardCredential | null): Promise<boolean> => isPersonCredential(credential) && (await callerOf(credential))?.own?.includes('administer') === true;
+  const deletions = deletingManagedBotRooms(handoffs, deps);
   const liveLinks = async () => (await deps.links()).filter((link) => link.revokedAt === null);
 
-  function accessAt(caller: ManagedBotCaller | null, roomId: string): Access | null {
+  function accessAt(credential: DashboardCredential | null, caller: ManagedBotCaller | null, roomId: string): Access | null {
     // The session of a bot is nobody here, whoever it works for.
     const room = caller === null || caller.parentJobId !== null ? null : getManagedBotRoom(roomId);
     if (caller === null || room === null) return null;
     const members = listManagedBotRoomMembers(roomId);
     const me = members.find((member) => isIn(member) && member.principal !== null && (caller.own === null ? isSamePrincipal(member.principal, caller.principal) : member.principal.kind === 'operator'));
-    return me ? { caller, room, me, role: roleOf(me), members } : null;
+    return me ? { credential, caller, room, me, role: roleOf(me), members } : null;
   }
 
   /** Asks the computer of the room. Only the operator of this one is known there. Null: the room is here. */
@@ -189,18 +208,22 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
     return new Map(listManagedBotHandoffs({ roomId }).filter(({ direction }) => direction === 'out').map((handoff) => [handoff.id, handoff]));
   }
 
+  const countOf = (posts: readonly ManagedBotRoomPostRecord[]): number => posts.filter(({ state }) => state !== 'deleted').length;
+
   async function summaryOf({ room, role, me }: Access, posts = listManagedBotRoomPosts(room.id)): Promise<ManagedBotRoomSummary> {
     const { id, label } = await deps.self();
     const last = posts.filter((post) => post.state === 'posted' && mayRead(me, post)).at(-1);
-    return { id: room.id, hostId: id, hostLabel: label, name: room.name, projectKey: room.projectKey, isClosed: room.closedAtMs !== null, role, lastPostAt: last ? iso(last.dueAtMs) : null };
+    return {
+      id: room.id, hostId: id, hostLabel: label, name: room.name, projectKey: room.projectKey, isClosed: room.closedAtMs !== null, role, lastPostAt: last ? iso(last.dueAtMs) : null,
+      postCount: role === 'owner' ? countOf(posts) : null,
+    };
   }
 
   async function viewOf(access: Access, before: number | null): Promise<ManagedBotRoomView> {
     const { caller, room, me, role, members } = access;
     const self = await deps.self();
     const all = listManagedBotRoomPosts(room.id);
-    // What was never posted is only its author's.
-    const readable = all.filter((post) => mayRead(me, post) && (post.state === 'posted' || isSamePrincipal(post.author, me.principal!)));
+    const readable = all.filter((post) => sees(me, post));
     const older = before === null ? readable : readable.filter((post) => post.seq < before);
     const shown = older.slice(-SHOWN);
     const memberOf = (id: string): ManagedBotRoomMemberRecord | undefined => members.find((member) => member.id === id);
@@ -223,23 +246,36 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
         reply: handoff?.reply ?? null, correlationId: handoff?.correlationId ?? null, updatedAt: iso(handoff?.updatedAtMs ?? run.updatedAtMs),
       };
     };
+    const open = listOpenManagedBotRoomDeletions(room.id);
+    const links = open.length === 0 ? [] : await deps.links();
+    /** Who still has a copy of a deleted post, each computer once. */
+    const copiesOf = (post: ManagedBotRoomPostRecord): ManagedBotRoomPost['copies'] => {
+      const copies = new Map<string, ManagedBotRoomPost['copies'][number]>();
+      for (const { peerHost, ref, postId, state, code } of open) {
+        if (state === 'done' || (postId !== post.id && requests.get(ref)?.postId !== post.id) || copies.get(peerHost)?.state === 'asked') continue;
+        const name = peerHost === self.id ? self.label : links.find((link) => link.environmentId === peerHost)?.label ?? members.find((member) => member.ref?.startsWith(`${peerHost}/`))?.computer;
+        copies.set(peerHost, { computer: name ?? peerHost, state, code });
+      }
+      return [...copies.values()];
+    };
     const posts = shown.map((post): ManagedBotRoomPost => {
       const root = displayRootOf(rows.get(post.seq)!, rows).post;
       const files = post.files.flatMap((id) => getManagedBotChatFile(id) ?? []).map(({ id, name, size }) => ({ id, name, size }));
       const mine = isSamePrincipal(post.author, me.principal!);
       return {
         id: post.id, seq: post.seq, thread: root.id === post.id ? null : root.id, author: nameOf(post.author, members), mine, text: post.text, files, kind: post.kind, direct: post.isDirect,
-        to: post.to.flatMap((id) => memberOf(id)?.name ?? []), state: post.state, code: post.code, at: iso(post.dueAtMs), runs: runsOf(post).map(runView),
+        to: post.to.flatMap((id) => memberOf(id)?.name ?? []), state: post.state, code: post.code, at: iso(post.dueAtMs), runs: post.state === 'deleted' ? [] : runsOf(post).map(runView),
+        mayDelete: post.state !== 'deleted' && mayDelete(access, post), copies: post.state === 'deleted' && (role === 'owner' || mine) ? copiesOf(post) : [],
       };
     });
-    const open = all.filter((post) => post.state === 'posted').flatMap((post) => runsOf(post).flatMap((run): ManagedBotRoomOpenRun[] => {
+    const work = all.filter((post) => post.state === 'posted').flatMap((post) => runsOf(post).flatMap((run): ManagedBotRoomOpenRun[] => {
       const mayStop = mayStopWork(access, post);
       const { id, name, computer, isRemote: isAway, status, cancel } = runView(run);
       if (MANAGED_BOT_HANDOFF_OVER.has(status) || !(mayStop || mayRead(me, post))) return [];
       return [{ id, name, computer, isRemote: isAway, state: phaseOf(status), isStopping: cancel === 'asked', mayStop }];
     }));
     return {
-      ...await summaryOf(access, all), revision: room.revision, posts, hasMore: older.length > shown.length, open,
+      ...await summaryOf(access, all), revision: room.revision, posts, hasMore: older.length > shown.length, open: work,
       members: members.filter(isIn).map((member): ManagedBotRoomMember => ({
         id: member.id, kind: member.ref === null ? 'person' : 'bot', name: member.name, handle: member.handle, address: member.address, computer: member.computer, isRemote: isRemote(member),
         role: member.ref === null ? roleOf(member) : null, mine: member.principal !== null && isSamePrincipal(member.principal, caller.own === null ? caller.principal : me.principal!),
@@ -250,6 +286,9 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
   const phaseOf = (status: ManagedBotHandoffStatus): 'waiting' | 'running' => (status === 'sending' || status === 'acknowledged' ? 'waiting' : 'running');
   /** The operator stops everything in the room, everybody else what their own posts started. */
   const mayStopWork = ({ role, me }: Access, post: ManagedBotRoomPostRecord): boolean => role === 'owner' || (mayWrite(me) && isSamePrincipal(post.author, me.principal!));
+  /** The operator in person every post they can read, everybody else what they wrote. */
+  const mayDelete = ({ credential, caller, me }: Access, post: ManagedBotRoomPostRecord): boolean =>
+    mayDeleteSomething(credential) && (isPersonCredential(credential) ? caller.own?.includes('administer') === true && sees(me, post) : isSamePrincipal(post.author, me.principal!));
   const nameOf = (who: ManagedBotPrincipal, members: readonly ManagedBotRoomMemberRecord[]): string => members.find(({ principal }) => principal !== null && isSamePrincipal(principal, who))?.name ?? who.label;
 
   // Who can be in a room.
@@ -311,11 +350,12 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
 
   /** What the bot reads: the post, and in a thread what came before it that this bot could read. */
   function requestText(post: ManagedBotRoomPostRecord, member: ManagedBotRoomMemberRecord, members: readonly ManagedBotRoomMemberRecord[]): string {
-    const all = listManagedBotRoomPosts(post.roomId).filter((other) => other.seq <= post.seq && other.state === 'posted');
+    const all = listManagedBotRoomPosts(post.roomId).filter((other) => other.seq <= post.seq && (other.state === 'posted' || (other.state === 'deleted' && other.code !== 'not-posted')));
     const rows = new Map(all.map((other) => [other.seq, { id: other.seq, parentConversationId: all.find(({ id }) => id === other.parentId)?.seq ?? null, criticOfConversationId: null, post: other }]));
     const rootOf = (other: ManagedBotRoomPostRecord): string => displayRootOf(rows.get(other.seq)!, rows).post.id;
     // What was direct stays out of everything that others read. Another direct post to this bot belongs only to a direct one.
-    const earlier = all.filter((other) => other.id !== post.id && rootOf(other) === rootOf(post) && other.seq > member.afterSeq && (!other.isDirect || (post.isDirect && other.to.includes(member.id))));
+    // A deleted one says nothing any more, and still holds its thread together.
+    const earlier = all.filter((other) => other.id !== post.id && other.state === 'posted' && rootOf(other) === rootOf(post) && other.seq > member.afterSeq && (!other.isDirect || (post.isDirect && other.to.includes(member.id))));
     const requests = handoffsOf(post.roomId);
     const runs = listManagedBotRoomRuns(post.roomId);
     const lines = earlier.flatMap((other) => [
@@ -336,8 +376,9 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
 
   async function startRun(run: ManagedBotRoomRunRecord): Promise<void> {
     const settle = (code: string): void => settleManagedBotRoomRun(run.id, { code }, deps.now());
-    const post = getManagedBotRoomPost(run.postId)!;
-    const room = getManagedBotRoom(post.roomId)!;
+    const post = getManagedBotRoomPost(run.postId);
+    const room = post && getManagedBotRoom(post.roomId);
+    if (!room || post.state === 'deleted') return settle('post-deleted');
     const members = listManagedBotRoomMembers(room.id);
     const member = members.find(({ id }) => id === run.memberId)!;
     // The server went down after the request was kept. It counts, also when the thread says more by now.
@@ -348,7 +389,8 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
     if (!isIn(member)) return settle('not-in-room');
     if (!isWriter(post, members)) return settle('access-ended');
     const asked = await handoffs.askFromRoom({
-      to: member.ref!, kind: post.kind, text: requestText(post, member, members), files: post.files, projectKey: room.projectKey, actor: post.author, roomId: room.id, postId: post.id, operationId: run.id,
+      to: member.ref!, kind: post.kind, files: post.files, projectKey: room.projectKey, actor: post.author, roomId: room.id, postId: post.id, operationId: run.id,
+      text: () => (getManagedBotRoomPost(post.id)?.state === 'posted' ? requestText(post, member, members) : null),
     });
     if (!asked.ok) return settle(asked.code);
     await bind(run, asked.id);
@@ -356,7 +398,7 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
 
   async function bind(run: ManagedBotRoomRunRecord, handoffId: string): Promise<void> {
     settleManagedBotRoomRun(run.id, { handoffId }, deps.now());
-    if (getManagedBotRoomRun({ id: run.id })!.isStopped) await handoffs.cancelFromRoom(handoffId);
+    if (getManagedBotRoomRun({ id: run.id })?.isStopped) await handoffs.cancelFromRoom(handoffId);
   }
 
   const isWriter = (post: ManagedBotRoomPostRecord, members: readonly ManagedBotRoomMemberRecord[]): boolean =>
@@ -379,13 +421,30 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
   }
 
   async function pass(): Promise<void> {
+    // The server went down between the request and the deletion of its post.
+    for (const handoff of listOpenManagedBotRoomHandoffs()) {
+      if ((getManagedBotRoomPost(handoff.postId!)?.state ?? 'deleted') === 'deleted') deleteManagedBotRequest(handoff, handoff, deps.now());
+    }
     for (const post of listDueManagedBotRoomPosts(deps.now())) fire(post);
     const waiting = listWaitingManagedBotRoomRuns().filter(({ id }) => !starting.has(id));
     for (const { id } of waiting) starting.add(id);
     await Promise.all([
       ...waiting.map((run) => startRun(run).catch((error: unknown) => console.error(`[managed-bot-rooms] run ${run.id}: ${error instanceof Error ? error.message : String(error)}`)).finally(() => starting.delete(run.id))),
       ...listOpenManagedBotRoomHandoffs().filter(hasToEnd).map(({ id }) => handoffs.cancelFromRoom(id)),
+      deletions.pass(),
     ]);
+  }
+
+  async function removeRoom(credential: DashboardCredential | null, roomId: string): Promise<ManagedBotAnswer> {
+    if (!await mayAdminister(credential)) return refusals.operatorInPerson;
+    const room = getManagedBotRoom(roomId);
+    if (!room) return UNKNOWN_ROOM;
+    if (room.closedAtMs === null) return chatAnswer(409, 'room-open', 'Close the room first.');
+    const deleted = countOf(listManagedBotRoomPosts(roomId));
+    const hosts = await deletions.deleteRoom(roomId);
+    wake();
+    const asked = (await liveLinks()).filter(({ environmentId }) => hosts.includes(environmentId)).map(({ label }) => label);
+    return { status: 200, body: { deleted, asked } };
   }
 
   let timer: NodeJS.Timeout | null = null;
@@ -397,7 +456,7 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
     async list(credential) {
       const caller = await callerOf(credential);
       if (caller === null || caller.parentJobId !== null) return refusals.notAllowed;
-      const here = await Promise.all(listManagedBotRooms(caller.own === null ? caller.principal : null).flatMap((room) => accessAt(caller, room.id) ?? []).map((access) => summaryOf(access)));
+      const here = await Promise.all(listManagedBotRooms(caller.own === null ? caller.principal : null).flatMap((room) => accessAt(credential, caller, room.id) ?? []).map((access) => summaryOf(access)));
       const hosts = caller.own === null ? [] : await liveLinks();
       const unreachable: string[] = [];
       const there = await Promise.all(hosts.map(async ({ environmentId, label }): Promise<ManagedBotRoomSummary[]> => {
@@ -434,7 +493,7 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
       const outcome = insertManagedBotRoom({ id: newId('mbr_'), name: name.trim(), projectKey: project as string | null }, who, operation, deps.now());
       const failure = changed(outcome);
       if (failure || outcome.kind !== 'changed') return failure!;
-      return { status: outcome.replayed ? 200 : 201, body: { room: await viewOf(accessAt(await callerOf(credential), outcome.room.id)!, null) } };
+      return { status: outcome.replayed ? 200 : 201, body: { room: await viewOf(accessAt(credential, await callerOf(credential), outcome.room.id)!, null) } };
     },
 
     async change(credential, roomId, body) {
@@ -460,14 +519,14 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
       const failure = changed(changeManagedBotRoom(roomId, revision as number, change, operation, deps.now()));
       if (failure) return failure;
       wake();
-      return { status: 200, body: { room: await viewOf(accessAt(await callerOf(credential), roomId)!, null) } };
+      return { status: 200, body: { room: await viewOf(accessAt(credential, await callerOf(credential), roomId)!, null) } };
     },
 
     async read(credential, roomId, query) {
       const before = Number(query.get('before') ?? NaN);
       const there = await away(credential, query.get('host'), 'GET', `/api/managed-bots/rooms/${encodeURIComponent(roomId)}${Number.isSafeInteger(before) ? `?before=${before}` : ''}`);
       if (there) return there;
-      const access = accessAt(await callerOf(credential), roomId);
+      const access = accessAt(credential, await callerOf(credential), roomId);
       return access ? { status: 200, body: { room: await viewOf(access, Number.isSafeInteger(before) ? before : null) } } : UNKNOWN_ROOM;
     },
 
@@ -477,7 +536,7 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
       const { host, ...request } = input;
       const there = await away(credential, host, 'POST', `/api/managed-bots/rooms/${encodeURIComponent(roomId)}/posts`, request);
       if (there) return there;
-      const access = accessAt(await callerOf(credential), roomId);
+      const access = accessAt(credential, await callerOf(credential), roomId);
       if (!access) return UNKNOWN_ROOM;
       const { room, me } = access;
       if (!mayWrite(me)) return refusals.notAllowed;
@@ -526,12 +585,16 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
       const { host, name, type, contentBase64 } = input;
       const there = await away(credential, host, 'POST', `/api/managed-bots/rooms/${encodeURIComponent(roomId)}/files`, { name, type, contentBase64 });
       if (there) return there;
-      const access = accessAt(await callerOf(credential), roomId);
+      const access = accessAt(credential, await callerOf(credential), roomId);
       if (!access) return UNKNOWN_ROOM;
       if (!mayWrite(access.me)) return refusals.notAllowed;
       if (access.room.closedAtMs !== null) return CLOSED;
       const kept = await keepManagedBotChatFile(roomId, access.me.principal!, { name, type, contentBase64 }, deps.now());
-      return 'error' in kept ? chatAnswer(400, 'file-refused', kept.error) : { status: 201, body: kept };
+      if ('error' in kept) return chatAnswer(400, 'file-refused', kept.error);
+      if (getManagedBotRoom(roomId)) return { status: 201, body: kept };
+      // The room was closed and deleted while the file was stored.
+      await forgetManagedBotChatFile(kept.file.id);
+      return UNKNOWN_ROOM;
     },
 
     async file(credential, fileId, query) {
@@ -541,8 +604,8 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
         return there.status === 200 && typeof name === 'string' && typeof type === 'string' && typeof contentBase64 === 'string' ? { name, type, bytes: Buffer.from(contentBase64, 'base64') } : null;
       }
       const post = getManagedBotRoomPost(getManagedBotChatFile(fileId)?.messageId ?? '');
-      const access = post && accessAt(await callerOf(credential), post.roomId);
-      const isTheirs = access && mayRead(access.me, post) && (post.state === 'posted' || isSamePrincipal(post.author, access.me.principal!));
+      const access = post && accessAt(credential, await callerOf(credential), post.roomId);
+      const isTheirs = access && sees(access.me, post);
       return isTheirs ? readManagedBotChatFile(fileId) : null;
     },
 
@@ -552,7 +615,7 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
       if (what !== 'waiting' && what !== 'running' && what !== 'scheduled') return refusals.badRequest('what must be waiting, running or scheduled, and post can name one post');
       const there = await away(credential, host, 'POST', `/api/managed-bots/rooms/${encodeURIComponent(roomId)}/stop`, { what, ...(postId === null ? {} : { post: postId }) });
       if (there) return there;
-      const access = accessAt(await callerOf(credential), roomId);
+      const access = accessAt(credential, await callerOf(credential), roomId);
       if (!access) return UNKNOWN_ROOM;
       const posts = listManagedBotRoomPosts(roomId).filter((post) => (postId === null || post.id === postId) && mayStopWork(access, post));
       if (posts.length === 0) return postId === null ? { status: 200, body: { stopped: 0, room: await viewOf(access, null) } } : refusals.notAllowed;
@@ -572,9 +635,36 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
         }
       }
       wake();
-      return { status: 200, body: { stopped, room: await viewOf(accessAt(access.caller, roomId)!, null) } };
+      return { status: 200, body: { stopped, room: await viewOf(accessAt(credential, access.caller, roomId)!, null) } };
     },
 
+    async remove(credential, roomId, body) {
+      // Before anything goes to another computer: there, an agent of this one would look like its operator.
+      if (!mayDeleteSomething(credential)) return refusals.notAllowed;
+      const input = objectWith(body, ['what', 'post', 'host']);
+      const { what, post: postId, host } = input ?? {};
+      const isHere = host === undefined || host === null || host === (await deps.self()).id;
+      if (what === 'room' && postId === undefined) {
+        // Only at its own computer, so this is never passed on.
+        if (!isHere) return refusals.notAllowed;
+        return removeRoom(credential, roomId);
+      }
+      if (what !== 'post' || typeof postId !== 'string') return refusals.badRequest('what must be post, and post must name it, or what must be room');
+      if (!isHere && !await mayAdminister(credential)) return refusals.notAllowed;
+      const there = await away(credential, host, 'POST', `/api/managed-bots/rooms/${encodeURIComponent(roomId)}/delete`, { what, post: postId });
+      if (there) return there;
+      const access = accessAt(credential, await callerOf(credential), roomId);
+      if (!access) return UNKNOWN_ROOM;
+      const post = getManagedBotRoomPost(postId);
+      const isTheirs = post !== null && post.roomId === roomId && isSamePrincipal(post.author, access.me.principal!);
+      if (!post || post.roomId !== roomId || !(isTheirs || sees(access.me, post))) return chatAnswer(404, 'unknown-post', 'This post is not here.');
+      if (!mayDelete(access, post)) return refusals.notAllowed;
+      await deletions.deletePost(post);
+      wake();
+      return { status: 200, body: { deleted: 1, room: await viewOf(access, null) } };
+    },
+
+    deleteRequest: deletions.deleteRequest,
     pass,
     start() {
       if (timer !== null) return;
@@ -590,7 +680,7 @@ export function postsManagedBotRooms(admission: Pick<ManagedBotAdmission, 'ident
 
 export function defaultManagedBotRoomDeps(sharedBots: ManagedBotRoomDeps['sharedBots']): ManagedBotRoomDeps {
   return {
-    now: () => Date.now(), links: listLinks, toHost: defaultManagedBotHostRequest, sharedBots,
+    now: () => Date.now(), links: listLinks, toHost: defaultManagedBotHostRequest, sharedBots, pause: pauseForLateHooks,
     self: async () => {
       const { environmentId, label } = await ensureEnvironmentIdentity();
       return { id: environmentId, label };

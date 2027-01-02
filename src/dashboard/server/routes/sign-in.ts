@@ -11,6 +11,12 @@
  * `window` adds `sessionName` and the one-time cookie that `/ws/terminal` wants, and needs `admin` at both
  * addresses, as `/api/prereqs/terminals/:id` does. 400 for another body, 404 for an unknown program or
  * conversation, 409 with `code` `not-waiting`, `not-installed` or `trial`, whose `error` is for the person.
+ *
+ * `{ "do": "code", "code": "…" }` hands the code from the page to the program that runs already (PAN-8447). Only a
+ * person may send it, at both addresses: a browser session, a paired device or a paired phone. Every token, the
+ * internal one too, and a linked machine get 403 `person-only`, because none of them shows that a person sent it. 400
+ * `not-a-code` for a text that is no code, 409 `no-code-wanted` when no program waits for one. No answer and no log
+ * repeats the code.
  */
 import {
   isSignInProgram,
@@ -26,6 +32,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { readStartWait } from '../../../lib/overdeck/start-wait-registry.js';
 import { jsonResponse } from '../http-helpers.js';
+import { isPersonCredential } from '../person-credential.js';
 import { sharedSignIns, type SignInPlace, type SignInRefusal } from '../services/setup-sign-in.js';
 import { isHeadlessAuthHost } from './codex-auth.js';
 import {
@@ -70,13 +77,31 @@ const isSubject = (value: Subject | Answer): value is Subject => 'program' in va
 /** A page that this computer opens reaches only a person who sits at it. */
 const placeOf = (request: Request): SignInPlace => ({ noScreen: isHeadlessAuthHost() || !isTrustedLocalCaller(request) });
 
-function parseAction(text: string): SignInAction | null {
+/** The code goes into a terminal, so it has no space, new line, Ctrl or Escape. A whole callback address fits. */
+const CODE = /^[\x21-\x7e]{1,2048}$/;
+
+interface Wish {
+  readonly action: SignInAction;
+  /** What the body calls the code, unchecked. */
+  readonly code: unknown;
+}
+
+function parseWish(text: string): Wish | null {
   try {
-    const body = JSON.parse(text) as { do?: unknown } | null;
-    return SIGN_IN_ACTIONS.find((action) => action === body?.do) ?? null;
+    const body = JSON.parse(text) as { do?: unknown; code?: unknown } | null;
+    const action = SIGN_IN_ACTIONS.find((known) => known === body?.do);
+    return action ? { action, code: body?.code } : null;
   } catch {
     return null;
   }
+}
+
+async function giveCode(request: Request, { program }: Subject, given: unknown): Promise<Answer> {
+  if (!isPersonCredential(resolveRequestCredential(request))) return refuse(403, 'Only a person at the dashboard can send the code', 'person-only');
+  const code = typeof given === 'string' ? given.trim() : '';
+  if (!CODE.test(code)) return refuse(400, 'This is not a code', 'not-a-code');
+  const result = await sharedSignIns().giveCode(program, placeOf(request), code);
+  return 'refused' in result ? refuse(409, 'No sign-in waits for a code', 'no-code-wanted') : answerState(result);
 }
 
 async function showWindow(request: Request, { program }: Subject): Promise<Answer> {
@@ -89,12 +114,13 @@ async function showWindow(request: Request, { program }: Subject): Promise<Answe
   return jsonResponse(body, { headers: { ...NO_STORE, 'Set-Cookie': opened.cookie } });
 }
 
-async function act(request: Request, subject: Subject, action: SignInAction): Promise<Answer> {
+async function act(request: Request, subject: Subject, { action, code }: Wish): Promise<Answer> {
   const signIns = sharedSignIns();
   const { program, conversation } = subject;
   const place = placeOf(request);
   try {
     if (action === 'window') return await showWindow(request, subject);
+    if (action === 'code') return await giveCode(request, subject, code);
     if (action === 'stop') {
       await signIns.stop(program);
       return answerState(signIns.state(program, place));
@@ -120,10 +146,10 @@ const postAction = (param: 'program' | 'name', subjectOf: (value: string) => Sub
   const request = yield* HttpServerRequest.HttpServerRequest;
   const rejected = rejectUnsafeDashboardMutationRequest(request);
   if (rejected) return rejected;
-  const action = parseAction(yield* request.text);
-  if (!action) return refuse(400, `do must be one of ${SIGN_IN_ACTIONS.join(', ')}`);
+  const wish = parseWish(yield* request.text);
+  if (!wish) return refuse(400, `do must be one of ${SIGN_IN_ACTIONS.join(', ')}`);
   const subject = subjectOf((yield* HttpRouter.params)[param] ?? '');
-  return isSubject(subject) ? yield* Effect.promise(() => act(request, subject, action)) : subject;
+  return isSubject(subject) ? yield* Effect.promise(() => act(request, subject, wish)) : subject;
 }));
 
 export const signInRouteLayer = Layer.mergeAll(

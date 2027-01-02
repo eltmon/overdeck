@@ -26,7 +26,9 @@
  *     one of these commands runs with a home whose `.gemini` links to the data folder that
  *     `agy acp` reads (`agyCommandEnv`, PAN-8321).
  *     A sign-in without a window (PAN-8317) reads the terminal of `agy login` only to learn whether
- *     it asks something. That text is never logged, stored or sent.
+ *     it asks something, and without a screen the page to open. Nothing else of that text leaves the
+ *     server. There Overdeck hands `agy login` the code that the person typed in, through standard
+ *     input, and keeps nothing of it (PAN-8447).
  *   - R2: agy keeps its own agent loop over ACP; Overdeck never uses it as a raw model proxy.
  *   - R3: one operator's sign-in is never used for another person's agents, enforced at the
  *     machine-link work doors.

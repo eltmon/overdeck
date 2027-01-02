@@ -1,0 +1,98 @@
+/* Scope Mintlify's Maple layout overrides to the changelog, including on first paint. */
+#content-container:has([data-page-href="/changelog"]) {
+  #content-area {
+    --content-width: 60rem;
+  }
+
+  /* The table of contents only needs room for version numbers. */
+  @media (width < 106rem) {
+    #table-of-contents-layout {
+      width: 13rem;
+      padding-left: 1rem;
+    }
+  }
+
+  /* The title already includes the section name and the release range. */
+  #header .eyebrow,
+  #header > .prose {
+    display: none;
+  }
+
+  #page-title {
+    text-wrap: balance;
+  }
+
+  #content {
+    margin-top: 1.25rem;
+    overflow-wrap: anywhere;
+  }
+
+  #content > [data-as="p"] code {
+    display: inline-block;
+    max-width: 100%;
+  }
+
+  .update {
+    flex-direction: row;
+    gap: 1.5rem;
+    border-top: 1px solid var(--tw-prose-hr);
+    padding-block: 1.5rem;
+  }
+
+  .update > :has(> [data-component-part="update-label"]) {
+    width: 7.5rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  [data-component-part="update-label"] {
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.5rem;
+  }
+
+  [data-component-part="update-description"] {
+    margin-top: 0.5rem;
+  }
+
+  [data-component-part="update-content"] {
+    font-size: 1rem;
+    line-height: 1.6;
+  }
+
+  .update h4 {
+    font-size: 1.125rem;
+    line-height: 1.75rem;
+  }
+
+  .update li + li {
+    margin-top: 0.875rem;
+  }
+
+  .update ul > li::before {
+    background-color: var(--color-primary);
+  }
+
+  .update code {
+    box-decoration-break: slice;
+  }
+
+  /* Stack by article width so opening a side panel doesn't squeeze the notes. */
+  @container (width < 46rem) {
+    .update {
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .update > :has(> [data-component-part="update-label"]) {
+      position: static;
+      width: 100%;
+      flex-direction: row;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    [data-component-part="update-description"] {
+      margin-top: 0;
+    }
+  }
+}

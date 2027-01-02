@@ -3,8 +3,12 @@
  *
  * The provider's own program signs in, in the same kind of terminal as the window of
  * `setup-terminals.ts`, and nobody looks at it. This service reads its text to learn three things: that it
- * ended and how, that it may want an answer, and for the way `code` the page and the code. Nothing else of
- * the text leaves this file: no log, no answer and no file gets it (rule R1 in `antigravity-auth.ts`).
+ * ended and how, that it may want an answer, and for the ways `code` and `paste` the page (and its code for
+ * `code`). Nothing else of the text leaves this file: no log, no answer and no file gets it (rule R1 in
+ * `antigravity-auth.ts`).
+ *
+ * For `paste` a person types in the code from the page (PAN-8447). It goes into the terminal of the program
+ * that runs already, and a run remembers only that one was sent.
  *
  * What each program prints and asks, and on which system that was seen: docs/SIGN-IN-PROGRAMS.md.
  */
@@ -26,6 +30,7 @@ import {
   interruptDashboardTerminal,
   listDashboardTerminals,
   readDashboardTerminal,
+  typeSecretIntoDashboardTerminal,
 } from '../../../lib/terminal-backends/dashboard-terminal.js';
 import { authTerminalCookie, HIDDEN_AUTH_TERMINAL_PREFIX, isHeadlessAuthHost, startAuthTerminal } from '../routes/codex-auth.js';
 import { openSetupTerminal, signInCommandOf, type SetupTerminalError } from './setup-terminals.js';
@@ -51,6 +56,8 @@ interface ProgramSignIn {
   readonly host: string;
   /** Where nobody sits at a screen of this computer. Only Codex has a way that needs no answer there. */
   readonly noScreen: Way;
+  /** For `paste`: the line that wants the code. The typed code stands behind it or on the line below. */
+  readonly prompt?: RegExp;
   /** Every line that asks nothing, for the ways without a window. A line that is none of them may be a question. */
   readonly lines: readonly RegExp[];
 }
@@ -58,12 +65,14 @@ interface ProgramSignIn {
 const PROGRAMS: Readonly<Record<SignInProgram, ProgramSignIn>> = {
   claude: {
     host: 'claude.ai',
-    noScreen: 'window',
+    noScreen: 'paste',
+    prompt: /^Paste code here if prompted >/,
     lines: [
       /^Opening browser to sign in/,
       /^If the browser didn't open, visit:/,
       // It waits with this line also when the browser does the whole sign-in.
       /^Paste code here if prompted >$/,
+      /^Finishing sign-in/,
     ],
   },
   codex: {
@@ -84,17 +93,21 @@ const PROGRAMS: Readonly<Record<SignInProgram, ProgramSignIn>> = {
   },
   agy: {
     host: 'accounts.google.com',
-    noScreen: 'window',
+    noScreen: 'paste',
+    prompt: /^Paste the authorization code \(or full callback URL\) and press enter:/,
     lines: [
       /^Opening your browser to sign in with Google/,
       /^If the browser doesn't open automatically, visit:$/,
       /^Waiting for sign-in to complete/,
+      /^Open this URL in a browser to sign in with Google:$/,
     ],
   },
 };
 
 /** `<program> <system>` of every pair that asks something on the way, so it keeps its window (docs/SIGN-IN-PROGRAMS.md). */
 const WINDOW_ONLY: ReadonlySet<string> = new Set<string>();
+/** The same for a pair that keeps its window only without a screen: a typed code does not reach the program there. */
+const WINDOW_WITHOUT_SCREEN: ReadonlySet<string> = new Set<string>();
 
 const CODE_PAGE_ORIGIN = 'https://auth.openai.com';
 const ADDRESS = /^https:\/\/\S+$/;
@@ -108,7 +121,10 @@ export interface SignInPlace {
 export interface SignInDeps {
   readonly platform: NodeJS.Platform;
   readonly command: (program: SignInProgram, options: { headless: boolean }) => Promise<{ command: string } | SetupTerminalError>;
-  readonly openTerminal: (command: string) => Promise<{ sessionName: string }>;
+  /** `screen`: the program may open a page on the screen of this computer. */
+  readonly openTerminal: (command: string, options: { screen: boolean }) => Promise<{ sessionName: string }>;
+  /** Types the code of a person and presses Enter. */
+  readonly typeCode: (name: string, code: string) => Promise<void>;
   readonly readTerminal: (name: string) => Promise<string | null>;
   readonly interruptTerminal: (name: string) => Promise<void>;
   readonly closeTerminal: (name: string) => Promise<unknown>;
@@ -124,6 +140,8 @@ export interface SignInDeps {
   /** The program says that it signed in: old answers no longer count, and waiting messages may go out. */
   readonly onEnded: () => void;
   readonly warn: (message: string) => void;
+  /** Only for a test: the pairs of `WINDOW_WITHOUT_SCREEN`. */
+  readonly windowWithoutScreen?: ReadonlySet<string>;
 }
 
 export interface SignInWindow {
@@ -133,6 +151,7 @@ export interface SignInWindow {
 
 /** `trial`: a trial of the first day does not show this sign-in, and the person reads `words` (PAN-8467). */
 export type SignInRefusal = { readonly refused: 'not-installed' } | { readonly refused: 'trial'; readonly words: string };
+export type CodeRefusal = { readonly refused: 'no-code-wanted' };
 
 interface Run {
   readonly program: SignInProgram;
@@ -143,6 +162,7 @@ interface Run {
   readonly openers: Map<string | null, string | null>;
   state: SignInRun['state'];
   page: SignInRun['page'];
+  codeSent: boolean;
   offline: boolean;
   lookedUpAt: number;
   unknownReads: number;
@@ -167,6 +187,29 @@ function pageOf(lines: readonly string[]): SignInRun['page'] {
 
 const refusalOf = ({ error, inTrial }: SetupTerminalError): SignInRefusal => (inTrial ? { refused: 'trial', words: error } : { refused: 'not-installed' });
 
+/** The page of the way `paste`: only the provider's own host, and only while the program wants the code. */
+function pageToPasteFrom(lines: readonly string[], { host, prompt }: ProgramSignIn): SignInRun['page'] {
+  const address = lines.find((line) => URL.canParse(line) && new URL(line).origin === `https://${host}`);
+  return address && lines.some((line) => prompt?.test(line)) ? { address, code: null } : null;
+}
+
+/**
+ * The lines without the prompt and the code that a person sent to it: a terminal shows the code, and it is no question.
+ * It is found by its place, and it has no space, so a question right after the prompt still counts.
+ */
+function withoutPrompt(lines: readonly string[], prompt: RegExp, codeSent: boolean): string[] {
+  const at = lines.findIndex((line) => prompt.test(line));
+  if (at < 0) return [...lines];
+  const behind = lines[at]!.replace(prompt, '').trim();
+  const isCode = (text: string | undefined): boolean => codeSent && text !== undefined && /^\S+$/.test(text);
+  const shownBelow = behind === '' && isCode(lines[at + 1]);
+  return [
+    ...lines.slice(0, at),
+    ...(behind === '' || isCode(behind) ? [] : [lines[at]!]),
+    ...lines.slice(shownBelow ? at + 2 : at + 1),
+  ];
+}
+
 const hiddenCommand = (command: string): string =>
   `sh -c ${shellQuote(`printf '${STARTED}\\n'; { ${command}; }; printf '\\nSign-in ended (%s).\\n' "$?"; sleep 10`)}`;
 
@@ -177,6 +220,8 @@ export interface SignIns {
   /** The page opens once more, which only a new start of the program can do. */
   again(program: SignInProgram, place: SignInPlace, conversation: string | null): Promise<SignInState | SignInRefusal>;
   stop(program: SignInProgram): Promise<void>;
+  /** Hands the code of a person to the program that wants it. Nothing keeps it. */
+  giveCode(program: SignInProgram, place: SignInPlace, code: string): Promise<SignInState | CodeRefusal>;
   /** The terminal of the open run, or for the way `window` a new one that is no run. */
   showWindow(program: SignInProgram, place: SignInPlace): Promise<SignInWindow | SignInRefusal>;
   /** A person chose the program of an account, or null: this conversation asks again. */
@@ -201,7 +246,8 @@ export function createSignIns(deps: SignInDeps): SignIns {
   const isLive = (run: Run): boolean => run.state === 'open' || run.state === 'asks';
 
   function wayOf(program: SignInProgram, { noScreen }: SignInPlace): Way {
-    if (WINDOW_ONLY.has(`${program} ${deps.platform}`)) return 'window';
+    const pair = `${program} ${deps.platform}`;
+    if (WINDOW_ONLY.has(pair) || (noScreen && (deps.windowWithoutScreen ?? WINDOW_WITHOUT_SCREEN).has(pair))) return 'window';
     return noScreen ? PROGRAMS[program].noScreen : 'browser';
   }
 
@@ -280,7 +326,8 @@ export function createSignIns(deps: SignInDeps): SignIns {
       after(run, SIGNED_IN_WITHIN_MS, () => void checkSignedIn(run));
       deps.onEnded();
     }
-    if (exitCode !== null) await closeQuietly(run.terminal);
+    // A stop that comes now waits for the close too: the terminal can still show a code.
+    if (exitCode !== null) await (run.ending = closeQuietly(run.terminal));
   }
 
   async function readRun(run: Run): Promise<void> {
@@ -302,12 +349,22 @@ export function createSignIns(deps: SignInDeps): SignIns {
     const end = ENDED.exec(lines.join('\n'));
     if (end) return programEnded(run, Number(end[1]));
 
-    const hasAddress = lines.some((line) => ADDRESS.test(line));
-    const known = (line: string): boolean => ADDRESS.test(line) || PROGRAMS[run.program].lines.some((pattern) => pattern.test(line));
-    run.unknownReads = lines.every(known) ? 0 : run.unknownReads + 1;
-    const late = !hasAddress && Date.now() - run.startedAt >= NO_ADDRESS_MS;
-    run.state = run.unknownReads >= 2 || late ? 'asks' : 'open';
+    const signIn = PROGRAMS[run.program];
+    const prompt = run.way === 'paste' ? signIn.prompt : undefined;
+    if (prompt && run.codeSent && lines.filter((line) => prompt.test(line)).length > 1) {
+      // It wants another code, which needs a new page anyway.
+      run.state = 'failed';
+      return endProgram(run);
+    }
+    const known = (line: string): boolean => ADDRESS.test(line) || signIn.lines.some((pattern) => pattern.test(line));
+    const rest = prompt ? withoutPrompt(lines, prompt, run.codeSent) : lines;
+    run.unknownReads = rest.every(known) ? 0 : run.unknownReads + 1;
     if (run.way === 'code') run.page = pageOf(lines);
+    if (run.way === 'paste') run.page = run.codeSent ? null : pageToPasteFrom(lines, signIn);
+    // After a code the page is gone on purpose, and a slow provider is no question.
+    const ready = run.way === 'paste' ? run.codeSent || run.page !== null : lines.some((line) => ADDRESS.test(line));
+    const late = !ready && Date.now() - run.startedAt >= NO_ADDRESS_MS;
+    run.state = run.unknownReads >= 2 || late ? 'asks' : 'open';
   }
 
   async function watch(run: Run): Promise<void> {
@@ -317,14 +374,14 @@ export function createSignIns(deps: SignInDeps): SignIns {
   }
 
   async function start(program: SignInProgram, way: Way, openers: Run['openers']): Promise<SignInRefusal | null> {
-    const built = await deps.command(program, { headless: way === 'code' });
+    const built = await deps.command(program, { headless: way !== 'browser' });
     if ('error' in built) {
       deps.warn(`[sign-in] ${built.error}`);
       return refusalOf(built);
     }
-    const { sessionName } = await deps.openTerminal(hiddenCommand(built.command));
+    const { sessionName } = await deps.openTerminal(hiddenCommand(built.command), { screen: way === 'browser' });
     const run: Run = {
-      program, way, openers, terminal: sessionName, startedAt: Date.now(), state: 'open', page: null,
+      program, way, openers, terminal: sessionName, startedAt: Date.now(), state: 'open', page: null, codeSent: false,
       offline: false, lookedUpAt: -Infinity, unknownReads: 0, timer: undefined, over: false, ending: undefined,
     };
     runs.set(program, run);
@@ -345,7 +402,7 @@ export function createSignIns(deps: SignInDeps): SignIns {
       // Nobody watches it any more, and the page says when the connection is back.
       void lookUp(run);
     }
-    return { way, run: { state: run.state, offline: run.offline, page: run.page } };
+    return { way, run: { state: run.state, offline: run.offline, page: run.page, codeSent: run.codeSent } };
   }
 
   function begin(program: SignInProgram, place: SignInPlace, conversation: string | null, fresh: boolean): Promise<SignInState | SignInRefusal> {
@@ -369,8 +426,29 @@ export function createSignIns(deps: SignInDeps): SignIns {
     if (run) await dropRun(run);
   });
 
+  const giveCode = (program: SignInProgram, place: SignInPlace, code: string): Promise<SignInState | CodeRefusal> => inTurn(program, async () => {
+    const run = runs.get(program);
+    if (!run || run.way !== 'paste' || wayOf(program, place) !== 'paste' || run.state !== 'open' || !run.page || run.codeSent) {
+      return { refused: 'no-code-wanted' };
+    }
+    // Before the typing, or a read in between takes the code for a question.
+    run.codeSent = true;
+    run.page = null;
+    try {
+      await deps.typeCode(run.terminal, code);
+    } catch {
+      deps.warn('[sign-in] a code could not be handed to the program');
+      if (!run.over) {
+        run.state = 'failed';
+        void endProgram(run);
+      }
+    }
+    return state(program, place);
+  });
+
   return {
     state,
+    giveCode,
     open: (program, place, conversation) => begin(program, place, conversation, false),
     again: (program, place, conversation) => begin(program, place, conversation, true),
     stop,
@@ -432,7 +510,8 @@ export function sharedSignIns(): SignIns {
   shared ??= createSignIns({
     platform: process.platform,
     command: (program, options) => signInCommandOf(program, options),
-    openTerminal: (command) => startAuthTerminal(command, { hidden: true }),
+    openTerminal: (command, { screen }) => startAuthTerminal(command, { hidden: true, screen }),
+    typeCode: (name, code) => typeSecretIntoDashboardTerminal(name, code),
     readTerminal: (name) => readDashboardTerminal(name),
     interruptTerminal: (name) => interruptDashboardTerminal(name),
     closeTerminal: (name) => closeDashboardTerminal(name),

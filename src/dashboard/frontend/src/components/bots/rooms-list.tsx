@@ -11,6 +11,7 @@ import { plain } from './authority-review';
 import { touchable } from './chats-thread';
 import { goToBots, useAskedAgain } from './managedBotChatsApi';
 import { acceptInvite, createRoom, loadRooms, loadSharedBots, MANAGED_BOT_ROOMS_QUERY_KEY, ROOM_CANDIDATES_QUERY_KEY } from './managedBotRoomsApi';
+import { useRoomsNotice } from './rooms-delete';
 import { choicesOf, REMOTE_WARNING, useRoomCandidates } from './rooms-members';
 
 const BUTTON = `${formStyles.button} ${touchable}`;
@@ -121,7 +122,8 @@ export function ListManagedBotRooms({ isNew = false }: { isNew?: boolean }) {
     setSeen(askedAgain);
     if (isNew) setIsMaking(true);
   }
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(() => useRoomsNotice.getState().text);
+  useEffect(() => useRoomsNotice.setState({ text: '' }), []);
   // The form of a new room takes the keyboard itself.
   useEffect(() => { if (!isNew) headingRef.current?.focus(); }, [isNew]);
   const { data } = rooms;

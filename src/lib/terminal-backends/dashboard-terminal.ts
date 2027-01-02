@@ -9,7 +9,7 @@
  */
 import { Effect } from 'effect';
 
-import { createSession, exactPaneTarget, killSession, listSessionNames, sessionExists, tmuxExecAsync, validateSessionName } from '../tmux.js';
+import { createSession, exactPaneTarget, killSession, listSessionNames, pasteSecretAsync, sessionExists, tmuxExecAsync, validateSessionName } from '../tmux.js';
 import { openAgentTab, type SizeTerminal } from './herdr-agent-tab.js';
 import { getHerdrApiClient, type HerdrApiClient } from './herdr-api.js';
 import { herdrBackend, readHerdrPaneText } from './herdr.js';
@@ -95,6 +95,20 @@ export async function typeIntoDashboardTerminal(name: string, line: string, deps
   const [pane] = await panesNamed(api, name);
   if (!pane) throw new Error(`Terminal ${name} is not open`);
   await api.call('pane.send_input', { pane_id: pane.pane_id, text: line, keys: ['enter'] });
+}
+
+/** Types a secret and presses Enter. No argument of a process, no file, no log and no error holds it (PAN-8447). */
+export async function typeSecretIntoDashboardTerminal(name: string, secret: string, deps: Partial<DashboardTerminalDeps> = {}): Promise<void> {
+  if (!inHerdr(deps)) return pasteSecretAsync(name, secret);
+  const api = apiOf(deps);
+  const [pane] = await panesNamed(api, name);
+  if (!pane) throw new Error(`Terminal ${name} is not open`);
+  try {
+    await api.call('pane.send_input', { pane_id: pane.pane_id, text: secret, keys: ['enter'] });
+  } catch {
+    // The error of Herdr can repeat what it was sent.
+    throw new Error(`The secret could not be typed into ${name}`);
+  }
 }
 
 /**

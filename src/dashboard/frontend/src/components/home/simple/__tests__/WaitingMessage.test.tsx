@@ -33,7 +33,7 @@ let resumed: () => Response | Promise<Response>;
 let signInState: SignInState;
 const SIGN_IN = '/api/conversations/conv-1/sign-in';
 const IN_TRIAL = 'You are signed in on this computer already. A trial cannot show this step here.';
-const OPEN_RUN = { state: 'open', offline: false, page: null } as const;
+const OPEN_RUN = { state: 'open', offline: false, page: null, codeSent: false } as const;
 const everything = vi.fn();
 
 beforeEach(() => {

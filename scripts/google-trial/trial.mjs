@@ -294,19 +294,18 @@ try {
     return `${address}${waiting.length > 0 ? '; the login still waited for the browser' : ''}`;
   });
 
-  await step(LINUX ? 'without a screen the sign-in keeps its window' : 'the same login runs without a window, and ends when the page stops it', async () => {
+  await step(LINUX ? 'without a screen the sign-in gives a link for a code, and ends when the page stops it' : 'the same login runs without a window, and ends when the page stops it', async () => {
     const signIn = (body) => ask(body ? 'POST' : 'GET', '/api/sign-in/agy', body);
     const first = await signIn({ do: 'open' });
-    if (first.way !== (LINUX ? 'window' : 'browser')) throw new Error(JSON.stringify(first));
-    if (LINUX) {
-      if (first.run || agyProcesses().length > 0) throw new Error(`something started: ${JSON.stringify(first)}`);
-      return;
-    }
+    if (first.way !== (LINUX ? 'paste' : 'browser')) throw new Error(JSON.stringify(first));
     await until('the login of agy', 60_000, () => agyProcesses().length > 0);
+    // Only a person may send the code (PAN-8447), and this script is none, so it stops at the link.
+    if (LINUX) await until('the link of Google', 30_000, async () => (await signIn()).run?.page);
     // The page is told "asks" after two reads of a line that Overdeck does not know, or 15 s without an address.
     for (const end = Date.now() + 20_000; Date.now() < end; await sleep(1_000)) {
       const { run } = await signIn();
-      if (run?.state !== 'open' || run.page !== null) throw new Error(`the sign-in is ${JSON.stringify(run)}`);
+      const page = LINUX ? run?.page && new URL(run.page.address).origin === 'https://accounts.google.com' && run.page.code === null : run?.page === null;
+      if (run?.state !== 'open' || !page || run.codeSent) throw new Error(`the sign-in is ${JSON.stringify(run)}`);
     }
     const opened = terminalWindows().filter((line) => !windowsBefore.has(line.split(' ')[0]));
     if (opened.length > 0) throw new Error(`a window opened: ${opened.join(', ')}`);

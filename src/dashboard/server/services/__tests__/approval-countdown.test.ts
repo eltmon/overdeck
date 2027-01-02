@@ -63,6 +63,7 @@ function makeGate(): ApprovalGate {
   const prefix = Math.random().toString(36).slice(2, 6);
   let ids = 0;
   const made = makeApprovalGate({
+    showFirst: () => true, saveShowFirst: async () => undefined,
     now: Date.now, newId: () => `m-${prefix}-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), people: { members: async () => null, isOutside: async () => false }, log: (line) => { lines.push(line); },
   });
   made.register(door);

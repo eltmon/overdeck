@@ -885,6 +885,30 @@ export const sendKeys = (
     catch: (cause) => cause instanceof MessageDeliveryFailed ? cause : toTmuxError('send-keys', cause),
   });
 
+/**
+ * Pastes a secret, such as a sign-in code, and presses Enter (PAN-8447). It goes to tmux through standard input, so no
+ * argument, file or log holds it, and no error does. Every other text goes through `sendKeys`, which checks the pane.
+ */
+export async function pasteSecretAsync(sessionName: string, secret: string): Promise<void> {
+  const target = exactPaneTarget(sessionName);
+  const bufferName = `pan-${randomUUID()}`;
+  const mode = getTmuxConfigMode();
+  await ensureTmuxContextPreparedAsync(mode);
+  try {
+    const loading = execFileAsync('tmux', [...getTmuxContextArgsForMode(mode), 'load-buffer', '-b', bufferName, '-'], BOUNDED_TMUX_CHILD);
+    // A tmux that ends before it reads breaks the pipe; its exit code says so below.
+    loading.child.stdin?.on('error', () => undefined);
+    loading.child.stdin?.end(secret);
+    await loading;
+    await tmuxExecAsync(['paste-buffer', '-d', '-p', '-b', bufferName, '-t', target], BOUNDED_TMUX_CHILD);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await tmuxExecAsync(['send-keys', '-t', target, 'Enter'], BOUNDED_TMUX_CHILD);
+  } catch {
+    await tmuxExecAsync(['delete-buffer', '-b', bufferName], BOUNDED_TMUX_CHILD).catch(() => undefined);
+    throw new Error(`The secret could not be typed into ${sessionName}`);
+  }
+}
+
 export const isPaneDead = (
   sessionName: string,
 ): Effect.Effect<boolean, TmuxError> =>

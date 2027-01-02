@@ -9,8 +9,12 @@
  *
  * A sign-in (PAN-8317) prints the lines of docs/SIGN-IN-PROGRAMS.md, notes the page that the real program would
  * open, and waits for the word of the test. The one of agy outlives its terminal, like the real one.
+ *
+ * Without a screen Claude Code and agy read a code (PAN-8447). They show it as a terminal does, and know the right one
+ * only by its SHA-256: a test searches these folders for a code that somebody kept.
  */
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { EFFORT_LEVELS } from '../../../../../packages/contracts/src/effort.js';
@@ -38,6 +42,18 @@ export async function endConversations({ baseUrl, home }: IsolatedDashboard): Pr
 
 /** What the sign-in of ChatGPT shows without a screen. */
 export const CODE_PAGE = { address: 'https://auth.openai.com/codex/device', code: 'ABCD-12345' } as const;
+
+/** The made-up codes that a person brings from the page. Claude Code asks again for one without its part after `#`. */
+export const PAGE_CODES = {
+  claude: { right: 'standin-claude-right-4417#state-20', wrong: 'standin-claude-wrong-9032#state-21', cut: 'standin-claude-cut-5108' },
+  agy: { right: '4/standin-google-right-4417', wrong: '4/standin-google-wrong-9032' },
+} as const;
+const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
+/** What the two say to a code. */
+const CODE_ANSWERS = {
+  claude: { right: sha256(PAGE_CODES.claude.right), whole: '#', takes: 'Finishing sign-in…', wrong: "Couldn't log in: That code wasn't accepted. Run `claude auth login` to try again." },
+  agy: { right: sha256(PAGE_CODES.agy.right), whole: '', takes: '', wrong: 'Error: token exchange failed: invalid_grant' },
+} as const;
 
 const base64 = (value: object): string => Buffer.from(JSON.stringify(value)).toString('base64url');
 /** Its token has lapsed, as some hours after the last use. Claude Code renews it, so this is a sign-in. */
@@ -79,7 +95,7 @@ const SIGN_IN_LINES: Record<StandIn, { arg: string; screen: string[]; noScreen: 
       'Opening your browser to sign in with Google...', "If the browser doesn't open automatically, visit:", '',
       'https://accounts.google.com/o/oauth2/auth?state=none', '', 'Waiting for sign-in to complete...',
     ],
-    noScreen: ['Open this URL in a browser to sign in with Google:', '', 'https://accounts.google.com/o/oauth2/auth?state=none', '', 'Paste the authorization code (or full callback URL) and press enter:'],
+    noScreen: ['Open this URL in a browser to sign in with Google:', '', 'https://accounts.google.com/o/oauth2/auth?state=none', '', 'Paste the authorization code (or full callback URL) and press enter:', ''],
     refused: 'Error: sign-in was denied in the browser (access_denied)',
   },
 };
@@ -92,16 +108,32 @@ const signIn = () => {
   ${program === 'agy' ? "process.on('SIGHUP', () => {}).on('SIGINT', () => process.exit(1));" : ''}
   process.stdout.write(LINES[noScreen ? 'noScreen' : 'screen'].join('\\n'));
   log('sign-ins', noScreen ? 'no page' : 'a page');
+  let asksAfterCode = false;
+  const ask = () => {
+    process.stdout.write('\\nWhich of your two plans do you want to use? ');
+    process.stdin.once('data', (answer) => { log('answers', String(answer).trim()); signedInNow(); });
+  };
+  const CODES = ${program === 'codex' ? 'null' : JSON.stringify(CODE_ANSWERS[program])};
+  const readCode = () => process.stdin.once('data', (typed) => {
+    const code = String(typed).trim();
+    log('code-readers', String(process.pid));
+    if (!code.includes(CODES.whole)) {
+      process.stdout.write("That doesn't look like the full code. Copy all of it.\\n" + LINES.noScreen.at(-1));
+      return readCode();
+    }
+    if (CODES.takes) console.log(CODES.takes);
+    if (require('node:crypto').createHash('sha256').update(code).digest('hex') !== CODES.right) { console.log(CODES.wrong); process.exit(1); }
+    if (asksAfterCode) ask(); else signedInNow();
+  });
+  if (noScreen && CODES) readCode();
   setInterval(() => {
     let word;
     try { word = fs.readFileSync(${JSON.stringify(word)}, 'utf8'); } catch { return; }
     fs.rmSync(${JSON.stringify(word)});
     if (word === 'works') signedInNow();
     if (word === 'refused') { console.log('\\n' + LINES.refused); process.exit(1); }
-    if (word === 'asks') {
-      process.stdout.write('\\nWhich of your two plans do you want to use? ');
-      process.stdin.once('data', (answer) => { log('answers', String(answer).trim()); signedInNow(); });
-    }
+    if (word === 'asks') ask();
+    if (word === 'asks after the code') asksAfterCode = true;
   }, 100);
 };`;
 
@@ -219,12 +251,14 @@ export interface StandInAccounts {
   /** Lets the `npm install` that runs, or the next one, end: with the program of `leaveOut` in place, or with an error. */
   endInstall: (how: 'works' | 'fails') => void;
   signIn: (program: StandIn) => void;
-  /** Says how the sign-in that runs goes on: the browser finished, a person refused, or the program asks something. */
-  say: (program: StandIn, word: 'works' | 'refused' | 'asks') => void;
+  /** Says how the sign-in that runs goes on: the browser finished, a person refused, or the program asks something, now or after the code. */
+  say: (program: StandIn, word: 'works' | 'refused' | 'asks' | 'asks after the code') => void;
   /** Each sign-in that was started: whether the real program would have opened a page. */
   signIns: (program: StandIn) => string[];
   /** What a person typed when a sign-in asked something. */
   answers: (program: StandIn) => string[];
+  /** The process id of the sign-in that read a code, for each code. */
+  codeReaders: (program: StandIn) => string[];
   /** The sign-ins that run on this computer now, by process id. */
   runningSignIns: () => string[];
   /** Whether the providers can be reached, as the dashboard sees it. */
@@ -320,6 +354,7 @@ ${leaveOut ? `mv '${join(folder(leaveOut), leaveOut)}' '${join(bin, leaveOut)}'`
     say: (program, word) => writeFileSync(signInWord(program), word),
     signIns: (program) => lines(program, 'sign-ins'),
     answers: (program) => lines(program, 'answers'),
+    codeReaders: (program) => lines(program, 'code-readers'),
     // The shell around a sign-in holds the same words, but not at the end.
     runningSignIns: () => execFileSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8' }).split('\n')
       .filter((line) => line.includes(root) && signInEnds.some((end) => line.replace(/ --(device-auth|no-browser)$/, '').endsWith(end)))

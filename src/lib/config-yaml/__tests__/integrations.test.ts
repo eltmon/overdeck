@@ -12,6 +12,7 @@ describe('config-yaml integrations block (PAN-6147)', () => {
       rally: { delegation: false, allowedUsers: [] },
       slack: { delegation: false, channelProjects: {} },
       googleChat: { delegation: false, spaceProjects: {} },
+      outgoing: { showFirst: false },
     });
   });
 
@@ -50,6 +51,7 @@ describe('config-yaml integrations.github block (PAN-6507)', () => {
       rally: { delegation: false, allowedUsers: [] },
       slack: { delegation: false, channelProjects: {} },
       googleChat: { delegation: false, spaceProjects: {} },
+      outgoing: { showFirst: false },
     });
   });
 
@@ -61,6 +63,7 @@ describe('config-yaml integrations.github block (PAN-6507)', () => {
       rally: { delegation: false, allowedUsers: [] },
       slack: { delegation: false, channelProjects: {} },
       googleChat: { delegation: false, spaceProjects: {} },
+      outgoing: { showFirst: false },
     });
   });
 

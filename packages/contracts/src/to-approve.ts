@@ -157,6 +157,8 @@ export interface ToApproveEntry {
   readonly automatic?: ToApproveAutomatic
   /** For an answer with files and for a prepared message. Absent from a machine that never sends them by itself. */
   readonly outgoing?: ToApproveOutgoing
+  /** A message of Overdeck that waits from before it went out by itself (PAN-8465): new ones like it do. */
+  readonly newOnesGoOut?: true
 }
 
 /** An entry that has ended, with what the owner did. */
@@ -187,4 +189,6 @@ export interface ToApproveFeed {
   readonly recipients?: readonly ToApproveRecipient[]
   /** No message counts, whoever wrote it. */
   readonly paused?: boolean
+  /** Messages of Overdeck wait here before they go out (PAN-8465). Absent from a machine that always does that. */
+  readonly showFirst?: boolean
 }

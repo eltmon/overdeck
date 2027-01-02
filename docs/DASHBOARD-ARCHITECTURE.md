@@ -1921,6 +1921,7 @@ The dashboard store is a Zustand 5 store, so a `useDashboardStore(selector)` cal
   - **Readers.** A query on one of these keys takes its polling options from `useNeedsYouPolling()` (`lib/needsYouPush.ts`), never a fixed `refetchInterval`: one fixed interval brings the poll back for everyone. While the stream is down, after a failed read, and against an older server without the route, a page reads `conversations/pending-input` every 4 s and the other feed routes every 5 s, as before. Two readers still poll while they need more than changes: the open restart dialog (live free memory) and `useHeldMessageRelease` while a message is held.
   - **A new feed** needs a source in `needs-you-state.ts`, a row in `NEEDS_YOU_FEEDS` (`lib/watchedFeedKeys.ts`), its decisions in `feedDecisions()` (`packages/contracts/src/needs-you-decisions.ts`), a line in `build()` of `services/needs-you-list.ts`, and an entry in `ROOT_FEEDS` (`services/needs-you-access.ts`) when only the operator may read it. The 5 s check then finds its changes; `wakeNeedsYouWatch('<feed>')` after a write announces one within about half a second.
 - **"To approve" is a list of its own (PAN-7881).** What somebody other than the owner writes waits there until the owner approves it or a countdown that the owner switched on for the writer ends, and no model reads it before that. It is never an item of "Needs you": `needs-you-list.ts` does not read the feed `toApprove`, so the two numbers do not mix.
+  - **Messages of Overdeck go out at once (PAN-8465).** `services/approval-at-once.ts` sends them, unless `integrations.outgoing.show_first` is on or the owner ticked "Show me the answer first" for that message. Each is still a row of `foreign_messages`, marked `context.atOnce`, which is no card: not in the feed, not under "Decided", no countdown. What cannot go out ends `expired`, and words for the conversation wait in `chat-ties.json` (`notices`) until the tie runner can deliver them. A failed post is tried once more only when `GateDoor.mayRepeat` says a second post cannot double. At most 60 rows of one conversation go out within an hour. The setting is written through `POST /api/to-approve/people` `{ showFirst }`, which takes a person's sign-in only.
   - **The gate.** `services/approval-gate.ts` stands in front of every door that hands words from a service to an agent or a conversation. A door registers a `GateDoor` and asks `admit`. Only this module makes a `Passed`, and `IntegrationHandler.handle` takes one, so code that skips the gate does not compile. The rows are in `overdeck.db` (`src/lib/overdeck/foreign-message-records.ts`).
   - **One status line (PAN-8249).** `GateDoor.status` is optional: a door that has it shows "waits", the countdown (PAN-8246) and "approved" or "went on automatically" as one message, changed in place. Slack and Google Chat have it, through `HandlerDoor.status` and `services/chat-status-line.ts`. A door without it gets each of these texts through `tell`, and `intakeDoor` passes `status` on only when the handler has one. Every other text of the gate is a post of its own.
   - **Which doors.** All six services (PAN-7892). Slack, Google Chat and Linear pass through the intake, which registers `intakeDoor` for each handler (`factory-intake.ts`). GitHub, Jira and Rally do not, so each registers a door of its own (`githubDoor`, `jiraDoor`, `rallyDoor`) and asks `admit` after the ledger's claim and the access checks. Shared sessions and teams have doors too (PAN-7885): `sharedSessionDoor` (`shared-session-door.ts`, registered by `ShareManager`; its account is the short code, so the end of a share is `forgetAccount`) and `teamDoor` (`team-door.ts`, registered by `routes/team-door-layer.ts`, which keeps the Effect services that a start needs). A message for a service without a registered door throws, and nothing runs. Linked machines and apps do not wait yet ([#7886](https://github.com/eltmon/overdeck/issues/7886)).
@@ -3083,29 +3084,44 @@ its program counts as missing, because npm puts a placeholder at its place first
 **Signing in without a window (PAN-8317).** The sign-ins of Claude Code, Codex and Antigravity on the first screen, in its
 help and in a waiting conversation run in a hidden terminal (`services/setup-sign-in.ts`, name prefix `reauth-hidden-`).
 The program opens its own page in the browser, and nothing shows the terminal. The other sign-in buttons (the **Get set
-up** card, the settings, Plan usage) open a window as before. There are three ways:
+up** card, the settings, Plan usage) open a window as before. There are four ways:
 
 | | A screen, and the person sits at it | No screen, or the person is at another computer |
 | --- | --- | --- |
-| Claude Code | `browser`: the program opens the page | `window`: the terminal window of the other buttons |
+| Claude Code | `browser`: the program opens the page | `paste`: the page shows an address, and the person types in the code from it |
 | Codex | `browser` | `code`: the page shows an address and a one-time code |
-| Antigravity | `browser` | `window` |
+| Antigravity | `browser` | `paste` |
 
 The right column counts when `isHeadlessAuthHost()` is true or the caller is not trusted as local, because the page sends
-the browser back to `localhost`. A pair of program and system in `WINDOW_ONLY` always keeps the window.
+the browser back to `localhost`. The fourth way is `window`, the terminal window of the other buttons: a pair of program
+and system in `WINDOW_ONLY` always keeps it, and one in `WINDOW_WITHOUT_SCREEN` keeps it in the right column. Both lists
+are empty. Only for `browser` may the program open a page on the screen of the server.
 [SIGN-IN-PROGRAMS.md](./SIGN-IN-PROGRAMS.md) says what each program prints and asks, and what proved it.
 
 - **State.** The server reads the terminal once a second. A run is `open`, `asks`, `ended`, `failed` or `timed-out` (10
   minutes). It `asks` when two reads in a row hold a line that the server does not know, or after 15 s without an
-  address; then "Open the window" shows that same terminal. The exit code ends a run. Only the existing check says
-  "signed in": a run that ended well without a sign-in counts as `failed` 30 s later. `offline` is a failed lookup of the
-  provider's host. It only adds a line.
-- **What leaves the server.** The state, and for `code` the address and the one-time code. The text of the program is
-  never logged, stored or sent. The code is not in `startWait` or the page status, whose readers need only
-  `read:conversations`: with it somebody could sign Overdeck in to an account of their own.
+  address (for `paste`: without the address and the line that wants the code); then "Open the window" shows that same
+  terminal. The exit code ends a run. Only the existing check says "signed in": a run that ended well without a sign-in
+  counts as `failed` 30 s later. `offline` is a failed lookup of the provider's host. It only adds a line.
+- **What leaves the server.** The state, for `code` the address and the one-time code, and for `paste` the address on the
+  provider's own host while the program wants the code. The rest of the text of the program is never logged, stored or
+  sent. Address and one-time code are not in `startWait` or the page status, whose readers need only
+  `read:conversations`: with them somebody could sign Overdeck in to an account of their own.
 - **Routes.** `GET` and `POST /api/sign-in/:program` for the help (the operator only), and
   `GET` and `POST /api/conversations/:name/sign-in` (`operate`; both agent fences refuse it). The body is
-  `{ do: 'open' | 'again' | 'stop' | 'window' }`. `window` needs `admin` and sets the one-time cookie of `/ws/terminal`.
+  `{ do: 'open' | 'again' | 'stop' | 'window' }`, or `{ do: 'code', code }`. `window` needs `admin` and sets the one-time
+  cookie of `/ws/terminal`.
+- **The code (PAN-8447).** For `paste` a person types in the code from the page, and the program that runs already gets it.
+  - *Who.* Only `isPersonCredential`: a browser session, a paired device or a paired phone. Every token, the internal
+    token and a linked machine get 403 `person-only`, also when agent isolation is off. A linked conversation shows no
+    field: its owner sees the same actor for a person and for an agent.
+  - *How.* It has 1 to 2048 visible ASCII characters, so no key such as Escape reaches the terminal (400 `not-a-code`).
+    `pasteSecretAsync` gives it to tmux through standard input, and Herdr gets it over its socket. `sendKeys` would write
+    it to a file, and `send-keys` would show it in `ps`.
+  - *What stays.* `codeSent`: that one was sent. Not the code, its length or a hash. While the program answers, the line
+    with the code counts as no question, by its place behind or below the line that wants it.
+  - *A wrong one.* An end with an error, a good end without a sign-in, and a second wish for a code all give `failed` with
+    `codeSent`. On a second wish Overdeck ends the program too, because a new code needs a new page.
 - **Only a click opens a page.** "Continue with …" counts for 10 minutes in the memory of its tab. So the page opens by
   itself once the program is installed, but not after a reload, after a restart or in a second tab. "Open the page again"
   starts the program again, because the address that Claude Code prints is for a code.
