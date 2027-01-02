@@ -65,3 +65,29 @@ added these:
 | Something went wrong | not in the mockup | <img src="390-08-failure.png" width="220" alt="Running: Something went wrong"> |
 | Overdeck cannot show it here | not in the mockup | <img src="390-09-no-viewer.png" width="220" alt="Running: Overdeck cannot show it here"> |
 | The AI asks something | not in the mockup | <img src="390-10-question.png" width="220" alt="Running: The AI asks something"> |
+
+## With a real account
+
+On 2027-01-01 the built dashboard ran on a Linux computer with a home folder of its own and a real account. Claude Code
+made one game and one web page. The messages were "A small game with a spaceship that catches stars" and "A web page
+about my garden".
+
+| Step | Linux | Windows | macOS |
+|---|---|---|---|
+| The game is made and named | after 61 s, "Star Catcher" | not tried | not tried |
+| **Play** starts it beside the conversation | works | not tried | not tried |
+| "Make it slower" changes it in the same place | within 18 s | not tried | not tried |
+| The page is made and named | after 55 s, "My Garden" | not tried | not tried |
+| **Open** gives its `file://` address to the computer | works; a stand-in took the address, so no browser opened | not tried | not tried |
+| "Make it darker" changes it in the same place | within 35 s | not tried | not tried |
+| The first download of the browser of Overdeck | not tried, it was there already | not tried | not tried |
+
+On Windows the same way runs with the real Claude Code and a stand-in for its API: see "A conversation in the packed app"
+in [WINDOWS.md](../../../WINDOWS.md).
+
+| | Game | Page |
+|---|---|---|
+| Being made | <img src="real-game-1-working.png" width="430" alt="The real game is being made"> | <img src="real-page-1-working.png" width="430" alt="The real page is being made"> |
+| Ready | <img src="real-game-2-ready.png" width="430" alt="The real game is ready"> | <img src="real-page-2-ready.png" width="430" alt="The real page is ready"> |
+| Playing | <img src="real-game-3-playing.png" width="430" alt="The real game plays"> | |
+| Changed | <img src="real-game-4-changed.png" width="430" alt="The real game after a change"> | <img src="real-page-4-changed.png" width="430" alt="The real page after a change"> |
