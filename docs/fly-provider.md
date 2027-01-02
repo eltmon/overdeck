@@ -471,8 +471,9 @@ conversation that owns the machine.
 - **Reading it.** `GET /api/costs/compute` returns one row per machine with totals, and every
   `GET /api/costs/by-issue` entry carries `computeCost` next to its token `totalCost`.
 - **Limits.** Volumes and snapshots are not counted. Machines Overdeck never started are not
-  found yet ([#5895](https://github.com/eltmon/overdeck/issues/5895)). There is no dashboard UI
-  yet ([#5894](https://github.com/eltmon/overdeck/issues/5894)). A machine destroyed outside
+  found yet ([#5895](https://github.com/eltmon/overdeck/issues/5895)). In the dashboard, Resources
+  shows each machine's estimated price per hour and for this month; other views of these costs are
+  [#5894](https://github.com/eltmon/overdeck/issues/5894). A machine destroyed outside
   Overdeck while the deacon was down is charged as running until the observer next sees it.
   Nothing reconciles the figures with your Fly invoice, because Fly has no billing API for
   Machines.

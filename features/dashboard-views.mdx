@@ -907,9 +907,12 @@ on the same Fly app are not listed. The section appears only when this host star
 Each row shows the provider, name and machine id, state, size and memory, region, when it started,
 its owner (an issue, or the linked machine's label), and the price per hour and this month, with a
 total line. A running machine whose owner issue has no live agent reads **Running · no live
-agent**. Prices read "not measured" until Fly cost tracking lands
-([#5841](https://github.com/eltmon/overdeck/issues/5841)). Overdeck reads the Fly Machines API in
-the background once a minute; when a read fails, the section keeps the last good list and says so.
+agent**. The prices are estimates. The price per hour comes from Fly's price list of 2026-12-03 for the
+machine's size, or from your own rows in `[remote.fly.pricing]` of `config.toml`; a stopped or
+suspended machine costs only its disk. This month adds up the running and stopped time that
+Overdeck recorded for the machine. A price reads "not measured" when the size has no price row, and
+this month reads "not measured" when Overdeck recorded nothing for the machine. Overdeck reads the
+Fly Machines API in the background once a minute; when a read fails, the section keeps the last good list and says so.
 
 The **Vitals strip** shows CPU, Memory, Disk, Docker, Agents and the spawn gate. CPU reports the 1,
 5 and 15-minute load averages (`loadavg()`); any entry still unmeasured shows "—", never "0" or
@@ -1226,6 +1229,8 @@ description in Settings currently names them.
 AutoPreso (`/autopreso`) is a voice-driven whiteboard built on Excalidraw, reached from the left nav's More menu under Operations. It is hidden unless [Experimental features](#experimental-features) is on; a direct link to `/autopreso` goes to Home while the switch is off.
 
 The whiteboard has two modes. In staging, you draw on the canvas yourself. **Go live** sends the staged drawing to the whiteboard agent as context and makes the canvas view-only from then on; **Back to staging** returns to drawing it yourself. Other controls: **Start mic** and **Stop mic**, **Reset session**, and a warmup status (idle, warming, ready, failed).
+
+If the first sign-in fails, for example while Overdeck restarts, the whiteboard tries again for about 25 seconds.
 
 Once live, each spoken turn is transcribed to a transcript panel and the agent edits the board in response. AutoPreso needs a microphone and browser permission, and it does not speak: there is no text-to-speech output. Speech-to-text comes from Settings → Voice → **STT provider** (Moonshine, a local sidecar, or Google Cloud STT with its own API key), and the whiteboard's own model comes from Settings → Voice → **AutoPreso provider** and **AutoPreso model**. See [Voice and text-to-speech](/configuration/voice#choose-the-speech-to-text-provider).
 
