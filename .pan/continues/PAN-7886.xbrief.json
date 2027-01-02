@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7886",
   "created": "2027-01-02T02:43:57.333Z",
-  "updated": "2027-01-02T03:03:34.755Z",
+  "updated": "2027-01-02T03:03:35.265Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,6 +104,11 @@
     "held-answers.ac3": {
       "status": "completed",
       "doneAt": "2027-01-02T03:03:34.754Z"
+    },
+    "held-starts": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7886",
+      "claimedAt": "2027-01-02T03:03:35.265Z"
     }
   }
 }
