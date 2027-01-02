@@ -103,7 +103,7 @@ export interface BrowserEngineDeps {
   readonly config: NormalizedBrowserConfig;
   /** Playwright's Chromium path; throws when playwright-core cannot be loaded. */
   readonly executablePath: () => string;
-  /** Resolves when `path` is an executable file. */
+  /** Resolves when `path` is an executable file that is completely unpacked. */
   readonly access: (path: string) => Promise<void>;
   readonly platform: NodeJS.Platform;
   readonly arch: NodeJS.Architecture;
@@ -155,6 +155,17 @@ function playwrightPackageDir(): string {
   return dirname(requirePlaywright.resolve('playwright-core/package.json'));
 }
 
+/**
+ * Rejects unless `path` can be run. Playwright unpacks Chromium in place and writes its marker last, so an
+ * executable without the marker belongs to an install that still runs (perhaps in `pan sync`) or was cut off:
+ * a start would fail for a missing file (PAN-8319).
+ */
+export async function accessEngine(path: string): Promise<void> {
+  await access(path, constants.X_OK);
+  const installed = /^.*[\\/]chromium-\d+(?=[\\/])/.exec(path)?.[0];
+  if (installed !== undefined) await access(join(installed, 'INSTALLATION_COMPLETE'));
+}
+
 /** The real host; `overrides` replace single dependencies. */
 export function defaultEngineDeps(
   config: NormalizedBrowserConfig,
@@ -166,7 +177,7 @@ export function defaultEngineDeps(
     config,
     executablePath: () =>
       (requirePlaywright('playwright-core') as typeof import('playwright-core')).chromium.executablePath(),
-    access: (path) => access(path, constants.X_OK),
+    access: accessEngine,
     platform,
     arch: process.arch,
     libc: linuxLibc,

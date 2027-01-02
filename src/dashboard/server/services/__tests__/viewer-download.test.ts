@@ -63,6 +63,14 @@ describe('at the boot of the desktop app', () => {
     expect(viewer.viewerDownloadComes()).toBe(false);
   });
 
+  it('keeps the browser out of the own "pan sync" for as long', async () => {
+    expect(await viewer.viewerSyncEnv()).toEqual({ OVERDECK_BROWSER_SYNC_WAITS: '1' });
+    waiting();
+    expect(await viewer.viewerSyncEnv()).toEqual({ OVERDECK_BROWSER_SYNC_WAITS: '1' });
+    finish();
+    expect(await viewer.viewerSyncEnv()).toEqual({});
+  });
+
   it.each([
     ['a person chose the full view', () => writeHomeViewChoice('everything')],
     ['there is a conversation from elsewhere', () => createConversation(row('outside'))],

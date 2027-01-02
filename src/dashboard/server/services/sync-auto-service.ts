@@ -16,6 +16,7 @@ import { promisify } from 'node:util';
 import { loadConfigSync } from '../../../lib/config-yaml.js';
 import { panCliInvocation } from '../../../lib/pan-cli-invocation.js';
 import { isLowData } from '../../../lib/network/data-mode.js';
+import { viewerSyncEnv } from './viewer-download.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -70,7 +71,7 @@ const defaultDeps: SyncAutoDeps = {
     try {
       const invocation = panCliInvocation(args);
       // Light Herdr pass: no minutes-long update/installs that the timeout would orphan (PAN-3956).
-      const env = { ...process.env, OVERDECK_HERDR_SYNC_LIGHT: '1' };
+      const env = { ...process.env, OVERDECK_HERDR_SYNC_LIGHT: '1', ...(await viewerSyncEnv()) };
       const { stdout, stderr } = await execFileAsync(invocation.command, invocation.args, {
         encoding: 'utf-8',
         timeout: SYNC_TIMEOUT_MS,

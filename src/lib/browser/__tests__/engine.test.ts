@@ -1,7 +1,12 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_NORMALIZED_BROWSER, type NormalizedBrowserConfig } from '../../config-yaml/browser.js';
 import {
+  accessEngine,
   BrowserEngineError,
   chromePlatform,
   classifyLaunchFailure,
@@ -239,5 +244,27 @@ describe('classifyLaunchFailure', () => {
     const result = await classifyLaunchFailure(new Error('No usable sandbox!'), BUNDLED, { diagnose });
     expect(diagnose).toHaveBeenCalledWith({ executable: BUNDLED, output: 'No usable sandbox!' });
     expect(result.reason).toBe('launch_failed');
+  });
+});
+
+describe('accessEngine (PAN-8319)', () => {
+  it('takes a Chromium of Playwright only when its marker says that it is unpacked', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'engine access-'));
+    try {
+      const folder = join(root, 'chromium-1260');
+      const chrome = join(folder, 'chrome-linux64', 'chrome');
+      await mkdir(join(folder, 'chrome-linux64'), { recursive: true });
+      await writeFile(chrome, '', { mode: 0o755 });
+      await expect(accessEngine(chrome)).rejects.toThrow('INSTALLATION_COMPLETE');
+      await writeFile(join(folder, 'INSTALLATION_COMPLETE'), '');
+      await expect(accessEngine(chrome)).resolves.toBeUndefined();
+
+      const own = join(root, 'chromium');
+      await writeFile(own, '', { mode: 0o755 });
+      await expect(accessEngine(own)).resolves.toBeUndefined();
+      await expect(accessEngine(join(root, 'missing'))).rejects.toThrow('ENOENT');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
