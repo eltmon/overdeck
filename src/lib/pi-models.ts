@@ -37,6 +37,7 @@
  * transcript parser's `cost_v2`), not from pi's per-message cost.
  */
 
+import type { EffortLevel } from '@overdeck/contracts';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'fs';
 import { delimiter, dirname, join } from 'path';
 
@@ -60,7 +61,7 @@ interface PiModelDef {
   thinkingLevelMap?: PiThinkingLevelMap;
 }
 
-type PiThinkingLevelMap = Partial<Record<'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max', string | null>>;
+type PiThinkingLevelMap = Partial<Record<'off' | 'minimal' | EffortLevel, string | null>>;
 
 interface PiProviderEntry {
   baseUrl?: string;
