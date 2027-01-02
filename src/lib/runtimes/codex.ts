@@ -59,19 +59,23 @@ function shellQuote(value: string): string {
 }
 
 function escapeTomlBasicString(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+  // A control character, such as the end of a line in a token, would end the string and break the file.
+  return value.replace(/[\\"\u0000-\u001f\u007f]/g, char =>
+    char === '\\' || char === '"' ? `\\${char}` : `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)
 }
 
 /**
  * PAN-8476: with a file that it cannot read, an older Codex ends and a newer one (0.180.0) goes on with its own
  * defaults, so without the sandbox and the permissions chosen here. Such a file is never written, and the launch fails.
  */
-function readableToml(text: string): string {
+export function readableToml(text: string): string {
   try {
     parseToml(text)
     return text
   } catch (error) {
-    throw new Error(`Overdeck made a config.toml that Codex cannot read: ${error instanceof Error ? error.message : String(error)}`)
+    // Only the first line, the reason with its row and column: the parser quotes the file after it, and that can hold a key.
+    const reason = (error instanceof Error ? error.message : String(error)).split('\n', 1)[0]!.replace(/:$/, '')
+    throw new Error(`Overdeck made a config.toml that Codex cannot read: ${reason}`)
   }
 }
 

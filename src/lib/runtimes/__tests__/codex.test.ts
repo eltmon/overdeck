@@ -16,7 +16,7 @@ vi.mock('node:fs', async (importOriginal) => {
   }
 })
 
-import { CodexRuntimeSync, writeThreadId, recordCodexRolloutSession, initCodexHome, toCodexSandboxValue } from '../codex.js'
+import { CodexRuntimeSync, writeThreadId, recordCodexRolloutSession, initCodexHome, readableToml, toCodexSandboxValue } from '../codex.js'
 import { findRolloutPath, extractThreadIdFromRollout, findLatestRollout } from '../storage/codex.js'
 import { readSessionIndex } from '../../session-history.js'
 import { getGlobalRegistry, getRuntime, setGlobalRegistry, RuntimeRegistry } from '../index.js'
@@ -480,11 +480,18 @@ describe('initCodexHome', () => {
       })
     })
 
-    it('writes no file that the parser cannot read', () => {
-      initCodexHome(agentHome(), { effort: 'high' })
-      const before = readFileSync(join(agentHome(), 'config.toml'), 'utf-8')
-      expect(() => initCodexHome(agentHome(), { effort: 'high', trustedDir: '/a\nb' })).toThrow('config.toml that Codex cannot read')
-      expect(readFileSync(join(agentHome(), 'config.toml'), 'utf-8')).toBe(before)
+    it('writes a value with line ends and other control characters so that the parser reads it back', () => {
+      const env = { API_KEY: 'first\nsecond\r\u0001\u007f' }
+      initCodexHome(agentHome(), { effort: 'high', mcpServers: { o: { type: 'stdio', command: 'node', env } } })
+      expect(config()).toMatchObject({ mcp_servers: { o: { env } } })
+    })
+
+    it('refuses a text that the parser cannot read, and does not quote it', () => {
+      const text = 'a = 1\nenv = { "API_KEY" = "private-value\n" }'
+      const reason = () => { try { return readableToml(text) } catch (error) { return String(error) } }
+      expect(reason()).toMatch(/config\.toml that Codex cannot read: .+ at row 2, col \d+/)
+      expect(reason()).not.toContain('private-value')
+      expect(readableToml('a = 1')).toBe('a = 1')
     })
 
     it('leaves the sandbox out when the folder is the whole profile', () => {
