@@ -9,15 +9,18 @@ To take them again: `npm run build`, then `npx playwright test tests/pan-8319-pi
 
 ## What differs from the mockup
 
-- **The sentence under the green line is the answer of the AI.** The mockup has fixed sentences there.
+- **The sentence under the green line is the answer of the AI**, because only the AI knows what it made. The mockup has
+  fixed sentences there, and after a change one green line, "Done. The ship is bigger now." Here "Done." is green and the
+  answer stands below it.
+- **No star counter stands over the picture.** Overdeck does not know what a game counts, so the game shows it itself.
 - **The buttons for a change fit every game**: "Make it easier" and "Make it slower". The mockup's "Make the rocks
   slower" fits only its own example.
-- **The name of the folder is the message**, here "A small game with a spaceship", as since step 4. The title over the
-  picture is the title of the page.
-- **The list names real files**, here `index.html`. The mockup names the thing, "Space game (game)".
-- **On a phone the picture stands below the conversation and its box**, and a page there has the width of the phone.
-- **States that the mockup lacks** have pictures too: the buttons for a change, an answer without a page, a failure, a
-  computer that cannot show the thing, and a question.
+- **The name of the folder is the message**, here "A small game with a spaceship", as since step 4. The folder is made
+  before the thing has a title. The title over the picture is the title of the page.
+- **The list names real files**, here `index.html`, because it reads the folder. The mockup names the thing, "Space game
+  (game)".
+- **States that the mockup lacks** have pictures too, because they happen: the buttons for a change, an answer without a
+  page, a failure, a computer that cannot show the thing, and a question.
 
 ## Words that nobody has approved yet
 
