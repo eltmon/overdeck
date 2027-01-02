@@ -160,7 +160,8 @@ async function availableGrokModels(): Promise<AvailableModel[]> {
     .filter((model) => !(GROK_BUILD_MODELS as readonly string[]).includes(`grok/${model.id}`));
   return [...known, ...unknown.map((model): AvailableModel => ({
     id: `grok/${model.id}` as ModelId,
-    name: model.name,
+    // A 2.x CLI also offers other vendors' models. The suffix keeps them apart from that vendor's own rows.
+    name: model.id.includes('grok') ? model.name : `${model.name} — Grok Build`,
     baseName: model.name,
     costPer1MTokens: null,
     contextWindow: model.contextWindow,

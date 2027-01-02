@@ -270,12 +270,15 @@ describe('Grok Build picker availability (PAN-5078)', () => {
     availability.discoverGrokCliModels.mockResolvedValueOnce([
       { id: 'grok-4.6', name: 'Grok 4.6' },
       { id: 'grok-next', name: 'Grok Next (beta)', contextWindow: 576000, effortLevels: ['low', 'high', 'max'] },
+      { id: 'claude-opus-5-6', name: 'Claude Opus 5.6' },
     ]);
 
     const { grok } = await getAvailableModelsWithOpenCodeApi();
 
-    expect(grok.map((model) => model.id)).toEqual(['grok/grok-4.7', 'grok/grok-4.7-build-fast', 'grok/grok-4.6', 'grok/grok-4.5', 'grok/grok-next']);
-    expect(grok.at(-1)).toMatchObject({ name: 'Grok Next (beta)', harness: 'grok', costPer1MTokens: null, contextWindow: 576000, effortLevels: ['low', 'high', 'max'] });
+    expect(grok.map((model) => model.id)).toEqual(['grok/grok-4.7', 'grok/grok-4.7-build-fast', 'grok/grok-4.6', 'grok/grok-4.5', 'grok/grok-next', 'grok/claude-opus-5-6']);
+    // Another vendor's model says which route it takes.
+    expect(grok.at(-1)).toMatchObject({ name: 'Claude Opus 5.6 — Grok Build', baseName: 'Claude Opus 5.6' });
+    expect(grok.at(-2)).toMatchObject({ name: 'Grok Next (beta)', harness: 'grok', costPer1MTokens: null, contextWindow: 576000, effortLevels: ['low', 'high', 'max'] });
   });
 
   it('lists none when grok is not installed', async () => {
