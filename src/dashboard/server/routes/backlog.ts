@@ -157,9 +157,6 @@ const getBacklogSequenceRoute = HttpRouter.add(
         // Mirrors the join logic in src/lib/backlog/backlog-input.ts for consistency.
         const paths = getProjectPanPaths(projectRoot);
         const draftsDir = paths.draftsDir;
-        const prdFiles = new Set(
-          (await readdir(draftsDir).catch((): string[] => [])).map((f) => f.replace(/\.md$/, '').toUpperCase()),
-        );
 
         // issuesWithTasks precomputed above in generator scope.
 
@@ -167,7 +164,12 @@ const getBacklogSequenceRoute = HttpRouter.add(
         // so the editor drawer can read/toggle ready / parked / vetoed / blocks-main.
         // PAN-6395: the same pickup context `GET /api/backlog/next` reads, so each
         // node also carries its effective zones and its pickup verdict.
-        const pickup = await loadStartSelectionInput(projectRoot, {});
+        // PAN-8573: read beside the drafts folder, not after it.
+        const [draftFiles, pickup] = await Promise.all([
+          readdir(draftsDir).catch((): string[] => []),
+          loadStartSelectionInput(projectRoot, {}),
+        ]);
+        const prdFiles = new Set(draftFiles.map((f) => f.replace(/\.md$/, '').toUpperCase()));
         const lookups = pickup.input.lk;
         const details = nodePickupDetails(pickup.input, selectStartable(pickup.input));
 

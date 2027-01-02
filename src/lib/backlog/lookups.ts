@@ -12,7 +12,11 @@ import { parkedListOf } from './parked-list.js';
 import type { ClassifyLookups } from './pickup.js';
 import { RALLY_ID } from '../issue-id-pattern.js';
 
-const WORKSPACE_SPEC_READ_CONCURRENCY = 8;
+/**
+ * PAN-8573: above the number of workspaces a project has. A limit below it costs one turn of the
+ * event loop for each batch, and a turn of the busy dashboard takes 120 to 250 ms.
+ */
+const WORKSPACE_SPEC_READ_CONCURRENCY = 64;
 
 /** PAN-6395: the lookups plus the issue ids of every `feature-*` workspace, upper-case. */
 export type ProjectLookups = ClassifyLookups & { workspaceIssues: readonly string[] };
@@ -103,10 +107,12 @@ function newestSpecs(files: readonly string[]): Map<string, string> {
  * static lib → dashboard layering edge.
  *
  * PAN-6440: async, and all disk reads happen here, up front: one readdir of the main specs dir and
- * of `workspaces/`, then the workspace spec dirs of the candidates (at most 8 at a time). The
- * candidates are `opts.candidateIssues` when given, else every `feature-*` workspace; only those
- * with a workspace and no main spec are read. For an id that was not a candidate, `isPlanned`
- * answers from the main specs dir only.
+ * of `workspaces/`, then all other reads together (PAN-8573): the landings, the agents dir, and the
+ * workspace spec dirs, each listed once for both the planned check and the plan scopes (each of the
+ * two asks for at most 64 at a time). The planned check covers the candidates: `opts.candidateIssues`
+ * when given, else every `feature-*` workspace; only those with a workspace and no main spec are
+ * read. The plan scopes cover every node with a workspace. For an id that was not a candidate,
+ * `isPlanned` answers from the main specs dir only.
  */
 export async function buildClassifyLookups(
   projectRoot: string,
@@ -154,12 +160,18 @@ export async function buildClassifyLookups(
     ?? workspaceNames.filter((dir) => dir.startsWith('feature-')).map((dir) => dir.slice('feature-'.length));
   const fallback = [...new Set(candidates.map((id) => id.toUpperCase()))]
     .filter((u) => !specIssues.has(u) && workspaceDirs.has(`feature-${u.toLowerCase()}`));
+  // PAN-8573: the planned check and the plan scopes share one listing of each workspace's specs dir.
+  const workspaceSpecs = new Map<string, Promise<{ dir: string; files: string[] }>>();
+  const workspaceSpecsOf = (u: string): Promise<{ dir: string; files: string[] }> => {
+    let listing = workspaceSpecs.get(u);
+    if (!listing) {
+      const dir = getProjectPanPaths(join(workspacesDir, `feature-${u.toLowerCase()}`)).specsDir;
+      listing = readdir(dir).catch((): string[] => []).then((files) => ({ dir, files }));
+      workspaceSpecs.set(u, listing);
+    }
+    return listing;
+  };
   const workspacePlanned = new Set<string>();
-  await withConcurrencyLimit(fallback.map((u) => async () => {
-    const specsDir = getProjectPanPaths(join(workspacesDir, `feature-${u.toLowerCase()}`)).specsDir;
-    const files = await readdir(specsDir).catch((): string[] => []);
-    if (files.some((f) => parseXBriefFilename(f)?.issueId.toUpperCase() === u)) workspacePlanned.add(u);
-  }), WORKSPACE_SPEC_READ_CONCURRENCY);
 
   // PAN-6395: the pickup facts (D-1, D-2, D-3, D-19), read here once per build.
   const nodeIssues = [...new Set((opts.nodeIssues ?? []).map((id) => id.toUpperCase()))];
@@ -184,8 +196,8 @@ export async function buildClassifyLookups(
       await withConcurrencyLimit(nodeIssues.map((u) => async () => {
         let path: string | null = null;
         if (workspaceDirs.has(`feature-${u.toLowerCase()}`)) {
-          const dir = getProjectPanPaths(join(workspacesDir, `feature-${u.toLowerCase()}`)).specsDir;
-          const file = newestSpecs(await readdir(dir).catch((): string[] => [])).get(u);
+          const { dir, files } = await workspaceSpecsOf(u);
+          const file = newestSpecs(files).get(u);
           if (file) path = join(dir, file);
         }
         if (!path) {
@@ -196,6 +208,10 @@ export async function buildClassifyLookups(
       }), WORKSPACE_SPEC_READ_CONCURRENCY);
       return scopes;
     })(),
+    withConcurrencyLimit(fallback.map((u) => async () => {
+      const { files } = await workspaceSpecsOf(u);
+      if (files.some((f) => parseXBriefFilename(f)?.issueId.toUpperCase() === u)) workspacePlanned.add(u);
+    }), WORKSPACE_SPEC_READ_CONCURRENCY),
   ]);
   const hasWorkspace = (id: string) => workspaceDirs.has(`feature-${id.toLowerCase()}`);
   const parkedList = parkedListOf(projectRoot);

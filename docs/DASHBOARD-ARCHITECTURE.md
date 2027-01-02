@@ -7152,11 +7152,16 @@ per agent. PRD: `.pan/drafts/pan-6440.md`.
   (`GET /api/needs-you`, `GET /api/machines/needs-you`, the link heartbeat
   hash and the live-activity count) now include waiting conversations.
 - **Backlog**: `buildClassifyLookups()` is async and reads disk up front (the
-  main specs dir, `workspaces/`, then workspace spec dirs 8 at a time for the
-  `candidateIssues`, or every `feature-*` workspace when none are given; the
-  issue-state route passes its one issue). The routes read `sequence.md`
-  through a cache keyed by `(mtimeMs, size)` that keeps absent and invalid
-  apart; the POST routes parse their own copy and drop the cache entry after
+  main specs dir and `workspaces/`, then together the landings, the agents dir
+  and the workspace spec dirs). Each spec dir is listed once, for the planned
+  check and for the plan scopes, each at most 64 at a time. The planned check
+  covers the `candidateIssues`, or every `feature-*` workspace when none are
+  given; the issue-state route passes its one issue. `loadStartSelectionInput()`
+  reads the order books beside the lookups, and the sequence route the drafts
+  dir beside both, because reads that wait for each other cost one turn of the
+  event loop each, and a busy turn takes 120 to 250 ms (PAN-8573). The routes
+  read `sequence.md` through a cache keyed by `(mtimeMs, size)` that keeps
+  absent and invalid apart; the POST routes parse their own copy and drop the cache entry after
   writing. `GET /api/backlog/sequencer-status` caches the manifest total and
   tails the sequencer transcript: each poll reads only appended bytes, and a
   new path, replaced file (dev/ino) or truncation starts the count over.

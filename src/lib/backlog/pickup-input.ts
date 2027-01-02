@@ -284,10 +284,12 @@ export async function loadStartSelectionInput(
   root: string,
   opts: { slots?: number; bookId?: string } = {},
 ): Promise<StartSelectionInput> {
-  const { read, lk } = await buildPickupContext(root);
+  // PAN-8573: together, because each read waits for a turn of the event loop.
+  const [{ read, lk }, view] = await Promise.all([
+    buildPickupContext(root),
+    readActiveOrderBookView(getProjectPanPaths(root).panDir, opts.bookId ? { bookId: opts.bookId } : {}),
+  ]);
   const doc: PickupDoc = read.kind === 'ok' ? read.doc : EMPTY_DOC;
-
-  const view = await readActiveOrderBookView(getProjectPanPaths(root).panDir, opts.bookId ? { bookId: opts.bookId } : {});
   if (opts.bookId && !view) throw new BookNotFoundError(opts.bookId);
   let book: BookPickupInput | undefined;
   if (view) {

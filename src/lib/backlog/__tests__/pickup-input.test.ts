@@ -8,9 +8,10 @@ import { join } from 'node:path';
 import type { OrderBook, OrderBookItem } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ build: vi.fn(), loadConfig: vi.fn() }));
+const mocks = vi.hoisted(() => ({ build: vi.fn(), loadConfig: vi.fn(), bookView: vi.fn() }));
 
 vi.mock('../lookups.js', () => ({ buildClassifyLookups: mocks.build }));
+vi.mock('../../flywheel/order-book-summary.js', () => ({ readActiveOrderBookView: mocks.bookView }));
 vi.mock('../../config-yaml.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../config-yaml.js')>()),
   loadConfigSync: mocks.loadConfig,
@@ -18,11 +19,13 @@ vi.mock('../../config-yaml.js', async (importOriginal) => ({
 
 import type { ClassifyLookups } from '../pickup.js';
 import {
+  BookNotFoundError,
   _resetPickupInputCachesForTests,
   autonomousPickupHold,
   bookPickupInput,
   buildPickupContext,
   loadPickupContext,
+  loadStartSelectionInput,
   pickupConstraintForIssue,
   startableWithoutWaits,
   type BookView,
@@ -50,6 +53,7 @@ function lookups(facts: { started?: string[]; workspace?: string[]; labels?: Rec
 beforeEach(() => {
   _resetPickupInputCachesForTests();
   mocks.build.mockReset().mockImplementation(async () => lookups());
+  mocks.bookView.mockReset().mockResolvedValue(null);
   mocks.loadConfig.mockReset().mockReturnValue({ config: { roles: { flywheel: { maxAgents: 2 } } } });
 });
 
@@ -110,6 +114,26 @@ it('asks for the landing of every issue that blocks another, not of a dismissed 
   ]);
   await buildPickupContext(root);
   expect(mocks.build).toHaveBeenCalledWith(root, { nodeIssues: ['PAN-1', 'PAN-2', 'PAN-3'], blockerIssues: ['PAN-1'] });
+});
+
+describe('loadStartSelectionInput (PAN-8573)', () => {
+  it('reads the order books while the lookups still wait', async () => {
+    const root = tempRoot();
+    let answer!: (value: ReturnType<typeof lookups>) => void;
+    mocks.build.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+
+    const pending = loadStartSelectionInput(root);
+    await vi.waitFor(() => expect(mocks.build).toHaveBeenCalledTimes(1));
+    expect(mocks.bookView).toHaveBeenCalledWith(join(root, '.pan'), {});
+
+    answer(lookups());
+    await expect(pending).resolves.toMatchObject({ sequence: 'absent', bookId: null, slots: 2 });
+  });
+
+  it('rejects with BookNotFoundError for an unknown book', async () => {
+    await expect(loadStartSelectionInput(tempRoot(), { bookId: 'no-such-book' })).rejects.toBeInstanceOf(BookNotFoundError);
+    expect(mocks.bookView).toHaveBeenCalledWith(expect.any(String), { bookId: 'no-such-book' });
+  });
 });
 
 describe('startableWithoutWaits', () => {
