@@ -24,7 +24,6 @@ let waitForPromptReadyMock: ReturnType<typeof vi.fn>;
 let stopAgentMock: ReturnType<typeof vi.fn>;
 let initCodexHomeMock: ReturnType<typeof vi.fn>;
 let capturePaneText: string;
-let channelsMcpEnabled: boolean;
 const HEAVY_HOOK_TIMEOUT_MS = 20_000;
 
 function baseState(partial: Partial<AgentState> = {}): AgentState {
@@ -184,7 +183,6 @@ function mockSpawnDependencies(): void {
     const actual = await importOriginal<typeof import('../config-yaml.js')>();
     return {
       ...actual,
-      isClaudeCodeChannelsMcpEnabled: () => channelsMcpEnabled,
       loadConfigSync: () => ({
         config: {
           workhorses: actual.DEFAULT_WORKHORSES,
@@ -193,6 +191,8 @@ function mockSpawnDependencies(): void {
           providerAuth: {},
           apiKeys: { kimi: 'test-kimi-key' },
           caveman: { enabled: false },
+          // An older config.yaml can still ask for the Channels bridge; nothing starts it (PAN-8474).
+          experimental: { claudeCodeChannels: true, claudeCodeChannelsMcp: true },
         },
       }),
     };
@@ -232,7 +232,6 @@ beforeEach(async () => {
   process.env.OVERDECK_TERMINAL_BACKEND = 'tmux';
   process.env.OVERDECK_AGENT_STARTED_BY = 'test:agents-spawn-supervisor';
   capturePaneText = 'Claude Code';
-  channelsMcpEnabled = false;
   delete process.env.PAN_DOCKER;
   delete process.env.OVERDECK_DOCKER_WORKSPACE;
   mockSpawnDependencies();
@@ -349,7 +348,7 @@ describe('spawnAgent PTY supervisor wiring', () => {
     expect(getAgentState('agent-pan-1405')?.supervisorEnabled).toBe(true);
   });
 
-  it('writes pty-token, skips Channels MCP by default, persists supervisorEnabled, and wraps the launcher', async () => {
+  it('writes pty-token, starts no Channels bridge, persists supervisorEnabled, and wraps the launcher', async () => {
     const supervisorScriptPath = writeSupervisorArtifact();
     const { spawnAgent } = await import('../agents.js');
 
@@ -1113,44 +1112,6 @@ describe('spawnAgent PTY supervisor wiring', () => {
       expect.stringContaining('launcher.sh'),
       expect.any(Object),
     );
-  });
-
-  it('writes Channels MCP config and bridge token when the MCP override is enabled', async () => {
-    vi.useFakeTimers();
-    try {
-      channelsMcpEnabled = true;
-      capturePaneText = 'WARNING: Loading development channels';
-      writeSupervisorArtifact();
-      const { spawnAgent } = await import('../agents.js');
-
-      const state = await spawnAgent({
-        issueId: 'PAN-1405',
-        workspace,
-        role: 'work',
-        model: 'claude-sonnet-4-6',
-      });
-
-      const agentDir = join(tmpHome, 'agents', 'agent-pan-1405');
-      const launcher = readFileSync(join(agentDir, 'launcher.sh'), 'utf8');
-      const persisted = JSON.parse(readFileSync(join(agentDir, 'state.json'), 'utf8'));
-      // PAN-8345: the dismissal loads its pane backend first, so wait for its key press.
-      await eventually(() => expect(sendRawKeystrokeMock).toHaveBeenCalled());
-      expect(existsSync(join(workspace, '.pan', 'agent-mcp.json'))).toBe(true);
-      expect(existsSync(join(tmpHome, 'bridge-tokens', 'agent-pan-1405.token'))).toBe(true);
-      expect(state.channelsEnabled).toBe(true);
-      expect(persisted.channelsEnabled).toBe(true);
-      expect(launcher).toContain(`--mcp-config '${join(workspace, '.pan', 'agent-mcp.json')}'`);
-      expect(launcher).toContain('--dangerously-load-development-channels');
-      expect(sendRawKeystrokeMock).toHaveBeenCalledWith(
-        'agent-pan-1405',
-        'Enter',
-        'channels:dismiss-dev-dialog',
-      );
-      capturePaneText = '';
-      await vi.advanceTimersByTimeAsync(150);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it('fails before launcher or tmux creation when the supervisor artifact is missing', async () => {

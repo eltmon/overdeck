@@ -285,10 +285,10 @@ export const postAgentDeliveryMethodRoute = HttpRouter.add(
     const params = yield* HttpRouter.params;
     const id = params['id'] ?? '';
     const body = yield* readJsonBody;
-    const { deliveryMethod } = body as { deliveryMethod?: 'auto' | 'channels' | 'tmux' };
+    const { deliveryMethod } = body as { deliveryMethod?: 'auto' | 'tmux' };
 
-    if (!deliveryMethod || !['auto', 'channels', 'tmux'].includes(deliveryMethod)) {
-      return jsonResponse({ error: 'deliveryMethod must be auto, channels, or tmux' }, { status: 400 });
+    if (!deliveryMethod || !['auto', 'tmux'].includes(deliveryMethod)) {
+      return jsonResponse({ error: 'deliveryMethod must be auto or tmux' }, { status: 400 });
     }
 
     const agentState = getAgentState(id);

@@ -9,10 +9,7 @@ export {
 export {
   buildDefaultResumeContinueMessage,
   buildResumeContinueMessage,
-  decideChannelsForWorkAgent,
   decideSupervisorForWorkAgent,
-  dismissDevChannelsDialog,
-  writeChannelsBridgeMcpConfig,
 } from './agents/supervisor-channels.js';
 export {
   buildCavemanExports,

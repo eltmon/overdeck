@@ -20,7 +20,6 @@
 1 src/lib/agents/worker/wait.ts
 1 src/lib/anywhere/endpoints.ts
 2 src/lib/anywhere/ssh/helper.ts
-1 src/lib/channels/overdeck-bridge.ts
 1 src/lib/claude-account-use.ts
 3 src/lib/cloister/deacon-event-client.ts
 1 src/lib/cloister/flywheel-startable-watch.ts

@@ -146,7 +146,7 @@ const USER_MESSAGE_INTERVENTION_SOURCES = new Set(['pan-tell', 'dashboard:user-m
 
 export function resolveAgentDeliveryMethod(
   state: Pick<AgentState, 'harness' | 'deliveryMethod'> | null | undefined,
-): 'auto' | 'supervisor' | 'channels' | 'tmux' | undefined {
+): 'auto' | 'supervisor' | 'tmux' | undefined {
   if (hostTransportFor(state?.harness) !== null) return 'auto';
   return resilientDeliveryMethod(state?.deliveryMethod);
 }
@@ -169,7 +169,7 @@ async function appendTellInterventionForUserSource(normalizedId: string, caller:
   });
 }
 
-type DeliveryMethod = 'auto' | 'supervisor' | 'channels' | 'tmux' | undefined;
+type DeliveryMethod = 'auto' | 'supervisor' | 'tmux' | undefined;
 
 /** Call the delivery door with the idempotency key only when one is set, so
  * unkeyed callers keep their exact pre-key call shape. */

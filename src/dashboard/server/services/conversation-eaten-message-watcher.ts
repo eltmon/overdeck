@@ -42,7 +42,7 @@ export interface EatenMessageWatchArgs {
   sessionId: string;
   /** The delivered message text, used for content-matched landing detection. */
   message: string;
-  deliveryMethod?: 'auto' | 'supervisor' | 'channels' | 'tmux';
+  deliveryMethod?: 'auto' | 'supervisor' | 'tmux';
   /** PAN-4292: a steer eaten by compaction is redelivered as a steer, never as a plain Enter. */
   submit?: SubmitMode;
   /** PAN-6286: the original sender, so a redelivery is not taken for the operator's. */

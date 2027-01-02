@@ -2080,8 +2080,7 @@ harness does when `mcp.agents` is `false` in `config.yaml`. The rule is
 
 The CP-1 live check: Claude Code 2.1.293 was checked against what the launcher emits:
 
-- Two `--mcp-config=` flags load together, so the Channels bridge and
-  `overdeck` both start.
+- Two `--mcp-config=` flags load together.
 - An `overdeck` tool call completes with no permission prompt under
   `--permission-mode default` with `--allowedTools=mcp__overdeck`.
 - Bash still runs with `--allowedTools=mcp__overdeck`; the flag does not narrow

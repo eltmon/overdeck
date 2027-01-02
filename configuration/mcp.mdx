@@ -17,9 +17,7 @@ versions, tokens or arguments. See
 
 Every agent Overdeck launches on Claude Code, Codex, `acp`, `opencode` or `grok` gets
 this server with its own token (see [Agents get these tools](#agents-get-these-tools)),
-and outside tools and bots reach it with a token you create. It is separate
-from the Channels bridge (`overdeck-bridge`), which delivers messages into one
-running agent.
+and outside tools and bots reach it with a token you create.
 
 Every tool calls an existing dashboard route with the token the client
 presents, so a tool can do only what that token's scopes allow on that route.

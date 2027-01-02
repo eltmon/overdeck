@@ -41,7 +41,6 @@ let planFixture: unknown;
 let tieredFixture: unknown;
 let warnLines: string[];
 let warnSpy: ReturnType<typeof vi.spyOn>;
-let channelsMcpEnabled: boolean;
 const HEAVY_HOOK_TIMEOUT_MS = 20_000;
 
 
@@ -235,7 +234,6 @@ function mockSpawnDependencies(): void {
     const actual = await importOriginal<typeof import('../config-yaml.js')>();
     return {
       ...actual,
-      isClaudeCodeChannelsMcpEnabled: () => channelsMcpEnabled,
       loadConfigSync: () => ({
         config: {
           workhorses: actual.DEFAULT_WORKHORSES,
@@ -288,7 +286,6 @@ beforeEach(() => {
   warnSpy = vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => {
     warnLines.push(args.map(String).join(' '));
   });
-  channelsMcpEnabled = false;
   delete process.env.PAN_DOCKER;
   delete process.env.OVERDECK_DOCKER_WORKSPACE;
   mockSpawnDependencies();

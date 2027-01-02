@@ -30,8 +30,6 @@ vi.mock('../../agents/hook-readiness.js', () => ({
 
 vi.mock('../../agents.js', () => ({
   deliverAgentMessage: vi.fn(async () => ({ ok: true, path: 'supervisor' })),
-  writeChannelsBridgeMcpConfig: vi.fn().mockResolvedValue(undefined),
-  dismissDevChannelsDialog: vi.fn().mockResolvedValue(undefined),
   clearReadySignal: vi.fn(),
   waitForReadySignal: vi.fn().mockResolvedValue(true),
   getAgentRuntimeBaseCommand: vi.fn().mockResolvedValue('claude --model claude-sonnet-4-6'),
@@ -45,7 +43,6 @@ vi.mock('../../harness-binary.js', () => ({
 }));
 
 vi.mock('../../config-yaml.js', () => ({
-  isClaudeCodeChannelsEnabled: vi.fn(() => false),
   loadConfigSync: vi.fn(() => ({ config: { conversations: {}, codex: { permissionMode: 'workspace' } } })),
 }));
 

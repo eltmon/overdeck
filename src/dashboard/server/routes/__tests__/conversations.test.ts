@@ -569,6 +569,19 @@ describe('conversations route — DB integration', () => {
       vi.mocked(sendRawKeystroke).mockClear();
     });
 
+    it('reads a stored channels delivery method as auto and refuses to set it (PAN-8474)', async () => {
+      const { createConversation, getConversationByName } = await import('../../../../lib/overdeck/conversations.js');
+      const { handleConversationDeliveryMethod } = await import('../../../../lib/overdeck/conversation-delivery.js');
+      createConversation({ name: 'old-channels', tmuxSession: 'conv-old-channels', cwd: process.cwd(), harness: 'claude-code', status: 'active', deliveryMethod: 'channels' as never });
+
+      const conversation = getConversationByName('old-channels')!;
+      expect(conversation.deliveryMethod).toBe('auto');
+      expect(resolveConversationDeliveryMethod(conversation)).toBe('auto');
+      expect((await handleConversationDeliveryMethod('old-channels', { deliveryMethod: 'channels' })).status).toBe(400);
+      expect((await handleConversationDeliveryMethod('old-channels', { deliveryMethod: 'tmux' })).status).toBe(200);
+      expect(getConversationByName('old-channels')?.deliveryMethod).toBe('tmux');
+    });
+
     it('writes a thinking-level command and persists the effort', async () => {
       const { createConversation, getConversationByName } = await import('../../../../lib/overdeck/conversations.js');
 

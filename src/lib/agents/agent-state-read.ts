@@ -185,11 +185,11 @@ export interface AgentState {
    */
   terminalId?: string;
   /**
-   * Delivery method for agent messages. 'auto' tries supervisor, then channels,
-   * then tmux; explicit socket methods are strict (throw on failure); 'tmux'
+   * Delivery method for agent messages. 'auto' tries supervisor, then
+   * tmux; explicit socket methods are strict (throw on failure); 'tmux'
    * bypasses socket transports entirely.
    */
-  deliveryMethod?: 'auto' | 'supervisor' | 'channels' | 'tmux';
+  deliveryMethod?: 'auto' | 'supervisor' | 'tmux';
 
   /**
    * Short HEAD sha (8 chars) of the workspace at the moment this role run was
@@ -282,6 +282,11 @@ export function getAgentStateFilePath(agentId: string): string {
   return join(getOverdeckHome(), 'agents', assertSafeAgentId(agentId), 'state.json');
 }
 
+/** PAN-8474: older state can hold `channels`, a transport that is gone; it means `auto`. */
+export function storedDeliveryMethod<T extends string | null | undefined>(method: T): Exclude<T, 'channels'> | 'auto' {
+  return method === 'channels' ? 'auto' : method as Exclude<T, 'channels'>;
+}
+
 export function cleanAgentState(raw: AgentState): AgentState {
   return {
     id: raw.id,
@@ -327,7 +332,7 @@ export function cleanAgentState(raw: AgentState): AgentState {
     backend: raw.backend,
     paneId: raw.paneId,
     terminalId: raw.terminalId,
-    deliveryMethod: raw.deliveryMethod,
+    deliveryMethod: storedDeliveryMethod(raw.deliveryMethod),
     reviewSubRole: raw.reviewSubRole,
     reviewRunId: raw.reviewRunId,
     reviewOutputPath: raw.reviewOutputPath,
