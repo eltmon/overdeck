@@ -291,7 +291,8 @@ describe('ProjectSwitcher in the narrow menu (PAN-7480 D-3)', () => {
       </QueryClientProvider>,
     );
     const trigger = screen.getByRole('button', { name: 'Overdeck' });
-    expect(trigger).toHaveTextContent(/^OV$/);
+    expect(within(trigger).getByText('OV')).toBeInTheDocument();
+    expect(within(trigger).getByText('Overdeck')).toHaveClass('sr-only');
     act(() => trigger.focus());
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Overdeck · ~/Projects/overdeck');
     fireEvent.click(trigger);
