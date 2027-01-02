@@ -56,7 +56,8 @@ for (const { name, width, phone } of [{ name: 'desktop', width: 1440, phone: fal
     const panel = page.locator('#anywhere-automatic-approval');
     const setting = panel.getByRole('switch', { name: LABEL });
     const second = panel.getByRole('region', { name: 'Overdeck’s messages go out to them' });
-    await expect(setting).toHaveAttribute('aria-checked', 'false');
+    // The first page of a fresh dashboard: a slow machine takes longer than 5 s to show it (PAN-8498).
+    await expect(setting).toHaveAttribute('aria-checked', 'false', { timeout: 30_000 });
     await expect(panel.getByText(/goes out at once, with its files/)).toBeVisible();
     await expect(second).toHaveCount(0);
     await panel.evaluate((element) => element.scrollIntoView({ block: 'center' }));
