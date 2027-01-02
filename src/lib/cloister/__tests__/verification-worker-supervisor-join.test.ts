@@ -15,6 +15,8 @@ import { promisify } from 'node:util';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../tests/helpers/eventually.js';
+
 const mocks = vi.hoisted(() => ({
   workspace: '',
   launches: [] as Array<{ resultPath: string }>,
@@ -570,7 +572,7 @@ describe('a review dispatch owed across a restart (PAN-4622)', () => {
     const { pipeline, pushBranch, dispatchReview } = resumingStarter();
 
     expect(await adoptSurvivingVerificationWorkers()).toEqual(['PAN-1']);
-    await vi.waitFor(() => expect(pipeline.isInFlight('PAN-1')).toBe(false));
+    await eventually(() => expect(pipeline.isInFlight('PAN-1')).toBe(false));
 
     expect(pushBranch).not.toHaveBeenCalled();
     expect(dispatchReview).not.toHaveBeenCalled();
