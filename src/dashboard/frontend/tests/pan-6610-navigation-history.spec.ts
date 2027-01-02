@@ -114,12 +114,12 @@ async function openFixture(browser: Browser) {
       return route.fulfill({ json: tab ?? {} });
     });
     await page.goto(`${dashboard.baseUrl}${homePath}`);
-    await expect(page.getByRole('tablist', { name: 'Workspace panes' }).getByRole('tab', { name: 'Home' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('pane-strip').getByRole('tab', { name: 'Home' })).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('[data-conversation-name="history-A"]')).toBeVisible();
     return { context, page, errors, opens: () => opens };
   } catch (error) { await context.close(); throw error; }
 }
-const tabs = (page: Page) => page.getByRole('tablist', { name: 'Workspace panes' });
+const tabs = (page: Page) => page.getByTestId('pane-strip');
 const historyLength = (page: Page) => page.evaluate(() => history.length);
 const paneId = (page: Page) => page.evaluate(() => history.state?.overdeckDeck?.paneId as string);
 async function expectDestination(page: Page, name: 'Home' | 'History A' | 'History B' | 'Browser') {

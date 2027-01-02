@@ -62,9 +62,7 @@
   top: 30px;
   left: 0;
   right: 0;
-  margin: 0;
   padding: 4px;
-  list-style: none;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--popover);
@@ -86,6 +84,14 @@
 .active,
 .row:hover {
   background: var(--accent);
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
 }
 
 .rowTitle {

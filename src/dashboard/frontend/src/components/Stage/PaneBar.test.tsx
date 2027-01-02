@@ -71,7 +71,8 @@ describe('PaneBar', () => {
     render(<PaneBar panes={panes} activePaneId="h" onSelect={() => {}} onClose={() => {}} onAdd={() => {}} />)
 
     expect(label.length).toBeGreaterThanOrEqual(60)
-    expect(screen.getAllByRole('tab')[3]).toHaveAttribute('title', label)
+    // The box around the tab has the title and takes the drag.
+    expect(screen.getAllByRole('tab')[3]!.parentElement).toHaveAttribute('title', label)
     expect(screen.queryByRole('button', { name: /Scroll tabs (left|right)/ })).toBeNull()
   })
 
@@ -90,6 +91,29 @@ describe('PaneBar', () => {
     expect(tabs[0]).toHaveTextContent('Home')
     expect(tabs[0]).not.toHaveTextContent('⌘1')
     expect(screen.queryByText('⌘2')).toBeNull()
+  })
+
+  it('the tab list owns the tabs, each beside its close button (PAN-8429)', () => {
+    const onSelect = vi.fn()
+    render(<PaneBar panes={makePanes()} activePaneId="h" onSelect={onSelect} onClose={() => {}} onAdd={() => {}} />)
+    const list = screen.getByRole('tablist', { name: 'Workspace panes' })
+    const tabs = screen.getAllByRole('tab')
+    expect(list.getAttribute('aria-owns')!.split(' ')).toEqual(tabs.map((tab) => tab.id))
+    expect(list).toBeEmptyDOMElement()
+    for (const tab of tabs) expect(tab.querySelector('button')).toBeNull()
+    const close = screen.getByRole('button', { name: 'Close Terminal' })
+    expect(close.parentElement).toBe(tabs[1]!.parentElement)
+
+    // Enter on the close button is the button's, not the tab's.
+    fireEvent.keyDown(close, { key: 'Enter' })
+    expect(onSelect).not.toHaveBeenCalled()
+    fireEvent.keyDown(tabs[1]!, { key: ' ' })
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('t')
+  })
+
+  it('has no tab list without tabs (PAN-8429)', () => {
+    render(<PaneBar panes={[]} activePaneId={null} onSelect={() => {}} onClose={() => {}} onAdd={() => {}} />)
+    expect(screen.queryByRole('tablist')).toBeNull()
   })
 
   it('marks the active tab with aria-selected', () => {

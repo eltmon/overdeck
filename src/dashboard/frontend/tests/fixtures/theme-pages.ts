@@ -373,7 +373,9 @@ export const SIMPLE_PAGES: readonly ThemePage[] = [
 export interface Probe { page: string; name: string; selector: string }
 
 const on = (page: string, probes: Record<string, string>): Probe[] => Object.entries(probes).map(([name, selector]) => ({ page, name, selector }));
-const PANES = '[role="tablist"][aria-label="Workspace panes"]';
+const PANES = '[data-testid="pane-strip"]';
+/** The box that has the look of a pane tab, by whether its tab is chosen. */
+const paneTab = (selected: boolean) => `${PANES} [data-tab-type]:has(> [role="tab"][aria-selected="${selected}"])`;
 const AGENTS_RAIL = 'aside[aria-label="Conversation agents"]';
 
 /**
@@ -407,7 +409,7 @@ export const REQUIRED_PROBES: readonly Probe[] = [
     'active left-nav row': '[data-testid="left-nav"] button[aria-current="page"]',
     'inactive left-nav row': '[data-testid="sidebar-flywheel"]:not([aria-current])',
     'pane tab bar': PANES,
-    'active pane tab': `${PANES} [role="tab"][aria-selected="true"]`,
+    'active pane tab': paneTab(true),
     'project Home title': '[data-testid="project-home"] h2[class*="_title_"].display-lg',
   }),
   ...on('conversations', {
@@ -418,8 +420,8 @@ export const REQUIRED_PROBES: readonly Probe[] = [
   }),
   ...on('conversation', {
     'selected conversation row': '[data-conversation-name="look-conversation"]',
-    'active pane tab': `${PANES} [role="tab"][aria-selected="true"]`,
-    'inactive pane tab': `${PANES} [role="tab"][aria-selected="false"]`,
+    'active pane tab': paneTab(true),
+    'inactive pane tab': paneTab(false),
     'user message bubble': '[class*="userMessageBubble"]',
     'conversation header tool icon': '[class*="pulseIcon"]',
     'selected agents-rail row': `${AGENTS_RAIL} button[aria-current="true"]`,

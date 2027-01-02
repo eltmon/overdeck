@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, memo, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Home, CircleDot, Bot, Terminal, FileCode, GitCommit, ListTodo, FileText, Globe, Pencil, Plus, X, ChevronDown, BookOpen, Network, History, type LucideIcon } from 'lucide-react'
 import type { PaneType, WorkspacePane, PaneId } from '../../lib/panesStore'
@@ -147,25 +147,28 @@ export const PaneBar = memo(function PaneBar({ panes, activePaneId, onSelect, on
     }
   }, [menuKind])
 
+  // The list owns its tabs by id, so each tab can stand beside its close button (PAN-8429).
+  const idBase = useId()
+  const tabIds = panes.map((_, index) => `${idBase}tab-${index}`)
+
   // PAN-6977: one tab is "1 tab".
   const tabCount = `${panes.length} ${panes.length === 1 ? 'tab' : 'tabs'}`
 
   return (
     <div className={styles.panebarWrap}>
-      <div ref={barRef} className={styles.panebar} role="tablist" aria-label="Workspace panes">
-      {panes.map((pane) => {
+      <div ref={barRef} className={styles.panebar} data-testid="pane-strip">
+      {panes.length > 0 ? <div role="tablist" aria-label="Workspace panes" aria-owns={tabIds.join(' ')} className={styles.tabOwner} /> : null}
+      {panes.map((pane, index) => {
         const Icon = PANE_ICONS[pane.paneType] ?? Home
         const isActive = pane.paneId === activePaneId
         const closable = !pane.isPermanent && pane.paneType !== 'home'
-        // A div (not a <button>) so the close control can be a real nested
-        // <button> — HTML forbids interactive elements inside a <button>.
+        // The box takes the mouse and the drag; the tab inside it takes the keys,
+        // and the close button stands beside the tab. Both are divs: Firefox
+        // starts no drag from a button.
         return (
           <div
             key={pane.paneId}
             ref={isActive ? activeTabRef : undefined}
-            role="tab"
-            tabIndex={0}
-            aria-selected={isActive}
             draggable
             title={pane.label}
             data-tab-type={pane.paneType}
@@ -202,19 +205,28 @@ export const PaneBar = memo(function PaneBar({ panes, activePaneId, onSelect, on
               }
             }}
             onContextMenu={(e) => onPaneContextMenu?.(pane, e)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                onSelect(pane.paneId)
-              }
-            }}
           >
-            <span className={styles.panetabIcon}>
-              <Icon size={14} />
-            </span>
-            {renderTabPrefix?.(pane)}
-            <span className={`${styles.panetabLabel} ${pane.paneType === 'code' && pane.explorerPreview ? 'italic' : ''}`}>{pane.label}</span>
-            {pane.paneType === 'code' && !pane.explorerRef ? <CodeTabDirtyDot rootId={pane.explorerRootId} path={pane.explorerPath} /> : null}
+            <div
+              role="tab"
+              id={tabIds[index]}
+              tabIndex={0}
+              aria-selected={isActive}
+              data-tab-type={pane.paneType}
+              className={styles.panetabControl}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  onSelect(pane.paneId)
+                }
+              }}
+            >
+              <span className={styles.panetabIcon}>
+                <Icon size={14} />
+              </span>
+              {renderTabPrefix?.(pane)}
+              <span className={`${styles.panetabLabel} ${pane.paneType === 'code' && pane.explorerPreview ? 'italic' : ''}`}>{pane.label}</span>
+              {pane.paneType === 'code' && !pane.explorerRef ? <CodeTabDirtyDot rootId={pane.explorerRootId} path={pane.explorerPath} /> : null}
+            </div>
             {closable && (
               <button
                 type="button"

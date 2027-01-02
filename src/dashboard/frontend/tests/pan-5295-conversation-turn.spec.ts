@@ -239,7 +239,8 @@ test('tabs show no shortcut chip or Chat <id> label, and N tabs lists them', asy
   }
   // D2-16: a conversation tab clamps to 120–230 px.
   const widths = await page.getByRole('tab', { name: /Fixture conversation/ }).first().evaluate((el) => {
-    const style = getComputedStyle(el);
+    // The box around the tab has its width.
+    const style = getComputedStyle(el.parentElement!);
     return { min: style.minWidth, max: style.maxWidth };
   });
   expect(widths).toEqual({ min: '120px', max: '230px' });

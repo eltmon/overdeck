@@ -730,6 +730,23 @@
   min-width: 0;
 }
 
+/* PAN-8429: the list names its tabs with aria-owns and takes no room. */
+.tabOwner {
+  position: absolute;
+}
+
+/* The tab inside its box, beside the close button. The strip clips, so its focus ring goes inside. */
+.panetabControl {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border-radius: 6px;
+  outline-offset: -2px;
+}
+
 .panetabLabel {
   flex: 1;
   min-width: 0;
