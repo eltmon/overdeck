@@ -255,6 +255,24 @@ counts reads is red by chance. A user who closes the page pays for the same requ
   the app's `staleTime`. See `BacklogSequencerPage.test.tsx`.
 - **Never raise the expected number of requests** to make such a test green.
 
+### Requests without a stub in frontend tests (PAN-8539)
+
+The guard in `src/dashboard/frontend/src/test-setup.ts` refuses every request that no stub answers. It rejects with
+`Unexpected network request: <METHOD> <url>`, never reaches the network, and fails the test.
+
+On a slow machine a good test can send a request late, after it ended. The guard still refuses such a request, but it
+does not fail the test for it in these two cases:
+
+- **The test had its own `fetch` stub when its body ended.** The request starts after the stub is gone.
+- **The test had a page and unmounted it.** Something was added to `document.body`, and the body is empty when the
+  request starts. Unmounting does not cancel a routine that waits before it asks.
+
+A request that starts between two tests is also refused and not counted. All other requests fail the test, also a request
+after the end of a test that had no stub and no page, or whose page is still there.
+
+When a test is red with `Unexpected network request`, stub the request in that test. Never change the guard for it.
+`src/__tests__/unexpectedRequests.test.tsx` holds the guard to these rules.
+
 ### Requests to the live dashboard
 
 A test that forgets to replace a dashboard call would reach the Overdeck of the person who runs it,

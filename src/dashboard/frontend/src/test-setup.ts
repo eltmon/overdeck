@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { afterEach, beforeEach, expect, vi } from 'vitest';
+import { afterEach, beforeEach, expect, TestRunner, vi } from 'vitest';
 import { Terminal } from '@xterm/xterm';
 import { FetchBackedXhr } from './test-utils/fetchBackedXhr';
 
@@ -14,28 +14,66 @@ beforeEach(async () => {
   useMenuOpen.setState({ openMenuKey: null });
 });
 
-const environmentFetch = globalThis.fetch;
+// PAN-8539: a request without a stub is refused, and the real fetch is never given back. It also fails its test unless
+// it is late: it starts after the test body, and the test then had its own stub or has since removed its page; or it
+// starts after the guard's own afterEach. A slow machine sends such requests after a good test.
 let unexpectedRequests: string[] = [];
 let guardedFetch: typeof fetch | undefined;
+let bodyEnd: { hadOwnStub: boolean } | undefined;
+let guardDone = false;
+let hadPage = false;
 
-beforeEach(() => {
+const notePage = (records: MutationRecord[]) => {
+  if (records.some((record) => record.addedNodes.length > 0)) hadPage = true;
+};
+const pageObserver = new MutationObserver(notePage);
+const isLate = () => guardDone
+  || (bodyEnd !== undefined && (bodyEnd.hadOwnStub || (hadPage && !document.body.hasChildNodes())));
+
+const refuse: typeof fetch = async (input, init) => {
+  const url = input instanceof Request ? input.url : String(input);
+  const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+  if (!isLate()) unexpectedRequests.push(`${method} ${url}`);
+  throw new Error(`Unexpected network request: ${method} ${url}`);
+};
+globalThis.fetch = refuse;
+
+// Runs as the first afterEach hook of a test. A nested test calls it again for each outer suite; by then the test's
+// hooks have removed the stub, so only the first call counts.
+const onBodyEnd = () => {
+  if (bodyEnd) return;
+  notePage(pageObserver.takeRecords());
+  const current = globalThis.fetch;
+  const isGuard = current === refuse || (vi.isMockFunction(current) && current.getMockImplementation() === refuse);
+  bodyEnd = { hadOwnStub: !isGuard };
+};
+const suitesWithBodyEndHook = new WeakSet<object>();
+
+beforeEach(({ task }) => {
   unexpectedRequests = [];
-  if (globalThis.fetch !== environmentFetch) return;
+  bodyEnd = undefined;
+  guardDone = false;
+  hadPage = false;
+  // Hooks of a suite run last-registered first, so a hook added now runs before all others of the test's suite.
+  const suite = task.suite ?? task.file;
+  if (!suitesWithBodyEndHook.has(suite)) {
+    suitesWithBodyEndHook.add(suite);
+    TestRunner.getSuiteHooks(suite).afterEach.push(onBodyEnd);
+  }
+  pageObserver.disconnect();
+  pageObserver.observe(document.body, { childList: true });
+  if (globalThis.fetch !== refuse) return;
 
-  guardedFetch = vi.fn<typeof fetch>(async (input, init) => {
-    const url = input instanceof Request ? input.url : String(input);
-    const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
-    unexpectedRequests.push(`${method} ${url}`);
-    throw new Error(`Unexpected network request: ${method} ${url}`);
-  });
+  guardedFetch = vi.fn<typeof fetch>(refuse);
   globalThis.fetch = guardedFetch;
 });
 
 afterEach(() => {
-  const requests = unexpectedRequests;
-  if (globalThis.fetch === guardedFetch) globalThis.fetch = environmentFetch;
+  guardDone = true;
+  pageObserver.disconnect();
+  if (globalThis.fetch === guardedFetch) globalThis.fetch = refuse;
   guardedFetch = undefined;
-  expect(requests).toEqual([]);
+  expect(unexpectedRequests).toEqual([]);
 });
 
 // Install DOM API fallbacks only when the test environment does not provide them.
