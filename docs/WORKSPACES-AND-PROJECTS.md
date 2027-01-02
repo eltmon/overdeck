@@ -781,11 +781,13 @@ async `createSession` performs no validation of its own, unlike the deprecated
 sync variant.
 
 **Open — `POST /:id/open` with `{target: 'file-manager' | 'editor'}`.**
-`openPath` reveals the path with the platform opener. The editor entry is gated
-on `ui.open_in_editor_command` in `~/.overdeck/config.yaml` (e.g.
+`openPath` reveals the path with the platform opener. The route's editor target is
+`ui.open_in_editor_command` in `~/.overdeck/config.yaml` (e.g.
 `cursor {path}`; a project `.pan.yaml` cannot set it): unset means the route answers 409 and the detail route reports
-`openInEditorConfigured: false`, so the band hides the button rather than
-offering one that cannot work. `openInEditor` splits the template into an
+`openInEditorConfigured: false`. The band's **Editor** button then gives way to one that
+names the editor found on this computer (the last one picked, else the first one found, as in
+the file explorer) and opens the folder through the `shell.openInEditor` call (PAN-8473).
+Without an editor, and on the phone, there is no button. `openInEditor` splits the template into an
 argument vector **before** substituting `{path}`, so a path with spaces or shell
 metacharacters stays a single argument and no shell is involved. Splitting is
 whitespace-only, so a template containing quotes is rejected with an

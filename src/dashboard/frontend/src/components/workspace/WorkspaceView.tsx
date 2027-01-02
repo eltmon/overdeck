@@ -271,6 +271,7 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
         runCommandDefault={workspace.runCommandDefault ?? null}
         runCommandOptions={workspace.runCommandOptions ?? []}
         openInEditorConfigured={workspace.openInEditorConfigured === true}
+        workspacePath={workspace.path}
         runSessionName={runSessionName}
         onRunSessionChange={setRunSessionName}
       />

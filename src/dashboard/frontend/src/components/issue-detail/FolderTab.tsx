@@ -70,6 +70,7 @@ function FolderBody({ workspaceId, terminal }: { workspaceId: string; terminal: 
           runCommandDefault={workspace.runCommandDefault ?? null}
           runCommandOptions={workspace.runCommandOptions ?? []}
           openInEditorConfigured={workspace.openInEditorConfigured === true}
+          workspacePath={workspace.path}
           runSessionName={runSessionName}
           onRunSessionChange={(sessionName) => rememberRunSession(workspaceId, sessionName)}
           className=""
