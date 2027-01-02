@@ -4,17 +4,17 @@
     "created": "2027-01-02T14:20:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8568: Phone app: a tap into a field with small text zooms the page, which then slides around (fields outside the conversation)",
-    "updated": "2027-01-02T14:22:28.835Z"
+    "updated": "2027-01-02T14:22:58.213Z"
   },
   "plan": {
     "id": "pan-8568",
     "title": "Phone app: a tap into a field with small text zooms the page, which then slides around (fields outside the conversation)",
-    "status": "proposed",
+    "status": "running",
     "uid": "3f78c271-547c-42f7-8e47-06f268ccff2a",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-02T14:20:00Z",
-    "updated": "2027-01-02T14:22:28.835Z",
+    "updated": "2027-01-02T14:22:58.213Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8568",
@@ -334,5 +334,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
