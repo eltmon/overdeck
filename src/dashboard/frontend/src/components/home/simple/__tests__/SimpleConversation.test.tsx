@@ -48,6 +48,7 @@ let result: ThingResult;
 let transcript: { messages: ChatMessage[]; workLog: WorkLogEntry[] };
 let client: QueryClient;
 let posts: string[];
+let waits: unknown[];
 let status: Record<string, number>;
 
 function answerTo(url: string, init?: RequestInit): Response {
@@ -61,6 +62,7 @@ function answerTo(url: string, init?: RequestInit): Response {
   if (url.endsWith('/messages')) return Response.json({ ...transcript, streaming: false });
   if (url.endsWith('/result')) return Response.json(result);
   if (url.endsWith('/files')) return Response.json({ state: 'there', place: ['Home', 'Overdeck', 'Small game'], files: [{ name: 'index.html', folder: false }], more: 0, here: true, opens: true });
+  if (url.endsWith('/pending-input')) return Response.json(waits);
   if (url.includes('/scheduled')) return Response.json({ messages: [], awaitingStart: false });
   return Response.json({});
 }
@@ -89,6 +91,7 @@ beforeEach(() => {
   stream.focus.mockClear();
   send.mockClear();
   posts = [];
+  waits = [];
   status = {};
   result = { ...RESULT };
   transcript = { messages: [SAID, ANSWER], workLog: [] };
@@ -252,6 +255,40 @@ describe('without a page or without the viewer', () => {
     if (!here) return expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
     fireEvent.click(button('Play'));
     await waitFor(() => expect(posts).toContain('/api/conversations/conv-1/result/open'));
+  });
+});
+
+describe('a question and a failure', () => {
+  it('stand in the conversation, in place of the line', async () => {
+    result = { ...RESULT, page: null, ended: false };
+    transcript = { messages: [SAID], workLog: [] };
+    waits = [{ name: 'conv-1', pendingAskUserQuestion: { toolUseId: 't', askedAt: ago(1), questions: [{ question: 'Which color?', header: 'Color', options: [{ label: 'Blue' }] }] } }];
+    show();
+    expect(await screen.findByText('Which color?')).toBeVisible();
+    expect(screen.getByText('A small game with a spaceship')).toBeVisible();
+    expect(screen.queryByText('Making your game…')).toBeNull();
+  });
+
+  it('shows one line for a turn that failed, and sends its message again', async () => {
+    transcript = { messages: [SAID], workLog: [{ id: 'w', createdAt: ago(5), label: 'Turn failed', tone: 'error' }] };
+    show();
+    expect(await screen.findByText('This did not work, and it is not your fault. Your message is saved.')).toBeVisible();
+    fireEvent.click(button('Try again'));
+    expect(await screen.findByText('Making your game…')).toBeVisible();
+    expect(screen.getAllByText('A small game with a spaceship')).toHaveLength(1);
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps the thing, its answer and the message when a change does not go out', async () => {
+    send.mockRejectedValueOnce(new Error('no'));
+    show();
+    await settle();
+    fireEvent.click(button('Change something'));
+    fireEvent.click(button('Make it slower'));
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeVisible();
+    expect(screen.getByText('Make it slower')).toBeVisible();
+    expect(screen.getByText('Your game is ready.')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Space game' })).toBeVisible();
   });
 });
 

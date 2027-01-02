@@ -42,6 +42,8 @@ function hasFailed(row: Row, transcript: Transcript): boolean {
   const last = messages[messages.length - 1];
   if (isOnItsWay(last)) return false;
   if (row.spawnError) return true;
+  // The first message, which the transcript does not have yet.
+  if (last?.firstMessage) return last.firstMessage.status === 'unsent' || (last.firstMessage.status === 'missing' && !row.sessionAlive);
   const work = workLog[workLog.length - 1];
   if (work?.tone === 'error' && TURN_END_ERROR_LABELS.has(work.label) && !(timeOf(work.createdAt) < endOf(last))) return true;
   const said = messages.filter((message) => message.role === 'user').at(-1);
@@ -85,6 +87,13 @@ export interface SimpleTurn {
 }
 
 export const isMessage = (part: ChatMessage | WorkLogEntry): part is ChatMessage => 'role' in part;
+
+/** The text that "Try again" sends: the last message of the person with its files, without what a program put around it. */
+export function textToSendAgain(messages: readonly ChatMessage[]): string | null {
+  const text = messages.findLast((message) => isSaid(message) && userMessageText(message.text) !== '')?.text;
+  if (text === undefined) return null;
+  return text.includes('<overdeck-') ? userMessageText(text) : text;
+}
 
 /** One turn for each message of the person. A message that was sent again before an answer came stays one. */
 export function simpleTurns({ messages, workLog }: Transcript): SimpleTurn[] {

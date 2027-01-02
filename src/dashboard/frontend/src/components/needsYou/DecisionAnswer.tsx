@@ -69,7 +69,8 @@ export function PlanAnswer({
   subject,
   keyHints = true,
 }: {
-  item: NeedsYouItem;
+  /** Without it there is no "Read the plan": the place shows the plan itself. */
+  item?: NeedsYouItem;
   subject: PendingInputSubject;
   keyHints?: boolean;
 }) {
@@ -119,7 +120,7 @@ export function PlanAnswer({
         <RowButton keyTarget="approve" variant="primary" onClick={() => void act('approve-manual')} disabled={sending}>
           {sending ? 'Sending…' : keyHints ? <>Approve<Kc>A</Kc></> : 'Approve'}
         </RowButton>
-        <RowButton onClick={() => item.open()}>Read the plan</RowButton>
+        {item && <RowButton onClick={() => item.open()}>Read the plan</RowButton>}
       </div>
       <div className="flex items-center gap-1.5">
         <input

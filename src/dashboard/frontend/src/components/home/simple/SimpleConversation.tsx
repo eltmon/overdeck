@@ -6,7 +6,7 @@
  * Mockup: screens `working` and `ready` of `docs/design/pan-8158`.
  */
 import { useEffect, useRef, useState } from 'react';
-import type { ThingResult as Result } from '@overdeck/contracts';
+import { userMessageText, type ThingResult as Result } from '@overdeck/contracts';
 import { useConversationReadReports } from '../../../lib/conversationReadReports';
 import { useConversationFailed } from '../../../lib/composerStore';
 import { useRenderClock } from '../../../lib/useRenderClock';
@@ -14,9 +14,11 @@ import type { Conversation } from '../../CommandDeck/conversation-types';
 import { ChatMarkdown } from '../../chat/ChatMarkdown';
 import { useSessionStartedConversation } from '../../chat/sessionStartSignal';
 import { ChangeBox } from './ChangeBox';
-import { conversationPhase, simpleTurns, transcriptWorks, turnChanged, workSteps, type SimpleTurn } from './conversationPhase';
+import { conversationPhase, simpleTurns, textToSendAgain, transcriptWorks, turnChanged, workSteps, type SimpleTurn } from './conversationPhase';
 import { ShowEverything, useShowEverything } from './ShowEverything';
 import { useShownFiles } from './ShownFiles';
+import { SimpleFailure } from './SimpleFailure';
+import { SimpleQuestion, useWaitingQuestion } from './SimpleQuestion';
 import { SimpleTrouble } from './SimpleTrouble';
 import { ThingResult } from './ThingResult';
 import { CHANGED, CHANGING, THING_WORDS } from './thingWords';
@@ -62,14 +64,15 @@ export function SimpleConversation({ conversation: row, result }: { conversation
   useViewerArrival(name, result);
   const everything = useShowEverything();
   const send = useSimpleSend(conversation, saved);
-  const sendFailed = useConversationFailed(name).some((entry) => entry.kind === 'prompt');
+  const unsent = useConversationFailed(name).find((entry) => entry.kind === 'prompt');
+  const question = useWaitingQuestion(conversation);
 
   const turns = simpleTurns(transcript);
   const changedAt = result.page?.changedAt ?? null;
   // A later change takes the time of the files with it, so a turn that has changed them is remembered.
   const [changers, setChangers] = useState<readonly string[]>([]);
   const changed = turns.map((turn, index) => changers.includes(turn.key) || turnChanged(turn, index === turns.length - 1, changedAt));
-  const phase = conversationPhase({ row: conversation, transcript, asks: false, sendFailed, ended, changed: changed.at(-1) ?? false, now });
+  const phase = conversationPhase({ row: conversation, transcript, asks: question !== null, sendFailed: unsent !== undefined, ended, changed: changed.at(-1) ?? false, now });
 
   const [sawWork, setSawWork] = useState(false);
   if (loaded && works && !sawWork) setSawWork(true);
@@ -122,7 +125,7 @@ export function SimpleConversation({ conversation: row, result }: { conversation
         <div ref={talk} className={`flex flex-col gap-[18px] ${beside ? 'lg:min-h-0 lg:flex-1 lg:overflow-y-auto' : 'min-h-0 flex-1 overflow-y-auto'}`}>
           {turns.map((turn, index) => {
             const last = index === turns.length - 1;
-            const answer = last && !settled ? null : turn.answer;
+            const answer = last && !settled && !unsent ? null : turn.answer;
             return (
               <div key={turn.key} className="flex flex-col gap-[18px]">
                 {turn.said !== null && <Said text={turn.said} />}
@@ -141,6 +144,9 @@ export function SimpleConversation({ conversation: row, result }: { conversation
             );
           })}
           {turns.length === 0 && working && <Working line={words.making} turn={undefined} />}
+          {question && <SimpleQuestion conversation={conversation} question={question} everything={everything} />}
+          {unsent && <Said text={userMessageText(unsent.text)} />}
+          {phase === 'failed' && <SimpleFailure conversation={conversation} saved={saved} text={textToSendAgain(messages)} unsent={unsent} />}
           {settled && result.page === null && <FilesBelow name={name} version={`${messages.length}`} />}
           <SimpleTrouble />
         </div>

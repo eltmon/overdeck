@@ -1,7 +1,7 @@
 /** PAN-8319 WI-4: what the simple conversation shows, by the row and the transcript. */
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage, WorkLogEntry } from '../../../chat/chat-types';
-import { conversationPhase, simpleTurns, transcriptWorks, turnChanged, workSteps } from '../conversationPhase';
+import { conversationPhase, simpleTurns, textToSendAgain, transcriptWorks, turnChanged, workSteps } from '../conversationPhase';
 
 const at = (minute: number, second = 0) => new Date(Date.UTC(2027, 0, 2, 10, minute, second)).toISOString();
 const now = Date.parse(at(30));
@@ -56,6 +56,16 @@ describe('conversationPhase', () => {
     expect(transcriptWorks({ ...alive, sessionAlive: false }, { messages: made, workLog: [work(1)] }, now)).toBe(false);
   });
 
+  it('waits for the start of a new conversation, and has failed when its first message never went out', () => {
+    const first = (status: 'starting' | 'waiting' | 'missing' | 'unsent') =>
+      [said('A small game', 29, { deliveryState: 'first-message', firstMessage: { conversationName: 'c', status } })];
+    const ended = { ...alive, sessionAlive: false };
+    expect(phase(first('starting'), { row: ended })).toBe('working');
+    expect(phase(first('waiting'))).toBe('working');
+    expect(phase(first('missing'), { row: ended })).toBe('failed');
+    expect(phase(first('unsent'))).toBe('failed');
+  });
+
   it('puts a question before everything else', () => {
     expect(phase([said('A small game', 0)], { asks: true, sendFailed: true })).toBe('question');
   });
@@ -108,5 +118,13 @@ describe('turnChanged and workSteps', () => {
   it('lists the steps in plain words, without a command and without a path', () => {
     expect(workSteps(first!, first!.answer)).toEqual(['First the sky.', 'Looked at notes.txt', 'Did 2 steps', 'Wrote index.html', 'Did a step']);
     expect(workSteps(first!, null).at(-1)).toBe('Press Enter.');
+  });
+});
+
+describe('textToSendAgain', () => {
+  it('is the last message of the person with its files, without what a program put around it', () => {
+    expect(textToSendAgain([said('@/home/me/a.png\nA small game', 0), answer('So.', 1), said('a note', 2, { kind: 'system' })])).toBe('@/home/me/a.png\nA small game');
+    expect(textToSendAgain([said('<overdeck-memory-context>x</overdeck-memory-context>\nA small game', 0)])).toBe('A small game');
+    expect(textToSendAgain([])).toBeNull();
   });
 });
