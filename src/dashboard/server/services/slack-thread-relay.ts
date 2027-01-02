@@ -9,6 +9,7 @@ import type { DerivedIssueState } from '@overdeck/contracts';
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { isHostResting } from '../../../lib/network/outbound.js';
 import { approvalGate } from './approval-gate.js';
+import { ReactionRightMissing, type ReactionPort } from './chat-reactions.js';
 import { type ChatRoomPort, makeChatRooms } from './chat-rooms.js';
 import {
   CHAT_ASK_SETTLE_MS,
@@ -64,6 +65,23 @@ export function slackStatusPost(
     post: (text) => api.postLine(installationId, { channel, threadTs, text }),
     change: (ts, text) => api.updateLine(installationId, { channel, ts }, text),
     mayRetry: (error) => isSlackTransient(error) || gaveNoAnswer(error),
+  };
+}
+
+const SLACK_REACTIONS = { seen: 'eyes', started: 'thumbsup' } as const;
+
+/** How a message of a person gets 👀 and 👍 (PAN-8485). Its event id is `msg:<channel>:<ts>`. */
+export function slackReactionPort(api: Pick<SlackWebApi, 'react'>): ReactionPort {
+  return {
+    async react({ installationId, eventId }, step) {
+      const [, channel, ts] = eventId.split(':');
+      if (!channel || !ts) throw new Error('not the event id of a Slack message');
+      try {
+        await api.react(installationId, { channel, ts, name: SLACK_REACTIONS[step] });
+      } catch (error) {
+        throw error instanceof SlackApiError && error.code === 'missing_scope' ? new ReactionRightMissing() : error;
+      }
+    },
   };
 }
 

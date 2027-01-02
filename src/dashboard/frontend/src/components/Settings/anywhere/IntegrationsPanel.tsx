@@ -281,6 +281,7 @@ function DelegationLines({ data }: { data: IntegrationsResponse }) {
   const installs = data.installs ?? [];
   const chats = installs.filter((install) => install.provider === 'slack' || install.provider === 'google-chat');
   const showLinear = chats.length === 0 || installs.some((install) => install.provider === 'linear');
+  const withoutReactions = installs.filter((install) => install.provider === 'slack' && data.slackWithoutReactions?.includes(install.workspaceId));
   const runsHere = (provider: IntegrationInstallRow['provider']) => chats.some((install) => install.provider === provider && install.target.thisMachine);
   return (
     <>
@@ -296,6 +297,11 @@ function DelegationLines({ data }: { data: IntegrationsResponse }) {
           {data.delegation.slack
             ? 'Slack requests run on this machine.'
             : 'Slack requests are off on this machine: they are recorded and nothing runs. Install Slack again from this machine, or set integrations.slack.delegation: true in ~/.overdeck/config.yaml.'}
+        </p>
+      ) : null}
+      {withoutReactions.length > 0 ? (
+        <p data-testid="integrations-slack-reactions" className="text-xs text-muted-foreground px-4 pt-2 break-words">
+          To see 👀 and 👍 on your messages in {new Intl.ListFormat('en').format(withoutReactions.map((install) => install.workspaceName))}, press Install Slack again.
         </p>
       ) : null}
       {runsHere('google-chat') ? (

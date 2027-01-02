@@ -78,15 +78,17 @@ const GRANT = {
 const form = (sent: Sent | undefined): Record<string, string> => Object.fromEntries(new URLSearchParams(sent?.body ?? ''));
 
 describe('slack-api (PAN-6141 WI-4)', () => {
-  it('exports the authorize URL, the twelve scopes, the seven events and the four routes', () => {
+  it('exports the authorize URL, the thirteen scopes, the seven events and the four routes', () => {
     expect(SLACK_AUTHORIZE_URL).toBe('https://slack.com/oauth/v2/authorize');
-    expect(SLACK_BOT_SCOPES).toHaveLength(12);
+    expect(SLACK_BOT_SCOPES).toHaveLength(13);
     // PAN-7891: the pictures and files of a message. PAN-8250: the files of an answer that the owner allowed.
     expect(SLACK_BOT_SCOPES).toContain('files:read');
     expect(SLACK_BOT_SCOPES).toContain('files:write');
     expect(manifest.oauth_config.scopes.bot).toContain('files:write');
     expect(SLACK_BOT_SCOPES).not.toContain('chat:write.public');
-    expect(SLACK_BOT_SCOPES).not.toContain('reactions:write');
+    // PAN-8485: 👀 and 👍 on a person's message.
+    expect(SLACK_BOT_SCOPES).toContain('reactions:write');
+    expect(manifest.oauth_config.scopes.bot).toEqual([...SLACK_BOT_SCOPES]);
     expect(SLACK_BOT_EVENTS).toHaveLength(7);
     expect(Object.values(SLACK_PATHS)).toEqual(['/i/slack/install', '/i/slack/callback', '/i/slack/events', '/i/slack/interactivity']);
   });

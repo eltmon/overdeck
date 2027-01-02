@@ -39,6 +39,9 @@ const { setDirectoryClient } = await import('../../services/directory-client.js'
 const { setIntegrationTokens } = await import('../../services/integration-tokens.js');
 const { IntegrationInstalls, setIntegrationInstalls } = await import('../../services/integration-installs.js');
 const { resetJiraSignInAvailabilityForTests } = await import('../../services/jira-sign-in-availability.js');
+const { chatReactions } = await import('../../services/chat-reactions.js');
+const { slackReactionPort } = await import('../../services/slack-thread-relay.js');
+const { SlackApiError } = await import('../../services/slack-web-api.js');
 const { anywhereIntegrationsRouteLayer } = await import('../anywhere-integrations.js');
 
 type DirectoryClientType = import('../../services/directory-client.js').DirectoryClient;
@@ -169,6 +172,29 @@ afterEach(async () => {
   _resetInternalTokenCacheForTests();
   await rm(CONFIG, { force: true });
   clearConfigCache();
+});
+
+describe('slackWithoutReactions (PAN-8485)', () => {
+  it('names a workspace whose connection lacks the right, until it is connected again', async () => {
+    const unregister = chatReactions.register('slack', slackReactionPort({ react: () => Promise.reject(new SlackApiError('missing_scope', 'no')) }));
+    const message = async (eventId: string): Promise<void> => {
+      chatReactions.seen({ provider: 'slack', installationId: 'T0123ABCD', eventId });
+      await chatReactions.idle();
+    };
+    const listed = async (): Promise<unknown> => (await call('GET', '/api/anywhere/integrations')).json.slackWithoutReactions;
+    try {
+      seed(slackInstall(), slackInstall({ workspaceId: 'T2' }));
+      expect(await listed()).toEqual([]);
+      await message('msg:C1:1.2');
+      expect(await listed()).toEqual(['T0123ABCD']);
+      seed(slackInstall({ installedAt: Date.now() + 1 }));
+      expect(await listed()).toEqual([]);
+      await message('msg:C1:1.3');
+      expect(await listed()).toEqual([]);
+    } finally {
+      unregister();
+    }
+  });
 });
 
 describe('POST /api/anywhere/integrations/install for Slack (PAN-6603 WI-1)', () => {
