@@ -157,6 +157,8 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
   const editing = typeof draft.text === 'string';
   const cannotSend = locked || loadingFiles || (editing && draft.text?.trim() === '');
   const declining = typeof draft.decline === 'string';
+  // Their door posts nothing (D-10 of PAN-7886), so an answer would reach nobody (PAN-8543).
+  const toldNothing = entry.service === 'machine' || entry.service === 'app';
   const edited = editing && draft.text !== entry.text;
   // The writer changed the message while the owner edited the text before it.
   const changedMeanwhile = editing && draft.editedFrom !== entry.revision;
@@ -324,19 +326,23 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
             onDecline(entry, draft.decline ?? '');
           }}
         >
-          <input
-            aria-label={`Answer to ${writer} (optional)`}
-            placeholder={`Answer to ${writer} (optional)`}
-            value={draft.decline ?? ''}
-            maxLength={TO_APPROVE_REASON_MAX}
-            disabled={locked}
-            autoFocus
-            onChange={(event) => change(entry.id, { decline: event.target.value })}
-            onKeyDown={keepKeys}
-            className={cn(FIELD, 'max-sm:min-h-touch')}
-          />
+          {toldNothing ? (
+            <p className="break-words text-xs text-foreground">{writer} is told nothing. It read only that this waits for you.</p>
+          ) : (
+            <input
+              aria-label={`Answer to ${writer} (optional)`}
+              placeholder={`Answer to ${writer} (optional)`}
+              value={draft.decline ?? ''}
+              maxLength={TO_APPROVE_REASON_MAX}
+              disabled={locked}
+              autoFocus
+              onChange={(event) => change(entry.id, { decline: event.target.value })}
+              onKeyDown={keepKeys}
+              className={cn(FIELD, 'max-sm:min-h-touch')}
+            />
+          )}
           <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={locked} className="inline-flex h-7 items-center rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50">Decline the message</button>
+            <button type="submit" disabled={locked} autoFocus={toldNothing} className="inline-flex h-7 items-center rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50">Decline the message</button>
             <RowButton variant="quiet" disabled={locked} onClick={() => change(entry.id, { decline: null })}>Cancel</RowButton>
           </div>
         </form>

@@ -56,7 +56,7 @@ A card shows who wrote, in which service and place, when, the whole text, the qu
 
 - **Approve** sends the message on, exactly as you read it.
 - **Edit** changes the text first. The model gets your text. The writer does not hear that it was changed.
-- **Decline** sends nothing on. You can add an answer to the writer.
+- **Decline** sends nothing on. You can add an answer to the writer. A linked machine or a connected app is the exception: there is no answer field, because [the other side is told nothing](#what-the-writer-reads).
 - **Approve selected** sends several messages, oldest first. If one cannot be sent, it stays with the reason, and the others still go.
 - **Wait for me** is there while a message counts down. It stops [the countdown](#approve-automatically-after-a-countdown) of this message, and you decide later. **Edit** and **Decline** stop it too, before their field opens.
 
@@ -180,7 +180,7 @@ A start that names another computer, an external agent, files or a wanted capabi
 
 - **A shared session:** a line under the prompt box of the guest for each prompt that waits and for the last one that ended, also after they connect again.
 - **A team member:** a list **Your messages** on `/team`, with what waits and the last five that ended.
-- **A machine or an app of somebody else:** the answer to its request, which says that the request waits for you. Overdeck tells it nothing later.
+- **A machine or an app of somebody else:** the answer to its request, which says that the request waits for you. Overdeck tells it nothing later, also not that you declined.
 
 In a chat or tracker, the writer reads "Your message waits for Ed's approval. No model has read it." When you approve, or a countdown ends, Overdeck posts nothing about that. What becomes of the line depends on the service:
 
