@@ -28,7 +28,8 @@
         "channels:read",
         "groups:read",
         "files:read",
-        "files:write"
+        "files:write",
+        "reactions:write"
       ]
     }
   },

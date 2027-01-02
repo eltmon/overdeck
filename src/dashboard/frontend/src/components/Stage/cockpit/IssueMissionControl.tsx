@@ -127,7 +127,6 @@ export function IssueMissionControl({ issueId, title, projectName, launcher, age
           titleStatus={record.status}
           agents={issueAgents}
           trackerStatus={record.issue?.status}
-          heading="h1"
           leading={(
             <span data-testid="header-breadcrumb" className="hidden shrink-0 items-center gap-[6px] whitespace-nowrap text-[12px] text-muted-foreground @[900px]:inline-flex">
               {projectName ? <>{projectName} / </> : null}Issues /

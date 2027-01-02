@@ -14,6 +14,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 
 import { eventually } from '../../../../../../tests/helpers/eventually.js';
 import type { DashboardCredential } from '../../../routes/dashboard-auth.js';
+import type { ReactionPort } from '../../chat-reactions.js';
 import type { LarkRegion } from '../localchat-lark-api.js';
 import type { LarkFrame } from '../localchat-lark-socket.js';
 
@@ -51,6 +52,7 @@ const { larkMarkdown, safeLarkText } = await import('../localchat-lark-text.js')
 const { forgetMessengerAccount, MessengerThreadStore } = await import('../messengers-door.js');
 const { makeApprovalGate } = await import('../../approval-gate.js');
 const { ChatFiles } = await import('../../chat-files.js');
+const { ChatStatusLines } = await import('../../chat-status-line.js');
 const { redactSensitiveText } = await import('../../../../../lib/secret-redaction.js');
 
 const [HERE, THERE] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
@@ -148,6 +150,7 @@ const service: typeof fetch = async (input, init) => {
   if (path === '/im/v1/images') return ok({ image_key: 'img_sent' });
   if (path === '/im/v1/files') return ok({ file_key: 'file_sent' });
   const message = /^\/im\/v1\/messages\/(\w+)$/.exec(path)?.[1];
+  if (message && init?.method === 'DELETE') return ok({});
   if (message) {
     const { text, writer } = said.get(message)!;
     return ok({ items: [{ msg_type: 'text', body: { content: JSON.stringify({ text }) }, sender: { sender_type: 'user', id: writer } }] });
@@ -161,6 +164,7 @@ const wordsOf = ({ body }: Call): string => (JSON.parse(body['content'] as strin
 // ---- Overdeck ----
 
 let logs: string[];
+const reactionPorts = new Map<string, ReactionPort>();
 let stopped: string[];
 let self: string;
 let messengers: Record<LarkRegion, ReturnType<typeof larkManagedBotLocalchat>>;
@@ -173,8 +177,9 @@ const routes = threadManagedBotRoutes(admission, { ...defaultManagedBotChatsDeps
 /** As after a start of the server: nothing but the files and the database is left from before. */
 function makeMessengers(): void {
   gate = makeApprovalGate({ showFirst: () => true, saveShowFirst: async () => undefined, now: () => now, newId: () => `m-${++counter}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), people: { members: async () => null, isOutside: async () => false }, log: (line) => { logs.push(line); } });
+  const status = new ChatStatusLines({ now: () => now });
   const make = (region: LarkRegion): ReturnType<typeof larkManagedBotLocalchat> => larkManagedBotLocalchat(region, {
-    api: { ...createLarkApi(region, service, () => now), isResting: () => false }, gate, store: new MessengerThreadStore(region), files: new ChatFiles(), routes: () => routes, noteEvent: async () => undefined, now: () => now, selfId: async () => self,
+    api: { ...createLarkApi(region, service, () => now), isResting: () => false }, gate, status, store: new MessengerThreadStore(region), files: new ChatFiles(), routes: () => routes, reactions: { register: (provider, port) => { reactionPorts.set(provider, port); return () => undefined; }, seen: () => undefined, startsWhen: () => undefined }, noteEvent: async () => undefined, now: () => now, selfId: async () => self,
     log: (line) => { logs.push(line); }, connect: (url) => { world[region].sockets.push(new FakeSocket(region, url)); return socket(region); },
   });
   messengers = { feishu: make('feishu'), lark: make('lark') };
@@ -258,9 +263,9 @@ async function ready(...regions: LarkRegion[]): Promise<void> {
   calls = [];
 }
 /** Bob may write too, and asks @docs. */
-async function addBob(): Promise<void> {
-  await link('feishu', BOB, 'person');
-  expect((await routeTo('feishu', DOCS, { requesters: [{ id: BOB, label: 'Bob' }] })).status).toBe(201);
+async function addBob(region: LarkRegion = 'feishu'): Promise<void> {
+  await link(region, BOB, 'person');
+  expect((await routeTo(region, DOCS, { requesters: [{ id: BOB, label: 'Bob' }] })).status).toBe(201);
 }
 const at = '@_user_1';
 const waiting = async (): Promise<readonly { id: string; revision: number; text: string }[]> => (await gate.feed()).entries as never;
@@ -302,6 +307,7 @@ describe('lark.ac1', () => {
     expect([one!.text.includes('from Feishu'), other!.text.includes('from Lark')]).toEqual([true, true]);
     expect(one!.chat).not.toBe(other!.chat);
     expect([one!.who, other!.who]).toEqual([`feishu/${APP.feishu}/${ADA}`, `lark/${APP.lark}/${ADA}`]);
+    for (const region of REGIONS) expect(await routeRoomOf(region)!.send({ installationId: APP[region], roomKey: `${APP[region]}|group|${GROUP}|mom_first` }, { id: 'mbrd_1', mark: 'm', title: '**Ops**', body: 'Done.' })).toBe('posted');
     expect(posts('feishu').every(({ path }) => path === '/im/v1/messages/om_same/reply')).toBe(true);
     expect([posts('feishu').length, posts('lark').length]).toEqual([1, 1]);
   });
@@ -503,6 +509,7 @@ describe('messages', () => {
   it('goes on in the same chat when somebody replies to the answer of the bot', async () => {
     await ready('feishu');
     await arrive('feishu', message('feishu', ADA, `${at} @ops look at the logs`, { chat: GROUP, id: 'om_question' }));
+    expect(await routeRoomOf('feishu')!.send({ installationId: APP.feishu, roomKey: `${APP.feishu}|group|${GROUP}|mom_question` }, { id: 'mbrd_1', mark: 'm', title: '**Ops**', body: 'Done.' })).toBe('posted');
     const answer = `om_sent_${counter}`;
     await arrive('feishu', message('feishu', ADA, 'and the other one', { chat: GROUP, root: 'om_question', parent: answer }));
     const all = turns();
@@ -667,5 +674,95 @@ describe('the connection', () => {
   it('ends when another process receives', async () => {
     const { over } = open({ onBeat: () => false });
     expect(await over).toBe('ended');
+  });
+});
+
+describe('the reactions on a message (PAN-8485)', () => {
+  it.each(REGIONS)('are a glance and a thumb in %s, and a refusal posts nothing', async (region) => {
+    await ready(region);
+    const target = { ...refOf(region), eventId: 'msg:om_asked', place: GROUP };
+    const isReaction = /\/reactions$/;
+    answers.push(...[1, 2].map(() => ({ path: isReaction, answer: () => Response.json({ code: 0, data: {} }) })));
+    await reactionPorts.get(region)!.react(target, 'seen');
+    await reactionPorts.get(region)!.react(target, 'started');
+    expect(calls.filter(({ path }) => isReaction.test(path)).map(({ method, path, body }) => [method, path, body])).toEqual(['GLANCE', 'THUMBSUP'].map((emoji_type) => ['POST', '/im/v1/messages/om_asked/reactions', { reaction_type: { emoji_type } }]));
+    answers.push({ path: isReaction, answer: () => Response.json({ code: 231_003 }, { status: 400 }) });
+    await expect(reactionPorts.get(region)!.react(target, 'seen')).rejects.toMatchObject({ code: 'refused' });
+    expect(posts(region)).toEqual([]);
+  });
+});
+
+describe.each(REGIONS)('the normal course in %s (PAN-8484)', (region) => {
+  const WAITS = expect.stringContaining("waits for Ada's approval") as string;
+  const answer = { id: 'mbrd_1', mark: 'm', title: '**Docs**', body: 'Done.' };
+  const first = async () => (await gate.feed()).entries[0]!;
+  async function approve(): Promise<void> {
+    const { id, revision } = await first();
+    expect((await gate.approve(OWNER, id, { revision })).status).toBe(200);
+    await gate.idle();
+  }
+  /** The operator lets everything of this person through by itself from now on. */
+  async function switchOn(): Promise<void> {
+    await gate.tick();
+    expect((await gate.switchOn(OWNER, (await first()).id, { seconds: 30 })).status).toBe(200);
+  }
+  const BOBS = 'oc_direct_0002';
+  const toBob = { installationId: APP[region], roomKey: `${APP[region]}|dm|${BOBS}|` };
+  const words = (): string[] => posts(region).map(wordsOf);
+  const deletes = (): string[] => calls.filter(({ method }) => method === 'DELETE').map(({ path }) => path);
+
+  /** Seconds go by at the gate. One jump would count as sleep. */
+  async function pass(seconds: number): Promise<void> {
+    for (let second = 0; second < seconds; second += 1) {
+      now += 1_000;
+      await gate.tick();
+    }
+    await gate.idle();
+    await messengers[region].door.idle();
+  }
+
+  /** Bob asked, and the line that it waits has the id `om_line`. */
+  async function bobAsked(): Promise<void> {
+    await ready(region);
+    await addBob(region);
+    calls = [];
+    answers = [{ path: /\/im\/v1\/messages$/, answer: () => Response.json({ code: 0, data: { message_id: 'om_line' } }) }];
+    await arrive(region, message(region, BOB, '@docs write it down', { chat: BOBS }));
+    await gate.idle();
+    expect(words()).toEqual([WAITS]);
+  }
+
+  it('deletes the line of a message that is approved, and says nothing but the answer', async () => {
+    await bobAsked();
+    await approve();
+    await messengers[region].door.idle();
+    expect(turns()).toHaveLength(1);
+    expect(deletes()).toEqual(['/im/v1/messages/om_line']);
+    expect(await routeRoomOf(region)!.send(toBob, answer)).toBe('posted');
+    expect(words()).toEqual([WAITS, expect.stringContaining('Done.')]);
+  });
+
+  it('a message with a countdown gets nothing but the answer', async () => {
+    await bobAsked();
+    await switchOn();
+    await pass(30);
+    expect([turns().length, deletes().length]).toEqual([1, 1]);
+    calls = [];
+    await arrive(region, message(region, BOB, '@docs and the rest', { chat: BOBS }));
+    await pass(30);
+    expect(turns()).toHaveLength(2);
+    expect(await routeRoomOf(region)!.send(toBob, answer)).toBe('posted');
+    expect([words(), deletes()]).toEqual([[expect.stringContaining('Done.')], []]);
+  });
+
+  it('leaves the line when the company allows no delete any more', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    await bobAsked();
+    answers = [{ path: /\/om_line$/, answer: () => Response.json({ code: 230026, msg: 'no permission to recall' }, { status: 400 }) }];
+    await approve();
+    await messengers[region].door.idle();
+    expect([turns().length, deletes().length]).toEqual([1, 1]);
+    expect(await routeRoomOf(region)!.send(toBob, answer)).toBe('posted');
+    expect(words()).toEqual([WAITS, expect.stringContaining('Done.')]);
   });
 });

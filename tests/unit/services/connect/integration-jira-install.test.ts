@@ -132,20 +132,22 @@ describe('JiraInstallHost install and uninstall (PAN-6924 WI-3)', () => {
   });
 
   it('keeps no name, account id or account id hash in any table', async () => {
+    // The space is outside base64, so the random token ciphertext in the rows cannot spell the name (PAN-8495).
+    const DISPLAY_NAME = 'Ada Lovelace';
     const t = setup();
     const noPerson = async (): Promise<void> => {
       const hash = await sha256Hex(PERSON);
       for (const { name } of t.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>) {
         const text = JSON.stringify(t.db.prepare(`SELECT * FROM ${name}`).all());
-        expect(text, name).not.toMatch(/Ada/);
+        expect(text, name).not.toContain(DISPLAY_NAME);
         expect(text, name).not.toContain(PERSON);
         expect(text, name).not.toContain(hash);
       }
     };
-    expect((await post(t, INSTALL_PATHS.install, grant({ accountId: PERSON, displayName: 'Ada' }))).status).toBe(200);
+    expect((await post(t, INSTALL_PATHS.install, grant({ accountId: PERSON, displayName: DISPLAY_NAME }))).status).toBe(200);
     await noPerson();
     expect((await post(t, INSTALL_PATHS.install, grant({
-      accountId: PERSON, displayName: 'Ada', accessToken: 'access-token-2', refreshToken: 'refresh-token-2',
+      accountId: PERSON, displayName: DISPLAY_NAME, accessToken: 'access-token-2', refreshToken: 'refresh-token-2',
     }))).status).toBe(200);
     await noPerson();
     t.atlassian.push(pair(2));

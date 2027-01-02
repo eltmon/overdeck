@@ -114,7 +114,7 @@ export function googleChatApi() {
     const path = url.host === 'chat.googleapis.com' ? url.pathname.replace(/^\/(?:v1\/)?/, '') : url.host;
     requests.push(`${method} ${path}`);
     if (input === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: CHAT_TOKEN, expires_in: 3600 });
-    const chat = /^(?:spaces\/([\w-]+)\/(messages|members)(?:\/(client-[0-9a-f]{32}))?|spaces:findDirectMessage|media\/.+)$/.exec(path);
+    const chat = /^(?:spaces\/([\w-]+)\/(messages|members)(?:\/(client-[0-9a-f]{32}|[\w.]+\/reactions))?|spaces:findDirectMessage|media\/.+)$/.exec(path);
     if (chat === null || new Headers(init.headers).get('authorization') !== `Bearer ${CHAT_TOKEN}`) {
       unexpected.push(`${method} ${input}`);
       throw new Error(`unexpected request to ${input}`);
@@ -126,12 +126,17 @@ export function googleChatApi() {
     const body = init.body === undefined ? {} : (JSON.parse(String(init.body)) as Json);
     if (kind === undefined) return Response.json({ name: `spaces/DM-${url.searchParams.get('name')?.slice('users/'.length)}` });
     if (kind === 'members') return Response.json({ memberships: [{ state: 'JOINED', member: person(BO) }], nextPageToken: 'more' });
-    if (method === 'PATCH') {
-      const message = [...messages.values()].find((m) => m.id === id && m.space === space);
-      if (message === undefined) return Response.json({ error: { code: 404, status: 'NOT_FOUND' } }, { status: 404 });
+    if (method === 'PATCH' || method === 'DELETE') {
+      const [key, message] = [...messages].find(([, m]) => m.id === id && m.space === space) ?? [];
+      if (key === undefined || message === undefined) return Response.json({ error: { code: 404, status: 'NOT_FOUND' } }, { status: 404 });
+      if (method === 'DELETE') {
+        messages.delete(key);
+        return Response.json({});
+      }
       Object.assign(message.body, body);
       return Response.json({ name: `spaces/${space}/messages/${id}` });
     }
+    if (id?.endsWith('/reactions')) return Response.json({});
     const requestId = url.searchParams.get('requestId') ?? '';
     const message = messages.get(requestId) ?? { id: url.searchParams.get('messageId') ?? '', space, body };
     messages.set(requestId, message);

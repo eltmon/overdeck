@@ -7,8 +7,8 @@
  * wraps. Under it the title, on its own row, at most two lines, with the full
  * title in its `title` attribute. The pipeline steps and the chips are the
  * strip in `IssueDetail`; the status sentence and the one next step are
- * `IssueTopBand` under it (PAN-8026). The drawer renders the title as an h2;
- * the Stage tab renders it as the page's subject (h1).
+ * `IssueTopBand` under it (PAN-8026). The title is an h2: the page below the
+ * drawer, or the deck around the Stage tab, has the h1 (PAN-8432).
  */
 import type { ReactNode } from 'react';
 
@@ -25,8 +25,6 @@ export interface IssueTitleRowProps {
   titleStatus: IssueRecordStatus;
   agents: readonly SessionAgent[];
   trackerStatus?: string | null;
-  /** The drawer is a dialog section (h2); the Stage tab is the page's subject (h1). */
-  heading?: 'h1' | 'h2';
   /** Before the id: the Stage breadcrumb. */
   leading?: ReactNode;
   /** The Actions menu. */
@@ -45,7 +43,7 @@ function WorkspaceTitle({ issueId, status }: { issueId: string; status: IssueRec
   return <IssueHeaderTitle issueId={issueId} title={title} status={status} />;
 }
 
-export function IssueTitleRow({ issueId, title, titleStatus, agents, trackerStatus, heading: Heading = 'h2', leading, actions, trailing, close, notice }: IssueTitleRowProps) {
+export function IssueTitleRow({ issueId, title, titleStatus, agents, trackerStatus, leading, actions, trailing, close, notice }: IssueTitleRowProps) {
   return (
     <div data-component="issue-title-row" className="@container pl-[20px] pr-[16px] pt-[8px]">
       <div data-row="meta" className="flex items-start gap-x-[10px]">
@@ -61,11 +59,11 @@ export function IssueTitleRow({ issueId, title, titleStatus, agents, trackerStat
         {close && <div className="flex h-[30px] shrink-0 items-center">{close}</div>}
       </div>
       {/* Margins, not padding: line-clamp with bottom padding shows a clipped third line. */}
-      <Heading title={title ?? undefined} className="mb-[6px] mt-[4px] line-clamp-2 break-words font-display text-[15px] font-semibold leading-[1.3] tracking-[-0.012em] text-foreground">
+      <h2 title={title ?? undefined} className="mb-[6px] mt-[4px] line-clamp-2 break-words font-display text-[15px] font-semibold leading-[1.3] tracking-[-0.012em] text-foreground">
         {!title && (titleStatus === 'not-found' || titleStatus === 'unavailable')
           ? <WorkspaceTitle issueId={issueId} status={titleStatus} />
           : <IssueHeaderTitle issueId={issueId} title={title} status={titleStatus} />}
-      </Heading>
+      </h2>
       {notice}
     </div>
   );

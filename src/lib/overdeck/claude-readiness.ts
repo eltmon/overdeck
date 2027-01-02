@@ -7,6 +7,7 @@ import { readAgentPaneText } from '../terminal-backends/agent-pane-io.js';
 import { hostTerminalBackendName } from '../terminal-backends/select.js';
 import { exactPaneTarget, tmuxExecAsync } from '../tmux.js';
 import { paneTreeHasHarnessProcess, readProcessTable } from '../tmux-process-tree.js';
+import { withoutSecrets } from './start-failure.js';
 
 /**
  * The head of the launcher's "session ended" line. The full marker is 84
@@ -39,7 +40,7 @@ function harnessEarlyExitError(paneText: string, sessionGone = false): Error {
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
-  const tail = lines.slice(-5).join(' | ').slice(-500);
+  const tail = withoutSecrets(lines.slice(-5).join(' | ')).slice(-500); // in this order: half a token looks like none
   // Neutral wording: the launcher can exit before Claude Code ever starts (an
   // unreadable launch-context file), and then the session is gone too.
   const what = sessionGone
@@ -183,7 +184,7 @@ function resumeExitError(paneText: string): ClaudeResumeExitError {
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
-  const tail = lines.slice(-5).join(' | ').slice(-500);
+  const tail = withoutSecrets(lines.slice(-5).join(' | ')).slice(-500); // in this order: half a token looks like none
   return new ClaudeResumeExitError(
     tail
       ? `Claude Code exited while the conversation was resuming, so the resume failed. Last output: ${tail}`

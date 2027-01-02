@@ -21,13 +21,9 @@
  *    off, or that ended with the notice of a usage limit, has no answer. The answer is
  *    written before it is posted, so what the operator says later cannot change it (`chat-tie-answer.ts`).
  *    A message that its idle conversation does not show after 5 minutes is lost, as in rule 3.
- *    After 30 seconds without an end, the thread of the owner's own message hears that the conversation
- *    still works on it (PAN-8000); the thread of an approved message hears it after 30 minutes. Before those
- *    30 minutes an end that one pass has seen holds the line back, because the answer comes with the next
- *    pass. After them it does not, because a usage limit leaves that mark.
- *    "Waits for its operator" and "still working" are states of the question's one status line, which the
- *    approval gate may have begun (`chat-status-line.ts`, PAN-8249). When the operator has answered, the line
- *    says "still working" at once. Every other line is a post of its own.
+ *    A conversation that works says nothing, however long it takes (PAN-8484). "Waits for its operator" is the
+ *    question's one status line (`chat-status-line.ts`, PAN-8249). It is deleted as soon as the conversation goes
+ *    on, before the answer is posted. Every other line is a post of its own.
  *    The answer to an approved message is offered to the approval gate first (PAN-7881). When the owner
  *    wants to see it before anybody else, the gate keeps it and posts it later.
  *    The end of a message that opened its thread (`asked`) is posted in the place itself, below a line that
@@ -37,7 +33,8 @@
  *    An answer whose conversation named files (PAN-8250) waits for the owner too, whoever asked, and the gate posts
  *    the files with it. Every other end of the message deletes them.
  *    When something else spoke in the turn, nobody can say whose answer it is, so it is never posted by itself: the
- *    gate keeps it for the owner, and the message ends with a line that says so.
+ *    gate keeps it for an owner who wants to see it first, and shows in the thread that it waits. Else the
+ *    conversation is asked to send it by itself (PAN-8465).
  *    An answer in a Google Chat space ends with how to answer (PAN-8019): until every other person who may write
  *    there has mentioned Overdeck once, or three answers said it. A line that is no answer never carries it.
  * 5. A post that fails for now is tried 20 times. A provider that is not reached counts as no failure. A status
@@ -66,7 +63,8 @@ import { leftOutLine, type ChatName } from './chat-request.js';
 import type { TieAnswer } from './chat-tie-answer.js';
 import { defaultTieDoors, type TieConversation, type TieDoors } from './chat-tie-doors.js';
 import { lookCommand } from './chat-tie-look.js';
-import { chatStatusLines, type ChatStatusLines, type ChatStatusPost } from './chat-status-line.js';
+import { type ChatReactions, chatReactions } from './chat-reactions.js';
+import { chatStatusLines, type ChatQuestion, type ChatStatusLines, type ChatStatusPost } from './chat-status-line.js';
 import { questionLine, tiedMessage, tieText, type TieLine, mixedNotice } from './chat-tie-text.js';
 import { ChatTies, ChatTieStore, answerFileKey, fileKeyOf, type ChatTie, type ChatTieProvider, type EndedTie, type TiedMessage } from './chat-ties.js';
 import type { ChatRelayPost } from './chat-thread-relay.js';
@@ -76,9 +74,6 @@ export const TIE_TICK_MS = 5_000;
 export const TIE_MAX_ATTEMPTS = 20;
 /** How long a delivery of unknown result may take to show in the transcript. */
 export const TIE_CONFIRM_MS = 5 * 60_000;
-/** When the owner's own message has no answer yet, its thread hears that the conversation works on it. */
-export const TIE_FIRST_SIGN_MS = 30_000;
-export const TIE_STILL_WORKING_MS = 30 * 60_000;
 export const TIE_GIVE_UP_MS = 24 * 3_600_000;
 /** How many passes in a row must see a turn that is over. */
 const QUIET_PASSES = 2;
@@ -94,7 +89,7 @@ export interface ChatTieTarget {
 export interface ChatTiePort {
   readonly name: ChatName;
   post(to: ChatTieTarget, post: ChatRelayPost): Promise<void>;
-  /** How the status line of a question is posted and changed (PAN-8249). */
+  /** How the status line of a question is posted and deleted (PAN-8249). */
   statusPost(to: ChatTieTarget & { readonly eventId: string }): ChatStatusPost;
   /** Loads one file of a message. Absent: the provider names no files. */
   loadFile?(at: Pick<ChatTieTarget, 'installationId' | 'place'>, ref: ChatFileRef): ReturnType<ChatFileLoader>;
@@ -118,7 +113,9 @@ export interface ChatTieRunnerDeps {
   readonly fileDoors: Pick<ChatFileDoors, 'toConversation'>;
   readonly answerFiles: AnswerFiles;
   /** The one status line of a question; the approval gate writes to the same one. */
-  readonly status: Pick<ChatStatusLines, 'show' | 'shown'>;
+  readonly status: Pick<ChatStatusLines, 'show' | 'shown' | 'clear'>;
+  /** 👍 on the message in its place, when the conversation has read it (PAN-8485). */
+  readonly reactions: Pick<ChatReactions, 'startsWhen'>;
   now(): number;
   log(line: string): void;
   /** Keeps the answer to a message that the owner approved with "Show me the answer first". False: post it. */
@@ -150,9 +147,9 @@ interface Job {
 
 /**
  * What one pass knows of a turn. `last`: it is over, and so is the session. `cut`: it ended without being
- * finished, so what it wrote is no answer.
+ * finished, so what it wrote is no answer. `unread`: this pass could not look.
  */
-type Turn = 'over' | 'last' | 'cut' | 'open' | 'pending';
+type Turn = 'over' | 'last' | 'cut' | 'open' | 'pending' | 'unread';
 
 /** What the thread hears about the files of the message; null when all of them went along. */
 function leftLineOf({ files, left, fileRefs }: TiedMessage): string | null {
@@ -483,6 +480,8 @@ export class ChatTieRunner {
     const sent = await this.deps.ties.change(message, { state: 'sent', text: '', ...(message.left === undefined || left === undefined ? {} : { left }) });
     if (sent === null) return;
     this.log(sent, 'sent');
+    const { provider, installationId } = tie;
+    this.deps.reactions.startsWhen({ provider, installationId, eventId: sent.eventId }, { kind: 'message', to: 'conversation', name: sent.conversation!, marker: sent.id });
     await this.notes({ tie, message: sent });
   }
 
@@ -523,6 +522,7 @@ export class ChatTieRunner {
     // Looks for the marker a second time.
     if (age >= TIE_CONFIRM_MS && this.unseen.delete(message.id)) this.quiet.delete(message.id);
     const turn = await this.turnOf(message);
+    if (turn !== 'pending' && turn !== 'unread') await this.clearOperator(job);
     if (turn === 'cut') {
       await this.close(job, 'interrupted');
       return false;
@@ -536,8 +536,7 @@ export class ChatTieRunner {
       await this.close(job, 'gaveUp');
       return false;
     }
-    if (turn === 'pending') await this.show(job, 'needsOperator');
-    else if (age >= TIE_STILL_WORKING_MS || (!this.quiet.has(message.id) && ((message.entryId === undefined && age >= TIE_FIRST_SIGN_MS) || (await this.saysOperator(job))))) await this.show(job, 'stillWorking');
+    if (turn === 'pending') await this.showOperator(job);
     return true;
   }
 
@@ -572,7 +571,7 @@ export class ChatTieRunner {
       return alive ? 'over' : 'last';
     } catch {
       this.quiet.delete(id);
-      return 'open';
+      return 'unread';
     }
   }
 
@@ -586,8 +585,11 @@ export class ChatTieRunner {
       }
       case 'mixed':
         // Kept or noted first: after a restart in between, the gate knows it by the message's id and keeps it once.
-        if (this.deps.looksFirst(job.message.entryId)) await this.close(job, (await this.holdMixed(job, answer.text)) ? 'mixedHeld' : 'mixed');
-        else await this.close(job, (await this.askToSend(job)) ? 'mixedAsked' : 'mixed');
+        if (!this.deps.looksFirst(job.message.entryId)) await this.close(job, (await this.askToSend(job)) ? 'mixedAsked' : 'mixed');
+        else if (await this.holdMixed(job, answer.text)) {
+          await this.deps.ties.remove(job.message.id);
+          this.log(job.message, 'answer_waits');
+        } else await this.close(job, 'mixed');
         return true;
       case 'interrupted':
         await this.close(job, 'interrupted');
@@ -624,6 +626,8 @@ export class ChatTieRunner {
     if (answer === undefined) return false;
     const hint = await this.hintFor(port, tie.id);
     const raw = this.endText(port, message, withNotAttached(answer, files?.left ?? []));
+    // The gate posts that the answer waits, and the first line of a tie stands above it.
+    await this.introduce({ message, tie });
     const isHeld = this.keep({ message, tie }, port.safeAnswer(raw) + hint, { mixed: true, ...factsToKeep(tie, message, files, raw) });
     if (isHeld && hint !== '') await this.deps.ties.hinted(tie.id);
     return isHeld;
@@ -649,8 +653,7 @@ export class ChatTieRunner {
   /** The message ends with this line and holds up nothing any more. */
   private async close({ tie, message }: Job, line: TieLine, more: { readonly left?: readonly LeftChatFile[] } = {}): Promise<false> {
     this.log(message, line.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`));
-    // The gate has the files of an answer that it keeps.
-    if (line !== 'mixedHeld') await this.deps.answerFiles.drop(tie, message);
+    await this.deps.answerFiles.drop(tie, message);
     const closed = await this.deps.ties.change(message, { state: 'answered', text: '', closing: line, ...more });
     if (closed !== null) await this.finish({ tie, message: closed });
     return false;
@@ -707,26 +710,33 @@ export class ChatTieRunner {
     return true;
   }
 
-  /** Shows a status of the question in its one line. The same one again does nothing. */
-  private async show(job: Job, status: 'needsOperator' | 'stillWorking'): Promise<void> {
-    const { tie, message } = job;
-    const port = this.ports.get(tie.provider);
-    const current = (await this.deps.ties.messages()).find((other) => other.message.id === message.id)?.message;
-    if (port === undefined || current === undefined || current.told.includes('needsOperator') || current.told.includes('stillWorking')) return;
+  /** Says in the question's status line that the conversation waits for its operator. Once more does nothing. */
+  private async showOperator(job: Job): Promise<void> {
+    const status = 'needsOperator';
+    const current = (await this.deps.ties.messages()).find(({ message }) => message.id === job.message.id)?.message;
+    if (current === undefined || current.told.includes(status) || current.told.includes('stillWorking')) return;
     if (!(await this.introduce(job))) return;
-    const { provider, installationId, place } = tie;
-    const { id: messageId, eventId, thread } = message;
-    const shown = await this.attempt(job, status, () =>
-      withNetworkLane('pulse', () =>
-        this.deps.status.show({ provider, installationId, eventId }, status, tieText(status, port.name.place), port.statusPost({ installationId, place, thread, messageId, eventId })),
-      ),
+    const shown = await this.attempt(job, status, (port) =>
+      withNetworkLane('pulse', () => this.deps.status.show(this.questionOf(job), status, tieText(status, port.name.place), this.statusPost(port, job))),
     );
     // Else every pass would try it again.
     if (shown === 'refused') await this.deps.ties.change(current, { told: [...current.told, status] });
   }
 
-  private async saysOperator({ tie: { provider, installationId }, message: { eventId } }: Job): Promise<boolean> {
-    return (await this.deps.status.shown({ provider, installationId, eventId })) === 'needsOperator';
+  /** The conversation goes on, so nobody has to act any more. */
+  private async clearOperator(job: Job): Promise<void> {
+    const port = this.ports.get(job.tie.provider);
+    if (port === undefined || this.enabled.get(job.tie.provider) !== true || port.resting()) return;
+    if ((await this.deps.status.shown(this.questionOf(job))) !== 'needsOperator') return;
+    await withNetworkLane('pulse', () => this.deps.status.clear(this.questionOf(job), 'needsOperator', this.statusPost(port, job)));
+  }
+
+  private questionOf({ tie: { provider, installationId }, message: { eventId } }: Job): ChatQuestion {
+    return { provider, installationId, eventId };
+  }
+
+  private statusPost(port: ChatTiePort, { tie: { installationId, place }, message: { id: messageId, eventId, thread } }: Job): ChatStatusPost {
+    return port.statusPost({ installationId, place, thread, messageId, eventId });
   }
 
   /** The first line of a tie stands before every other one. */
@@ -745,7 +755,7 @@ export class ChatTieRunner {
     return this.attempt(job, post.what, (port) => this.send(port, job, post, thread));
   }
 
-  /** One try of what `post` and `show` send, with the checks before it and the count of its failures. */
+  /** One try of what `post` and `showOperator` send, with the checks before it and the count of its failures. */
   private async attempt({ message, tie }: Job, what: string, send: (port: ChatTiePort) => Promise<void>): Promise<boolean | 'refused'> {
     const { provider } = tie;
     const port = this.ports.get(provider);
@@ -807,6 +817,7 @@ export function startChatTies({ installs }: { readonly installs: Pick<Integratio
     fileDoors: chatFileDoors(),
     answerFiles: new AnswerFiles({ ties, files: chatFiles, folders: foldersOfConversation, placeRefuses: approvalGate.refusesFiles }),
     status: chatStatusLines,
+    reactions: chatReactions,
     now: Date.now,
     log: (line) => console.info(line),
     holdAnswer: approvalGate.holdAnswer,

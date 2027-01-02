@@ -42,6 +42,11 @@ beforeEach(() => {
 const metaPart = (key: string) => document.querySelector(`[data-component="agents-meta"] [data-meta-part="${key}"]`) as HTMLElement;
 
 describe('FleetAgentsView', () => {
+  it('has one main heading (PAN-8432)', () => {
+    renderAt('/agents');
+    expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual(['Agents']);
+  });
+
   it('renders the Live view by default with the section counts in the header', () => {
     renderAt('/agents');
     expect(document.querySelector('[data-component="agents-live"]')).not.toBeNull();

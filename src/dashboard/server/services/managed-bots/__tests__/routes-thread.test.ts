@@ -200,7 +200,8 @@ describe('thread.ac1', () => {
     await say('what do you think?');
     await say('@ops @docs both of you');
     expect(turns()).toHaveLength(3);
-    expect(posts.filter((text) => text.includes('more than one bot'))).toHaveLength(2);
+    // And nothing says that a bot works on it (PAN-8484).
+    expect(posts).toEqual([expect.stringContaining('more than one bot'), expect.stringContaining('more than one bot')]);
     expect(started).toEqual([]);
     // One chat for each bot, and both on the project of the route.
     expect(new Set(turns().map(({ chat }) => chat)).size).toBe(2);

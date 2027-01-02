@@ -13,6 +13,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 
 import { eventually } from '../../../../../../tests/helpers/eventually.js';
 import type { DashboardCredential } from '../../../routes/dashboard-auth.js';
+import type { ReactionPort } from '../../chat-reactions.js';
 
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-8195-discord-'));
 vi.stubEnv('OVERDECK_HOME', TEST_HOME);
@@ -46,6 +47,7 @@ const { safeDiscordText, splitDiscordText } = await import('../messengers-discor
 const { forgetMessengerAccount, MessengerThreadStore } = await import('../messengers-door.js');
 const { makeApprovalGate } = await import('../../approval-gate.js');
 const { ChatFiles } = await import('../../chat-files.js');
+const { ChatStatusLines } = await import('../../chat-status-line.js');
 const { redactSensitiveText } = await import('../../../../../lib/secret-redaction.js');
 
 const HERE = '11111111-1111-4111-8111-111111111111';
@@ -134,6 +136,7 @@ const discord: typeof fetch = async (input, init) => {
   const channel = /^\/channels\/(\d+)$/.exec(path)?.[1];
   if (channel === THREAD) return Response.json({ id: THREAD, type: 11, name: 'a thread', parent_id: GENERAL });
   if (channel !== undefined) return Response.json({ id: channel, type: 0, name: channel === GENERAL ? 'general' : 'random' });
+  if (init?.method === 'DELETE') return new Response(null, { status: 204 });
   if (/\/messages$/.test(path)) return Response.json({ id: snowflake(50_000 + ++counter) });
   return Response.json({ message: 'Not Found' }, { status: 404 });
 };
@@ -142,6 +145,7 @@ const posts = (): Call[] => calls.filter(({ path, method }) => method === 'POST'
 // ---- Overdeck ----
 
 let logs: string[];
+let reactionPort: ReactionPort;
 let stopped: string[];
 let messengers: ReturnType<typeof discordManagedBotMessengers>;
 let gate: ReturnType<typeof makeApprovalGate>;
@@ -154,7 +158,7 @@ const routes = threadManagedBotRoutes(admission, { ...defaultManagedBotChatsDeps
 function makeMessengers(): void {
   gate = makeApprovalGate({ showFirst: () => true, saveShowFirst: async () => undefined, now: () => now, newId: () => `m-${++counter}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), people: { members: async () => null, isOutside: async () => false }, log: (line) => { logs.push(line); } });
   messengers = discordManagedBotMessengers({
-    api: { ...createDiscordApi(discord), isResting: () => false }, gate, store: new MessengerThreadStore('discord'), files: new ChatFiles(), routes: () => routes, noteEvent: async () => undefined, now: () => now, log: (line) => { logs.push(line); },
+    api: { ...createDiscordApi(discord), isResting: () => false }, gate, status: new ChatStatusLines({ now: () => now }), store: new MessengerThreadStore('discord'), files: new ChatFiles(), routes: () => routes, reactions: { register: (_provider, port) => { reactionPort = port; return () => undefined; }, seen: () => undefined, startsWhen: () => undefined }, noteEvent: async () => undefined, now: () => now, log: (line) => { logs.push(line); },
     connect: (url) => { sockets.push(new FakeSocket(url)); return socket(); },
   });
 }
@@ -317,7 +321,6 @@ describe('discord.ac2', () => {
     await arrive(asked);
     // The connection broke before the session was saved with that event.
     managedBotRouteDatabase().prepare("UPDATE managed_bot_messengers SET cursor = json_set(cursor, '$.seq', 2)").run();
-    const before = posts().length;
     socket().drop();
     await until(() => expect(sockets).toHaveLength(2));
     await until(() => expect(socket().sent.find((frame) => frame['op'] === 6)).toBeDefined());
@@ -325,7 +328,6 @@ describe('discord.ac2', () => {
     dispatch('MESSAGE_CREATE', asked);
     await arrive(message(ADA, `${at} @ops thanks`, { channel: GENERAL }));
     expect(turns().map(({ text }) => /what changed|since then|thanks/.exec(text)?.[0])).toEqual(['what changed', 'since then', 'thanks']);
-    expect(posts().length - before).toBe(2);
   });
 
   it('goes on with the session after Overdeck was started again, and begins a new one when Discord forgot it', async () => {
@@ -364,10 +366,12 @@ describe('discord.ac2', () => {
   it('sends each answer only where the question was asked, and calls nobody', async () => {
     await ready();
     await arrive(message(ADA, '@ops privately'), message(ADA, `${at} @ops in public`, { channel: THREAD }));
-    expect(posts().map(({ path }) => path)).toEqual([`/channels/${DM_ADA}/messages`, `/channels/${THREAD}/messages`]);
+    // Nobody is told that the bot began.
+    expect(posts()).toEqual([]);
     const room = routeRoomOf('discord')!;
     expect(await room.send({ installationId: BOT, roomKey: `${BOT}|dm|${DM_ADA}|` }, { id: 'mbrd_1', mark: 'm', title: '**Ops**', body: 'Done, @everyone.' })).toBe('posted');
-    expect(posts().at(-1)).toMatchObject({ path: `/channels/${DM_ADA}/messages`, body: { allowed_mentions: { parse: [], replied_user: false } } });
+    expect(await room.send({ installationId: BOT, roomKey: `${BOT}|group|${SERVER}/${GENERAL}|t${THREAD}` }, { id: 'mbrd_2', mark: 'm', title: '**Ops**', body: 'Done here.' })).toBe('posted');
+    expect(posts()).toMatchObject([{ path: `/channels/${DM_ADA}/messages`, body: { allowed_mentions: { parse: [], replied_user: false } } }, { path: `/channels/${THREAD}/messages` }]);
   });
 });
 
@@ -457,5 +461,102 @@ describe('posts', () => {
     expect(safeDiscordText(`@everyone ${TOKEN}`)).toBe('@\u200beveryone [REDACTED_TOKEN]');
     expect(redactSensitiveText(TOKEN)).toBe('[REDACTED_TOKEN]');
     expect(splitDiscordText('a '.repeat(3_000)).every((part) => part.length <= 2_000)).toBe(true);
+  });
+});
+
+describe('the reactions on a message (PAN-8485)', () => {
+  const target = { provider: 'discord', installationId: BOT, eventId: `msg:${snowflake(700)}`, place: GENERAL };
+  const noContent = () => ({ path: /\/reactions\//, answer: () => new Response(null, { status: 204 }) });
+
+  it('are a PUT with the encoded emoji, and an answer without a body is a yes', async () => {
+    await ready();
+    answers.push(noContent(), noContent());
+    await reactionPort.react(target, 'seen');
+    await reactionPort.react(target, 'started');
+    const pathOf = (emoji: string): string => `/channels/${GENERAL}/messages/${snowflake(700)}/reactions/${emoji}/@me`;
+    expect(calls.filter(({ method }) => method === 'PUT').map(({ path }) => path)).toEqual([pathOf('%F0%9F%91%80'), pathOf('%F0%9F%91%8D')]);
+  });
+
+  it('need a right that the link of the bot asks for, and without it post nothing', async () => {
+    await ready();
+    const { link } = await createDiscordApi(discord).me(TOKEN);
+    expect(BigInt(new URL(link).searchParams.get('permissions')!) & (1n << 6n)).toBe(1n << 6n);
+    answers.push({ path: /\/reactions\//, answer: () => Response.json({ code: 50_013 }, { status: 403 }) });
+    await expect(reactionPort.react(target, 'seen')).rejects.toMatchObject({ code: 'refused' });
+    expect(posts()).toEqual([]);
+  });
+});
+
+describe('the normal course (PAN-8484)', () => {
+  const WAITS = expect.stringContaining("waits for Ada's approval") as string;
+  const answer = { id: 'mbrd_1', mark: 'm', title: '**Docs**', body: 'Done.' };
+  const first = async () => (await gate.feed()).entries[0]!;
+  async function approve(): Promise<void> {
+    const { id, revision } = await first();
+    expect((await gate.approve(OWNER, id, { revision })).status).toBe(200);
+    await gate.idle();
+  }
+  /** The operator lets everything of this person through by itself from now on. */
+  async function switchOn(): Promise<void> {
+    await gate.tick();
+    expect((await gate.switchOn(OWNER, (await first()).id, { seconds: 30 })).status).toBe(200);
+  }
+  const toThread = { installationId: BOT, roomKey: `${BOT}|group|${SERVER}/${GENERAL}|t${THREAD}` };
+  const LINE = snowflake(4_242);
+  const words = (): string[] => posts().map(({ body }) => body['content'] as string);
+  const deletes = (): string[] => calls.filter(({ method }) => method === 'DELETE').map(({ path }) => path);
+  const ask = (text: string): Promise<void> => arrive(message(BOB, `${at} @ops ${text}`, { channel: THREAD }));
+
+  /** Seconds go by at the gate. One jump would count as sleep. */
+  async function pass(seconds: number): Promise<void> {
+    for (let second = 0; second < seconds; second += 1) {
+      now += 1_000;
+      await gate.tick();
+    }
+    await gate.idle();
+    await messengers.door.idle();
+  }
+
+  /** Bob asked, and the line that it waits has the id `LINE`. */
+  async function bobAsked(): Promise<void> {
+    await ready();
+    answers = [{ path: /\/messages$/, answer: () => Response.json({ id: LINE }) }];
+    await ask('check the deploy');
+    await gate.idle();
+    expect(words()).toEqual([WAITS]);
+  }
+
+  it('deletes the line of a message that is approved, and says nothing but the answer', async () => {
+    await bobAsked();
+    await approve();
+    await messengers.door.idle();
+    expect(turns()).toHaveLength(1);
+    expect(deletes()).toEqual([`/channels/${THREAD}/messages/${LINE}`]);
+    expect(await routeRoomOf('discord')!.send(toThread, answer)).toBe('posted');
+    expect(words()).toEqual([WAITS, expect.stringContaining('Done.')]);
+  });
+
+  it('a message with a countdown gets nothing but the answer', async () => {
+    await bobAsked();
+    await switchOn();
+    await pass(30);
+    expect([turns().length, deletes().length]).toEqual([1, 1]);
+    calls = [];
+    await ask('and the rest');
+    await pass(30);
+    expect(turns()).toHaveLength(2);
+    expect(await routeRoomOf('discord')!.send(toThread, answer)).toBe('posted');
+    expect([words(), deletes()]).toEqual([[expect.stringContaining('Done.')], []]);
+  });
+
+  it('leaves the line that Discord does not delete', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    await bobAsked();
+    answers = [{ path: new RegExp(`/messages/${LINE}$`), answer: () => Response.json({ message: 'Unknown Message', code: 10008 }, { status: 404 }) }];
+    await approve();
+    await messengers.door.idle();
+    expect([turns().length, deletes().length]).toEqual([1, 1]);
+    expect(await routeRoomOf('discord')!.send(toThread, answer)).toBe('posted');
+    expect(words()).toEqual([WAITS, expect.stringContaining('Done.')]);
   });
 });

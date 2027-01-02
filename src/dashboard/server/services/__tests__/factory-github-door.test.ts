@@ -45,6 +45,8 @@ let comments: Map<number, string>;
 let launch: ReturnType<typeof vi.fn<GitHubDelegationDeps['launch']>>;
 let message: ReturnType<typeof vi.fn<GitHubDelegationDeps['messageAgent']>>;
 let commentId = 100;
+/** What the reactions were told (PAN-8485). */
+let marks: unknown[][];
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'github-door-'));
@@ -57,6 +59,7 @@ beforeEach(async () => {
   owner = { id: '1', name: 'Eddy' };
   permission = 'write';
   launchFails = false;
+  marks = [];
   comments = new Map();
   launch = vi.fn<GitHubDelegationDeps['launch']>(async () => {
     if (launchFails) throw new Error('no launcher');
@@ -78,6 +81,7 @@ beforeEach(async () => {
     readIssue: async () => issue,
     ledger: () => ledger,
     store: () => store,
+    reactions: { seen: (target) => { marks.push(['seen', target]); }, startsWhen: (target, sign) => { marks.push([sign.kind, target]); }, startFailed: () => undefined },
     projects: {
       repos: () => [{ owner: 'acme', repo: 'web', prefix: 'WEB' }],
       trackerOf: () => 'github',
@@ -171,6 +175,16 @@ it('keeps a delegation of a person with write access and says so in the status c
   expect(comments.size).toBe(1);
 });
 
+it('marks a comment that waits, and looks for its agent after the yes (PAN-8485)', async () => {
+  await send(comment('@overdeck-agent use SQLite'));
+  const target = { provider: 'github', installationId: '9001', place: 'acme/web', eventId: `comment:${commentId}` };
+  expect(marks).toEqual([['seen', target]]);
+  await approve();
+  expect(launch).toHaveBeenCalledOnce();
+  // The module keeps the first sign of a message.
+  expect(marks.slice(1)).toEqual([['agent', target], ['message', target]]);
+});
+
 it("starts the owner's at once", async () => {
   await expect(send(comment('@overdeck-agent use SQLite', EDDY))).resolves.toMatchObject({ outcome: 'started' });
   expect(launch).toHaveBeenCalledExactlyOnceWith(START, expect.anything());
@@ -246,11 +260,12 @@ it('keeps nothing for a closed issue, and says so at once', async () => {
   expect(comments.get(1)).toContain('this issue is closed');
 });
 
-it('goes on after the countdown, and says so to the writer and to the agent (PAN-8246)', async () => {
+it('goes on after the countdown, and says so to the agent and not to the writer (PAN-8246)', async () => {
   await send(comment('@overdeck-agent use SQLite'));
   expect((await approval.switchOn()).status).toBe(200);
   await settle();
-  expect(comments.get(1)).toContain('- mia: Your message goes on in 30 seconds unless Eddy stops it. No model has read it.');
+  // It still waits, and nobody is told of the countdown (PAN-8484).
+  expect(comments.get(1)).toContain(`- mia: ${WAITS}`);
   await approval.pass(29);
   expect(launch).not.toHaveBeenCalled();
   await approval.pass(31);
@@ -260,7 +275,8 @@ it('goes on after the countdown, and says so to the writer and to the agent (PAN
   const [, sent] = message.mock.calls[0]!;
   expect(sent).toContain('GitHub user 2 ("mia"), let through automatically by a rule of the owner, who may not have read it, commented on the GitHub issue of WEB-42.');
   expect(sent).not.toContain('approved by the owner');
-  expect(comments.get(1)).toContain('- mia: Your message went on automatically. Overdeck works on it now.');
+  expect(comments.get(1)).toContain('**Overdeck** is working on WEB-42');
+  expect(comments.get(1)).not.toMatch(/mia/);
 });
 
 it('sends the edited text', async () => {
@@ -294,11 +310,9 @@ it('goes on in the same status comment after the approval', async () => {
   expect((await approve()).status).toBe(200);
   expect(await store.get(KEY)).toMatchObject({ runId, state: 'started', startedByOwner: false, statusCommentId: 1 });
   expect(comments.size).toBe(1);
-  // The note of the run and the line of the gate, and neither erases the other.
   expect(comments.get(1)).toContain('**Overdeck** is working on WEB-42');
-  expect(comments.get(1)).toContain('- Last request (mia): sent to the agent.');
-  expect(comments.get(1)).toContain('- mia: Eddy approved your message. Overdeck works on it now.');
-  expect(comments.get(1)).not.toContain('waits');
+  // Neither that it waited nor that it was approved or passed on (PAN-8484).
+  expect(comments.get(1)).not.toMatch(/mia|waits|approved/);
 });
 
 it('says in the same comment that an approved start failed, and leaves the comment of an ended run alone', async () => {

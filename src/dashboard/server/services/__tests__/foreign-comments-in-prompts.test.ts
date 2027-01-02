@@ -92,6 +92,7 @@ beforeEach(async () => {
     readIssue: async () => ({ body: '', state: 'open', assignees: [] }),
     ledger: () => ledger,
     store: () => store,
+    reactions: { seen: () => undefined, startsWhen: () => undefined, startFailed: () => undefined },
     projects: {
       repos: () => [{ owner: 'acme', repo: 'web', prefix: 'WEB' }],
       trackerOf: () => 'github',

@@ -183,7 +183,7 @@ export function PeopleManagedBotRooms({ botId }: { botId: string }) {
     </Row>
   ));
   return (
-    <main data-testid="bot-people" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
+    <div data-testid="bot-people" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
       <button type="button" className={BUTTON} onClick={() => goToBots({})}>Back to Bots</button>
       <h1 ref={headingRef} tabIndex={-1} className="mt-4 break-words text-xl font-medium text-foreground">{botName}: people and other bots</h1>
       <p role="status" className="mt-2 text-sm text-foreground empty:hidden">{notice}</p>
@@ -239,6 +239,6 @@ export function PeopleManagedBotRooms({ botId }: { botId: string }) {
           </>
         )}
       </section>
-    </main>
+    </div>
   );
 }

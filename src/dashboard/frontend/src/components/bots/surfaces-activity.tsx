@@ -42,7 +42,7 @@ export function ActivityManagedBotSurfaces({ botId }: { botId: string }) {
   const receipts = (authority.data?.receipts ?? []).filter((receipt) => receipt.botId === botId);
   const error = chats.error ?? authority.error;
   return (
-    <main data-testid="bot-activity" className="mx-auto w-full max-w-3xl px-6 py-6 max-md:px-4">
+    <div data-testid="bot-activity" className="mx-auto w-full max-w-3xl px-6 py-6 max-md:px-4">
       <h1 ref={headingRef} tabIndex={-1} className="text-xl font-medium text-foreground">Activity</h1>
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{chats.data && authority.data !== undefined ? 'This page may be old.' : 'Could not load all of this page.'} {error.message}</p>}
       <section aria-labelledby="bot-commands-heading" className="mt-4">
@@ -83,6 +83,6 @@ export function ActivityManagedBotSurfaces({ botId }: { botId: string }) {
           </ol>
         </section>
       )}
-    </main>
+    </div>
   );
 }

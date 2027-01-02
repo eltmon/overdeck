@@ -12,6 +12,7 @@ import { isNativeShell } from '../../../lib/nativeShell';
 import { useEditorOpenFavoriteShortcut } from '../../../lib/keybindings';
 import { conversationMachineState, isLiveMachineState, RemoteHeaderActions } from '../ConversationMachineBanner';
 import type { ViewMode } from '../useNeedsTerminalAutoSwitch';
+import { ConversationTitleHeading } from '../headingLevels';
 import { ConversationHeaderMenu } from './ConversationHeaderMenu';
 import { ConversationStatusLine } from './ConversationStatusLine';
 import { HeaderDockButtons, StageHeaderChanges, type HeaderChanges } from './headerChanges';
@@ -201,9 +202,9 @@ export function ConversationHeader({
             />
           ) : (
             <>
-              <span className={`${styles.conversationTerminalTitleText} ${retitle.isPending ? styles.titleRegenerating : ''}`}>
+              <ConversationTitleHeading className={`${styles.conversationTerminalTitleText} ${retitle.isPending ? styles.titleRegenerating : ''}`}>
                 {conversation.title ?? conversation.name}
-              </span>
+              </ConversationTitleHeading>
               {conversation.transcriptMissing && (
                 <span
                   title="Transcript missing — this conversation had activity, but its history file no longer exists on disk. The history cannot be recovered."

@@ -8,8 +8,9 @@ import { CHAT_FILE_LIMITS, type DirectoryToMachineFrame, INTEGRATION_CHAT_LIMITS
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { chatCallOf } from '../../../../../services/connect/src/integrations/google-chat-call.ts';
-import { createGoogleChatApi, FILE_PIECE_TIMEOUT_MS, GoogleChatPostError, isGoogleChatOffline, isGoogleChatTransient, type GoogleChatApi } from '../google-chat-api.js';
+import { createGoogleChatApi, DELETE_TIMEOUT_MS, FILE_PIECE_TIMEOUT_MS, GoogleChatPostError, isGoogleChatOffline, isGoogleChatTransient, type GoogleChatApi } from '../google-chat-api.js';
 import { PART_MAX_BYTES, safeGoogleChatText } from '../google-chat-text.js';
+import { googleChatReactionPort, REACTIONS_REST_MS } from '../google-chat-relay.js';
 import type { IntegrationDirectoryPort } from '../integration-requests.js';
 import { LINE_BREAK_ANSWERS } from './fixtures/line-break-answers.js';
 
@@ -186,27 +187,31 @@ describe('a card', () => {
   });
 });
 
-describe('a text that is changed later (PAN-8249)', () => {
-  it('carries the postId of its post, and is prepared as a post is', async () => {
-    answers = [POSTED, { ok: true, answer: { op: 'update' } }];
+describe('a text that is deleted later (PAN-8484)', () => {
+  const remove = (): Promise<void> => api.deleteText('42', 'AAAA', { key: KEY, what: 'status' });
+
+  it('is found by the postId of its post', async () => {
+    answers = [POSTED, { ok: true, answer: { op: 'delete' } }];
     await settle(post('status', 'waits'));
-    expect(await settle(api.updateText('42', 'AAAA', { key: KEY, what: 'status', markdown: 'first\nsecond' }))).toBeNull();
-    await settle(post('other', 'first\nsecond'));
-    const [first, second, third] = sent.map(({ frame }) => frame.call as PostCall);
-    expect(second).toEqual({ op: 'update', postId: first!.postId, space: 'AAAA', message: { kind: 'text', text: textOf(third!) } });
+    expect(await settle(remove())).toBeNull();
+    const [first, second] = sent.map(({ frame }) => frame.call);
+    expect(second).toEqual({ op: 'delete', postId: (first as PostCall).postId, space: 'AAAA' });
+    expect(chatCallOf(second)).toEqual(second);
   });
 
-  it('is one message, so only the first part of a long text', async () => {
-    answers = [{ ok: true, answer: { op: 'update' } }];
-    await settle(api.updateText('42', 'AAAA', { key: KEY, what: 'status', markdown: 'word '.repeat(PART_MAX_BYTES / 3) }));
-    expect(sent).toHaveLength(1);
+  it('is asked for once, whatever the answer is', async () => {
+    for (const answer of [refused('try_later', 2), refused('unknown_message'), { code: 'upstream_unavailable' } as const]) {
+      answers = [answer];
+      sent = [];
+      expect(await settle(remove())).toBeInstanceOf(GoogleChatPostError);
+      expect(sent).toHaveLength(1);
+    }
   });
 
-  it('waits for try_later within its patience', async () => {
-    answers = [refused('try_later', 2), refused('unknown_message')];
-    const work = api.updateText('42', 'AAAA', { key: KEY, what: 'status', markdown: 'b' }, { patienceMs: 30_000 });
-    expect(await settle(work)).toMatchObject({ reason: 'unknown_message' });
-    expect(sent.map(({ at }) => at)).toEqual([0, 2_000]);
+  it('gives up after 5 seconds when a Worker from before does not answer', async () => {
+    answers = ['silent'];
+    expect(await settle(remove())).toMatchObject({ reason: 'timeout' });
+    expect(Date.now()).toBe(DELETE_TIMEOUT_MS);
   });
 });
 
@@ -414,5 +419,41 @@ describe('a text file of an answer (PAN-8250)', () => {
     expect(await outcome).toMatchObject({ message: 'too long' });
     await vi.runAllTimersAsync();
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe('a reaction (PAN-8485)', () => {
+  const MESSAGE = { provider: 'google-chat', installationId: '42', eventId: 'msg:AAAA:x.y' };
+  const DONE: Answer = { ok: true, answer: { op: 'react' } };
+
+  it('is one frame that the Worker reads', async () => {
+    answers = [DONE, DONE];
+    const port = googleChatReactionPort(api);
+    expect(await settle(port.react(MESSAGE, 'seen'))).toBeNull();
+    expect(await settle(port.react(MESSAGE, 'started'))).toBeNull();
+    const calls = sent.map(({ frame }) => frame.call);
+    expect(calls).toEqual([{ op: 'react', space: 'AAAA', message: 'x.y', mark: 'seen' }, { op: 'react', space: 'AAAA', message: 'x.y', mark: 'started' }]);
+    expect(calls.map(chatCallOf)).toEqual(calls);
+  });
+
+  it.each<[string, Answer]>([['an older Worker is silent', 'silent'], ['Google refuses it', refused('refused')]])('rests for 24 hours when %s, and posts still go out', async (_why, answer) => {
+    answers = [answer, POSTED, DONE];
+    const port = googleChatReactionPort(api);
+    expect(await settle(port.react(MESSAGE, 'seen'))).toBeInstanceOf(GoogleChatPostError);
+    expect(await settle(port.react(MESSAGE, 'started'))).toBeNull();
+    expect(sent).toHaveLength(1);
+    expect(await settle(post('w'))).toBeNull();
+    expect(sent).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(REACTIONS_REST_MS);
+    expect(await settle(port.react(MESSAGE, 'started'))).toBeNull();
+    expect(sent).toHaveLength(3);
+  });
+
+  it.each(['not_allowed', 'unknown_space', 'try_later'] as const)('does not rest after %s', async (error) => {
+    answers = [refused(error), DONE];
+    const port = googleChatReactionPort(api);
+    expect(await settle(port.react(MESSAGE, 'seen'))).toBeInstanceOf(GoogleChatPostError);
+    expect(await settle(port.react(MESSAGE, 'started'))).toBeNull();
+    expect(sent).toHaveLength(2);
   });
 });

@@ -2,6 +2,11 @@
  * PAN-5237 — cancelling a composer message while it shows "Sending…".
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderHook } from '@testing-library/react';
+import { useComposerDeliveryState } from '../../components/chat/useComposerDeliveryState';
+import type { Conversation } from '../../components/CommandDeck/ConversationList';
+import { useConnectionState } from '../connectionState';
+import { heldRowId } from '../heldMessages';
 import { enqueueConversationSend } from '../composerSendQueue';
 import {
   registerComposerRestoreTarget,
@@ -151,6 +156,19 @@ describe('composer cancel (PAN-5237)', () => {
     expect(entry).toMatchObject({ id, text: 'offline text', code: 'cancelled', clientMessageId: 'c1', retryable: true, deliveryUnknown: false });
     expect(entry.heldOffline).toBeUndefined();
     expect(entry.deliverAs).toBeUndefined();
+  });
+
+  it('cancelSend with the id of a waiting row cancels its entry, and the reconnect sends nothing (PAN-8450)', async () => {
+    state().holdSend(CONV, 'offline text', { clientMessageId: 'c1' });
+    await state().cancelSend(heldRowId(slice()!.failed[0]!));
+    expect(slice()!.failed).toEqual([expect.objectContaining({ code: 'cancelled', text: 'offline text' })]);
+
+    useConnectionState.setState({ serverReachable: true, streamLive: true, restarting: false, sessionAuthFailed: false });
+    renderHook(() => useComposerDeliveryState({
+      conversation: { name: CONV } as Conversation, serverBaseCount: 0, serverMessageIds: [],
+    }));
+    await Promise.resolve();
+    expect(messagePosts).toHaveLength(0);
   });
 
   it('with an empty registered restore target the text goes to the composer and no outbox entry is added', async () => {

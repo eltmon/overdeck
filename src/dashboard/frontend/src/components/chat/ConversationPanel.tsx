@@ -32,6 +32,7 @@ import { PendingAgentRequestCards } from './PendingAgentRequestCard';
 import { ConversationPermissionCard } from './ConversationPermissionCard';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import { useConversationViewRequest } from '../../lib/conversationViewRequest';
+import { ConversationTitleHeading } from './headingLevels';
 import { ConversationHeader, type ConversationHeaderProps } from './header/ConversationHeader';
 import { ConversationPullRequestProvider } from './TranscriptPullRequestLink';
 import { ConversationBookmarksProvider } from './bookmarks/ConversationBookmarks';
@@ -64,6 +65,7 @@ import { scheduledToChatMessages, useScheduledLimitRefresh, useScheduledMessages
 import { TranscriptLoadingSkeleton } from './TranscriptLoadingSkeleton';
 import { ForeignFilesContext } from './foreignFiles';
 import { useComposerDeliveryState } from './useComposerDeliveryState';
+import { useAnswerAnnouncement } from './useAnswerAnnouncement';
 import { isWithinSpawnWindow, useSessionStartedConversation } from './sessionStartSignal';
 import { PHASE_ICONS } from '../CommandDeck/ConversationStatusSlot';
 import styles from '../CommandDeck/styles/command-deck.module.css';
@@ -466,6 +468,7 @@ export function ConversationPanel({
       {/* "About this conversation" drawer — collapsible summary beneath the header */}
       {!embedded && !renderHeader && about}
 
+      {embedded && <ConversationTitleHeading className="sr-only">Conversation: {conversation.title ?? conversation.name}</ConversationTitleHeading>}
       {embedded && <EmbeddedBookmarksBar />}
       <BookmarksDrawer />
 
@@ -713,6 +716,11 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
   // conversation switches and could flash a stale empty state.
   const awaitingFirstPayload = streamMessagesEnabled && !receivedFirstPayload && messages.length === 0 && !data?.error;
   const isDiscovering = streamMessagesEnabled && data?.discovering === true && messages.length === 0;
+  const viewRef = useRef<HTMLDivElement>(null);
+  useAnswerAnnouncement({ // PAN-8432
+    name: conversation.name, title: conversation.title || conversation.name, serverMessages, rootRef: viewRef, busy: isCompacting || agentBusy,
+    ready: data != null && !data.error && !isLoading && !isDiscovering && (!streamMessagesEnabled || receivedFirstPayload),
+  });
   // PAN-7143: the browser's copy of a first message the transcript does not have yet.
   const firstMessage = useFirstMessage(conversation, serverMessages, { hasOlder: data?.history?.hasOlder ?? false, readPending: isLoading || isDiscovering || awaitingFirstPayload, kept: scheduled });
   const showTimeline = firstMessage !== null || startWait !== null;
@@ -787,7 +795,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
   }, [roundMetadata, messages, roundMarkers]);
 
   return (
-    <div className={styles.conversationView}>
+    <div ref={viewRef} className={styles.conversationView}>
       {!showTimeline && (isLoading || isDiscovering || awaitingFirstPayload || heldLookupPending) ? (
         <TranscriptLoadingSkeleton discovering={isDiscovering} />
       ) : !showTimeline && data?.error ? (

@@ -89,6 +89,23 @@ export async function updateMessage(rest: ChatRest, call: Extract<IntegrationCha
   return res.ok ? { ok: true } : known(res);
 }
 
+const MARK_EMOJI = { seen: '👀', started: '👍' } as const;
+
+/**
+ * Puts the app's reaction on a message of a person (PAN-8485). Google lets an app do this only in its Developer Preview,
+ * which our public app may not join, so today every answer is a refusal (docs/CONNECT-SERVICE.md).
+ */
+export async function addReaction(rest: ChatRest, call: Extract<IntegrationChatCall, { op: 'react' }>): Promise<Outcome<object>> {
+  const res = await request(rest, 'POST', `spaces/${call.space}/messages/${call.message}/reactions`, {}, { emoji: { unicode: MARK_EMOJI[call.mark] } });
+  return res.ok || res.reason === 'exists' ? { ok: true } : res;
+}
+
+/** Deletes the message that this connection posted with the same `postId`. */
+export async function deleteMessage(rest: ChatRest, call: Extract<IntegrationChatCall, { op: 'delete' }>): Promise<Outcome<object>> {
+  const res = await request(rest, 'DELETE', `spaces/${call.space}/messages/client-${await messageDigest(rest, call.space, call.postId)}`, {});
+  return res.ok ? { ok: true } : known(res);
+}
+
 /** One page of the people in a space. */
 export async function listPeople(rest: ChatRest, space: string, page: string | null): Promise<Outcome<{ people: IntegrationUser[]; nextPage: string | null }>> {
   const res = await request(rest, 'GET', `spaces/${space}/members`, {
@@ -175,7 +192,7 @@ function jsonOf(body: Uint8Array | null): unknown {
 
 type RawFailure = ChatFailure | { readonly ok: false; readonly reason: 'exists' };
 
-/** Only a post can meet a message that already exists. */
+/** Only a post and a reaction can meet what already exists. */
 function known(failure: RawFailure): ChatFailure {
   return failure.reason === 'exists' ? { ok: false, reason: 'refused' } : failure;
 }
@@ -197,7 +214,7 @@ async function accessOf({ deps, account }: ChatRest): Promise<Access | null> {
 
 async function request(
   rest: ChatRest,
-  method: 'GET' | 'POST' | 'PATCH',
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   path: string,
   query: Readonly<Record<string, string>>,
   content?: unknown,

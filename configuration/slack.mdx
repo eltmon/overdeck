@@ -57,26 +57,33 @@ Mention `@Overdeck` in a channel it is in, or send it a direct message. Overdeck
 
 A message that names two issues starts none; name one per thread. Overdeck does not start a closed issue, or one whose agent is held.
 
-In the thread, Overdeck posts that work began, the answer of a conversation, the pull request when it opens, and the merge or the close of the issue. It also says when something did not start or a message did not arrive, and when a message did not reach the work because the work waits for a permission.
+In the thread, Overdeck posts the answer of a conversation, the pull request when it opens, and the merge or the close of the issue. It also says when something did not start or a message did not arrive, and when a message did not reach the work because the work waits for a permission.
 
 Overdeck marks each line break of the answer so that Slack keeps it; only a paragraph that was wrapped at a fixed width flows together.
 
 ### What the thread shows
 
-No line confirms that your message arrived. The thread shows what your machine does with it:
+Overdeck puts two reactions on your message:
+
+- 👀 when Overdeck has it, also while it waits for an approval.
+- 👍 when the work on it starts. While a conversation is still busy with something else, your message keeps only 👀.
+
+"stop", "help" and an answer to an agent's question get only 👀. If your messages get no reaction at all, [install Slack again](#if-overdeck-was-installed-in-slack-before-it-could-read-or-send-files).
+
+No line confirms that your message arrived or that work began. The thread shows the result, and what you have to know before it:
 
 | Your message | The thread shows |
 | --- | --- |
-| Starts or resumes an issue | "Overdeck works on PAN-123. The result is posted here." |
-| Opens a conversation | "Overdeck works on it. The answer comes here.", then the answer |
-| Is a question in a [connected channel](#connect-a-channel-to-a-conversation) | The answer. After 30 seconds without one, "Still working on it. The answer comes when it is ready." |
-| Is from another person | One line: "Your message waits for Ada's approval. No model has read it." After your yes, the same line changes to "Ada approved your message. Overdeck works on it now." |
+| Starts or resumes an issue | The pull request when it opens, then the merge or the close |
+| Opens a conversation | The answer. If it needs more than 30 minutes, a line that says to look in the Overdeck dashboard |
+| Is a question in a [connected channel](#connect-a-channel-to-a-conversation) | The answer, when it is ready |
+| Is from another person | "Your message waits for Ada's approval. No model has read it." After your yes, Overdeck deletes that line |
 | Goes to an agent or a conversation that is already at work | Nothing, or why it did not arrive |
-| Is "stop", names no clear project, names an issue that already runs, or cannot be done | A line that says so |
+| Is "stop", names no clear project, or cannot be done | A line that says so |
 
-So a later message is confirmed only when it did not arrive. When your computer is not connected, the thread says that the message is queued, with the name of the computer.
+So without a line, everything goes its normal way. When your computer is not connected, the thread says that the message is queued, with the name of the computer.
 
-A question has at most one line that says how far it is. Overdeck changes that line in place, so nobody gets a notification for each step. The answer is always a new post, and so is a line that needs a look, such as a message that was declined or did not arrive.
+A line that says that something waits for a person goes away when that is over. If the service does not let Overdeck delete it, the line stays, and nothing takes its place. The answer is always a new post, and so is a line that needs a look, such as a message that was declined or did not arrive.
 
 ### Earlier messages in the thread
 
@@ -100,12 +107,12 @@ The files of other people wait in [To approve](/configuration/to-approve) with t
 
 ### If Overdeck was installed in Slack before it could read or send files
 
-Your installation keeps working. Text, buttons and answers are as before, but Overdeck may not read or send files yet. When a message has some, the thread names them and says what to press. When an answer has some, the conversation hears it, or the card in To approve says it.
+Your installation keeps working. Text, buttons and answers are as before, but Overdeck may not read or send files, or put 👀 and 👍 on messages, yet. Settings names a workspace without the reactions. When a message has some, the thread names them and says what to press. When an answer has some, the conversation hears it, or the card in To approve says it.
 
 To add the rights, the person who installed Overdeck does this **on the same machine**:
 
 1. Press **Install Slack** in **Settings → Anywhere → Integrations**, or run `pan integrations install --provider slack`.
-2. Choose the same Slack workspace. Slack asks for what is missing: "View files shared in channels and conversations that Overdeck has been added to" and "Upload, edit, and delete files as Overdeck". Overdeck uses the second one only to upload the files of its answers and messages.
+2. Choose the same Slack workspace. Slack asks for what is missing: "View files shared in channels and conversations that Overdeck has been added to", "Upload, edit, and delete files as Overdeck" and "Add and edit emoji reactions". Overdeck uses the second one only to upload the files of its answers and messages, and the third one only for 👀 and 👍.
 
 The allowlist, the threads, the channel defaults and the connected conversations stay. Nobody else should do it: another person would become the installer, and another overdeck.ai account would empty the allowlist. If only admins may add apps in your workspace, Slack may ask an admin again.
 
@@ -168,11 +175,11 @@ While the channel is connected:
 - **Earlier messages of the thread stay out**, because other people may have written them. The card in To approve shows none of them either.
 - **A message that you share goes along as background**, if Slack sends its text to Overdeck: share the message into the channel and mention Overdeck in the text that you add. The conversation gets the shared text and the name of its writer, but not its files. If the shared message has no text, the answer says so. If you write nothing but the mention, that is a request about the shared message. When another person shares a message, the card in To approve shows it, and it goes along only after you approve. A link to a message that you paste does not bring its text.
 - **[Pictures and files](#pictures-and-files) go along** with the message they are attached to. The conversation can also [send files back](#files-with-an-answer), after you allow it.
-- **Questions and permission requests of the conversation never go to the channel.** The line of your message in the thread only says that the conversation waits for its operator. Answer in Overdeck. Then the same line says that the conversation still works on it.
+- **Questions and permission requests of the conversation never go to the channel.** The line of your message in the thread only says that the conversation waits for its operator. Answer in Overdeck. Then that line goes away.
 
 **When the conversation is busy**, your message waits for its turn, in order of arrival. The channel gets no line about that; the answer comes when it is ready. To see what waits, open the conversation: the line above the message box lists each waiting message with its writer and its age. `pan integrations connections` prints how many wait and when the oldest came. At most 20 messages wait for a channel, each for at most a day. When you or anything else writes in the conversation while it works on a message from the channel, Overdeck cannot tell whose answer it is. The report of a background task that ran before counts too. It then posts none of that text. It asks the conversation to send the answer by itself, and the thread says so. With **Show me Overdeck's messages before they go out** [on](/configuration/to-approve#see-them-before-they-go-out), the answer waits in [To approve](/configuration/to-approve#show-me-the-answer-first) instead: read the whole text, because it may be about something else, then press **Send it to the channel** or **Do not send**.
 
-**When an answer takes a while,** the thread of your message says after 30 seconds that the conversation still works on it. For another person's message that you approved, the line "Ada approved your message" changes to that after 30 minutes. If somebody deleted the line, Overdeck posts no new one, and the answer still comes.
+**When an answer takes a while,** the thread stays quiet, and the answer comes when it is ready. After a day without one, the thread says so.
 
 **When the conversation changes:**
 
@@ -187,7 +194,7 @@ While the channel is connected:
 
 ### Files with an answer
 
-The conversation can attach files to its answer, for example a finished patch or a picture. Ask for it in your message: "@Overdeck send me the patch as a file". **The files go out [at once](/configuration/to-approve#messages-of-overdeck-go-out-at-once), with the answer.** With **Show me Overdeck's messages before they go out** on, an answer with files [waits in To approve](/configuration/to-approve#an-answer-with-files) instead, also when the question was yours. You see each file there and press **Send with 2 files** or **Send without the files**. The thread reads "The answer has files, so it waits for Ed."
+The conversation can attach files to its answer, for example a finished patch or a picture. Ask for it in your message: "@Overdeck send me the patch as a file". **The files go out [at once](/configuration/to-approve#messages-of-overdeck-go-out-at-once), with the answer.** With **Show me Overdeck's messages before they go out** on, an answer with files [waits in To approve](/configuration/to-approve#an-answer-with-files) instead, also when the question was yours. You see each file there and press **Send with 2 files** or **Send without the files**. Until then the thread reads "The answer waits for Ed's approval."
 
 | | What the conversation can attach |
 | --- | --- |

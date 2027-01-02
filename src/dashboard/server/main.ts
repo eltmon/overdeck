@@ -85,6 +85,7 @@ import { setCurrentManagedBotAppEvents, setCurrentManagedBotEvents } from './ser
 import { setCurrentManagedBotRoutes } from './services/managed-bots/routes-port.js';
 import { setCurrentTrackerManagedBotRoutes } from './services/managed-bots/routes-tracker.js';
 import { addScheduleBeat } from './services/conversation-schedule-service.js';
+import { chatReactions } from './services/chat-reactions.js';
 import { managedBotApps, managedBotChatResume, managedBotDelivery, managedBotEvents, managedBotHandoffs, managedBotItemResume, managedBotMessengers, managedBotReply, managedBotRooms, managedBotRoutes, managedBotRuns, managedBotSuggestions, managedBotTidying, managedBotTracker, managedBotWorkSupervision } from './routes/managed-bots.js';
 import { startKeptStartService, stopKeptStartService } from './services/kept-start-service.js';
 import { sharedSignIns } from './services/setup-sign-in.js';
@@ -653,6 +654,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopScheduledMessagePatrol();
   stopKeptStartService();
   managedBotChatResume.stop();
+  chatReactions.stop();
   managedBotItemResume.stop();
   managedBotWorkSupervision.stop();
   waitingLine.stop();
@@ -845,6 +847,7 @@ if (!isPeerDashboard) void sharedSignIns().sweep().catch(() => console.warn('[si
 
 // PAN-8188: takes the messages of the bot chats to their agents. A peer shares the primary's database and leaves them alone.
 if (!isPeerDashboard) managedBotChatResume.start();
+if (!isPeerDashboard) chatReactions.start(); // PAN-8485
 // PAN-8190: wakes the bots for the items that wait.
 if (!isPeerDashboard) managedBotItemResume.start();
 if (!isPeerDashboard) managedBotWorkSupervision.start();

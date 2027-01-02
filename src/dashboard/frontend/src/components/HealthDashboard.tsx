@@ -266,6 +266,9 @@ export function HealthDashboard({ onOpenSettings }: HealthDashboardProps = {}) {
   const hostMetrics = systemHealth?.host.metrics;
 
   return (
+    <>
+    {/* Outside the box: `space-y` would put its margin below the hidden heading. */}
+    <h1 className="sr-only">Health</h1>
     <div className="@container/health space-y-6">
       <section aria-labelledby="host-health-title" className="rounded-lg border border-border bg-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -438,5 +441,6 @@ export function HealthDashboard({ onOpenSettings }: HealthDashboardProps = {}) {
         </section>
       )}
     </div>
+    </>
   );
 }

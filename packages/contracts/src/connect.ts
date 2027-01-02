@@ -118,7 +118,7 @@ export interface IntegrationChatFile { readonly kind: "file"; readonly ticket: s
 /**
  * PAN-7717: what a machine may ask the Worker to do in Google Chat. Ids are bare, as in
  * `GoogleChatInbound`: `AAAA`, not `spaces/AAAA`. `postId` names one message of this connection: keep it
- * for a retry, which then posts nothing twice, and for an update. `viewer` is a private message's only reader.
+ * for a retry, which then posts nothing twice, and for an update or a delete. `viewer` is a private message's only reader.
  */
 export type IntegrationChatCall =
   | {
@@ -130,7 +130,11 @@ export type IntegrationChatCall =
     readonly message: IntegrationChatMessage | IntegrationChatFile
   }
   | { readonly op: "update"; readonly postId: string; readonly space: string; readonly message: IntegrationChatMessage }
+  /** PAN-8484. A Worker from before it answers with an error, or not at all. */
+  | { readonly op: "delete"; readonly postId: string; readonly space: string }
   | { readonly op: "people"; readonly space: string; readonly page: string | null }
+  /** PAN-8485: 👀 (`seen`) or 👍 (`started`) on a message of a person. A Worker from before PAN-8485 gives no answer, and the connection stays open. */
+  | { readonly op: "react"; readonly space: string; readonly message: string; readonly mark: "seen" | "started" }
   | { readonly op: "spaces" }
   | { readonly op: "direct"; readonly person: string }
   /** PAN-7891: one piece of a message's file. `ticket` is its `ChatFileRef.ref`; `offset` a multiple of CHAT_FILE_LIMITS.pieceBytes. */
@@ -154,7 +158,9 @@ export interface IntegrationChatSpace { readonly space: string; readonly name: s
 export type IntegrationChatAnswer =
   | { readonly op: "post"; readonly thread: string | null }
   | { readonly op: "update" }
+  | { readonly op: "delete" }
   | { readonly op: "people"; readonly people: readonly IntegrationUser[]; readonly nextPage: string | null }
+  | { readonly op: "react" }
   | { readonly op: "spaces"; readonly spaces: readonly IntegrationChatSpace[] }
   /** `space` is null when this person has no direct messages with the app. */
   | { readonly op: "direct"; readonly space: string | null }

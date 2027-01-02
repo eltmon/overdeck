@@ -46,7 +46,7 @@ export interface HandlerDoor {
   written(command: DelegationCommand, context: IntegrationHandlerContext): Promise<WrittenMessage>;
   /** Posts a text of the gate where the command was written. */
   tell(command: DelegationCommand, text: string, context: IntegrationHandlerContext): Promise<void>;
-  /** Shows how far the command is, in one line that is changed in place (PAN-8249). Absent where the service cannot. */
+  /** Hears how far the command is, and shows it in one line while it waits (PAN-8249). Absent: `tell` posts that it waits. */
   status?(command: DelegationCommand, status: GateStatus, text: string): Promise<void>;
   /** The tracker comments that hold the words (PAN-7937). Absent where the service is no tracker. */
   comments?(command: DelegationCommand): readonly ForeignCommentRef[];
@@ -76,6 +76,8 @@ export interface IntegrationHandler {
    * a time, and it acks whatever happens here.
    */
   recorded?(effect: Extract<DelegationEffect, { kind: 'dashboard' }>, context: IntegrationHandlerContext): void;
+  /** Called once when the message waits at the approval gate (PAN-8485). It must not wait for anything, as `recorded`. */
+  waits?(command: DelegationCommand): void;
   /** Called only for `run` effects (D-9). The intake records `dashboard` effects itself. */
   handle(effect: Extract<DelegationEffect, { kind: 'run' }>, context: IntegrationHandlerContext, passed: Passed): Promise<IntegrationHandlerOutcome>;
   /** How the approval gate talks to the service about a message of somebody else. */

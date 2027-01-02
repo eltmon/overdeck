@@ -228,17 +228,19 @@ it('refuses an edited start', async () => {
   expect(jira.posted[0]).toContain(WAITS);
 });
 
-it('goes on after the countdown, and says so to the writer and to the agent (PAN-8246)', async () => {
+it('goes on after the countdown, and says so to the agent and not to the writer (PAN-8246)', async () => {
   await labelled();
   expect((await approval.switchOn()).status).toBe(200);
   await settle();
-  expect(jira.posted[0]).toContain('- Mia: Your message goes on in 30 seconds unless Eddy stops it. No model has read it.');
+  // It still waits, and nobody is told of the countdown (PAN-8484).
+  expect(jira.posted[0]).toContain(`- Mia: ${WAITS}`);
   await approval.pass(29);
   expect(launch).not.toHaveBeenCalled();
   await approval.pass(1);
   await settle();
   expect(launch).toHaveBeenCalledOnce();
-  expect(jira.posted[0]).toContain('- Mia: Your message went on automatically. Overdeck works on it now.');
+  expect(jira.posted[0]).toContain('is working on ACME-12');
+  expect(jira.posted[0]).not.toMatch(/Mia/);
 
   await commented('/overdeck use SQLite');
   await approval.pass(60);
@@ -290,9 +292,8 @@ it('goes on in the same status comment after the approval', async () => {
   expect((await approve()).status).toBe(200);
   expect(await store.get(KEY)).toMatchObject({ runId, state: 'started', note: 'starting', startedByOwner: false, statusCommentId: '1', runStartedAt: NOW });
   expect(jira.posted).toHaveLength(1);
-  expect(jira.posted[0]).toContain('- Last request (Mia): starting the agent.');
-  expect(jira.posted[0]).toContain('- Mia: Eddy approved your message. Overdeck works on it now.');
-  expect(jira.posted[0]).not.toContain('waits');
+  // Neither that it waited nor that it was approved or started (PAN-8484).
+  expect(jira.posted[0]).not.toMatch(/Mia|waits|approved/);
 });
 
 it('says why an approved start did not start', async () => {

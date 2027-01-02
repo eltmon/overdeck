@@ -463,7 +463,7 @@ export function CardsManagedBotApps({ botId, chatId }: { botId: string; chatId: 
   const shownApps = (view?.apps ?? []).filter(({ id }) => id !== signIn?.app.id || !signIn.isNew);
   const openAsk = open?.kind === 'new' ? asks.find(({ effect }) => effect.id === open.ask) ?? null : null;
   return (
-    <main data-testid="bot-apps" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
+    <div data-testid="bot-apps" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
       <button type="button" className={BUTTON} onClick={() => goToBots(chatId === null ? { bot: botId, view: 'memory' } : { bot: botId, chat: chatId })}>{back}</button>
       <h1 ref={headingRef} tabIndex={-1} className="mt-4 break-words text-xl font-medium text-foreground focus:outline-none">{botName}: accounts and apps</h1>
       <p className="mt-1 text-sm text-muted-foreground">An account that you connect belongs to this bot and one project. The bot never gets the sign-in, and it can use nothing until you allow a tool.</p>
@@ -521,6 +521,6 @@ export function CardsManagedBotApps({ botId, chatId }: { botId: string; chatId: 
           )}
         </>
       )}
-    </main>
+    </div>
   );
 }

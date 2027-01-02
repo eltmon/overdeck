@@ -14,7 +14,7 @@ import type { DerivedIssueState } from '@overdeck/contracts';
 
 import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
 import { redactSensitiveText } from '../../../lib/secret-redaction.js';
-import { answerableFromTracker, stalledStartText, STARTING_REQUEST_NOTES, type WorkStartNotice } from './delegation-agents.js';
+import { answerableFromTracker, stalledStartText, NORMAL_REQUEST_NOTES, type WorkStartNotice } from './delegation-agents.js';
 import type { JiraDelegationRecord as Run, JiraNote } from './jira-delegations.js';
 
 export const JIRA_COMMENT_PREFIX = '**[Overdeck]**';
@@ -159,7 +159,7 @@ export function renderStatus(run: Run, { derived, planning, questions, notice }:
     const shown = (set: PendingQuestion) => jiraQuestionShown(run, set);
     if (questions.some(shown)) lines.push('- Waiting for an answer to the question below.');
     if (!questions.every(shown)) lines.push('- A decision is waiting in Overdeck.');
-    if (note && !(stalled && STARTING_REQUEST_NOTES.has(run.note!))) {
+    if (note && !NORMAL_REQUEST_NOTES.has(run.note!)) {
       lines.push(`- Last request (${jiraNameOf(run.requestedBy)}): ${note}`);
     }
   } else if (gateLines.length === 0) {

@@ -5,7 +5,8 @@
  * Four calls, each made with the install's app token inside `tokens.withToken('linear', …)`:
  * - `postActivity` posts a `thought`, `action`, `response`, `error` or `elicitation` into an Agent
  *   Session (`agentActivityCreate`); an elicitation with options is a `select` signal. A thought or
- *   an action may be `ephemeral`, so Linear replaces it with the next activity (PAN-6148). Every
+ *   an action may be `ephemeral`, so Linear replaces it with the next activity (PAN-6148). `passing` makes a
+ *   thought of the normal course: Linear wants a sign of life, and nobody has to read it later (PAN-8484). Every
  *   `body` gets its single line breaks marked (`keepLineBreaks`, PAN-8221).
  * - `updateSession` sets the session's plan or adds external URLs such as the pull request
  *   (`agentSessionUpdate`, PAN-6148). Linear replaces the whole plan on every update.
@@ -74,6 +75,9 @@ export type LinearActivity =
       readonly body: string;
       readonly options?: readonly { readonly label: string; readonly value: string }[];
     };
+
+/** A thought that the next activity replaces. */
+export const passing = (body: string): LinearActivity => ({ type: 'thought', body, ephemeral: true });
 
 /** One step of a session plan (PAN-6148 D-8). Linear replaces the whole array on every update. */
 export interface LinearPlanStep {

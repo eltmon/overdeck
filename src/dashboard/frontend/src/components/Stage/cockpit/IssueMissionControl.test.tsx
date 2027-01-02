@@ -271,8 +271,9 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
 
   it('renders the title row: heading, breadcrumb, one cost figure and the tracker link', async () => {
     renderMissionControl()
-    expect(await screen.findByRole('heading', { level: 1, name: 'Mission control' })).toBeInTheDocument()
-    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(await screen.findByRole('heading', { level: 2, name: 'Mission control' })).toBeInTheDocument()
+    // PAN-8432: the deck around the tab has the page's h1.
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
     expect(screen.getByTestId('header-breadcrumb')).toHaveTextContent('Issues')
     expect(screen.getByTestId('header-tracker-link')).toHaveAttribute('href', ISSUE_ROW.url)
     expect(screen.getAllByText('$1.23')).toHaveLength(1)

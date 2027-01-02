@@ -6,7 +6,7 @@ import { readGoogleChatEvent } from '../../../../packages/contracts/src/google-c
 import type { Deps } from '../../../../services/connect/src/env.ts';
 import type { ChatRest } from '../../../../services/connect/src/integrations/google-chat-rest.ts';
 import { chatCallOf } from '../../../../services/connect/src/integrations/google-chat-call.ts';
-import { downloadPiece, findDirect, listPeople, postMessage, updateMessage } from '../../../../services/connect/src/integrations/google-chat-rest.ts';
+import { addReaction, deleteMessage, downloadPiece, findDirect, listPeople, postMessage, updateMessage } from '../../../../services/connect/src/integrations/google-chat-rest.ts';
 import { sha256Hex } from '../../../../services/connect/src/inbox.ts';
 import type { ServiceAccount } from '../../../../services/connect/src/push/service-account.ts';
 import { ADA, BO, chatServiceAccount, clickEvent, NOW } from './google-chat-harness.ts';
@@ -28,7 +28,7 @@ afterEach(() => {
 
 interface Sent { method: string; path: string; query: Record<string, string>; headers: Headers; body: Json | null }
 
-/** Google: a token endpoint, the four documented addresses and the media address. Any other address throws. */
+/** Google: a token endpoint, the documented addresses and the media address. Any other address throws. */
 function google(answer: (sent: Sent) => Response | Promise<Response> = () => Response.json({})) {
   const sent: Sent[] = [];
   let tokenRequests = 0;
@@ -38,7 +38,7 @@ function google(answer: (sent: Sent) => Response | Promise<Response> = () => Res
     fetch: (async (input: string, init: RequestInit = {}) => {
       if (input === TOKEN_URL) return Response.json({ access_token: `chat-token-${++tokenRequests}`, expires_in: 3600 });
       const url = new URL(input);
-      const known = url.origin === 'https://chat.googleapis.com' && /^\/v1\/(spaces\/\w+\/(messages(\/client-[0-9a-f]{32})?|members)|spaces:findDirectMessage|media\/.+)$/.test(url.pathname);
+      const known = url.origin === 'https://chat.googleapis.com' && /^\/v1\/(spaces\/\w+\/(messages(\/client-[0-9a-f]{32}|\/[\w.]+\/reactions)?|members)|spaces:findDirectMessage|media\/.+)$/.test(url.pathname);
       if (!known) {
         unexpected.push(input);
         throw new Error(`unexpected request to ${input}`);
@@ -58,6 +58,7 @@ function google(answer: (sent: Sent) => Response | Promise<Response> = () => Res
 type Post = Extract<IntegrationChatCall, { op: 'post' }>;
 const post = (over: Partial<Post> = {}): Post => ({ op: 'post', postId: 'p1', space: 'AAAA', thread: null, viewer: null, message: { kind: 'text', text: '**Done**' }, ...over });
 const update = (message: Post['message']) => ({ op: 'update', postId: 'p1', space: 'AAAA', message }) as const;
+const DELETE = { op: 'delete', postId: 'p1', space: 'AAAA' } as const;
 const digestOf = async (workspaceId: string, space: string, postId: string) => (await sha256Hex(`${workspaceId}\n${space}\n${postId}`)).slice(0, 32);
 const failure = (status: number, error: Json = {}, headers: Record<string, string> = {}) => Response.json({ error: { code: status, ...error } }, { status, headers });
 const CARD: IntegrationChatCard = { title: 'Deploy?', text: 'a < b & c > d\nnext', buttons: [{ label: 'Yes', value: 'q1:yes' }, { label: 'No', value: 'q1:"no" & <b>' }], input: { label: 'Why?' } };
@@ -151,6 +152,12 @@ describe('the requests (PAN-7717 WI-3)', () => {
     expect(JSON.stringify(g.sent[0].body)).not.toMatch(/textInput|buttonList|fallbackText/);
   });
 
+  it('deletes the message of the same digest (PAN-8484)', async () => {
+    const g = google();
+    expect(await deleteMessage(g.rest(), DELETE)).toEqual({ ok: true });
+    expect(g.sent).toMatchObject([{ method: 'DELETE', path: `spaces/AAAA/messages/client-${await digestOf(ADA, 'AAAA', 'p1')}`, query: {}, body: null }]);
+  });
+
   it('updates the message of the same digest, and removes the card with a text', async () => {
     const g = google();
     const path = `spaces/AAAA/messages/client-${await digestOf(ADA, 'AAAA', 'p1')}`;
@@ -159,6 +166,18 @@ describe('the requests (PAN-7717 WI-3)', () => {
     expect(g.sent.map((sent) => [sent.method, sent.path, sent.query])).toEqual([['PATCH', path, { updateMask: 'text,cardsV2' }], ['PATCH', path, { updateMask: 'cardsV2' }]]);
     expect(g.sent[0].body).toEqual({ text: 'Answered.', markupSyntax: 'MARKUP_SYNTAX_MARKDOWN', cardsV2: [] });
     expect(Object.keys(g.sent[1].body ?? {})).toEqual(['cardsV2']);
+  });
+
+  it('reacts on a message of a person, and one that stands already is done (PAN-8485)', async () => {
+    const g = google();
+    const react = (mark: 'seen' | 'started') => addReaction(g.rest(), { op: 'react', space: 'AAAA', message: 'x.y', mark });
+    expect([await react('seen'), await react('started')]).toEqual([{ ok: true }, { ok: true }]);
+    expect(g.sent.map(({ method, path, body }) => [method, path, body])).toEqual([
+      ['POST', 'spaces/AAAA/messages/x.y/reactions', { emoji: { unicode: '👀' } }],
+      ['POST', 'spaces/AAAA/messages/x.y/reactions', { emoji: { unicode: '👍' } }],
+    ]);
+    const there = google(() => failure(409, { status: 'ALREADY_EXISTS' }));
+    expect(await addReaction(there.rest(), { op: 'react', space: 'AAAA', message: 'x.y', mark: 'seen' })).toEqual({ ok: true });
   });
 
   it('lists one page of the people who joined', async () => {
@@ -244,9 +263,9 @@ describe('the answers (PAN-7717 WI-3)', () => {
     ['no answer', () => { throw new TypeError('down'); }, { reason: 'unavailable' }],
   ])('maps %s for every call', async (_name, answer, expected) => {
     const g = google(answer);
-    const results = [await postMessage(g.rest(), post()), await updateMessage(g.rest(), update({ kind: 'text', text: 'x' })), await listPeople(g.rest(), 'AAAA', null), await findDirect(g.rest(), BO)];
+    const results = [await postMessage(g.rest(), post()), await updateMessage(g.rest(), update({ kind: 'text', text: 'x' })), await listPeople(g.rest(), 'AAAA', null), await findDirect(g.rest(), BO), await deleteMessage(g.rest(), DELETE)];
     for (const result of results) expect(result).toEqual({ ok: false, ...expected });
-    expect(g.sent).toHaveLength(4);
+    expect(g.sent).toHaveLength(5);
   });
 
   it('reads 409 ALREADY_EXISTS as posted, in the thread that was asked for', async () => {

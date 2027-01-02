@@ -1,7 +1,9 @@
-/** Messages that were not sent, with the reason, Resend and Discard. */
-import { Copy, RotateCcw, X, XCircle } from 'lucide-react';
-import { useComposerStore, type FailedMessage } from '../../lib/composerStore';
-import { useConnectionPhase } from '../../lib/connectionState';
+/**
+ * Messages that were not sent, with the reason, Resend and Discard. A cancelled one is not red (PAN-8450),
+ * and a message that only waits for the server is not drawn here but as a user message (`lib/heldMessages.ts`).
+ */
+import { Copy, RotateCcw, XCircle } from 'lucide-react';
+import type { FailedMessage } from '../../lib/composerStore';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 import { ChatMarkdown } from './ChatMarkdown';
 
@@ -12,19 +14,17 @@ export function FailedMessages({ messages, cwd, issueId, onRetry, onDiscard }: {
   onRetry?: (failedId: string, text: string) => void;
   onDiscard?: (failedId: string) => void;
 }) {
-  const connectionPhase = useConnectionPhase();
   if (messages.length === 0) return null;
   return (
     <div className={styles.failedOutbox} data-failed-messages="">
       {messages.map((fm) => (
         <div key={fm.id} className={styles.failedMessage}>
-          <div className={styles.failedMessageBubble}>
+          <div className={fm.code === 'cancelled' ? styles.userMessageBubble : styles.failedMessageBubble}>
             <ChatMarkdown text={fm.text} cwd={cwd} issueId={issueId} />
           </div>
           <div className={styles.failedMessageActions}>
-            <span className={styles.failedMessageLabel}>
-              {fm.heldOffline ? 'Waiting to send — will send when the server reconnects'
-                : fm.code === 'cancelled' ? 'Cancelled'
+            <span className={fm.code === 'cancelled' ? styles.waitingMessageStatus : styles.failedMessageLabel}>
+              {fm.code === 'cancelled' ? 'Cancelled'
                 : fm.code === 'not-delivered' ? 'Not delivered — resend'
                 : fm.notFoundInTranscript ? 'Not found in transcript'
                 : fm.deliveryUnknown ? 'Delivery not confirmed'
@@ -35,7 +35,7 @@ export function FailedMessages({ messages, cwd, issueId, onRetry, onDiscard }: {
                 {fm.error}
               </span>
             )}
-            {fm.retryable !== false && !(fm.heldOffline && connectionPhase !== 'live') && (
+            {fm.retryable !== false && (
               <button
                 className={styles.failedMessageBtn}
                 onClick={() => onRetry?.(fm.id, fm.text)}
@@ -44,16 +44,6 @@ export function FailedMessages({ messages, cwd, issueId, onRetry, onDiscard }: {
               >
                 <RotateCcw size={12} />
                 Resend
-              </button>
-            )}
-            {fm.heldOffline && (
-              <button
-                className={styles.failedMessageBtn}
-                onClick={() => useComposerStore.getState().cancelHeldOffline(fm.id)}
-                title="Don't send this when the server reconnects"
-              >
-                <X size={12} />
-                Cancel
               </button>
             )}
             {fm.kind === 'prompt' && (

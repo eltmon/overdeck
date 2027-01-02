@@ -16,6 +16,9 @@
  * disconnected and connected again is over, also when the same person is on the list again. The same holds for what goes out: each
  * part of an answer asks again whether the connection it was made for is still there. A new token keeps the connection.
  *
+ * While a message goes its normal way the chat gets nothing but the answer. The line that it waits is deleted when it goes on, where
+ * the adapter has `remove` (PAN-8484).
+ *
  * Going out, no service can be asked whether a post arrived. So each part is stored as `sending` before it goes, and a part
  * without an answer is never sent again by itself: a post with the same id is never made twice, and the delivery says `unknown`.
  *
@@ -38,9 +41,11 @@ import { getOverdeckHome } from '../../../../lib/paths.js';
 import { type AccountFacts, type ApprovalGate, type ApprovedMessage, type GateDoor, isPassed, NO_MODEL, type Passed, type RunResult, type WrittenMessage } from '../approval-gate.js';
 import { approvedWriter } from '../approved-writer.js';
 import { allLeft, chatFileKey, type ChatFileLoader, chatFileRefs, type ChatFiles, firstFiles, hasLoadableFile, NO_CHAT_FILES } from '../chat-files.js';
+import { type ChatReactions, chatReactions, type ReactionStep, type ReactionTarget } from '../chat-reactions.js';
 import { approvedQuote, botRequest, CHAT_TEXT, leftOutLine, waitingQuote, type ChatName } from '../chat-request.js';
 import { type ChatRoomPort, makeChatRooms } from '../chat-rooms.js';
 import { noteChatForRules } from '../chat-rule-events.js';
+import { type ChatStatusLines, type ChatStatusPost, showGateStatus } from '../chat-status-line.js';
 import { type ChatThreadRecord, ChatThreadStore, emptyChatRecord } from '../chat-threads.js';
 import { DeliveryQueue } from '../delegation-agents.js';
 import { asOutsideRequest } from '../outside-request.js';
@@ -109,7 +114,11 @@ export interface MessengerApi {
   /** Resolves with the id of the message. */
   send(ref: ManagedBotMessengerRef, to: MessengerAddress, part: string): Promise<string>;
   sendFile(ref: ManagedBotMessengerRef, to: MessengerAddress, file: { readonly name: string; readonly bytes: Buffer; readonly words: string }, signal: AbortSignal): Promise<string>;
+  /** Deletes a message of the bot. Absent: the service cannot. */
+  remove?(ref: ManagedBotMessengerRef, to: MessengerAddress, messageId: string): Promise<void>;
   loadFile(ref: ManagedBotMessengerRef, file: ChatFileRef): ReturnType<ChatFileLoader>;
+  /** Puts 👀 or 👍 on the message of a person (PAN-8485). Without it the service shows nothing. */
+  react?(ref: ManagedBotMessengerRef, target: ReactionTarget, step: ReactionStep): Promise<void>;
   /** The service was not reached lately, and the next try is not due. */
   isResting(): boolean;
   /** The words without a secret and without anything that notifies people. */
@@ -156,11 +165,14 @@ export interface MessengerDoorDeps {
   readonly store: Pick<MessengerThreadStore, 'get' | 'find' | 'update'>;
   readonly files: Pick<ChatFiles, 'load' | 'read' | 'forget'>;
   readonly gate: Pick<ApprovalGate, 'admit' | 'register'>;
+  readonly status: Pick<ChatStatusLines, 'show' | 'clear'>;
   /** Null: this server takes no messages for named bots. */
   routes(): Pick<ManagedBotRoutePort, 'resolve' | 'accept' | 'deliver' | 'stop'> | null;
   /** Whether Overdeck listens to this person there now. Rejects when nobody can say. */
   mayWrite(message: MessengerMessage): Promise<boolean>;
   noteEvent?(event: ManagedBotIncomingEvent): Promise<void>;
+  /** Default: the one of this process. */
+  readonly reactions?: Pick<ChatReactions, 'register' | 'seen' | 'startsWhen'>;
   now(): number;
   log(line: string): void;
 }
@@ -195,7 +207,7 @@ export const forgetMessengerAccount = (gate: Pick<ApprovalGate, 'forgetAccount'>
   gate.forgetAccount(provider, installationId, factsOf(provider));
 
 export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
-  const { provider, name, api, store, now } = deps;
+  const { provider, name, api, store, now, reactions = chatReactions } = deps;
   const refOf = (installationId: string): ManagedBotMessengerRef => ({ provider, installationId });
   const facts = factsOf(provider);
   const threads = new DeliveryQueue();
@@ -216,13 +228,21 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
     return { ref, connectedAtMs: connectedAtMs ?? getManagedBotMessenger(ref)?.createdAtMs ?? null };
   }
 
-  /** One part. `isByHand`: a person looks before they send it again, so one without an answer does not block it. */
-  async function part({ ref, connectedAtMs }: Connection, room: MessengerRoom, post: string, [index, count]: readonly [number, number], send: () => Promise<string>, isByHand: boolean): Promise<void> {
+  function mustBeOpen({ ref, connectedAtMs }: Connection): void {
     if ((quietUntil.get(ref.installationId) ?? 0) > now()) throw new MessengerError('rate_limited', `${name.label} asked to slow down`);
     const messenger = getManagedBotMessenger(ref);
     if (messenger?.state !== 'active' || messenger.createdAtMs !== connectedAtMs) throw new MessengerError('unauthorized', `${name.label} is not connected any more`);
+  }
+
+  /**
+   * One part. Gives the id of its message, or null when an earlier try posted it. `isByHand`: a person looks before they send it
+   * again, so one without an answer does not block it.
+   */
+  async function part(connection: Connection, room: MessengerRoom, post: string, [index, count]: readonly [number, number], send: () => Promise<string>, isByHand: boolean): Promise<string | null> {
+    mustBeOpen(connection);
+    const { ref } = connection;
     const state = beginManagedBotMessengerPost(ref, post, index, count, now());
-    if (state === 'done') return;
+    if (state === 'done') return null;
     if (state === 'unsure') throw new MessengerError('unsure', `${name.label} did not say whether the message arrived`);
     let id: string;
     try {
@@ -236,20 +256,26 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
     }
     settleManagedBotMessengerPost(ref, post, index, 'posted');
     if (!room.isDirect && room.to.replyTo !== null) setManagedBotMessengerRoot(ref, room.place, id, room.thread, now());
+    return id;
   }
 
-  async function post(room: PostRoom, id: string, markdown: string, isByHand = false): Promise<void> {
+  /** Gives the id of its last message, as `part` does. */
+  async function post(room: PostRoom, id: string, markdown: string, isByHand = false): Promise<string | null> {
     const connection = connectionOf(room);
     const parts = api.split(markdown);
-    for (const [index, text] of parts.entries()) await part(connection, room, id, [index, parts.length], () => api.send(connection.ref, room.to, text), isByHand);
+    let last: string | null = null;
+    for (const [index, text] of parts.entries()) last = await part(connection, room, id, [index, parts.length], () => api.send(connection.ref, room.to, text), isByHand);
+    return last;
   }
 
-  const postFile = (connection: Connection, room: MessengerRoom, id: string, file: Parameters<MessengerApi['sendFile']>[2], signal: AbortSignal, isByHand = false): Promise<void> =>
+  const postFile = (connection: Connection, room: MessengerRoom, id: string, file: Parameters<MessengerApi['sendFile']>[2], signal: AbortSignal, isByHand = false): Promise<string | null> =>
     part(connection, room, id, [0, 1], () => api.sendFile(connection.ref, room.to, file, signal), isByHand);
+
+  const postText = (message: Parameters<MessengerDoor['tell']>[0], text: string): Promise<string | null> => post(message, `${message.eventId}:tell:${hashOf(text)}`, text);
 
   /** `idle` waits for it also when the caller does not. */
   const tell: MessengerDoor['tell'] = (message, text) => {
-    const told = post(message, `${message.eventId}:tell:${hashOf(text)}`, text);
+    const told = postText(message, text).then(() => undefined);
     follow(told);
     return told;
   };
@@ -259,6 +285,19 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
   };
 
   const codeOf = (error: unknown): MessengerErrorCode | null => (error instanceof MessengerError ? error.code : null);
+  const { remove } = api;
+  /** The one line that a message waits. It is always short, so it is one part. */
+  const statusPost = (message: MessengerMessage): ChatStatusPost => ({
+    post: (text) => postText(message, text),
+    ...(remove === undefined ? {} : {
+      async remove(id) {
+        const connection = connectionOf(message);
+        mustBeOpen(connection);
+        await remove(connection.ref, message.to, id);
+      },
+    }),
+    mayRetry: (error) => codeOf(error) === 'rate_limited' || NOT_REACHED.includes(codeOf(error)),
+  });
   const rooms = makeChatRooms<MessengerThreadRecord>({
     door: provider,
     store,
@@ -271,8 +310,8 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
       },
     },
     now,
-    post: (record, { what, ...words }) => post(record, what, 'markdown' in words ? words.markdown : words.text),
-    postFile: (record, { id, ...file }, signal) => postFile(connectionOf(record), record, id, file, signal),
+    post: async (record, { what, ...words }) => void (await post(record, what, 'markdown' in words ? words.markdown : words.text)),
+    postFile: async (record, { id, ...file }, signal) => void (await postFile(connectionOf(record), record, id, file, signal)),
     isUnsure: (error) => codeOf(error) === 'unsure',
     notReached: (error) => NOT_REACHED.includes(codeOf(error)),
     isTransient: (error) => codeOf(error) === 'rate_limited',
@@ -284,6 +323,9 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
   });
 
   // ---- coming in ----
+
+  const reactionTarget = ({ installationId, eventId, to }: MessengerMessage): ReactionTarget => ({ provider, installationId, eventId, place: to.chat });
+  const isQuiet = (installationId: string): boolean => (quietUntil.get(installationId) ?? 0) > now() || api.isResting();
 
   const resolve = async (message: MessengerMessage, as?: ApprovedMessage): Promise<ManagedBotRouteMatch | ManagedBotRouteRefusal | null> => {
     const routes = deps.routes();
@@ -308,6 +350,7 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
     const writer = as === undefined ? null : approvedWriter(name.label, as.writer);
     const textWith = (files: readonly string[], threadLost: boolean): string => botRequest(name, { text: message.words, requester: person.id, thread: null, quote: message.quote, writer, files, threadLost });
     const { turnId, replayed, needsThread } = await routes.accept(match, { eventId, entryId: passed.entryId ?? null, roomKey: key, title: message.words, text: textWith([], true) });
+    reactions.startsWhen(reactionTarget(message), { kind: 'turn', turnId });
     log(eventId, replayed ? 'bot_repeated' : 'bot_claimed');
     follow(threads.run(key, async () => {
       const refs = chatFileRefs(message);
@@ -319,7 +362,6 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
         const failed = await routes.deliver(turnId, textWith(set.kept.map((file) => file.name), needsThread), files.flatMap(({ bytes, ...file }) => (bytes === null ? [] : [{ ...file, bytes }])));
         if (failed !== null) return tellLater(message, failed, 'bot_not_asked');
         log(eventId, 'bot_asked');
-        if (!replayed) tellLater(message, CHAT_TEXT.botWorks(match.botName), 'told');
         const left = leftOutLine(set.left);
         if (left !== null) tellLater(message, left, 'files_left_out');
       } catch {
@@ -353,6 +395,11 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
     name: provider,
     account: facts.account,
     tell,
+    status(message, status, text) {
+      const shown = showGateStatus(deps.status, message, status, text, statusPost(message));
+      follow(shown);
+      return shown;
+    },
     allowed: async (message) => isOfThisConnection(message) && deps.mayWrite(message),
     current: async () => 'unknown',
     async run(kept, as, passed): Promise<RunResult> {
@@ -415,13 +462,26 @@ export function messengerDoor(deps: MessengerDoorDeps): MessengerDoor {
             };
           },
         });
+        if (isPassed(admission) || 'waits' in admission) reactions.seen(reactionTarget(message));
         if (!isPassed(admission)) return log(message.eventId, 'waits' in admission ? 'waits' : admission.refused);
         await carryOut(message, match, admission);
       });
     },
     tell,
     rooms,
-    register: () => deps.gate.register(door),
+    register() {
+      const fromGate = deps.gate.register(door);
+      const react = api.react?.bind(api);
+      const fromReactions = react && reactions.register(provider, {
+        async react(target, step) {
+          if (!isQuiet(target.installationId)) await react(refOf(target.installationId), target, step);
+        },
+      });
+      return () => {
+        fromReactions?.();
+        fromGate();
+      };
+    },
     async idle() {
       while (pending.size > 0) await Promise.all([...pending]);
     },

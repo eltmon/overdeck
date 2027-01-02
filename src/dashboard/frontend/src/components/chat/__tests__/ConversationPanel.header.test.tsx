@@ -84,12 +84,12 @@ let fetchControl: ReturnType<typeof installStrictFetchMock>;
 
 type RenderHeader = NonNullable<ComponentProps<typeof ConversationPanel>['renderHeader']>;
 
-function renderPanel(renderHeader?: RenderHeader) {
+function renderPanel(renderHeader?: RenderHeader, embedded = false) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } });
   client.setQueryData(['conversation-messages', 'test-conv'], { messages: [], workLog: [], streaming: false });
   return render(
     <QueryClientProvider client={client}>
-      <ConversationPanel conversation={conversation} viewMode="conversation" onArchived={() => {}} renderHeader={renderHeader} />
+      <ConversationPanel conversation={conversation} viewMode="conversation" onArchived={() => {}} renderHeader={renderHeader} embedded={embedded} />
     </QueryClientProvider>,
   );
 }
@@ -161,6 +161,11 @@ describe('the header of a ConversationPanel (PAN-8340)', () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
     fireEvent.click(within(menu).getByRole('menuitemcheckbox', { name: 'About this conversation' }));
     expect(await screen.findByText('It adds a header.')).toBeInTheDocument();
+  });
+
+  it.each([[false, 'My Panel Title'], [true, 'Conversation: My Panel Title']])('has its title as a level 2 heading, embedded: %s (PAN-8432)', (embedded, name) => {
+    renderPanel(undefined, embedded);
+    expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument();
   });
 
   it('draws the header of the caller in its place and hands it the drawer while it is open', async () => {

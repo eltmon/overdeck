@@ -3,7 +3,7 @@
  * from ?view=, so the permission card's Open terminal (onViewModeChange) can
  * switch it to the terminal, the same as the Stage's own toggle.
  */
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -63,6 +63,15 @@ describe('StandaloneConversationPopoutRoute (PAN-6195)', () => {
     expect(panel).toHaveAttribute('data-view-mode', 'conversation');
     screen.getByTestId('mock-switch-terminal').click();
     expect(await screen.findByTestId('conversation-panel')).toHaveAttribute('data-view-mode', 'terminal');
+  });
+
+  it('has one main area and one main heading, before and after the conversation loads (PAN-8432)', async () => {
+    window.history.pushState({}, '', '/popout/conversation/42');
+    renderRoute();
+    expect(within(screen.getByRole('main')).getByRole('heading', { level: 1, name: 'Conversation' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'conv-42' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getAllByRole('main')).toHaveLength(1);
   });
 
   it("starts in 'terminal' when ?view=terminal is set", async () => {

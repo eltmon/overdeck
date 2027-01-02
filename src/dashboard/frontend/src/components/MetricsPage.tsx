@@ -114,7 +114,7 @@ export function MetricsPage({ project = null, query = '' }: { project?: string |
 
   return (
     <div className="h-full overflow-auto p-4 md:p-6">
-      <h1 className="display-lg mb-4 text-foreground">Analytics</h1>
+      <h2 className="display-lg mb-4 text-foreground">Analytics</h2>
 
       <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-3">
         <Card

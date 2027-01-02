@@ -21,19 +21,26 @@
  * stops reporting that prompt — it never hides a prompt optimistically. The
  * feed comes from the shared `['conv-ask-user-question']` query, so the card
  * adds no polling.
+ *
+ * PAN-8432: a screen reader hears the command and the reason once. The card
+ * hands them to the announcer, and a shown toast takes them back, so the card
+ * speaks where no toast shows: on the phone, in a separate window, and while
+ * notifications are paused. Each answer button is described by both.
  */
 import { LATE_PERMISSION_ANSWER_MS, permissionWaitLabel } from '@overdeck/contracts';
-import { useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNeedsYouPolling } from '../../lib/needsYouPush';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useNow } from '../../hooks/useNow';
+import { announce } from '../../lib/announcer';
 import { LatePermissionNotConfirmed } from '../../lib/latePermission';
 import { respondToTerminalPermission } from '../../lib/terminalPermissionAnswer';
 import { useTerminalFocusRequest } from '../../lib/terminalFocusRequest';
 import { usePermissionDismissals } from '../../lib/permissionDismissals';
+import { permissionAnnounceKey, permissionDetail } from '../../lib/permissionSpeech';
 import { fetchConversationPendingInput } from '../../lib/useDecisions';
 import {
   permissionPromptView,
@@ -86,6 +93,15 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
   const permission = listedKey && dismissedKeys.has(listedKey) ? null : listed;
   const key = permission ? listedKey : null;
 
+  const asker = permission ? [permission.agentLabel, permission.toolName ?? permission.header].filter(Boolean).join(' · ') : '';
+  const announceKey = permission ? permissionAnnounceKey(conversationName, permission) : null;
+  const announceText = permission ? `Permission needed. ${asker}: ${permissionDetail(permission)}` : '';
+  useEffect(() => {
+    if (announceKey) announce(announceText, announceKey);
+  }, [announceKey, announceText]);
+  const commandId = useId();
+  const reasonId = useId();
+
   // "Confirming…" ends only when the feed stops reporting the answered prompt
   // (state adjusted during render, React's pattern for state derived from props).
   if (confirmingKey && confirmingKey !== key) setConfirmingKey(null);
@@ -123,7 +139,7 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
 
   // The pane's own lines, which the signature covers; never the hook's preview, which may be cut off.
   const command = permission.detailLines.join('\n');
-  const asker = [permission.agentLabel, permission.toolName ?? permission.header].filter(Boolean).join(' · ');
+  const describedBy = [command && commandId, permission.reason && reasonId].filter(Boolean).join(' ') || undefined;
   const late = nowMs - Date.parse(permission.since) > LATE_PERMISSION_ANSWER_MS;
   const alwaysOption = permission.options.find((o) => o.choice === 'allow-always');
 
@@ -132,6 +148,8 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
     <div className="shrink-0 px-[16px] pt-[4px]">
       <div
         className={`${styles.row} ${styles.rowBlocking} mx-auto max-w-[760px]`}
+        role="group"
+        aria-label="Permission needed"
         data-testid="conversation-permission-card"
         data-permission-view={view}
       >
@@ -149,12 +167,12 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
                   : 'Claude Code is waiting for your answer before it continues.'}
               </p>
               {command && (
-                <pre data-testid="permission-command" className="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-sm)] border border-border bg-background px-[10px] py-[8px] font-mono text-[11.5px] text-foreground">
+                <pre id={commandId} data-testid="permission-command" className="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-sm)] border border-border bg-background px-[10px] py-[8px] font-mono text-[11.5px] text-foreground">
                   {command}
                 </pre>
               )}
               {permission.reason && (
-                <div data-testid="permission-reason" className={styles.permissionWarning}>{permission.reason}</div>
+                <div id={reasonId} data-testid="permission-reason" className={styles.permissionWarning}>{permission.reason}</div>
               )}
               {late && (
                 <p data-testid="permission-late" className={styles.meta}>
@@ -178,6 +196,7 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
                 className={styles.answer}
                 disabled={busy}
                 title={option.label}
+                aria-describedby={describedBy}
                 onClick={() => { void answer(option.choice); }}
               >
                 {CHOICE_LABELS[option.choice]}

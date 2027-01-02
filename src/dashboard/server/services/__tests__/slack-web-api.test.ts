@@ -147,17 +147,35 @@ describe('a line that is changed later (PAN-8249)', () => {
     expect(await client().postLine('T1', { ...THREAD, text: 'a' })).toBeNull();
   });
 
-  it('is changed as a whole, with empty blocks', async () => {
-    answer({ ok: true, ts: '1.5' });
-    await client().updateLine('T1', { channel: 'C1', ts: '1.5' }, 'b & <c>');
-    expect(sent[0]!.url).toBe('https://slack.com/api/chat.update');
-    expect(json()).toEqual({ channel: 'C1', ts: '1.5', text: 'b &amp; &lt;c&gt;', blocks: [] });
+  it('is deleted by its time', async () => {
+    answer({ ok: true, channel: 'C1', ts: '1.5' });
+    await client().deleteLine('T1', { channel: 'C1', ts: '1.5' });
+    expect(sent[0]!.url).toBe('https://slack.com/api/chat.delete');
+    expect(json()).toEqual({ channel: 'C1', ts: '1.5' });
   });
 
   it('that a person deleted is a refusal, which no later try changes', async () => {
     answer({ ok: false, error: 'message_not_found' });
-    const error = await failure(client().updateLine('T1', { channel: 'C1', ts: '1.5' }, 'b'));
+    const error = await failure(client().deleteLine('T1', { channel: 'C1', ts: '1.5' }));
     expect([(error as SlackApiError).code, isSlackTransient(error)]).toEqual(['not_found', false]);
+  });
+});
+
+describe('a reaction', () => {
+  const react = (): Promise<void> => client().react('T1', { channel: 'C1', ts: '1.2', name: 'eyes' });
+
+  it('is reactions.add on the message, and one that stands already is a success', async () => {
+    answer({ ok: true });
+    await react();
+    expect(sent[0]!.url).toBe('https://slack.com/api/reactions.add');
+    expect(json()).toEqual({ channel: 'C1', timestamp: '1.2', name: 'eyes' });
+    answer({ ok: false, error: 'already_reacted' });
+    await expect(react()).resolves.toBeUndefined();
+  });
+
+  it('says that a right is missing', async () => {
+    answer({ ok: false, error: 'missing_scope', needed: 'reactions:write' });
+    expect(await failure(react())).toMatchObject({ code: 'missing_scope' });
   });
 });
 

@@ -182,7 +182,7 @@ export function BookList({ books, selectedKey, onSelect, onCreate, creating, onC
         </button>
       )}
 
-      <h3 className={eyebrow}>Active</h3>
+      <h2 className={eyebrow}>Active</h2>
       {active.length > 0
         ? active.map(row)
         : <p className="px-1 text-[11px] text-muted-foreground">
@@ -191,16 +191,16 @@ export function BookList({ books, selectedKey, onSelect, onCreate, creating, onC
               : 'No book is queued, so the Flywheel follows the backlog.'}
           </p>}
 
-      {queued.length > 0 && <><h3 className={eyebrow}>Queued</h3>{queued.map(row)}</>}
-      {drafts.length > 0 && <><h3 className={eyebrow}>Drafts</h3>{drafts.map(row)}</>}
-      {finished.length > 0 && <><h3 className={eyebrow}>Finished</h3>{finished.map(row)}</>}
+      {queued.length > 0 && <><h2 className={eyebrow}>Queued</h2>{queued.map(row)}</>}
+      {drafts.length > 0 && <><h2 className={eyebrow}>Drafts</h2>{drafts.map(row)}</>}
+      {finished.length > 0 && <><h2 className={eyebrow}>Finished</h2>{finished.map(row)}</>}
       {archived.length > 0 && (
         <>
-          <h3 className={eyebrow}>
+          <h2 className={eyebrow}>
             <button type="button" aria-expanded={archivedOpen} onClick={() => setArchivedOpen((open) => !open)} className="uppercase tracking-[inherit] hover:text-foreground">
               {archivedOpen ? '▾' : '▸'} Archived ({archived.length})
             </button>
-          </h3>
+          </h2>
           {archivedOpen && archived.map(row)}
         </>
       )}

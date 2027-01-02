@@ -9,11 +9,12 @@
  */
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { approvalGate } from './approval-gate.js';
+import type { ReactionPort } from './chat-reactions.js';
 import { type ChatRoomPort, makeChatRooms } from './chat-rooms.js';
 import { startChatThreadRelay, type ChatRelayAsks, type ChatThreadRelay, type ChatThreadRelayOptions } from './chat-thread-relay.js';
 import type { ChatStatusPost } from './chat-status-line.js';
 import type { ChatTiePort } from './chat-tie-runner.js';
-import { GoogleChatPostError, isGoogleChatOffline, isGoogleChatTransient, loadGoogleChatFile, type GoogleChatApi, type GoogleChatCallOptions } from './google-chat-api.js';
+import { GoogleChatPostError, isGoogleChatOffline, isGoogleChatTransient, loadGoogleChatFile, type GoogleChatApi, type GoogleChatCallOptions, type GoogleChatPostReason } from './google-chat-api.js';
 import { GOOGLE_CHAT_NAME, GOOGLE_CHAT_TEXT } from './google-chat-request.js';
 import { safeGoogleChatText } from './google-chat-text.js';
 import { TIE_HOW_TO_ANSWER } from './chat-tie-text.js';
@@ -40,28 +41,53 @@ function posting(api: Pick<GoogleChatApi, 'isOnline'>) {
   };
 }
 
-/** The post id follows from the question and this word, so nothing else has to be kept to change the line. */
+/** What the post id of a status line follows from, with the line's key. Before PAN-8484 a record had this word in place of the key. */
 const STATUS = 'status';
 
-/** How the status line of a question is posted in its thread and changed there (PAN-8249). */
+/** How the status line of a question is posted in its thread and deleted there (PAN-8249). */
 export function googleChatStatusPost(
-  api: Pick<GoogleChatApi, 'post' | 'updateText'>,
+  api: Pick<GoogleChatApi, 'post' | 'deleteText'>,
   { installationId, space, thread, eventId }: { readonly installationId: string; readonly space: string; readonly thread: string | null; readonly eventId: string },
   options?: GoogleChatCallOptions,
 ): ChatStatusPost {
-  const line = (markdown: string) => ({ key: `${STATUS}|${eventId}`, what: STATUS, markdown });
+  const first = `${STATUS}|${eventId}`;
   return {
-    post: async (text) => {
-      await api.post(installationId, { space, thread, viewer: null }, line(text), options);
-      return STATUS;
+    post: async (text, nth) => {
+      // Google may refuse the id of a deleted message.
+      const key = nth === 0 ? first : `${first}|${nth}`;
+      await api.post(installationId, { space, thread, viewer: null }, { key, what: STATUS, markdown: text }, options);
+      return key;
     },
-    change: (_ref, text) => api.updateText(installationId, space, line(text), options),
+    remove: (ref) => api.deleteText(installationId, space, { key: ref === STATUS ? first : ref, what: STATUS }),
     mayRetry: (error) => isGoogleChatTransient(error) || isGoogleChatOffline(error),
   };
 }
 
+/** Google refuses the reactions of our app today, and an older Worker answers nothing: then no call is made for a day. */
+export const REACTIONS_REST_MS = 24 * 3_600_000;
+/** These say nothing about reactions. */
+const NO_REST: readonly GoogleChatPostReason[] = ['try_later', 'offline', 'unknown_space', 'not_allowed'];
+
+/** How a message of a person gets 👀 and 👍 (PAN-8485). Its event id is `msg:<space>:<message>`. */
+export function googleChatReactionPort(api: Pick<GoogleChatApi, 'react'>, now: () => number = Date.now): ReactionPort {
+  let restsUntil = 0;
+  return {
+    async react({ installationId, eventId }, step) {
+      const [, space, message] = eventId.split(':');
+      if (!space || !message) throw new Error('not the event id of a Google Chat message');
+      if (now() < restsUntil) return;
+      try {
+        await api.react(installationId, space, message, step);
+      } catch (error) {
+        if (!(error instanceof GoogleChatPostError && NO_REST.includes(error.reason))) restsUntil = now() + REACTIONS_REST_MS;
+        throw error;
+      }
+    },
+  };
+}
+
 /** How the tied spaces are posted to (PAN-7880). */
-export function googleChatTiePort(api: Pick<GoogleChatApi, 'isOnline' | 'post' | 'updateText' | 'file'>): ChatTiePort {
+export function googleChatTiePort(api: Pick<GoogleChatApi, 'isOnline' | 'post' | 'deleteText' | 'file'>): ChatTiePort {
   return {
     ...posting(api),
     name: GOOGLE_CHAT_NAME,

@@ -17,15 +17,18 @@ const upload = (over: Json = {}): Json => ({ op: 'upload', space: 'AAAA', name: 
 const button = (over: Json): Json => ({ buttons: [{ label: 'Yes', value: 'v', ...over }] });
 
 describe('chatCallOf (PAN-7717 WI-2)', () => {
-  it('returns each of the seven calls with its known keys only', () => {
+  it('returns each of the eight calls with its known keys only', () => {
     const calls: Json[] = [
       post(),
       post({ thread: null, viewer: null }),
       postCard({ input: { label: 'Why?' } }),
       postCard({ buttons: [] }),
       { op: 'update', postId: 'p1', space: 'AAAA', message: TEXT },
+      { op: 'delete', postId: 'p1', space: 'AAAA' },
       { op: 'people', space: 'AAAA', page: 'cursor==' },
       { op: 'people', space: 'AAAA', page: null },
+      { op: 'react', space: 'AAAA', message: 'x.y-Z_1', mark: 'seen' },
+      { op: 'react', space: 'AAAA', message: 'm'.repeat(128), mark: 'started' },
       { op: 'spaces' },
       { op: 'direct', person: '1001' },
       file(),
@@ -61,7 +64,7 @@ describe('chatCallOf (PAN-7717 WI-2)', () => {
   it.each<[string, unknown]>([
     ['no object', 'post'],
     ['no op', {}],
-    ['an unknown op', { ...post(), op: 'delete' }],
+    ['an unknown op', { ...post(), op: 'erase' }],
     ['a slash in the post id', post({ postId: 'a/b' })],
     ['no post id', post({ postId: undefined })],
     ['a post id over 64', post({ postId: 'p'.repeat(65) })],
@@ -73,10 +76,18 @@ describe('chatCallOf (PAN-7717 WI-2)', () => {
     ['no viewer', post({ viewer: undefined })],
     ['a slash in the space of an update', { op: 'update', postId: 'p', space: 'a/b', message: TEXT }],
     ['an update without a message', { op: 'update', postId: 'p', space: 'AAAA' }],
+    ['a slash in the space of a delete', { op: 'delete', postId: 'p', space: 'a/b' }],
+    ['a slash in the post id of a delete', { op: 'delete', postId: 'a/b', space: 'AAAA' }],
+    ['a delete without a post id', { op: 'delete', space: 'AAAA' }],
     ['a slash in the space of people', { op: 'people', space: 'a/b', page: null }],
     ['a cursor with a space', { op: 'people', space: 'AAAA', page: 'a b' }],
     ['a cursor over 2048', { op: 'people', space: 'AAAA', page: 'c'.repeat(2049) }],
     ['no cursor field', { op: 'people', space: 'AAAA' }],
+    ['a slash in the space of a reaction', { op: 'react', space: 'a/b', message: 'x.y', mark: 'seen' }],
+    ['a slash in the message of a reaction', { op: 'react', space: 'AAAA', message: 'x/y', mark: 'seen' }],
+    ['a message that leads elsewhere', { op: 'react', space: 'AAAA', message: '..', mark: 'seen' }],
+    ['a message over 128', { op: 'react', space: 'AAAA', message: 'm'.repeat(129), mark: 'seen' }],
+    ['another mark', { op: 'react', space: 'AAAA', message: 'x.y', mark: '👀' }],
     ['a person that is not digits', { op: 'direct', person: '1/2' }],
     ['a person over 64', { op: 'direct', person: '1'.repeat(65) }],
     ['a slash in the space of a file', file({ space: 'a/b' })],

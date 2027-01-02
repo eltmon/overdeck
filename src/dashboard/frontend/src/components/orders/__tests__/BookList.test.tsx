@@ -35,7 +35,7 @@ describe('BookList', () => {
       book('queued'),
       book('old', { status: 'complete', phase: 'archived', queuePosition: null }),
     ]);
-    const headings = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
     expect(headings).toEqual(['Active', 'Queued', 'Drafts', '▸ Archived (1)']);
     expect(screen.queryByText('Book old')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '▸ Archived (1)' }));
@@ -129,11 +129,11 @@ describe('BookList', () => {
       else expect(tag).toBeNull();
     });
 
-    const headings = () => screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+    const headings = () => screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
     /** The heading above a book. */
     const headingOf = (id: string) => {
       let element = document.querySelector(`[data-book="${id}"]`)?.previousElementSibling;
-      while (element && element.tagName !== 'H3') element = element.previousElementSibling;
+      while (element && element.tagName !== 'H2') element = element.previousElementSibling;
       return element?.textContent;
     };
 

@@ -32,6 +32,7 @@ const { setupManagedBotMessengers } = await import('../messengers-setup.js');
 const { forgetMessengerAccount, messengerDoor, MessengerThreadStore } = await import('../messengers-door.js');
 const { makeApprovalGate } = await import('../../approval-gate.js');
 const { ChatFiles } = await import('../../chat-files.js');
+const { ChatStatusLines } = await import('../../chat-status-line.js');
 
 const HERE = '11111111-1111-4111-8111-111111111111';
 const T0 = Date.parse('2027-01-02T12:00:00.000Z');
@@ -57,7 +58,7 @@ const routes = threadManagedBotRoutes(admission, { ...defaultManagedBotChatsDeps
 
 const makeGate = (): ApprovalGate => makeApprovalGate({ showFirst: () => true, saveShowFirst: async () => undefined, now: () => now, newId: () => `m-${++counter}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), people: { members: async () => null, isOutside: async () => false }, log: (line) => { logs.push(line); } });
 const makeDoor = (at: Pick<ApprovalGate, 'admit' | 'register'>): typeof door => messengerDoor({
-  provider: 'telegram', name: { source: 'telegram', label: 'Telegram', place: 'group' }, store: new MessengerThreadStore('telegram'), files: new ChatFiles(), gate: at, routes: () => routes, mayWrite: async () => true, now: () => now, log: (line) => { logs.push(line); },
+  provider: 'telegram', name: { source: 'telegram', label: 'Telegram', place: 'group' }, store: new MessengerThreadStore('telegram'), files: new ChatFiles(), gate: at, status: new ChatStatusLines({ now: () => now }), routes: () => routes, mayWrite: async () => true, now: () => now, log: (line) => { logs.push(line); },
   api: {
     split: (markdown) => [markdown], safe: (text) => text, isResting: () => false,
     async send(_ref, _to, part) { sent.push(part); return `p-${++counter}`; },

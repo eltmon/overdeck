@@ -52,7 +52,7 @@ import { plain } from './google-chat-api.ts';
 import { chatCallOf } from './google-chat-call.ts';
 import { openTicket, sealFiles, sealTicket } from './google-chat-files.ts';
 import type { ChatFailure, ChatRest, PostContent } from './google-chat-rest.ts';
-import { downloadPiece, findDirect, listPeople, postMessage, updateMessage } from './google-chat-rest.ts';
+import { addReaction, deleteMessage, downloadPiece, findDirect, listPeople, postMessage, updateMessage } from './google-chat-rest.ts';
 import { callSharedFile, SHARED_FILE_KEPT_MS, sharedFileUrl } from './google-chat-shared-file.ts';
 import type { InstallRow } from './install-base.ts';
 import { ACCOUNT_DO_ID_RE, BadRequest, field, ID_RE, InstallHostBase, name, parseJsonObject, readAnswer, readBody, user } from './install-base.ts';
@@ -427,8 +427,8 @@ export class GoogleChatInstallHost extends InstallHostBase {
     const reader = call.op === 'post' ? call.viewer : call.op === 'direct' ? call.person : null;
     if (reader !== null && !this.allowed(row, reader)) return refusal('not_allowed');
     if (call.op === 'direct' && !this.known(row, call.person)) return refusal('not_allowed');
-    // Every customer shares the quota of one Google app. Files count by themselves, or a few would use up the calls that posts need.
-    const limiter = call.op === 'file' || call.op === 'upload' ? `google-chat-${call.op}` : 'google-chat-call';
+    // Every customer shares the quota of one Google app. Files and reactions count by themselves, or a few would use up the calls that posts need.
+    const limiter = call.op === 'file' || call.op === 'upload' || call.op === 'react' ? `google-chat-${call.op}` : 'google-chat-call';
     if (this.env.INTEGRATION_LIMIT && !(await this.env.INTEGRATION_LIMIT.limit({ key: `${limiter}:${row.workspace_id}` })).success) {
       return refusal('try_later', LIMIT_RETRY_SECONDS);
     }
@@ -450,6 +450,16 @@ export class GoogleChatInstallHost extends InstallHostBase {
         // Google does not say whether an app may change a private message, so a 403 is about this one message
         // and the space stays on the list (PAN-7719 D-9). A post still finds out that Overdeck has left.
         return res.ok ? { ok: true, answer: { op: 'update' } } : this.refused(res, { missing: 'unknown_message' });
+      }
+      case 'react': {
+        const res = await addReaction(rest, call);
+        if (res.ok) return { ok: true, answer: { op: 'react' } };
+        // A 403 or 404 is about reactions, so the space stays on the list, and the machine hears one fixed no.
+        return res.reason === 'try_later' ? refusal('try_later', res.retryAfterSeconds) : refusal('refused');
+      }
+      case 'delete': {
+        const res = await deleteMessage(rest, call);
+        return res.ok ? { ok: true, answer: { op: 'delete' } } : this.refused(res, { missing: 'unknown_message' });
       }
       case 'people': {
         const res = await listPeople(rest, call.space, call.page);

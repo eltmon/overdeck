@@ -243,7 +243,7 @@ function MessengerPage({ address }: { address: string }) {
   }
 
   return (
-    <main data-testid="bot-messenger" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
+    <div data-testid="bot-messenger" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
       <button type="button" className={BUTTON} onClick={() => goToBots({ view: 'accounts' })}>Back to Connected accounts</button>
       <h1 ref={headingRef} tabIndex={-1} className="mt-4 break-words text-xl font-medium text-foreground">{isNew ? 'Connect a chat app' : messenger ? titleOf(messenger) : 'Chat app'}</h1>
       <div className="sticky top-0 z-10 bg-background">
@@ -261,7 +261,7 @@ function MessengerPage({ address }: { address: string }) {
         : messenger ? <Setup messenger={messenger} onRun={onRun} />
           : data ? !notice && <p className="mt-2 text-sm text-foreground">This bot is not connected any more.</p>
             : !problem && <p className="mt-2 text-sm text-muted-foreground">Loading…</p>}
-    </main>
+    </div>
   );
 }
 

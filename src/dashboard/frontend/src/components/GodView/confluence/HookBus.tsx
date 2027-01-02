@@ -70,7 +70,7 @@ export function HookBus({ entries }: HookBusProps) {
 
   return (
     <aside className="confluence-hookbus gv-glass" aria-label="Hook bus">
-      <h3>HOOK BUS <em>· harness</em></h3>
+      <h2>HOOK BUS <em>· harness</em></h2>
       <div className="confluence-hook-scroll">
         {HOOK_INVENTORY.map((hook) => {
           const count = counts[hook.name] ?? 0;

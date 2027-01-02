@@ -5,8 +5,9 @@
  * message, so neither the writer's name nor their words may stand there. It carries the message's id,
  * which finds the answer later (`chat-tie-answer.ts`).
  *
- * `needsOperator` and `stillWorking` are shown in the one status line of a question (`chat-status-line.ts`,
- * PAN-8249). Every other line is a post of its own. A message that waits for its turn has no line.
+ * `needsOperator` is shown in the one status line of a question (`chat-status-line.ts`, PAN-8249). Every other line is
+ * a post of its own. A message that waits for its turn, or that the conversation works on, has no line (PAN-8484), and of
+ * an answer that waits for the owner the gate tells (`approval-answer-line.ts`).
  */
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
 import { CHAT_TEXT, filesSentence, quoteParts, requestText, type ChatName } from './chat-request.js';
@@ -19,14 +20,10 @@ export const TIE_TEXT = {
   quote: 'The message you quoted was not passed on. Write what matters in your own message.',
   needsOperator: 'The conversation waits for its operator. Your message is not lost.',
   mixed: 'Something else was written in the conversation during this turn, so the answer is not posted here. Mention Overdeck again if you need it.',
-  /** The owner has the answer in "To approve" (PAN-8023 D-8). */
-  mixedHeld:
-    'Something else was written in the conversation during this turn, so the answer is not posted yet. The owner of this connection looks at it first.',
   /** The conversation is asked to send that answer itself (PAN-8465). */
   mixedAsked:
     'Something else was written in the conversation during this turn, so that answer is not posted. The conversation was asked to send it by itself.',
   noAnswer: 'The conversation finished without a text answer.',
-  stillWorking: 'Still working on it. The answer comes when it is ready.',
   gaveUp: 'No answer came within a day. Mention Overdeck again if you still need one.',
   stopped: 'The operator stopped this conversation, so your message was not passed on.',
   gone: 'The conversation is archived or gone, so your message was not passed on. Its operator can connect another one.',
@@ -46,10 +43,11 @@ export const TIE_TEXT = {
 export const TIE_HOW_TO_ANSWER = 'To answer, type @ and choose Overdeck from the list.';
 
 export type TieLine = keyof typeof TIE_TEXT;
+/** What a stored message can have heard. Nothing says `stillWorking` any more (PAN-8484). */
+export type ToldLine = TieLine | 'stillWorking';
 
-export function isTieLine(value: unknown): value is TieLine {
-  return typeof value === 'string' && Object.hasOwn(TIE_TEXT, value);
-}
+export const isTieLine = (value: unknown): value is TieLine => typeof value === 'string' && Object.hasOwn(TIE_TEXT, value);
+export const isToldLine = (value: unknown): value is ToldLine => value === 'stillWorking' || isTieLine(value);
 
 /** The line as a person reads it; `place` is what the provider calls a room. */
 export function tieText(line: TieLine, place: string): string {

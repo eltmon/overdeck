@@ -8,9 +8,10 @@
  *   here, so it can hold no link, mention or channel notice. `markdown` is sent as `markdown_text`,
  *   and the caller cleans it (`safeAnswer`); its single line breaks are marked here (`keepLineBreaks`),
  *   within Slack's limit. Buttons are a `section` and one `actions` block.
- * - `postLine` is `post` for one line of text that is changed later: it returns the message's `ts`, or null when
- *   Slack names none. `updateLine` is `chat.update` of that message, with empty `blocks`, because without them Slack
- *   may keep what it shows (PAN-8249).
+ * - `postLine` is `post` for one line of text that is deleted later: it returns the message's `ts`, or null when
+ *   Slack names none. `deleteLine` is `chat.delete` of that message, which `chat:write` allows for the app's own
+ *   messages (PAN-8484).
+ * - `react` is `reactions.add` on a person's message (PAN-8485). Slack's `already_reacted` counts as done.
  * - `postEphemeral` is `chat.postEphemeral`: only `user` sees it. Slack shows one in a thread only when the
  *   thread already has replies, so without `threadTs` it stands in the channel (PAN-7895).
  * - `readThread` is `conversations.replies`, at most 15 messages, earliest first, before a given time.
@@ -41,7 +42,7 @@
  * Slack answers most failures with HTTP 200 and `ok: false`. A dead token (HTTP 401 or one of
  * `DEAD_TOKEN_ERRORS`) throws `ProviderUnauthorizedError`, so `withToken` retries once with a fresh
  * token. Every other failure is a `SlackApiError`: `rate_limited`, `unavailable` (Slack gave no
- * usable answer), `missing_scope` (a file in a workspace that was connected before Overdeck asked for the right),
+ * usable answer), `missing_scope` (a file or a reaction in a workspace that was connected before Overdeck asked for the right),
  * `unconfirmed` (nobody knows whether the files were shared) or
  * `refused` (Slack said no, and will again).
  *
@@ -77,8 +78,8 @@ export const SLACK_BUTTON_LABEL_MAX = 75;
 const DEAD_TOKEN_ERRORS: readonly unknown[] = ['invalid_auth', 'account_inactive', 'token_revoked', 'token_expired', 'not_authed'];
 const RATE_LIMIT_ERRORS: readonly unknown[] = ['ratelimited', 'rate_limited'];
 const NOT_FOUND_ERRORS: readonly unknown[] = ['thread_not_found', 'message_not_found'];
-/** Only a file has something to press for a right that is missing. */
-const FILE_METHODS: readonly string[] = ['files.info', 'files.getUploadURLExternal', 'files.completeUploadExternal'];
+/** The methods whose right Overdeck asked for later: only for these has somebody something to press. */
+const NEW_RIGHT_METHODS: readonly string[] = ['files.info', 'files.getUploadURLExternal', 'files.completeUploadExternal', 'reactions.add'];
 const OUTAGE_ERRORS: readonly unknown[] = ['internal_error', 'fatal_error', 'service_unavailable', 'request_timeout'];
 
 export type SlackApiErrorCode = 'rate_limited' | 'unavailable' | 'refused' | 'not_found' | 'missing_scope' | 'unconfirmed';
@@ -154,8 +155,10 @@ export interface SlackWebApi {
   postFiles(teamId: string, to: InPlace, files: readonly { readonly name: string; readonly bytes: Buffer }[], signal: AbortSignal, comment?: string): Promise<void>;
   /** Returns the message's `ts`; null when Slack names none, so that nobody posts it again. */
   postLine(teamId: string, message: InThread & { readonly text: string }): Promise<string | null>;
-  /** Replaces the text of a message that `postLine` made. */
-  updateLine(teamId: string, at: { readonly channel: string; readonly ts: string }, text: string): Promise<void>;
+  /** Deletes a message that `postLine` made. */
+  deleteLine(teamId: string, at: { readonly channel: string; readonly ts: string }): Promise<void>;
+  /** Adds the app's reaction to a message; `name` is Slack's name of the emoji. */
+  react(teamId: string, at: { readonly channel: string; readonly ts: string; readonly name: string }): Promise<void>;
   postEphemeral(teamId: string, message: { readonly channel: string; readonly threadTs: string | null; readonly user: string; readonly text: string }): Promise<void>;
   /** The thread's messages before the time `before` (a Slack `ts`), its root first. */
   readThread(teamId: string, thread: InThread & { readonly before: string }): Promise<SlackThread>;
@@ -225,12 +228,12 @@ async function callSlack(fetchFn: typeof fetch, accessToken: string, method: str
     // No cause: a JSON error's message quotes the body.
     throw new SlackApiError('unavailable', 'Slack answered a body that is not JSON');
   }
-  if (isRecord(body) && body['ok'] === true) return body;
+  if (isRecord(body) && (body['ok'] === true || body['error'] === 'already_reacted')) return body;
   const reason = isRecord(body) ? body['error'] : undefined;
   if (DEAD_TOKEN_ERRORS.includes(reason)) throw new ProviderUnauthorizedError('Slack refused the integration access token');
   if (RATE_LIMIT_ERRORS.includes(reason)) throw new SlackApiError('rate_limited', 'Slack asked to slow down');
   if (OUTAGE_ERRORS.includes(reason)) throw new SlackApiError('unavailable', 'Slack reported a failure of its own');
-  if (reason === 'missing_scope' && FILE_METHODS.includes(method)) throw new SlackApiError('missing_scope', 'the Slack connection lacks a right');
+  if (reason === 'missing_scope' && NEW_RIGHT_METHODS.includes(method)) throw new SlackApiError('missing_scope', 'the Slack connection lacks a right');
   if (NOT_FOUND_ERRORS.includes(reason)) throw new SlackApiError('not_found', 'Slack has no such message');
   throw new SlackApiError('refused', 'Slack refused the request');
 }
@@ -392,9 +395,13 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
       });
     },
 
-    async updateLine(teamId, { channel, ts }, text) {
-      const json = { channel, ts, text: escapeText(text), blocks: [] };
-      await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'chat.update', { write: true, json }));
+    async deleteLine(teamId, { channel, ts }) {
+      await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'chat.delete', { write: true, json: { channel, ts } }));
+    },
+
+    async react(teamId, { channel, ts, name }) {
+      const json = { channel, timestamp: ts, name };
+      await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'reactions.add', { write: true, json }));
     },
 
     async postEphemeral(teamId, message) {

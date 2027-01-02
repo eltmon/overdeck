@@ -164,6 +164,11 @@ describe('HealthDashboard', () => {
     stubServiceQueries();
   });
 
+  it('has one main heading (PAN-8432)', () => {
+    renderDashboard();
+    expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual(['Health']);
+  });
+
   it('keeps host and Deacon visible with no agents', async () => {
     renderDashboard();
 

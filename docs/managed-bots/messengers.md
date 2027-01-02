@@ -19,6 +19,7 @@ reachable from outside, and overdeck.ai sees nothing of it.
 - Discord gets no privileged intent. So Overdeck reads the words only of direct messages and of messages that mention the bot. Everybody else's words stay unread, also in a thread.
 - Messages that Discord cannot replay after a long break are not fetched later. Nobody counts them.
 - Telegram cannot be asked whether a post arrived, and Overdeck does not look in Discord either. A post without an answer stays `unknown` and is not sent again.
+- A message for a bot gets 👀 when Overdeck has it, and 👍 when the turn of the bot runs. Discord needs the right to add reactions for it. [One table](../CONNECT-SERVICE.md#-and--on-a-message-pan-8485) says what each service shows.
 - There are no buttons, no edited lines and no slash commands in either service. Anonymous admins and channels cannot ask, because they name no person.
 - **Unverified live:** Telegram and Discord were fakes in the tests, with the bodies that their documentation shows. No message was sent to either service, and no real bot, group or server took part.
 
@@ -77,7 +78,7 @@ Each message passes these checks:
 1. The service names the person, by id. A name in the text counts for nothing.
 2. `mayWrite`: the person is on the list, or has a role with a grant. Discord is asked for the roles now, without a cache, and a message from a server needs a member of that server. Without an answer of Discord the message waits and nothing starts.
 3. The person has a grant at the bot now (`routes-thread.ts`). It is asked again before the agent gets the message and before each post.
-4. What anybody but the owner wrote waits in "To approve" (`approval-gate.ts`), and no model reads it before that. The checks of step 2 and 3 run again when the operator approves.
+4. What anybody but the owner wrote waits in "To approve" (`approval-gate.ts`), and no model reads it before that. The chat gets one line that it waits. When the message goes on, the line is deleted (`MessengerApi.remove`, one try; Telegram refuses after 48 hours, Feishu and Lark after the limit of the company), and nothing is posted in its place (PAN-8484). Messages has no such call, so the line stays there. Nothing says that a bot works on it. The checks of step 2 and 3 run again when the operator approves.
 
 **A role never acts itself.** The operator names it like a person, so the role has a grant with `view`, `request` and `reply`. Whoever has it gets a grant of their own when they write, with `parent_id` set to the one of the
 role (`messengers-roles.ts`). It ends when Discord says that the role is gone, with the grant of the role, and by itself a day after the last look. Every 15 minutes the receiver looks again at those who have one. Somebody

@@ -14,8 +14,8 @@ const HOST = 'discord.com';
 const LABEL = 'Discord';
 const LIMIT_MS = 15_000;
 const FILE_LIMIT_MS = 60_000;
-/** View channels, send messages, send them in threads, attach files, read the history (for replies). */
-const PERMISSIONS = [10n, 11n, 15n, 16n, 38n].reduce((all, bit) => all | (1n << bit), 0n);
+/** Add reactions, view channels, send messages, send them in threads, attach files, read the history (for replies and reactions). */
+const PERMISSIONS = [6n, 10n, 11n, 15n, 16n, 38n].reduce((all, bit) => all | (1n << bit), 0n);
 /** Only from here Discord serves the files of a message. */
 const FILE_HOSTS: readonly string[] = ['cdn.discordapp.com', 'media.discordapp.net'];
 const SUPPRESS_EMBEDS = 1 << 2;
@@ -46,6 +46,8 @@ export interface DiscordApi {
   openDirect(token: string, person: string): Promise<string>;
   send(token: string, to: MessengerAddress, text: string): Promise<string>;
   sendFile(token: string, to: MessengerAddress, file: { readonly name: string; readonly bytes: Buffer; readonly words: string }, signal: AbortSignal): Promise<string>;
+  react(token: string, channel: string, message: string, emoji: string): Promise<void>;
+  deleteMessage(token: string, to: MessengerAddress, id: string): Promise<void>;
   file(url: string): Promise<{ readonly bytes: Buffer } | { readonly why: 'not_loaded' }>;
   isResting(): boolean;
 }
@@ -140,6 +142,14 @@ export function createDiscordApi(fetchFn: typeof fetch = fetch): DiscordApi {
       form.set('payload_json', JSON.stringify(messageOf(to, words.slice(0, 1_500))));
       form.set('files[0]', new Blob([new Uint8Array(bytes)]), name);
       return idOf(await call(token, `/channels/${to.chat}/messages`, { method: 'POST', isWrite: true, body: form, limitMs: FILE_LIMIT_MS, signal }));
+    },
+
+    async react(token, channel, message, emoji) {
+      await call(token, `/channels/${channel}/messages/${message}/reactions/${encodeURIComponent(emoji)}/@me`, { method: 'PUT', isWrite: true });
+    },
+
+    async deleteMessage(token, { chat }, id) {
+      await call(token, `/channels/${chat}/messages/${id}`, { method: 'DELETE', isWrite: true });
     },
 
     async file(url) {

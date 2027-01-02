@@ -7,11 +7,28 @@
  * - ANSI parsing logic (CanvasTerminal internals)
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { createElement } from 'react';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+vi.mock('../TopBar', () => ({ GodViewTopBar: () => null }));
+vi.mock('../confluence/GodViewConfluence', () => ({ GodViewConfluence: () => null }));
+vi.mock('../confluence/useConfluenceData', () => ({ useConfluenceData: () => ({}) }));
 
 // ─── useGodViewStore (reduced — agent data now lives in DashboardStore) ───────
 
 import { useGodViewStore, selectGodViewAgentOutput, selectGodViewAgentStatuses, selectGodViewActivityFeed } from '../../../hooks/useGodViewSocket';
+import { GodViewPage } from '../index';
+
+describe('GodViewPage', () => {
+  it('has one main heading (PAN-8432)', () => {
+    // It reads the health of the computer once at its start.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })));
+    render(createElement(GodViewPage));
+    expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual(['God View']);
+    vi.unstubAllGlobals();
+  });
+});
 
 describe('useGodViewStore', () => {
   beforeEach(() => {
