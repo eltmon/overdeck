@@ -23,7 +23,7 @@ export function sharedSetupInstaller(): SetupInstaller {
   shared ??= createSetupInstaller({
     platform: process.platform,
     run: defaultSetupInstallRunners(),
-    missing: (target) => setupInstallMissing(target),
+    missing: (target, lookups) => setupInstallMissing(target, { lookups }),
     isLowData,
     onSettled: clearCheckCaches,
     now: Date.now,

@@ -13,7 +13,7 @@ import {
 } from '../../../src/dashboard/server/routes/misc/prerequisites-report.js';
 import type { PrerequisitesReport } from '../../../src/lib/system-prerequisites.js';
 import type { InstallTargets } from '../../../src/lib/overdeck/start-account.js';
-import { SETUP_INSTALL_TARGETS } from '../../../src/lib/setup-installer.js';
+import { createSetupInstaller, SETUP_INSTALL_TARGETS, type SetupInstallerDeps } from '../../../src/lib/setup-installer.js';
 import type { CodingAgentsReport } from '../../../src/lib/coding-agent-readiness.js';
 
 const GIB = 2 ** 30;
@@ -286,5 +286,28 @@ describe('invalidatePrerequisiteCatalog (PAN-6557)', () => {
     invalidatePrerequisiteCatalog(checkPrerequisites);
     expect(await tmuxFound()).toBe(true);
     expect(checkPrerequisites).toHaveBeenCalledTimes(2);
+  });
+
+  it('three reports after a slow install of a setup installer run the check once (PAN-8521)', async () => {
+    const deps = makeDeps();
+    let finish = () => {};
+    const run = { tools: () => new Promise<void>((resolve) => { finish = resolve; }) } as unknown as SetupInstallerDeps['run'];
+    const installer = createSetupInstaller({
+      platform: 'linux',
+      run,
+      missing: async () => null,
+      isLowData: () => false,
+      onSettled: () => invalidatePrerequisiteCatalog(deps.checkPrerequisites),
+      now: Date.now,
+      warn: () => undefined,
+    });
+    installer.start('tools', 'boot');
+    const settled = installer.settled('tools');
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    finish();
+    await settled;
+
+    for (let i = 0; i < 3; i++) await buildPrerequisitesReport({ refresh: false }, deps);
+    expect(deps.checkPrerequisites).toHaveBeenCalledTimes(1);
   });
 });
