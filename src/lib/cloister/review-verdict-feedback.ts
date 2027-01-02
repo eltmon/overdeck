@@ -10,7 +10,8 @@
  * Repeated keyed suppressions surface a needs-you escalation before duplicate
  * delivery attempts consume the work agent's context window.
  * Every verdict that does not reach the agent is journaled as
- * `feedback.undelivered` with its reason (PAN-6190).
+ * `feedback.undelivered` with its reason (PAN-6190), or as `feedback.waiting`
+ * while there is too little memory to start the agent (PAN-8472).
  * A verdict is never held back (PAN-7298). When a blocker comes back that the
  * author was told about before, the message says so, the Flywheel gets one
  * line (undelivered-feedback-patrol.ts), and `automatic-review-hold.ts` stops the
@@ -34,6 +35,7 @@ import {
   recordFeedbackDelivered,
   recordFeedbackSkipped,
   type recordFeedbackUndelivered,
+  recordFeedbackWaiting,
   reviewFeedbackKey,
   reviewRunFeedbackKey,
   verdictEpisodeIdentity,
@@ -69,6 +71,8 @@ export interface DeliverReviewVerdictFeedbackResult {
   agentMessageSent: boolean;
   /** PAN-6190: why the work agent was not told, also journaled as `feedback.undelivered`. */
   undeliveredReason?: string;
+  /** PAN-8472: why the message waits, journaled with it as `feedback.waiting`. */
+  waitingReason?: string;
 }
 
 
@@ -257,6 +261,7 @@ export async function deliverReviewVerdictFeedback(
   // Flywheel board shows "review feedback not delivered" instead of a verdict
   // with no visible delivery outcome.
   let undeliveredReason: string | undefined;
+  let waitingReason: string | undefined;
   const undelivered = (reason: string): Parameters<typeof recordFeedbackUndelivered>[1] => {
     undeliveredReason = reason;
     return {
@@ -373,6 +378,11 @@ export async function deliverReviewVerdictFeedback(
             console.warn(`[review-verdict-feedback] Could not message ${target.agentId}; feedback file remains available: ${reason}`);
             await reportUndelivered(`Feedback delivery to ${target.agentId} failed: ${reason}`);
           }
+        } else if ('waitsForMemory' in target && recordFeedbackWaiting(workspacePath, {
+          issueId, kind: 'review', ...(dedupKey ? { dedupKey } : {}), message, reason: target.reason, source: 'review-verdict-feedback',
+          details: { feedbackPath: fileResult.filePath, ...blockerData, ...(opts.slotItemId ? { slotItemId: opts.slotItemId } : {}) },
+        })) {
+          waitingReason = target.reason;
         } else {
           await reportUndelivered(target.reason);
         }
@@ -393,5 +403,6 @@ export async function deliverReviewVerdictFeedback(
     prCommentPosted,
     agentMessageSent,
     ...(undeliveredReason ? { undeliveredReason } : {}),
+    ...(waitingReason ? { waitingReason } : {}),
   };
 }

@@ -257,6 +257,8 @@ export function summarizePipelineEntry(entry: PipelineJournalEntry): string {
       return `${data.kind ?? 'verdict'} feedback held until the review ends`;
     case 'feedback.undelivered':
       return `${data.kind ?? 'verdict'} feedback not delivered — ${data.reason ?? 'unknown'}`;
+    case 'feedback.waiting':
+      return `${data.kind ?? 'verdict'} feedback waits until memory is free`;
     case 'feedback.followup_filed':
       return `${data.kind ?? 'verdict'} follow-up filed: #${data.issueNumber ?? '?'}`;
     case 'feedback.followup_failed':

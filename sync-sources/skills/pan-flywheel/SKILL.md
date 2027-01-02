@@ -460,25 +460,22 @@ pan ask --title "Close epic PAN-5848?" \
 
 Some calls are the operator's: ambiguous scope, a design tradeoff with no
 clear default, anything destructive, anything outside the issue's stated
-acceptance criteria. Park those with both records, then move to the next
-pickable item:
+acceptance criteria. Park those, then move to the next pickable item:
 
-1. The label: `gh issue edit <number> --repo <tickets repo> --add-label parked`. When the tracker
-   takes no labels from you, the line alone parks the issue.
-2. The reason, as one line in `.pan/parked.md` of the issue's own project:
+```bash
+pan parked add PAN-123 --reason "the operator chooses between the two storage formats"
+```
 
-   ```
-   - PAN-123: the operator chooses between the two storage formats
-   ```
+It sets the `parked` label where Overdeck sets labels, and writes one line with
+your reason and your name in `.pan/parked.md` of the issue's own project, which
+it commits and pushes. Do not set the label or write the line yourself: only the
+line of this command says that an agent parked the issue.
 
-   The line starts with `- ` and the issue. Only the issues at its start are
-   parked, not the ones that the reason names. Commit the file at once
-   (`chore(workspace): park PAN-123`) and push it, as with the state file:
-   Unpark in the dashboard refuses a file with uncommitted changes.
-
-Unpark only when the operator says so, and remove both records. Do not block
-the loop on an operator decision — park it, ask about it with `pan ask` when a
-choice would release it, and keep going.
+Take a park off with `pan parked remove PAN-123` once its reason is gone. It
+removes only what an agent parked. What a person parked, and every older line,
+stays until the operator removes it. Do not block the loop on an operator
+decision: park the issue, ask about it with `pan ask` when a choice would
+release it, and keep going.
 
 ## Stop conditions
 

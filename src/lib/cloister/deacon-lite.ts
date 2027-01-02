@@ -60,6 +60,7 @@ import { isRepeatedPipelineFailure, REVIEW_PIPELINE_FAILURE_SOURCE, REVIEW_RETRY
 import { deferralRetryRefusals, deferredVerificationRetryReason, openVerificationDeferral } from './deferred-verification.js';
 import { classifyInFlightDeferredRun, escalateVerificationDeferral, surfaceVerificationDeferrals } from './deferred-verification-patrol.js';
 import { watchUndeliveredFeedback } from './undelivered-feedback-patrol.js';
+import { deliverWaitingFeedback } from './waiting-feedback.js';
 import { surfaceVerificationFailures } from './verification-failure-patrol.js';
 import { retryDeferredHandoffs } from './deferred-handoff.js';
 import { replayDeferredReviewVerdict } from './deferred-verdict-replay.js';
@@ -812,6 +813,9 @@ export async function runDeaconLite(): Promise<void> {
   await runRoutine('surfaceVerificationDeferrals', () => surfaceVerificationDeferrals(Date.now(), tick));
   // PAN-5766: the verification worker journals failures it cannot announce.
   await runRoutine('surfaceVerificationFailures', () => surfaceVerificationFailures(Date.now(), tick));
+  // PAN-8472: feedback that waited for memory, before the watch of what reached nobody.
+  await runRoutine('deliverWaitingFeedback', () => deliverWaitingFeedback(tick));
+  tick.refreshAgents();
   // PAN-7274: feedback that reached nobody: the Flywheel first, then the operator, until it is settled.
   await runRoutine('watchUndeliveredFeedback', () => watchUndeliveredFeedback(Date.now(), tick));
   await runRoutine('recoverUndispatchedReviews', () => recoverUndispatchedReviews(Date.now(), tick));

@@ -13,6 +13,7 @@ import type { ProjectConfig } from '../projects.js';
 import { splitProjectOf } from '../projects/issues-repo.js';
 import { DEPLOY_PROBE_TIMEOUT_MS, readHealthWithRetry } from './dod-deploy-probe.js';
 import { issueRunsTestsOnCi } from '../cloister/verification-tests-mode.js';
+import { strikeMergedByPerson } from '../cloister/strike-person-merges.js';
 import { checksOutcome } from './dod-checks-outcome.js';
 import { PullRequestReadError, readPullRequestWithRetry } from './dod-pr-read.js';
 import {
@@ -93,6 +94,8 @@ export interface DodStatusRowDeps {
   readReviewFacts?: (issueId: string, pr: IssuePullRequestData) => Promise<PrFacts>;
   /** PAN-7597: whether the project's tests run on CI, so that the test job alone decides row 2. */
   testsOnCi?: (issueId: string) => boolean;
+  /** PAN-8472: whether a person merged the strike's pull request with the Merge button. */
+  mergedByPerson?: (issueId: string, prNumber: number) => boolean;
 }
 
 /** Landing evidence the verdict rows need; `checkMergedRow` computes it from git and the forge. */
@@ -362,16 +365,7 @@ export const defaultDeps: DodStatusRowDeps = {
     return workspacePath ? readVerificationArtifact(workspacePath) : null;
   },
   readReviewFacts: readReviewFactsFromPr,
-};
-
-/**
- * PAN-3180: for a strike-landed issue without a verdict or green checks these rows
- * are `skip`, not `pass` (ran and succeeded) and not `miss` (outstanding). A reader of the
- * close-out record still sees the real verdict and the reason it was never produced.
- */
-const STRIKE_BYPASS_NOTE: Record<'review' | 'tests', string> = {
-  review: 'no review specialist is dispatched for a strike',
-  tests: 'no test specialist is dispatched for a strike',
+  mergedByPerson: strikeMergedByPerson,
 };
 
 /**
@@ -386,8 +380,8 @@ const FORGE_LANDING_NOT_READ: Record<'review' | 'tests', string> = {
 
 /**
  * A specialist that ran and returned a negative verdict is a different fact from
- * one that was never dispatched, so the strike waiver never covers it — those
- * still block until an operator records an explicit `--accept-<row>` override.
+ * one that was never dispatched: those still block until an operator records an
+ * explicit `--accept-<row>` override.
  */
 const NEGATIVE_VERDICTS = new Set(['failed', 'blocked', 'dispatch_failed']);
 
@@ -463,7 +457,7 @@ async function checkVerdict(
   // A door that throws (synchronously or not) is a gate miss, not a crash:
   // `Promise.resolve(fn())` never sees a throw from `fn` itself. PAN-4821: a
   // failed read is not "no PR" — it fails closed with the real error, and the
-  // strike and terminal-settlement waivers below never apply to it.
+  // strike and terminal-settlement rules below never apply to it.
   let pr: IssuePullRequestData | null;
   try {
     pr = await (async () => deps.readPullRequest(issueId))();
@@ -490,8 +484,12 @@ async function checkVerdict(
       }
       observed = `${observed}; ${verdict.text}`;
     }
+    // PAN-8472: a strike is reviewed like any other change, so without a pull request nobody reviewed it.
     if (landing?.strikeLanded) {
-      return result(id, 'skip', `${observed}; skipped by the strike path — ${STRIKE_BYPASS_NOTE[id]}`);
+      const landed = `${observed}; strike/${issueId.toLowerCase()} landed without a pull request`;
+      return id === 'review'
+        ? result(id, 'miss', `${landed}, so nobody reviewed it`)
+        : result(id, 'skip', `${landed}, so there are no pull request checks; row 6 reads the checks of main`);
     }
     return terminalVerdictSettlement(id, undefined, observed, settlement) ?? result(id, 'miss', observed);
   }
@@ -514,8 +512,13 @@ async function checkVerdict(
         observed = `${observed}; ${comment.note}`;
       }
     }
+    // PAN-8472: also a miss on a closed issue, which the strike's own pull request closed.
     if (landing?.strikeLanded && !rejected) {
-      return result('review', 'skip', `${observed}; skipped by the strike path — ${STRIKE_BYPASS_NOTE.review}`);
+      // Their click was the decision, so the close-out does not ask the same person again.
+      if (deps.mergedByPerson?.(issueId, pr.number)) {
+        return result('review', 'skip', `${observed}; strike/${issueId.toLowerCase()} was merged by a person without a review`);
+      }
+      return result('review', 'miss', `${observed}; strike/${issueId.toLowerCase()} was merged without an approving review`);
     }
     const negative = rejected ? 'failed' : undefined;
     return terminalVerdictSettlement('review', negative, observed, settlement) ?? result('review', 'miss', observed);
@@ -524,9 +527,6 @@ async function checkVerdict(
   const checks = checksOutcome(pr, (deps.testsOnCi ?? issueRunsTestsOnCi)(issueId));
   const observed = `${label} checks: ${checks.detail}`;
   if (checks.state === 'green') return result('tests', 'pass', observed);
-  if (landing?.strikeLanded && checks.state !== 'red') {
-    return result('tests', 'skip', `${observed}; skipped by the strike path — ${STRIKE_BYPASS_NOTE.tests}`);
-  }
   const negative = checks.state === 'red' ? 'failed' : undefined;
   return terminalVerdictSettlement('tests', negative, observed, settlement) ?? result('tests', 'miss', observed);
 }

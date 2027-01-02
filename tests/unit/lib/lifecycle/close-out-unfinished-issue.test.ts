@@ -272,6 +272,16 @@ describe('which merged pull request finishes an issue', () => {
       .toEqual({ closedOutAt: null, reopenedAt: Date.parse('2026-05-24T04:57:28Z') });
   });
 
+  it('holds nothing after the merge of a plan pull request that closed its issue, which the step after the merge reopened (PAN-8472)', async () => {
+    const plan: Pr = { ...PR_7227, body: `${issueReferenceLine('PAN-7176')}\n\nCloses #7176` };
+    // GitHub closed it at the merge; the step after the merge labelled it verifying-on-main and reopened it.
+    const history = readIssueHistory(
+      [{ createdAt: at('06:28:05.000'), label: { name: 'verifying-on-main' } }], [{ createdAt: at('06:28:20.000') }],
+    );
+    expect(history).toEqual({ closedOutAt: null, reopenedAt: null });
+    expect(await holds([plan], { closing: [7227], closingBranch: 'feature/pan-7176', branches: {} })).toEqual([]);
+  });
+
   it("does not count a pull request of a stranger's repository", async () => {
     expect(await holds([PR_7227], { foreignClosing: [9], branches })).toEqual([expect.stringMatching(/^partial: /)]);
   });

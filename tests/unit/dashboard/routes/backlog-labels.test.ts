@@ -43,7 +43,7 @@ beforeEach(() => {
 it('passes the labels of the issue on, and answers ok', async () => {
   mocks.unparkIssue.mockResolvedValue({ unparked: true, note: null });
   expect(await post({ issueId: 'pan-1', parked: false })).toEqual({ status: 200, body: { status: 'ok', issueId: 'pan-1' } });
-  expect(mocks.unparkIssue).toHaveBeenCalledWith('pan-1', ['parked', 'bug']);
+  expect(mocks.unparkIssue).toHaveBeenCalledWith('pan-1', ['parked', 'bug'], { kind: 'person' });
   expect(mocks.patchIssue).toHaveBeenCalledExactlyOnceWith('pan-1', { labels: ['bug'] });
 });
 
@@ -61,7 +61,7 @@ it('answers 409 with the reason, and changes no other label', async () => {
 
 it('Park sets the label, and keeps it for the next read', async () => {
   expect(await post({ issueId: 'PAN-1', parked: true })).toEqual({ status: 200, body: { status: 'ok', issueId: 'PAN-1' } });
-  expect(mocks.park).toHaveBeenCalledWith('PAN-1');
+  expect(mocks.park).toHaveBeenCalledWith('PAN-1', { by: { kind: 'person' }, reason: undefined, labels: ['parked', 'bug'] });
   expect(mocks.unparkIssue).not.toHaveBeenCalled();
   expect(mocks.patchIssue).toHaveBeenCalledExactlyOnceWith('PAN-1', { labels: ['bug', 'parked'] });
 });
@@ -113,4 +113,13 @@ it('answers 409 when a label was refused, and keeps only the one it wrote', asyn
     status: 409, body: { error: 'PAN-1 was not changed as asked: the label "released" could not be added: no network' },
   });
   expect(mocks.patchIssue).toHaveBeenCalledExactlyOnceWith('PAN-1', { labels: ['parked', 'bug', 'ready'] });
+});
+
+it('takes a request that names an agent for that agent, whatever credential it has (PAN-8472)', async () => {
+  mocks.unparkIssue.mockResolvedValue({ unparked: false, reason: 'PAN-1 stays parked: a person parked it' });
+  expect((await post({ issueId: 'PAN-1', parked: false, agentId: 'conv-flywheel' })).status).toBe(409);
+  expect(mocks.unparkIssue).toHaveBeenCalledWith('PAN-1', ['parked', 'bug'], { kind: 'agent', name: 'conv-flywheel' });
+
+  await post({ issueId: 'PAN-1', parked: true, reason: 'waits', agentId: 'conv-flywheel' });
+  expect(mocks.park).toHaveBeenCalledWith('PAN-1', { by: { kind: 'agent', name: 'conv-flywheel' }, reason: 'waits', labels: ['parked', 'bug'] });
 });

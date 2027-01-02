@@ -26,10 +26,13 @@
  * per-issue `gh` read and waits on the forge only when no recent listing
  * exists. Rows contain no secrets — this route is a GET and mutates nothing.
  */
+import { readFile } from 'node:fs/promises';
+
 import { Effect, Layer } from 'effect';
 import { HttpRouter } from 'effect/http';
 import { isPaneStateLive, type DerivedIssueState } from '@overdeck/contracts';
 
+import { parkedByAgent, parkedListPath } from '../../../lib/backlog/parked-list.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { summarizeParked, type ParkedRow } from '../../../lib/parked/resolver.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -58,6 +61,14 @@ export interface ResolveParkedDeps {
   panes?: Awaited<ReturnType<typeof getBackendPanes>>;
   loadStates?: typeof loadIssueStatesForProject;
   issueIds?: readonly string[];
+}
+
+/** The agent that parked the issue, or null for a person's hold, which an unreadable list is too (PAN-8472). */
+async function agentThatParked(issueId: string): Promise<string | null> {
+  const projectPath = resolveProjectFromIssueSync(issueId)?.projectPath;
+  if (!projectPath) return null;
+  const text = await readFile(parkedListPath(projectPath), 'utf8').catch(() => '');
+  return parkedByAgent(text, issueId);
 }
 
 /** Derive the parked population. Pure over its injected reads. */
@@ -110,13 +121,16 @@ export async function resolveDerivedParkedRows(deps: ResolveParkedDeps = {}): Pr
     }
 
     if (state.state === 'parked') {
+      const agent = await agentThatParked(issueId);
       rows.push({
         issueId,
         orbit: 'operator-gate',
         parkedAt: new Date(now).toISOString(),
-        parkReason: 'this issue is parked — a parked label on the ticket, or a line in .pan/parked.md',
-        unparkCondition: 'use Unpark in the dashboard, or remove both the parked label and the line in .pan/parked.md (operator-only)',
-        details: { gate: 'operator-park' },
+        parkReason: `${agent ? `the agent ${agent}` : 'a person'} parked this issue — a parked label on the ticket, or a line in .pan/parked.md`,
+        unparkCondition: agent
+          ? `use Unpark in the dashboard, or \`pan parked remove ${issueId}\`; an agent may do it once the reason is gone`
+          : `only a person takes it off: Unpark in the dashboard, or \`pan parked remove ${issueId}\``,
+        details: { gate: 'operator-park', parkedBy: agent ?? 'person' },
       });
       continue;
     }

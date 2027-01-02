@@ -18,6 +18,7 @@ import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
+import { noteStrikeMergedByPerson } from '../../../../lib/cloister/strike-person-merges.js';
 import { hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { syncMainIntoWorkspace } from '../../../../lib/cloister/merge-agent.js';
 import { listGitOperations } from '../../../../lib/git-activity.js';
@@ -925,6 +926,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     // so queue processing must happen before that point.
     const finishMerged = async (message: string): Promise<TriggerMergeResult> => {
       triedAgain.delete(normalizedId); // PAN-7580: whatever fails from here on, the pull request is merged.
+      noteStrikeMergedByPerson(issueId, request, githubPrRef?.number ?? gate.facts?.number); // Before the lifecycle, which may end this process.
       appendShipLog(issueId, `✓ MERGED — running post-merge cleanup (labels, docker teardown, verify-on-main)`, 'post-merge-cleanup');
       setStatus(issueId, { phase: 'merged', step: 'post-merge-cleanup', notes: null });
       completePendingOperation(issueId, null);

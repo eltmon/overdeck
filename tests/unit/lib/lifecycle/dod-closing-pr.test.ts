@@ -218,7 +218,7 @@ describe('the Definition-of-Done gate with a closing PR (PAN-5999)', () => {
 
     expect(readClosing).not.toHaveBeenCalled();
     expect(result.rows.find(row => row.id === 'merged')).toMatchObject({ status: 'pass', evidence: 'branch-containment' });
-    expect(result.rows.find(row => row.id === 'review')).toMatchObject({ status: 'skip', observed: expect.stringContaining('skipped by the strike path') });
+    expect(result.rows.find(row => row.id === 'review')).toMatchObject({ status: 'miss', observed: expect.stringContaining('landed without a pull request') });
     expect(mainVerify).toHaveBeenCalledWith(expect.anything(), undefined, null);
   });
 

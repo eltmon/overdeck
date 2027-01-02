@@ -5,6 +5,10 @@
  * (delivered:false without throwing) or throws — the same contract
  * review-verdict-feedback and uat-failure-feedback already honor.
  */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -35,6 +39,7 @@ vi.mock('../../../../src/lib/cloister/feedback-target.js', () => ({
   surfaceIssueFeedbackNeedsYou: mocks.surfaceIssueFeedbackNeedsYou,
 }));
 
+import { readPipelineJournal } from '../../../../src/lib/cloister/pipeline-journal.js';
 import { deliverVerificationFeedback } from '../../../../src/lib/cloister/verification-runner.js';
 
 describe('deliverVerificationFeedback (PR #3874 review)', () => {
@@ -73,6 +78,24 @@ describe('deliverVerificationFeedback (PR #3874 review)', () => {
       expect.stringContaining('Feedback delivery to agent-pan-3874 failed: cannot confirm delivery'),
       expect.objectContaining({ specialist: 'verification-gate', gate: 'test' }),
     );
+  });
+
+  it('journals the message and raises nothing while the agent waits for memory (PAN-8472)', async () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'verification-waits-'));
+    mocks.resolveIssueFeedbackTarget.mockResolvedValue({ waitsForMemory: true, reason: 'too little memory' });
+
+    for (const [details, kind] of [[{ failedCheck: 'test' }, 'verification'], [{ via: 'ci' }, 'ci']] as const) {
+      await expect(deliverVerificationFeedback('PAN-3874', 'gate failed', details, 'verification', undefined, workspace)).resolves.toBe(false);
+      expect(readPipelineJournal(workspace).at(-1)).toMatchObject({
+        type: 'feedback.waiting',
+        source: 'verification',
+        data: { kind, message: 'gate failed', reason: 'too little memory', dedupKey: expect.stringMatching(new RegExp(`^${kind}:pan-3874:[0-9a-f]{16}$`)) },
+      });
+    }
+
+    expect(mocks.messageAgent).not.toHaveBeenCalled();
+    expect(mocks.surfaceIssueFeedbackNeedsYou).not.toHaveBeenCalled();
+    rmSync(workspace, { recursive: true, force: true });
   });
 
   it('escalates when messageAgent throws', async () => {

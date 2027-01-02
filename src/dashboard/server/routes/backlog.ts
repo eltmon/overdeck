@@ -29,6 +29,7 @@ import {
 import { buildClassifyLookups } from '../../../lib/backlog/lookups.js';
 import { parkIssue } from '../../../lib/backlog/parked-list-add.js';
 import { unparkIssue } from '../../../lib/backlog/parked-list-remove.js';
+import { parkerForRequest } from '../parker-of-request.js';
 import { BookNotFoundError, buildPickupContext, loadStartSelectionInput, pickupConstraintForIssue, readSequenceCached, sequenceCache } from '../../../lib/backlog/pickup-input.js';
 import { sliceSequenceForIssue, type SequenceBody } from '../../../lib/backlog/issue-slice.js';
 import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
@@ -752,23 +753,27 @@ const postBacklogLabelsRoute = HttpRouter.add(
     const body = yield* readJsonBody;
     const issueId = String(body['issueId'] ?? '');
     if (!issueId) return yield* Effect.fail(new Error('issueId is required') as never);
+    const caller = parkerForRequest(request, body['agentId']);
+    if (!caller.ok) return caller.response;
 
     return yield* Effect.promise(async () => {
       // PAN-7962: first, so that a refusal changes nothing else.
       let note: string | null = null;
+      const cached = (getSharedIssueService().getIssues() as Array<Record<string, unknown>>)
+        .find((candidate) => String(candidate['identifier'] ?? '').toUpperCase() === issueId.toUpperCase());
+      const labels = (Array.isArray(cached?.['labels']) ? cached['labels'] as unknown[] : [])
+        .map((label) => (typeof label === 'string' ? label : String((label as { name?: string } | null)?.name ?? '')));
+      // PAN-8472: an agent unparks only what an agent parked.
       if (body['parked'] === false) {
-        const issue = (getSharedIssueService().getIssues() as Array<Record<string, unknown>>)
-          .find((candidate) => String(candidate['identifier'] ?? '').toUpperCase() === issueId.toUpperCase());
-        const labels = (Array.isArray(issue?.['labels']) ? issue['labels'] as unknown[] : [])
-          .map((label) => (typeof label === 'string' ? label : String((label as { name?: string } | null)?.name ?? '')));
-        const result = await unparkIssue(issueId, labels);
+        const result = await unparkIssue(issueId, labels, caller.by);
         if (!result.unparked) return jsonResponse({ error: result.reason }, { status: 409 });
         note = result.note;
       }
       const written = body['parked'] === false ? [{ label: PARKED_LABEL, on: false }] : [];
       // PAN-8053: first too, so that a refused Park does not dismiss the objection that holds the issue.
       if (body['parked'] === true) {
-        const result = await parkIssue(issueId);
+        const reason = typeof body['reason'] === 'string' ? body['reason'] : undefined;
+        const result = await parkIssue(issueId, { by: caller.by, reason, labels });
         if (!result.parked) return jsonResponse({ error: result.reason }, { status: 409 });
         note = result.note;
         if (result.label) written.push({ label: PARKED_LABEL, on: true });

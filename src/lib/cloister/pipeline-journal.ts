@@ -44,7 +44,7 @@ export type PipelineJournalEntryType =
   | 'review.stalled' | 'review.stall-escalated' | 'review.dispatch-failed' | 'review.resume-declined' | 'review.budget-refused'
   | 'review.approval-carried' | 'review.stale-approval-rerequested' | 'review.skipped-merged'
   | 'uat.verdict' | 'feedback.delivered' | 'feedback.skipped' | 'feedback.held'
-  | 'feedback.undelivered' | 'feedback.followup_filed' | 'feedback.followup_failed' | 'feedback.followup_settled'
+  | 'feedback.undelivered' | 'feedback.waiting' | 'feedback.followup_filed' | 'feedback.followup_failed' | 'feedback.followup_settled'
   | 'merge.attempted' | 'merge.completed' | 'merge.failed'
   | 'merge.retrying' | 'merge.repair-requested' | 'merge.refusal-escalated'
   | 'strike.landed'
@@ -246,6 +246,9 @@ export function isHousekeepingEntry(entry: Pick<PipelineJournalEntry, 'type'>): 
   return entry.type.startsWith('stack.');
 }
 
+/** Feedback that can arrive while a review of the same head still runs. */
+const BESIDE_THE_STEP_KINDS: ReadonlySet<unknown> = new Set(['ci', 'uat', 'verification', 'conflict']);
+
 /**
  * PAN-6144: a pipeline step, as the last-step readers mean it. `stack.*`
  * housekeeping, `planning.finalized` (a planner fact written at finalize),
@@ -255,6 +258,7 @@ export function isHousekeepingEntry(entry: Pick<PipelineJournalEntry, 'type'>): 
  * consumer's pinned release receipt) are journaled beside the pipeline and
  * never end or replace a step. Nor does an undelivered CI or browser-test
  * report (PAN-7274): it can land while a review of the same head still runs.
+ * Nor does feedback that waits for memory (PAN-8472), under the same rule.
  * Nor do a review that starts beside its verification, a verdict that waits for
  * it, and a reminder (PAN-7335): the verification entry around them stays the step.
  * Nor does the note that all review remarks are settled (PAN-7517): it comes after the merge.
@@ -268,7 +272,7 @@ export function isPipelineStepEntry(entry: Pick<PipelineJournalEntry, 'type' | '
     && entry.type !== 'release.accepted'
     && entry.type !== 'part.next-requested'
     && entry.type !== 'review.started' && entry.type !== 'review.verdict-held' && entry.type !== 'review.reminded'
-    && !(entry.type === 'feedback.undelivered' && (entry.data?.kind === 'ci' || entry.data?.kind === 'uat'));
+    && !((entry.type === 'feedback.undelivered' || entry.type === 'feedback.waiting') && BESIDE_THE_STEP_KINDS.has(entry.data?.kind));
 }
 
 /** The last entry that is a pipeline step (non-step entries skipped), or null. */

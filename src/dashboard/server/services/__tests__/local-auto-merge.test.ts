@@ -211,6 +211,17 @@ describe('the repair of a conflict that came after the approval (PAN-8021)', () 
     expect(readPipelineJournal(workspace).filter(({ type }) => type === 'conflict.repair-escalated')).toHaveLength(1);
   });
 
+  it('records nothing while the agent waits for memory, and asks again (PAN-8472)', async () => {
+    commitFile(repo, 'shared.txt', 'target\n');
+    deps.resolveTarget.mockResolvedValue({ waitsForMemory: true, reason: 'too little memory' });
+    expect(await tick()).toEqual([]);
+    expect(await tick()).toEqual([]);
+    expect(deps.resolveTarget).toHaveBeenCalledTimes(2);
+    expect(deps.deliver).not.toHaveBeenCalled();
+    expect(deps.surfaceNeedsYou).not.toHaveBeenCalled();
+    expect(readPipelineJournal(workspace).filter(({ type }) => type.startsWith('conflict.'))).toEqual([]);
+  });
+
   it('sends nothing for a closed ticket, or when the repair patrol is switched off', async () => {
     commitFile(repo, 'shared.txt', 'target\n');
     deps.isOpen.mockResolvedValueOnce(false);

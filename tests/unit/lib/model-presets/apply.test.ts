@@ -215,7 +215,7 @@ describe('applyPreset', () => {
   });
 
   it('aborts on validation failure', async () => {
-    const broken = `${FIXTURE.replace('roles:\n', 'roles:\n  flywheel:\n    minAgents: 5\n    maxAgents: 2\n')}`;
+    const broken = `${FIXTURE.replace('roles:\n', 'roles:\n  flywheel:\n    maxAgents: 0\n')}`;
     writeFileSync(configPath, broken);
     await expect(applyFresh('anthropic')).rejects.toBeInstanceOf(PresetValidationError);
     expect(readConfig()).toBe(broken);

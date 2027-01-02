@@ -2675,6 +2675,24 @@ can end. A
 failed settled append falls back to the queued `emitActivityEntry` path with
 the same id (PAN-6687).
 
+**Feedback that waits for memory (PAN-8472).** The resolver
+(`resolveIssueFeedbackTarget`) starts or resumes no agent while the memory
+governor says no (`cloister/start-memory.ts`: band `ok`, or a trigger that is
+only CPU with the warning amount of memory free; an unknown amount is no). A
+live agent gets its message at any memory level, and an operator pause is
+judged first. The resolver then answers `waitsForMemory`. The review, UAT,
+CodeRabbit, verification, CI and merge-conflict relays journal
+`feedback.waiting { kind, dedupKey, message, reason }` and raise no "needs
+you" row. Deacon-lite's `deliverWaitingFeedback`
+(`cloister/waiting-feedback.ts`) reads those entries every minute, oldest
+first. It makes at most one delivery attempt in a pass, and so starts at most
+one agent. It drops an entry that the pipeline overtook, or whose pull request
+is merged, closed, replaced or has a newer commit; a draft ends nothing. A
+delivery journals `feedback.delivered` (a conflict message:
+`conflict.repair-requested`), and a failure `feedback.undelivered`. The
+journal is the only record, so a restart loses nothing. `pan show` and the
+Flywheel board say "feedback waits until memory is free".
+
 **Keyed nudges to Codex app-server agents fall back to unkeyed (PAN-6190).**
 The relays send their nudge with a dedup key, and the keyed delivery cascade
 (`deliverKeyedAgentMessage`, `lib/agents/delivery.ts`) uses only tiers that
@@ -3186,6 +3204,17 @@ an approval dismissed on push) is not repaired. Before PAN-4467 such a PR was
 skipped without a trace, and PR #4440 sat CONFLICTING for about 13 hours.
 Nothing is stored: the answer comes from `getPrFacts` at the moment it is
 asked.
+
+**A merge that failed on a conflict (PAN-8472).** `POST
+/api/specialists/done` with a failed merge whose notes name a conflict sends
+the repair through the same resolver (`sendMergeConflict`,
+`cloister/merge-conflict-feedback.ts`), so a stopped work agent is resumed
+for it. It shares the patrol's delivery key and journal entries for the head,
+so one conflicting commit gets one message, whichever path sends it. When the
+patrol itself finds that the start must wait for memory, it journals the same
+`feedback.waiting` entry. While a message waits for a head, the patrol does not
+ask GitHub about it: the entry stands until the message was delivered or the
+head moved.
 
 **Declined heads are logged.** When the gate declines a candidate whose open
 PR the forge calls `mergeable: false`, the patrol logs
@@ -4577,6 +4606,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `feedback.held` | `cloister/coderabbit-feedback.ts` holds a review during verification or review (`data.kind` = `coderabbit`, `dedupKey`, `reason`, `repo`, `prNumber`, `reviewId`, `reviewUrl`, `threads`). This is not a pipeline step. `lastPipelineStep` and `lastPipelineEntry` skip it. |
 | `feedback.delivered` / `feedback.skipped` | `cloister/feedback-delivery-record.ts`, from the review and UAT relays (kind `review`, `uat`) and the CodeRabbit relay `cloister/coderabbit-feedback.ts` (kind `coderabbit`, keyed per CodeRabbit review; it writes `feedback.delivered`, carrying `stage`, `repo`, `prNumber`, `reviewId`, `reviewUrl` and `threads`) (`data.kind`, `dedupKey`, `agentId`) |
 | `feedback.undelivered` | `cloister/feedback-delivery-record.ts` `recordFeedbackUndelivered`, from the review relay `cloister/review-verdict-feedback.ts` and `pan admin specialists done` (kind `review`, PAN-6190) on every branch that leaves the work agent untold, and from the CodeRabbit relay with the same review details and `stage` as delivery (`data.kind`, `dedupKey` when the relay had one, `reason`). PAN-7274: also from the browser-test relay (kind `uat`) and the CI relay (kind `ci`, with `head` and `prNumber`); those two are not a pipeline step, because a review of the same head can still run. `ownRow: true` marks an entry whose reporter raises a row that asks for something else |
+| `feedback.waiting` | `cloister/feedback-delivery-record.ts` `recordFeedbackWaiting`, from the review, UAT, CodeRabbit, verification, CI and merge-conflict relays, and from the conflict-repair patrol, when the resolver answers that the start waits for memory (`data.kind`, `dedupKey`, `message`, `reason`, and what the relay journals with a delivery). Of the kinds `ci`, `uat`, `verification` and `conflict` it is not a pipeline step (PAN-8472) |
 | `feedback.followup_filed` | `cloister/advisory-followup.ts` `fileAdvisoryFollowups`, from the post-merge kick or the deacon-lite patrol, once per delivery key with unsettled threads (`data.kind`, `dedupKey`, `issueNumber`, `issueUrl`, `repo`, `prNumber`, `threads`, `recovered`) |
 | `feedback.followup_failed` | the same function, when filing failed and Needs-you was raised (`data.kind`, `dedupKey`, `reason`) |
 | `feedback.followup_settled` | the same function, when all threads of a delivery were settled (`data.kind`, `dedupKey`). This is not a pipeline step. |
@@ -5636,6 +5666,12 @@ running is skipped and logged, never stacked.
         a closing reference (`Closes #n`), or when it is the pull request
         Overdeck opened for the issue's plan, whose body has the line
         `**Issue:** #n` (`lib/issue-pr-reference.ts` writes and reads it).
+        Below that line the pull request says `Closes #n` when GitHub Issues
+        tracks the repository of the code, Overdeck owns the ticket's status,
+        the issue is no epic and one pull request speaks for it
+        (`lib/closing-reference.ts`, PAN-8472); the step after a merge reopens
+        the ticket that the merge closed. It says `Part of #n` when the
+        workspace has `.overdeck/next-part.md` as the pull request opens.
         "Part of #n" never does, and neither does one that merged before
         Overdeck last closed the issue out (its newest `closed-out` label
         event).

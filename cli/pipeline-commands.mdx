@@ -224,6 +224,18 @@ pan parked --json
 | --- | --- |
 | `--json` | Prints the raw parked rows as JSON |
 
+`pan parked add` and `pan parked remove` park and unpark one issue through the dashboard:
+
+```bash
+pan parked add PAN-1148 --reason "the operator chooses the storage format"
+pan parked remove PAN-1148
+```
+
+Overdeck records who parked. An agent's line in `.pan/parked.md` ends with a mark that names it,
+and an agent can remove only what an agent parked. Everything else, also a `parked` label alone,
+counts as a person's, and only a person removes it. `pan parked remove` that you run in your own
+shell counts as a person.
+
 ## pan ask
 
 An agent asks you something in one of two ways. With `--title` it asks and carries on; with an

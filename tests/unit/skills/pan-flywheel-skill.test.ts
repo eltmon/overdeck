@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { needsYouAnswerMessage } from '@overdeck/contracts';
 import { describe, expect, it } from 'vitest';
-import { parkedIssuesIn } from '../../../src/lib/backlog/parked-list.js';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const read = (path: string) => readFileSync(`${ROOT}${path}`, 'utf8');
@@ -65,10 +64,10 @@ describe('sync-sources/skills/pan-flywheel/SKILL.md parking (PAN-7962)', () => {
   const text = read('sync-sources/skills/pan-flywheel/SKILL.md');
   const phase = text.slice(text.indexOf('## Phase 5'), text.indexOf('## Stop conditions'));
 
-  it('writes the label and a line that Overdeck reads', () => {
-    expect(phase).toContain('--add-label parked');
-    const example = /```\n([\s\S]*?)```/.exec(phase)![1]!.replace(/^ {3}/gm, '');
-    expect([...parkedIssuesIn(example)]).toEqual(['PAN-123']);
+  it('parks and takes off with the two commands, which write what Overdeck reads (PAN-8472)', () => {
+    expect(phase).toContain('pan parked add PAN-123 --reason');
+    expect(phase).toContain('pan parked remove PAN-123');
+    expect(phase.replace(/\s+/g, ' ')).toContain('Do not set the label or write the line yourself');
   });
 
   it('says that either record parks an issue', () => {
