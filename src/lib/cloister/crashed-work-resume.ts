@@ -29,7 +29,7 @@
  *    with the `operator-start` intent, which overrides stopped-by-user, so this
  *    pre-check is the only thing that enforces the autonomous policy.
  * 5. Its issue is open and not merged (`isIssueClosed`,
- *    `shouldSkipDispatchAsMerged`).
+ *    `isMergedForResume`).
  * 6. The deacon is not globally paused and the boot is not `--no-resume`
  *    (`OVERDECK_NO_RESUME=1`), both read at fire time.
  * 7. The memory governor admits (`assessMemoryPressure().band === 'ok'`).
@@ -57,6 +57,7 @@ import { listAgentStates } from '../agents.js';
 import { isNoResumeValueEnabled } from '../boot-no-resume.js';
 import { isDeaconGloballyPaused } from '../overdeck/control-settings.js';
 import { readRecordedAgentStopAt } from '../overdeck/event-reads.js';
+import { nextPartOfIssue } from '../planning/next-part.js';
 import { heldAtStart } from '../network/start-hold.js';
 
 /**
@@ -92,6 +93,16 @@ export interface CrashedWorkResumeDeps {
   surfaceNeedsYou: (issueId: string, reason: string, details?: Record<string, unknown>) => Promise<void>;
 }
 
+/**
+ * Whether the merge ended the work of the issue. PAN-8466: the merge of one part does not, and until
+ * the next part has a pull request the merged one is all that the guard of the dispatches finds.
+ */
+export async function isMergedForResume(issueId: string): Promise<{ skip: boolean; reason: string }> {
+  const next = nextPartOfIssue(issueId);
+  if (next) return { skip: false, reason: `part ${next.part} of ${issueId} goes on` };
+  return (await import('./merge-verification.js')).shouldSkipDispatchAsMerged(issueId);
+}
+
 // The crash, resume, tracker, merge and memory doors load lazily: their module
 // graphs stay out of deacon-lite's static imports.
 const defaultDeps: CrashedWorkResumeDeps = {
@@ -104,7 +115,7 @@ const defaultDeps: CrashedWorkResumeDeps = {
   // No `reports` option: deacon-lite's own death report must not count as a stop.
   readRecordedStopAt: (agent) => readRecordedAgentStopAt(agent),
   isIssueClosed: async (issueId) => (await import('./issue-closed.js')).isIssueClosed(issueId),
-  isIssueMerged: async (issueId) => (await import('./merge-verification.js')).shouldSkipDispatchAsMerged(issueId),
+  isIssueMerged: isMergedForResume,
   memoryAdmits: async () => {
     const { assessMemoryPressure } = await import('./memory-governor.js');
     const verdict = await assessMemoryPressure();

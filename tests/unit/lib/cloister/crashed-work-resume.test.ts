@@ -1,3 +1,7 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { beginStartHold, heldStart, releaseStartHold, resetStartHoldForTests } from '../../../../src/lib/network/start-hold.js';
 
@@ -6,13 +10,26 @@ import {
   CRASH_CONFIRM_GAP_MS,
   CRASH_RESUME_MIN_INTERVAL_MS,
   __resetCrashedWorkResumeStateForTests,
+  isMergedForResume,
   resumeCrashedWorkAgents,
   type CrashedWorkResumeDeps,
 } from '../../../../src/lib/cloister/crashed-work-resume.js';
 // Imported here so that the first tick's lazy import of the governor is quick.
 import { readGovernorReserves, resetGovernorModeForTests } from '../../../../src/lib/cloister/memory-governor.js';
+import { appendPipelineEntry } from '../../../../src/lib/cloister/pipeline-journal.js';
 import { buildSuspendedAgentEvents } from '../../../../src/lib/cloister/agent-status-events.js';
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../../../helpers/overdeck-test-db.js';
+
+// PAN-8466: a merged issue, and where its journal is.
+const mergedIssue = vi.hoisted(() => ({ workspace: null as string | null }));
+vi.mock('../../../../src/lib/cloister/merge-verification.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/cloister/merge-verification.js')>()),
+  shouldSkipDispatchAsMerged: async () => ({ skip: true, reason: 'PR #8420 merged' }),
+}));
+vi.mock('../../../../src/lib/overdeck/issue-projects.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/overdeck/issue-projects.js')>()),
+  getIssueWorkspacePath: () => mergedIssue.workspace,
+}));
 
 // PAN-8335: a test can turn the host into Windows: its reading, no CPU PSI, no load.
 const windows = vi.hoisted(() => ({ reading: null as { totalBytes: number; freeBytes: number } | null }));
@@ -355,6 +372,25 @@ describe('resumeCrashedWorkAgents (PAN-5354)', () => {
     expect(deps.isIssueClosed.mock.calls.filter((call) => call[0] === 'PAN-1')).toHaveLength(1);
     expect(ticks.flat()).toContain('resumeCrashedWorkAgents: agent-pan-1 not resumed: PAN-1 is closed');
     expect(ticks.flat()).toContain('resumeCrashedWorkAgents: agent-pan-2 not resumed: PAN-2 is merged (PR #9 merged)');
+  });
+
+  it('resumes the agent of a next part, and not one whose merge ended the issue (PAN-8466)', async () => {
+    mergedIssue.workspace = mkdtempSync(join(tmpdir(), 'pan-8466-crash-'));
+    try {
+      mkdirSync(join(mergedIssue.workspace, '.overdeck'));
+      const ended = deadHost([workAgent('agent-pan-1')], { isIssueMerged: isMergedForResume });
+      expect((await runTicks(ended.deps, 2)).flat()).toContain('resumeCrashedWorkAgents: agent-pan-1 not resumed: PAN-1 is merged (PR #8420 merged)');
+      expect(ended.deps.resumeAgent).not.toHaveBeenCalled();
+
+      __resetCrashedWorkResumeStateForTests();
+      appendPipelineEntry(mergedIssue.workspace, { type: 'part.next-requested', issueId: 'PAN-1', data: { part: 2, mergedPart: 1, mergedPr: 8420 } });
+      const goesOn = deadHost([workAgent('agent-pan-1')], { isIssueMerged: isMergedForResume });
+      await runTicks(goesOn.deps, 2);
+      expect(goesOn.deps.resumeAgent).toHaveBeenCalledWith('agent-pan-1');
+    } finally {
+      rmSync(mergedIssue.workspace, { recursive: true, force: true });
+      mergedIssue.workspace = null;
+    }
   });
 });
 

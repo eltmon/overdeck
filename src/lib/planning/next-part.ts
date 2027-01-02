@@ -89,6 +89,16 @@ export function nextPartOfIssue(issueId: string): NextPart | null {
   }
 }
 
+/**
+ * The merge of pull request `mergedPr` left the issue open for its next part, so what that part runs
+ * on must stay. A number that nobody knows counts as the recorded one. Another number is the merge of
+ * the next part itself, also when its `merge.completed` was never stored.
+ */
+export function goesOnAfterPr(issueId: string, mergedPr: number | null | undefined): boolean {
+  const next = nextPartOfIssue(issueId);
+  return next !== null && (mergedPr ?? next.mergedPr) === next.mergedPr;
+}
+
 /** What the planner of a next part is told about the merged ones; empty for every other ticket. */
 export function nextPartPromptSection(workspacePath: string): string {
   const next = readNextPart(workspacePath);
