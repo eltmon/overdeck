@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const bootGates = vi.hoisted(() => ({ isPeerDashboardProcess: vi.fn(() => false) }));
+const bootGates = vi.hoisted(() => ({ servesOwnHome: vi.fn(() => true) }));
 vi.mock('../../../../lib/boot-gates.js', () => bootGates);
 vi.mock('../../../../lib/overdeck/control-settings.js', () => ({ isDeaconGloballyPaused: vi.fn(() => false) }));
 vi.mock('../../../../lib/overdeck/conversation-scheduled-messages.js', () => ({
@@ -23,7 +23,7 @@ const originalDisable = process.env.OVERDECK_DISABLE_SCHEDULED_MESSAGES;
 beforeEach(() => {
   vi.useFakeTimers();
   delete process.env.OVERDECK_DISABLE_SCHEDULED_MESSAGES;
-  bootGates.isPeerDashboardProcess.mockReturnValue(false);
+  bootGates.servesOwnHome.mockReturnValue(true);
 });
 
 afterEach(() => {
@@ -69,7 +69,7 @@ describe('startScheduledMessagePatrol', () => {
   });
 
   it('does not start on a peer dashboard', () => {
-    bootGates.isPeerDashboardProcess.mockReturnValue(true);
+    bootGates.servesOwnHome.mockReturnValue(false);
     expect(startScheduledMessagePatrol({ tick: vi.fn(async () => []), recover: () => 0 })).toBe(false);
   });
 

@@ -21,6 +21,7 @@ import { promisify } from 'node:util';
 import { compareVersions } from '../codex/model-floors.js';
 import { resolveExecutableDetailed } from '../harness-binary.js';
 import { getOverdeckHome } from '../paths.js';
+import { isHiddenFromTrial } from '../trial/identity.js';
 import { findGitBash } from '../windows/git-bash.js';
 import { fetchPinned } from './download.js';
 import { renderGitWrapper } from './git-wrapper.js';
@@ -143,7 +144,7 @@ async function findUserTool(context: Context): Promise<{ path: string; onPath: b
   const { tool, path: pathValue, binDir, home, platform } = context;
   const resolve = (value: string) => findOwnTool(context, value);
   const usable = async (path: string | null): Promise<string | null> =>
-    (path !== null && dirname(path) !== binDir && await isGoodEnough(context, path) ? path : null);
+    (path !== null && dirname(path) !== binDir && !isHiddenFromTrial(path) && await isGoodEnough(context, path) ? path : null);
 
   const first = await resolve(pathValue);
   const onPath = first !== null && isOnPath(dirname(first), pathValue, platform);

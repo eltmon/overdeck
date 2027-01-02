@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const bootGates = vi.hoisted(() => ({ isPeerDashboardProcess: vi.fn(() => false) }));
+const bootGates = vi.hoisted(() => ({ servesOwnHome: vi.fn(() => true) }));
 vi.mock('../../../../lib/boot-gates.js', () => bootGates);
 vi.mock('../../../../lib/overdeck/control-settings.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/overdeck/control-settings.js')>()),
@@ -24,7 +24,7 @@ const originalDisable = process.env.OVERDECK_DISABLE_IDLE_SETTLE;
 beforeEach(() => {
   vi.useFakeTimers();
   delete process.env.OVERDECK_DISABLE_IDLE_SETTLE;
-  bootGates.isPeerDashboardProcess.mockReturnValue(false);
+  bootGates.servesOwnHome.mockReturnValue(true);
 });
 
 afterEach(() => {
@@ -60,7 +60,7 @@ describe('startConversationIdleSettleService', () => {
   });
 
   it('returns false on a peer dashboard', () => {
-    bootGates.isPeerDashboardProcess.mockReturnValue(true);
+    bootGates.servesOwnHome.mockReturnValue(false);
     expect(startConversationIdleSettleService({ sweep: vi.fn(async () => []) })).toBe(false);
   });
 

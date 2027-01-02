@@ -34,7 +34,7 @@
  * never starts or restarts the proxy. The retired shared key that every
  * install used before is never accepted.
  *
- * On Windows CLIProxy is loaded only when a model needs it (PAN-8131): while it is not installed
+ * On Windows and in a trial (PAN-8467) CLIProxy is loaded only when a model needs it (PAN-8131): while it is not installed
  * (`cliproxyWaitsForModel`), a start does nothing, and `ensureCliproxyForModel` gets it in the launch of
  * a model that uses the ChatGPT sign-in. An installed one is supervised as on Linux and macOS.
  */
@@ -66,6 +66,7 @@ import {
   writeCliproxyConfig,
 } from './cliproxy-config-files.js';
 import { CLIPROXY_HOST, CLIPROXY_PORT, CLIPROXY_BASE_URL } from './cliproxy-endpoint.js';
+import { isTrialProcess } from './trial/identity.js';
 
 const execAsync = promisify(exec);
 
@@ -487,9 +488,12 @@ async function replaceRunningProgram(next: string, binary: string): Promise<void
   });
 }
 
-/** Windows, and no model has needed CLIProxy yet: nothing starts it, and nothing calls it broken. */
+/** On Windows and in a trial (PAN-8467) CLIProxy comes with the first model that needs it. */
+const comesWithModel = (): boolean => process.platform === 'win32' || isTrialProcess();
+
+/** No model has needed CLIProxy yet: nothing starts it, and nothing calls it broken. */
 export function cliproxyWaitsForModel(): boolean {
-  return process.platform === 'win32' && !isCliproxyInstalled();
+  return comesWithModel() && !isCliproxyInstalled();
 }
 
 export function readPidFile(): number | null {
@@ -772,8 +776,8 @@ async function loadCliproxyForModel(deps: CliproxyForModelDeps): Promise<void> {
 let pendingModelStart: Promise<void> | null = null;
 
 /**
- * Windows: a model that uses the ChatGPT sign-in is about to start, so download and start CLIProxy when it
- * does not run (PAN-8131). Launches at the same time share one start. Does nothing on Linux and macOS.
+ * Windows and a trial: a model that uses the ChatGPT sign-in is about to start, so download and start CLIProxy when it
+ * does not run (PAN-8131). Launches at the same time share one start. Elsewhere it does nothing.
  */
 export async function ensureCliproxyForModel(
   deps: CliproxyForModelDeps = {
@@ -782,7 +786,7 @@ export async function ensureCliproxyForModel(
     answers: checkCliproxyPortTask,
   },
 ): Promise<void> {
-  if (process.platform !== 'win32') return;
+  if (!comesWithModel()) return;
   if (pendingModelStart === null && await deps.running()) return;
   pendingModelStart ??= loadCliproxyForModel(deps).finally(() => {
     pendingModelStart = null;

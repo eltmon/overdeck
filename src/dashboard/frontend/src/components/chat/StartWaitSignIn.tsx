@@ -7,7 +7,6 @@
  * the line of the server: its machine cannot tell a person from an agent (PAN-8447).
  */
 import type { SignInProgram, SignInRun } from '@overdeck/contracts';
-import { HOME_VIEW_FAILED } from '../../lib/homeView';
 import { useSignIn, type SignInStep } from '../../lib/signIn';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import { SignInCodeForm, SignInPageLink } from '../home/simple/SignInCodeForm';
@@ -35,12 +34,12 @@ function partOf(run: SignInRun, linked: boolean, again: string): { line: string 
 
 export function StartWaitSignIn({ conversation, program, label, line }: StartWaitSignInProps) {
   const signIn = useSignIn({ program, conversation: conversation.name });
-  const { state, reading, busy, failed, act } = signIn;
+  const { state, reading, busy, failure, act } = signIn;
   const linked = conversation.origin === 'linked';
   const text = (words: string) => <span className="min-w-0 break-words">{words}</span>;
   if (linked && state?.way !== 'code') return text(line);
 
-  const error = failed ? HOME_VIEW_FAILED : undefined;
+  const error = failure ?? undefined;
   const run = state?.run;
   if (!run) return <>{text(line)}<ActionButton label={label} disabled={reading || busy} error={error} onClick={() => act('start')} /></>;
 

@@ -1,5 +1,6 @@
 import type { NormalizedTtsDaemonConfig } from './config-yaml.js';
 import { getTtsDaemonAuthHeaders } from './tts-daemon.js';
+import { isTrialProcess } from './trial/identity.js';
 import { findVoiceById, type TtsVoice } from './tts-voices.js';
 
 export type TtsSpeakMode = 'custom' | 'design' | 'clone';
@@ -125,6 +126,8 @@ async function postSpeakPayload(
   config: NormalizedTtsDaemonConfig,
   deps: Pick<ResolveAndSpeakDeps, 'fetch' | 'timeoutMs'>,
 ): Promise<TtsSpeakResult> {
+  // The sound of this port belongs to the person (PAN-8467).
+  if (isTrialProcess()) return 'daemon-unavailable';
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), deps.timeoutMs ?? 5_000);
 

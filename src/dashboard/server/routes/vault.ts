@@ -25,6 +25,7 @@ import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import type { JoinSecret } from '../../../lib/vault/join-core.js';
+import { peerWords } from '../../../lib/trial/shared-things.js';
 import type { SetupPassphrase } from '../../../lib/vault/setup-core.js';
 
 import {
@@ -299,7 +300,7 @@ const postVaultSyncRoute = HttpRouter.add(
   operatorVaultMutation(async () => {
     const result = await syncVaultNow();
     if (result.status === 'not-running') {
-      return jsonResponse({ error: 'Background sync runs only in the primary dashboard.', code: 'sync-not-running' }, { status: 409 });
+      return jsonResponse({ error: peerWords('Background sync runs only in the primary dashboard.'), code: 'sync-not-running' }, { status: 409 });
     }
     return jsonResponse(result.snapshot);
   }),

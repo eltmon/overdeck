@@ -46,6 +46,8 @@ const IPC = {
   DOWNLOAD_UPDATE: "pan:download-update",
   QUIT_AND_INSTALL: "pan:quit-and-install",
   RAISE_WINDOW: "pan:raise-window",
+  OPEN_TRIAL: "pan:open-trial",
+  CLOSE_TRIAL: "pan:close-trial",
 } as const;
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
@@ -136,6 +138,10 @@ export interface OverdeckBridge {
 
   /** Shows and focuses this window, after it acted on a UI command (PAN-5349). */
   raiseWindow(): void;
+
+  /** Shows a trial of the first day in a second window, and closes that window (PAN-8467). */
+  openTrial(url: string): void;
+  closeTrial(): void;
 
   /** PAN-6050: the webview host layer of native browser tabs (local mode main window only; absent in remote mode). */
   browser?: NativeBrowserBridge;
@@ -256,6 +262,8 @@ const bridge: OverdeckBridge = {
     return () => ipcRenderer.removeListener('update-status', wrapped);
   },
   raiseWindow: () => { ipcRenderer.send(IPC.RAISE_WINDOW); },
+  openTrial: (url: string) => { ipcRenderer.send(IPC.OPEN_TRIAL, url); },
+  closeTrial: () => { ipcRenderer.send(IPC.CLOSE_TRIAL); },
   browser: {
     onCreateTab: (listener) => listen(NATIVE_BROWSER_IPC.CREATE_TAB, listener),
     onCloseTab: (listener) => listen(NATIVE_BROWSER_IPC.CLOSE_TAB, listener),

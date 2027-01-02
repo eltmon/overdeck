@@ -12,6 +12,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { projectLaunchEnv } from '../projects/launch-env.js';
+import { isSignInHiddenFromTrial } from '../trial/shared-things.js';
 import { claudeProgramEnv } from '../windows/git-bash.js';
 import { claudeTrustTargets } from '../workspace-manager/worktree-ops.js';
 
@@ -51,6 +52,8 @@ export function isClaudeSignedIn(stdout: string): boolean | null {
 
 /** What the command prints; `base` is the environment for the model. Rejects when it does not end in time. */
 export async function readClaudeStatus(program: string, { cwd, issueId }: SessionFolder, base: NodeJS.ProcessEnv = process.env): Promise<string> {
+  // The program would answer for the keychain of the person, which a trial does not use (PAN-8467).
+  if (isSignInHiddenFromTrial('claude')) return JSON.stringify({ loggedIn: false });
   const env = { ...base, ...await projectLaunchEnv({ cwd, issueId: issueId ?? undefined }), ...await projectSettingsEnv(cwd), ...await claudeProgramEnv() };
   return new Promise((resolve, reject) => {
     execFile(program, ['auth', 'status'], { cwd, env, timeout: STATUS_TIMEOUT_MS, windowsHide: true }, (error, stdout) => {

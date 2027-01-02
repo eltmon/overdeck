@@ -10,6 +10,7 @@ import { CONNECTOR_SCOPE_CHOICES, scopeSatisfies, verifyAccessToken, type Access
 import { effectiveScopes, LINK_ACTOR_HEADER, LINK_CEILING_HEADER, type LinkActor, parseLinkActor } from '../../../lib/anywhere/link-actor.js';
 import { dashboardCsrfTokenFor, getInternalToken, INTERNAL_TOKEN_HEADER } from '../../../lib/internal-token.js';
 import { readRemoteAccessConfig } from '../../../lib/remote-access/config.js';
+import { isTrialProcess } from '../../../lib/trial/identity.js';
 import { type ChannelMarker, channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { dashboardRunsInContainer, ensureManagedTraefikIdentity, managedTraefikIdentity, type ManagedTraefikIdentity } from '../managed-traefik-identity.js';
@@ -21,9 +22,11 @@ import { gatePathname, gatePathnameCased, requiredScopeFor } from '../route-scop
 import { auditMemberRouteRefusal, TEAM_ROUTE_NOT_SHARED_BODY, teamMemberFence } from '../team-member-fence.js';
 import { getHeaderFromMap, getTrustedOrigins, normalizeOrigin, type HeaderMap } from './origin-validation.js';
 
-export const DASHBOARD_SESSION_COOKIE = 'overdeck_session';
+/** Cookies ignore ports, so a trial (PAN-8467) with the same names would sign the person's own page out. */
+const COOKIE_SUFFIX = isTrialProcess() ? '_trial' : '';
+export const DASHBOARD_SESSION_COOKIE = `overdeck_session${COOKIE_SUFFIX}`;
 /** A paired device's own revocable `odk_` session (PAN-3762). */
-export const DASHBOARD_DEVICE_COOKIE = 'overdeck_device';
+export const DASHBOARD_DEVICE_COOKIE = `overdeck_device${COOKIE_SUFFIX}`;
 export const DASHBOARD_CSRF_HEADER = 'x-overdeck-csrf-token';
 // Session cookie lifetime. Without Max-Age the cookie was a *session* cookie that
 // died when the browser fully closed — so a reopened tab on a trusted origin had

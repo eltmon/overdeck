@@ -32,6 +32,7 @@ import {
   buildManifest, isGitHubLogin, manifestFormAction, unknownOptionalRows, type AppOwner, type GitHubAppManifest,
 } from '../../../lib/github-app-manifest.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
+import { peerWords } from '../../../lib/trial/shared-things.js';
 import { activateGitHubApp } from './github-app-activation.js';
 import { runGitHubAppCheck } from './github-app-check-service.js';
 
@@ -150,7 +151,7 @@ export class GitHubAppConnectService {
 
   /** Why this dashboard cannot create an App, apart from one that is already there. */
   private processProblem(): string | null {
-    if (this.deps.isPeer()) return 'This is a second dashboard. Connect GitHub from the main one.';
+    if (this.deps.isPeer()) return peerWords('This is a second dashboard. Connect GitHub from the main one.');
     if (resolve(this.deps.home()) !== dirname(APP_DIR)) {
       return `This dashboard uses another Overdeck home. Connect GitHub from the dashboard that uses ${dirname(APP_DIR)}.`;
     }

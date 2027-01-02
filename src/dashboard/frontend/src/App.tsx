@@ -22,6 +22,9 @@ import { fetchRegisteredProjects } from './lib/registeredProjects';
 import { IssueDrawerAvailableContext } from './components/drawer/issueDrawerAvailableContext';
 import { IssueDrawerOpening } from './components/drawer/IssueDrawerOpening';
 import { ResumableSessionDialog } from './components/ResumableSessionDialog';
+import { TrialEndedDialog } from './components/trial/TrialEndedDialog';
+import { TrialLine } from './components/trial/TrialLine';
+import { TrialWindow } from './components/trial/TrialWindow';
 import type { CreatedProject } from './components/project/new/useProjectCreateIntent';
 import { takeAddProjectReturnTo, useAddProjectDialog } from './components/project/new/addProjectDialogStore';
 import { requestLauncherFocusAfterCreate } from './components/Stage/launcherFocusStore';
@@ -147,7 +150,7 @@ export default function App() {
       ? terminalPath.replace('/terminal/', '')
       : terminalSession!;
     const token = new URLSearchParams(window.location.search).get('token') ?? undefined;
-    return <Suspense fallback={null}><StandaloneTerminalRoute sessionName={sessionName} token={token} /></Suspense>;
+    return <TrialWindow><StandaloneTerminalRoute sessionName={sessionName} token={token} /></TrialWindow>;
   }
 
   // /popout/conversation/<id> — bare conversation window, no dashboard chrome.
@@ -155,18 +158,18 @@ export default function App() {
   // a numeric segment.
   const conversationPopoutMatch = terminalPath.match(/^\/popout\/conversation\/([^/]+)$/);
   if (conversationPopoutMatch) {
-    return <Suspense fallback={null}><StandaloneConversationPopoutRoute conversationId={conversationPopoutMatch[1]!} /></Suspense>;
+    return <TrialWindow><StandaloneConversationPopoutRoute conversationId={conversationPopoutMatch[1]!} /></TrialWindow>;
   }
 
-  if (terminalPath === '/popout/flywheel-conversation') return <Suspense fallback={null}><StandaloneFlywheelPopoutRoute /></Suspense>;
+  if (terminalPath === '/popout/flywheel-conversation') return <TrialWindow><StandaloneFlywheelPopoutRoute /></TrialWindow>;
 
   if (terminalPath === '/popout/diff') {
-    return <Suspense fallback={null}><StandaloneDiffPopoutRoute /></Suspense>;
+    return <TrialWindow><StandaloneDiffPopoutRoute /></TrialWindow>;
   }
   if (terminalPath === BRANCH_REVIEW_PATHNAME) {
-    return <Suspense fallback={null}><BranchReviewPage /></Suspense>;
+    return <TrialWindow><BranchReviewPage /></TrialWindow>;
   }
-  if (terminalPath === '/popout/pane') return <Suspense fallback={null}><StandalonePaneRoute /></Suspense>;
+  if (terminalPath === '/popout/pane') return <TrialWindow><StandalonePaneRoute /></TrialWindow>;
 
   // PAN-6051: /m/browser is the phone browser (D-3); PAN-6709: /m/timelapse is the phone timelapse; PAN-8200: /m/bots are the bots.
   if (
@@ -519,6 +522,7 @@ function DesktopApp() {
     <IssueDrawerAvailableContext.Provider value>
     <div className="h-[var(--app-height,100dvh)] flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)]">
       {!frameHeld && <SkipLink />}
+      <TrialLine />
       {/* Event-sourced state: connects WsTransport → DashboardStore (PAN-428 B4) */}
       <EventRouter />
       <BackendHealthPoller />
@@ -613,6 +617,7 @@ function DesktopApp() {
       {/* Resume-session recovery: the 409 "has a resumable session" becomes a
           real dialog (Resume / Start fresh) instead of a CLI-text alert. */}
       <ResumableSessionDialog />
+      <TrialEndedDialog />
 
       <UpdateDialogHost isOpen={isUpdateDialogOpen} onClose={() => setIsUpdateDialogOpen(false)} />
 
