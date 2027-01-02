@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8473",
   "created": "2027-01-02T04:16:29.847Z",
-  "updated": "2027-01-02T04:22:12.067Z",
+  "updated": "2027-01-02T04:22:12.599Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "editor-button.ac3": {
       "status": "completed",
       "doneAt": "2027-01-02T04:22:12.067Z"
+    },
+    "desktop-build": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8473",
+      "claimedAt": "2027-01-02T04:22:12.599Z"
     }
   }
 }
