@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8573",
   "created": "2027-01-02T14:59:34.060Z",
-  "updated": "2027-01-02T16:18:19.825Z",
+  "updated": "2027-01-02T16:18:20.423Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "lanes-filled.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T16:18:19.825Z"
+    },
+    "home-filled": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8573",
+      "claimedAt": "2027-01-02T16:18:20.423Z"
     }
   }
 }
