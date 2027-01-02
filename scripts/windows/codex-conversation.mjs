@@ -145,6 +145,11 @@ await trial(async () => {
     return `${stdout.trim()}, ${found[0]}`;
   });
 
+  await step('the sync of the app has run, and left the browser of Overdeck out', async () => {
+    await until('the sync', 3 * 60_000, async () => JSON.parse(await request('GET', '/api/sync-status')).autoSync.lastRunAt);
+    return noDownloadYet();
+  });
+
   await step('a message without a project is kept, and asks for the sign-in', async () => {
     followConversation(JSON.parse(await request('POST', '/api/conversations', { message: 'first message', harness: 'codex', model: MODEL })));
     const said = await waitsFor(/signed in$/, 60_000);

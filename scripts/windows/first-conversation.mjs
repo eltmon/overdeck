@@ -29,7 +29,6 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, globSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { basename, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 
 import { WebSocket } from 'ws';
@@ -481,13 +480,17 @@ await trial(async () => {
   await step('the game opens in the browser of Windows too', async () => {
     const { status } = await ask('POST', conversation('result/open'));
     if (status !== 204) throw new Error(`the route answered ${status}`);
-    const address = pathToFileURL(join(gameFolder, 'index.html')).href;
+    // Edge may run already. Then it takes the address from a process that ends at once, so the title of its window counts.
     // The user of the runner has the desktop. Another user, started beside it, may get no browser.
-    const seen = await until('a browser with the address of the file', 60_000, () => powershell(
-      "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*file:///*index.html*' -and $_.Name -notmatch '^(powershell|explorer)' } | ForEach-Object { \"$($_.Name) $($_.CommandLine)\" }",
-    )).catch((error) => { if (userInfo().username === 'runneradmin') throw error; return ''; });
-    if (seen && !seen.includes(address)) throw new Error(`${address} is not in ${seen}`);
-    return seen ? `${seen.split(' ')[0]} got ${address}` : `no browser for ${userInfo().username}, who has no desktop; the request was taken`;
+    let titles = '';
+    const seen = await until('a browser window with the title of the game', 60_000, () => {
+      titles = powershell("Get-Process | Where-Object { $_.MainWindowTitle -and $_.Name -ne 'Overdeck' } | ForEach-Object { \"$($_.Name): $($_.MainWindowTitle)\" }");
+      return titles.split(/\r?\n/).find((line) => line.includes('Space game 2'));
+    }).catch((error) => {
+      if (userInfo().username === 'runneradmin') throw new Error(`${text(error)}; the windows: ${titles}`);
+      return '';
+    });
+    return seen || `no browser for ${userInfo().username}, who has no desktop; the request was taken`;
   });
 
   await step('the first conversation is the one to go on with', async () => {

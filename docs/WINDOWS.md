@@ -161,8 +161,8 @@ order:
    of the app, because Home showed everything by then. The trial with Codex below shows
    the order of the first hour.
    Enter, sent through `/ws/browser`, starts the game. A change gives a new version
-   in the same tab. The route behind **Open** answers 204, and a browser of Windows
-   starts with the `file:///` address. `Jörg Test` has no desktop, so there the
+   in the same tab. The route behind **Open** answers 204, and a window of a browser
+   of Windows has the title of the changed page. `Jörg Test` has no desktop, so there the
    request is only taken.
 8. No tool opened a window. The route behind **Show the files** lists the folder
    of the conversation, and its second route opens it. The user of the runner gets
@@ -225,7 +225,8 @@ in `C:\ProgramData\OpenAI\Codex\config.toml`, which Codex reads too. The steps:
    Herdr by itself.
 2. One install request brings `codex.exe`, and `codex --version` answers. No Claude
    Code comes with it.
-3. A message without a project is kept, and the conversation asks for the sign-in. It
+3. Overdeck's own `pan sync` has run, and it left the browser of Overdeck out
+   (PAN-8319). A message without a project is kept, and the conversation asks for the sign-in. It
    starts in the new folder `Overdeck\first message` (PAN-8318).
 4. The sign-in route opens a pane that shows an address at `auth.openai.com`. The
    script closes the pane. Then the same login runs without a window, asks nothing,
