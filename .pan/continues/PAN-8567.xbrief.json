@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8567",
+  "created": "2027-01-02T14:13:18.202Z",
+  "updated": "2027-01-02T14:13:18.202Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "phone-model-access": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8567",
+      "claimedAt": "2027-01-02T14:13:18.202Z"
+    }
+  }
+}
