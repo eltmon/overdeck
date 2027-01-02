@@ -1,0 +1,171 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T11:00:00Z",
+    "updated": "2027-01-02T10:50:54.126Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8543"
+  },
+  "plan": {
+    "id": "pan-8543",
+    "title": "To approve: no answer that nobody reads, no Edit on a text that cannot be edited",
+    "status": "running",
+    "uid": "a598cc3a-16a4-46f7-b52c-af9a9af4d720",
+    "created": "2027-01-02T11:00:00Z",
+    "updated": "2027-01-02T10:50:54.126Z",
+    "narratives": {
+      "Problem": "For a linked machine or a connected app the card offers an answer on Decline that the door never sends, and it offers Edit on starts that the door refuses when edited.",
+      "Proposal": "Keep D-10 of PAN-7886 and drop the answer field for machine and app. A door says with fixedText which entry cannot be edited; the card then has no Edit. This covers every door that refuses an edit (peer, team, Jira, Rally), also several answers to one set of questions. Risk: approval-gate.ts is 4 lines under the file size ceiling. Older pages keep Edit and get the server's reason as today.",
+      "NonGoals": "No status to the peer. No change to what the server accepts. GitHub and Linear starts stay editable."
+    },
+    "edges": [
+      {
+        "from": "no-silent-answer",
+        "to": "no-edit-fixed-text",
+        "type": "blocks"
+      }
+    ],
+    "items": [
+      {
+        "id": "no-silent-answer",
+        "title": "Decline for a machine or an app has no answer field",
+        "status": "pending",
+        "narrative": {
+          "Action": "WI-1: in ToApproveCard.tsx the decline form of service machine or app shows a sentence that the other side is told nothing, and no input. Name the exception in configuration/to-approve.mdx and add changelog.d/pan-8543.md."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "fullstack",
+          "issueLabel": "pan-8543",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/toApprove/ToApproveCard.tsx",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveCard.test.tsx",
+            "configuration/to-approve.mdx",
+            "changelog.d/pan-8543.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveCard.test.tsx"
+          ],
+          "expected_outputs": [
+            "ToApproveCard.test.tsx reports no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "subItems": [
+          {
+            "id": "no-silent-answer.ac1",
+            "title": "Given an entry of a machine or an app, Decline shows no answer field, says that the other side is told nothing, and declines without a reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-silent-answer.ac2",
+            "title": "Given an entry of another service, Decline shows the answer field as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-silent-answer.ac3",
+            "title": "Given a reader of configuration/to-approve.mdx, the Decline line shows that a machine or an app gets no answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "no-edit-fixed-text",
+        "title": "No Edit where the text cannot be edited",
+        "status": "pending",
+        "narrative": {
+          "Action": "WI-2: add GateDoor.fixedText and ToApproveEntry.fixedText, set it in the peer, team, Jira and Rally doors, and hide Edit in ToApproveCard.tsx. Update configuration/to-approve.mdx."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "fullstack",
+          "issueLabel": "pan-8543",
+          "requiresInspection": false,
+          "files_scope": [
+            "packages/contracts/src/to-approve.ts",
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/approval-feed.ts",
+            "src/dashboard/server/services/peer-door.ts",
+            "src/dashboard/server/services/team-door.ts",
+            "src/dashboard/server/services/factory-jira.ts",
+            "src/dashboard/server/services/rally-delegation-service.ts",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveCard.tsx",
+            "src/dashboard/server/services/__tests__/peer-door.test.ts",
+            "src/dashboard/server/services/__tests__/team-door.test.ts",
+            "src/dashboard/server/services/__tests__/factory-jira-door.test.ts",
+            "src/dashboard/server/services/__tests__/factory-rally-door.test.ts",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveCard.test.tsx",
+            "configuration/to-approve.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/peer-door.test.ts src/dashboard/server/services/__tests__/team-door.test.ts src/dashboard/server/services/__tests__/factory-jira-door.test.ts src/dashboard/server/services/__tests__/factory-rally-door.test.ts src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveCard.test.tsx"
+          ],
+          "expected_outputs": [
+            "The named test files report no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "subItems": [
+          {
+            "id": "no-edit-fixed-text.ac1",
+            "title": "Given a start of a machine, an app, a team member, Jira or Rally, or several answers, the list returns the entry with fixedText true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-edit-fixed-text.ac2",
+            "title": "Given a message or a single answer, the list returns the entry without fixedText",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-edit-fixed-text.ac3",
+            "title": "Given an entry with fixedText, the card has no Edit button, and the other buttons stay",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-edit-fixed-text.ac4",
+            "title": "Given a reader of configuration/to-approve.mdx, the page shows that these entries have no Edit button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2027-01-02-PAN-8543-to-approve-no-answer-that-nobody-reads-no-edit-on-a-text-that-cannot-be-edited.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}
