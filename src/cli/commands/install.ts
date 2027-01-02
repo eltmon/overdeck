@@ -76,7 +76,7 @@ export function registerInstallCommand(program: Command): void {
     .option('--skip-moonshine', 'Skip Moonshine voice sidecar build (AutoPreso + Voice STT will not work without it)')
     .option('--skip-tts-daemon', 'Skip Qwen TTS daemon venv install (CUDA torch download is large)')
     .option('--skip-herdr', 'Skip Herdr terminal backend install/verify (tmux-only hosts)')
-    .option('--skip-ollama', 'Skip Ollama local-model detection and optional gemma4:12b pull')
+    .option('--skip-ollama', 'Do not offer to install Ollama or to pull gemma4:12b')
     .option('--file-manager-integration', 'Add "Open in Overdeck" to the file manager\'s right-click menu without asking')
     .option('--skip-file-manager-integration', 'Neither ask about nor add the file-manager integration')
     .option('--skip-github', 'Do not offer to connect GitHub')
@@ -495,11 +495,10 @@ async function installCommand(options: InstallOptions): Promise<void> {
     spinner.fail(`Herdr setup failed: ${error instanceof Error ? error.message : String(error)}`);
   }
 
-  // Step 5f: Ollama — detection and guidance for local-GPU agents (PAN-1641).
+  // Step 5f: Ollama for local-GPU agents (PAN-1641), downloaded only after a yes (PAN-8471).
   // A failure here does not fail the install.
   await setupOllamaForInstall({
     skip: options.skipOllama,
-    platform: await Effect.runPromise(detectPlatform()),
     spinner,
     isTty: Boolean(process.stdin.isTTY),
   });

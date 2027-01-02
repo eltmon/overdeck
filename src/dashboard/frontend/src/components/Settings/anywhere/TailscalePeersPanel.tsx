@@ -2,11 +2,14 @@
  * Overdeck on your tailnet (PAN-1254 W-15): the other tailnet machines whose
  * environment descriptor answered. Probing every peer costs a few seconds, so
  * the panel fetches `GET /api/tailscale/peers` on mount and on Refresh only,
- * never on a timer.
+ * never on a timer. A peer without a link gets a button that opens Link a machine for it (PAN-8471).
  */
 import { useCallback, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 
 import { apiError, isOk } from './anywhereApi';
+import { openAnywhereDialog } from './anywhereDialogStore';
+import { loadMachines, MACHINES_QUERY_KEY } from './machinesApi';
 import { fetchPeers, type TailnetPeer } from './tailscaleApi';
 
 const SECONDARY_BUTTON = 'shrink-0 rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:bg-muted/50 transition-colors disabled:opacity-50';
@@ -15,6 +18,9 @@ export function TailscalePeersPanel() {
   const [peers, setPeers] = useState<TailnetPeer[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const { data: machines, isPending: machinesPending } = useQuery({ queryKey: MACHINES_QUERY_KEY, queryFn: loadMachines });
+  const linked = new Set(machines?.links.map((link) => link.environmentId));
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -59,9 +65,23 @@ export function TailscalePeersPanel() {
                     <span className="text-sm font-medium text-foreground">{peer.overdeck!.label}</span>
                     <span className="ml-2 text-xs text-muted-foreground">{peer.hostName} · {peer.overdeck!.serverVersion}</span>
                   </div>
-                  <a href={peer.overdeck!.url} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline font-mono break-all">
-                    {peer.overdeck!.url}
-                  </a>
+                  <div className="flex items-center gap-3">
+                    <a href={peer.overdeck!.url} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline font-mono break-all">
+                      {peer.overdeck!.url}
+                    </a>
+                    {linked.has(peer.overdeck!.environmentId) ? (
+                      <span className="shrink-0 text-xs text-muted-foreground">Linked</span>
+                    ) : !machinesPending && (
+                      <button
+                        type="button"
+                        className={SECONDARY_BUTTON}
+                        aria-label={`Link ${peer.overdeck!.label}`}
+                        onClick={() => openAnywhereDialog('link-machine', { peer: { label: peer.overdeck!.label, url: peer.overdeck!.url } })}
+                      >
+                        Link
+                      </button>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>

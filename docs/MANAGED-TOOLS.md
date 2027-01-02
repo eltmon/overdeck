@@ -6,7 +6,7 @@ are installed, how to raise a version, and how to publish a new Git for Linux.
 
 A normal Linux with glibc, macOS and Windows need nothing installed before the desktop app.
 `npx @overdeck/core` runs on Node.js, so that way needs Node.js 22.16 or later first. On Windows Overdeck
-gets Node.js, Git, Herdr, GitHub CLI, CLIProxyAPI and Antigravity, and needs no administrator rights for it
+gets Node.js, Git, Herdr, GitHub CLI, CLIProxyAPI, Antigravity and Ollama, and needs no administrator rights for it
 ([PAN-8131](https://github.com/eltmon/overdeck/issues/8131), see "On Windows" below).
 
 ## Where they live
@@ -33,8 +33,8 @@ meantime. Nothing adds the folder to the user's own shell. In an agent the folde
 2. One that only the login shell finds, for example from nvm or Homebrew, gets a link in `tools/bin`.
 3. Else the pinned file is downloaded and checked.
 
-Good enough means Node.js 22.16.0 or later with `npm` beside it, Git 2.38.0 or later, and any version of
-the others that answers. On macOS, `/usr/bin/git` without the Command Line Tools only opens Apple's
+Good enough means Node.js 22.16.0 or later with `npm` beside it, Git 2.38.0 or later, Ollama 0.14.0 or later,
+and any version of the others that answers. On macOS, `/usr/bin/git` without the Command Line Tools only opens Apple's
 installer window, so Overdeck never runs it in that state.
 
 Install jobs run in the dashboard server (`src/lib/setup-installer.ts`):
@@ -49,6 +49,9 @@ Install jobs run in the dashboard server (`src/lib/setup-installer.ts`):
   `automaticInstallAllowed` is false, and on a metered connection, the conversation shows the Install button instead
   ([DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md#messages-kept-until-a-conversation-can-start-pan-8169)).
 - **With the feature that needs it:** GitLab CLI, mkcert, ttyd and CLIProxyAPI.
+- **After a yes:** Ollama ([PAN-8471](https://github.com/eltmon/overdeck/issues/8471)). `pan install` asks for it on a
+  terminal, and Settings → Providers → Ollama has a button. No start of the dashboard, no `pan sync` and no embedding
+  downloads it, because the file for Linux and Windows has 1.8 GB. It needs no password.
 
 Without a network the job waits and tries again after 15 s, 30 s, 60 s and then every 5 minutes. On a
 metered connection an automatic install waits, and a button starts it at once.
@@ -64,6 +67,7 @@ folder that every user may make, and one folder for each tool goes on PATH:
 | `tools\bin\node` | `node.exe`, `npm.cmd`, `npx.cmd` |
 | `tools\bin\herdr` | `herdr.exe` and the files that it needs beside it |
 | `tools\bin\gh` | `gh.exe` |
+| `tools\bin\ollama` | `ollama.exe` and its `lib` folder |
 
 - **Good enough** means the same versions as above, with two additions. Git must have its Git Bash, because the
   agents run in it: MinGit does not count. Node.js needs `npm.cmd` beside it. No login shell is asked.
@@ -77,6 +81,7 @@ folder that every user may make, and one folder for each tool goes on PATH:
   `src/lib/cliproxy.ts`). From then on it is supervised as on Linux and macOS.
 - **Programs that run** cannot be overwritten on Windows, only renamed. A new CLIProxyAPI moves the old one to
   `bin\cliproxy-old-<random>.exe`, and the next install deletes that file.
+- **Ollama** was not tried on a real Windows computer yet.
 - **Windows on ARM** has no rows of its own.
 
 [WINDOWS.md](WINDOWS.md) says which run proves this.
@@ -131,6 +136,11 @@ folder that every user may make, and one folder for each tool goes on PATH:
 | Antigravity | 1.6.7 | Google Terms of Service | darwin-x64 | 123,151,297 | `b3849ce9db530a0191da8c5ff6c4a4c58e2a31bb1fe3631dba3af107ac4c8dd5` | [file](https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.7/agy_cli_mac_x64.tar.gz) |
 | Antigravity | 1.6.7 | Google Terms of Service | darwin-arm64 | 114,588,436 | `b73ec87ea168deea833c903494dfb0db6b5cbf8c0611f9525ccaabd604d801b8` | [file](https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.7/agy_cli_mac_arm64.tar.gz) |
 | Antigravity | 1.6.7 | Google Terms of Service | win32-x64 | 114,195,538 | `e2b0df191173af0652a2afe3e7007a5c191b1099f50161a0f724c10c0f40663c` | [file](https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.7/agy_cli_windows_x64.zip) |
+| Ollama | 0.40.26 | MIT | linux-x64 | 1,757,318,934 | `af4d3fd9162092b20626fcf1c28903d45fffe4b32a58a10343121467122a802d` | [file](https://github.com/ollama/ollama/releases/download/v0.40.26/ollama-linux-amd64.tar.zst) |
+| Ollama | 0.40.26 | MIT | linux-arm64 | 1,822,722,683 | `9be76f2e6c315b9d60b4a4bdcf6620e91bb742ab238f0daffb71a4c8e110aaaa` | [file](https://github.com/ollama/ollama/releases/download/v0.40.26/ollama-linux-arm64.tar.zst) |
+| Ollama | 0.40.26 | MIT | darwin-x64 | 199,141,603 | `9398294c675959cbe0e01aa87682dc01efd36a38d307eaa7ce1ba4bae040ab3c` | [file](https://github.com/ollama/ollama/releases/download/v0.40.26/ollama-darwin.tgz) |
+| Ollama | 0.40.26 | MIT | darwin-arm64 | 199,141,603 | `9398294c675959cbe0e01aa87682dc01efd36a38d307eaa7ce1ba4bae040ab3c` | [file](https://github.com/ollama/ollama/releases/download/v0.40.26/ollama-darwin.tgz) |
+| Ollama | 0.40.26 | MIT | win32-x64 | 1,812,044,673 | `29af00634c3e9122d0c48bc4973b96b5a1fd62ce359b0a25043c36c522bfc891` | [file](https://github.com/ollama/ollama/releases/download/v0.40.26/ollama-windows-amd64.zip) |
 
 ## How the bytes are checked
 
@@ -157,6 +167,11 @@ The Antigravity pin is only for a first install too: agy replaces its own file w
 row from the `digest` of each `agy_cli_*` asset in `gh api repos/google-antigravity/antigravity-cli/releases/latest`.
 The pull request then runs `google-conversation.yml`, which installs that build on Linux, macOS and Windows and holds
 a conversation with it.
+
+For Ollama, take the hashes from the `sha256sum.txt` of its release, and list the archives: the path of the program in
+them is in the row. Overdeck does not download the add-on for AMD cards (`ollama-linux-amd64-rocm.tar.zst`), so the
+Ollama that it installs does not use an AMD card. A user with one installs Ollama with its own installer, and Overdeck
+then uses that copy.
 
 For Git on Windows, also raise the build number (`windowsGitAsset(2, …)` is `v2.56.1.windows.2`). `SOURCE.txt`
 takes its links from the same number, so check that they open. Then run the job `packed-app` on Windows:

@@ -139,15 +139,19 @@ const visibleWindows = () => (existsSync(windowsLog) ? readFileSync(windowsLog, 
 const toolWindows = () => visibleWindows().filter(({ before: old, path, name }) => old === false &&
   ([tools, join(homedir(), '.local')].some((folder) => path?.toLowerCase().startsWith(folder.toLowerCase())) || /^(conhost|OpenConsole|WindowsTerminal)$/i.test(name ?? '')));
 
+/** What the window sends with each request. Without the second one the start counts as one by a script, and does not wait. */
+export const ownHeaders = () => ({
+  origin: ORIGIN, 'sec-fetch-site': 'same-origin',
+  'x-overdeck-internal-token': readFileSync(join(home, 'internal-token'), 'utf8').trim(),
+});
+
 /** The answer to a request; `body` is sent as JSON, or as it is when it is a form. */
 export async function ask(method, path, body, ms = 120_000) {
   const form = body instanceof FormData;
   const response = await fetch(`${ORIGIN}${path}`, {
     method,
     headers: {
-      // The window sends both. Without the second one the start counts as one by a script, and does not wait.
-      origin: ORIGIN, 'sec-fetch-site': 'same-origin', ...(form ? {} : { 'content-type': 'application/json' }),
-      'x-overdeck-internal-token': readFileSync(join(home, 'internal-token'), 'utf8').trim(),
+      ...ownHeaders(), ...(form ? {} : { 'content-type': 'application/json' }),
       // PowerShell blocks this script for seconds, and the server ends an idle connection after five.
       connection: 'close',
     },
@@ -222,19 +226,30 @@ export function withoutPrograms(commands) {
   if (existsSync(join(process.env.ProgramFiles, 'Git'))) throw new Error('Git for Windows is already on this computer');
 }
 
-/** The app gets its tools by itself, and the page names them with their size. */
+/** What the page names while it installs, with the size. Each install names its tools only until it ends. */
+const named = {};
+async function readToolJobs() {
+  const { targets } = JSON.parse(await request('GET', '/api/prereqs/installs'));
+  const both = [targets.tools.job, targets.herdr.job];
+  for (const { missing } of both) for (const label of missing?.names ?? []) named[label] = missing.bytes;
+  return both;
+}
+
+/** The page names the tools with their size. Right after the start, because a quick install is soon over. */
+export async function toolsNamed() {
+  const all = ['Node.js', 'Git', 'Herdr'];
+  await until('the names of the tools', 60_000, async () => { await readToolJobs(); return all.every((label) => named[label] > 0); })
+    .catch((error) => { throw new Error(`${text(error)}; the page could name only: ${JSON.stringify(named)}`); });
+  return `${all.map((label) => `${label} ${(named[label] / 1e6).toFixed(0)} MB`).join(', ')}; the first two are one download job`;
+}
+
+/** The app gets its tools by itself. */
 export async function toolsArrive() {
-  const named = {};
   const jobs = await until('the end of both installs', 8 * 60_000, async () => {
-    const { targets } = JSON.parse(await request('GET', '/api/prereqs/installs'));
-    const both = [targets.tools.job, targets.herdr.job];
-    for (const { missing } of both) for (const name of missing?.names ?? []) named[name] = missing.bytes;
+    const both = await readToolJobs();
     return (both.some(({ state }) => state === 'failed') || both.every(({ state }) => state === 'succeeded')) && both;
   });
   for (const job of jobs) if (job.state !== 'succeeded') throw new Error(JSON.stringify(jobs));
-  const megabytes = Object.entries(named).map(([label, bytes]) => `${label} ${(bytes / 1e6).toFixed(0)} MB`).join(', ');
-  if (['Node.js', 'Git', 'Herdr'].some((label) => !(named[label] > 0))) throw new Error(`the page could name only: ${megabytes}`);
-  return `${megabytes}; the first two are one download job`;
 }
 
 /** The login of this program runs without a window, asks nothing, and ends when the page stops it (PAN-8317). */

@@ -37,6 +37,7 @@ import { useCodexAutoRetry } from './hooks/useCodexAutoRetry';
 import { CostWarningStyles } from './components/shared/costWarning';
 import { useDashboardStore } from './lib/store';
 import { useHomeView } from './lib/homeView';
+import { useSimpleConversation } from './App/useSimpleConversation';
 import { registerDrawerHost } from './lib/openIssue';
 import { usePanesStore } from './lib/panesStore';
 import { fetchExperimentalFeaturesEnabled } from './lib/experimentalFeatures';
@@ -330,8 +331,10 @@ function DesktopApp() {
     setActiveTabState(targetTab);
     return targetTab;
   }, []);
-  // PAN-8315: while Home is simple, the frame around it stays away. Every other address keeps it.
-  const frameHeld = useHomeView().view === 'simple' && activeTab === 'home' && issueAddress === null;
+  // PAN-8315, PAN-8319: while Home is simple, the frame stays away around it and around a conversation that began there.
+  const simpleView = useHomeView().view === 'simple' && issueAddress === null;
+  const simpleConversation = useSimpleConversation(simpleView && activeTab === 'command-deck' ? selectedConvId : null);
+  const frameHeld = (simpleView && activeTab === 'home') || simpleConversation !== null;
   const openIssueWithoutProject = useCallback((issueId: string) => {
     openIssueFromRoute(issueId, TAB_PATHS[showLastSurface()], window.location.pathname);
   }, [openIssueFromRoute, showLastSurface]);
@@ -593,7 +596,8 @@ function DesktopApp() {
             onOpenIssue={openIssue}
             onSelectAgent={setSelectedAgent}
             keyboardShortcutsDisabled={isPaletteOpen || drawerOpen}
-            simpleHome={frameHeld}
+            simplePage={frameHeld}
+            simpleConversation={simpleConversation}
           />
           </ConversationLinkOpenerProvider>
           </IssueAddressRoute>

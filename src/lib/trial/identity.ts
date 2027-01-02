@@ -58,7 +58,7 @@ export function isTrialProcess(env: NodeJS.ProcessEnv = process.env): boolean {
  * leaf cannot import them; a test compares them.
  */
 export const PROGRAMS_HIDDEN_FROM_TRIAL: readonly string[] = [
-  'node', 'git', 'tmux', 'herdr', 'gh', 'glab', 'mkcert', 'ttyd', 'cliproxy', 'agy',
+  'node', 'git', 'tmux', 'herdr', 'gh', 'glab', 'mkcert', 'ttyd', 'cliproxy', 'agy', 'ollama',
   'socat', 'claude', 'codex', 'pi', 'opencode', 'omp', 'kimi', 'muse', 'prime-agent', 'grok',
 ];
 

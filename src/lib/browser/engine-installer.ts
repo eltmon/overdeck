@@ -87,6 +87,11 @@ export interface BrowserEngineInstaller {
 
 const AUTOMATIC_TRIGGERS: ReadonlySet<BrowserEngineInstallTrigger> = new Set(['first-use', 'boot']);
 
+/** Whether this server may download the engine without a person's click: never as root, nor where home's bridge is meant. */
+export function automaticInstallAllowed(deps: Pick<EngineInstallerDeps, 'uid' | 'env'> = { uid: process.getuid?.(), env: process.env }): boolean {
+  return deps.uid !== 0 && deps.env.OVERDECK_PUBLIC_LINK_ONLY !== '1';
+}
+
 /** The download percentage in a Playwright progress line (`|■■■   |  30% of 167.3 MiB`), capped at 100. */
 export function parseInstallProgress(line: string): number | null {
   const match = /(\d{1,3})% of /.exec(line);
@@ -110,7 +115,7 @@ export function installingFailure(install: BrowserEngineInstall): BrowserEngineF
 export function createEngineInstaller(deps: EngineInstallerDeps): BrowserEngineInstaller {
   let current: BrowserEngineInstall = { _tag: 'Idle' };
 
-  const automaticAllowed = () => deps.uid !== 0 && deps.env.OVERDECK_PUBLIC_LINK_ONLY !== '1';
+  const automaticAllowed = () => automaticInstallAllowed(deps);
 
   const recentAutomaticFailure = () =>
     current._tag === 'Failed' &&

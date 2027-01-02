@@ -21,7 +21,7 @@ import { WS_METHODS } from '@overdeck/contracts';
 import { contrast } from './fixtures/contrast.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { pollNeedsYouRoutes } from './fixtures/needs-you-feeds.js';
-import { boxesInOneFrame } from './fixtures/one-frame-boxes.js';
+import { boxesInOneFrame, type Box } from './fixtures/one-frame-boxes.js';
 import { minutesAgo, seedSimplePage, snapshotEntry, type SeededIssue } from './fixtures/simple-issue.js';
 
 test.setTimeout(120_000);
@@ -462,9 +462,13 @@ const request = (page: Page) => band(page, 'drawer').getByTestId('question-card'
 
 /** Where the button stands inside its band, and the point of the window that is its middle. */
 async function placeOf(page: Page, name: string) {
-  // The drawer scales in as it opens; at full size the button is 28 px high.
-  await expect.poll(async () => (await stepButton(page, name).boundingBox())?.height).toBe(28);
-  const boxes = await boxesInOneFrame(page, { band: band(page, 'drawer'), button: stepButton(page, name) });
+  let boxes!: Record<'band' | 'button', Box>;
+  // The drawer scales in as it opens, and can start that again. At full size the button is 28 px high, so the frame
+  // that shows this height is also the one that is measured.
+  await expect.poll(async () => {
+    boxes = await boxesInOneFrame(page, { band: band(page, 'drawer'), button: stepButton(page, name) });
+    return boxes.button.height;
+  }).toBe(28);
   const { x, y, width, height } = boxes.button;
   return {
     inBand: { x: x - boxes.band.x, y: y - boxes.band.y, width, height },

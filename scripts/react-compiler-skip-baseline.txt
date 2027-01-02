@@ -45,7 +45,6 @@
 3 src/dashboard/frontend/src/components/Settings/anywhere/MachinesPanel.tsx
 1 src/dashboard/frontend/src/components/Settings/anywhere/McpUrlDialog.tsx
 5 src/dashboard/frontend/src/components/Settings/anywhere/PairDeviceDialog.tsx
-1 src/dashboard/frontend/src/components/Settings/anywhere/PublicMcpPanel.tsx
 1 src/dashboard/frontend/src/components/Settings/anywhere/SetUpPhoneAppPanel.tsx
 2 src/dashboard/frontend/src/components/Settings/anywhere/SetUpPhoneDialog.tsx
 1 src/dashboard/frontend/src/components/Settings/anywhere/SharingSwitches.tsx

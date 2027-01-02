@@ -25,6 +25,8 @@ export interface DocumentGrant {
   readonly root: string;
   /** The document's path relative to `root`, `/`-separated. */
   readonly entry: string;
+  /** PAN-8319: a page a person's AI made; no click lets it leave its folder (document-exit.ts). */
+  readonly stays: boolean;
   /** The tab the grant serves; set by the first request (`bindGrant`). */
   tabId: string | null;
 }
@@ -50,13 +52,16 @@ function evictOldestUnbound(): void {
   }
 }
 
-/** Mints a grant for the document at `absolutePath` (resolved to its real path). */
-export async function mintDocumentGrant(absolutePath: string): Promise<DocumentGrant> {
+/**
+ * Mints a grant for the document at `absolutePath` (resolved to its real path). Only
+ * `documentUrlForAddress` calls it, because that is where `stays` is decided.
+ */
+export async function mintDocumentGrant(absolutePath: string, options: { readonly stays?: boolean } = {}): Promise<DocumentGrant> {
   const real = await realpath(absolutePath);
   if (grantsById.size >= DOCUMENT_GRANT_LIMIT) evictOldestUnbound();
   let id = randomBytes(16).toString('hex');
   while (id === EXPIRED_DOCUMENT_GRANT_ID || grantsById.has(id)) id = randomBytes(16).toString('hex');
-  const grant: DocumentGrant = { id, root: dirname(real), entry: basename(real), tabId: null };
+  const grant: DocumentGrant = { id, root: dirname(real), entry: basename(real), stays: options.stays === true, tabId: null };
   grantsById.set(id, grant);
   return grant;
 }
@@ -153,6 +158,13 @@ export function isDocumentOrigin(url: string): boolean {
 /** Whether `url` is on a document origin (a grant may or may not exist). */
 export function isDocumentUrl(url: string): boolean {
   return parseDocumentUrl(url) !== null;
+}
+
+/** Whether the page at `url` may not leave its folder by a click. By origin, so a `blob:` page of the document stays too. */
+export function documentStays(url: string): boolean {
+  if (!isDocumentOrigin(url)) return false;
+  const target = parseDocumentUrl(`${new URL(url).origin}/`);
+  return target !== null && grantFor(target.grantId)?.stays === true;
 }
 
 /** The URL a tab loads to show the grant's document. */

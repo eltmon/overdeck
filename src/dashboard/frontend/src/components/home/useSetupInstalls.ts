@@ -9,7 +9,7 @@ import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
  * own start began shows here too. The types mirror that file.
  */
 
-export type SetupInstallTarget = 'tools' | 'herdr' | 'tmux' | 'gh' | 'socat' | 'claude' | 'codex' | 'pi' | 'opencode' | 'agy';
+export type SetupInstallTarget = 'tools' | 'herdr' | 'tmux' | 'gh' | 'socat' | 'claude' | 'codex' | 'pi' | 'opencode' | 'agy' | 'ollama' | 'ollama-model';
 export type SetupInstallBlock = 'unsupported-platform';
 export interface SetupInstallMissing {
   names: string[];
@@ -60,6 +60,9 @@ const runningTargets = (targets: SetupInstallTargets) =>
 export const isAtWork = ({ job }: SetupInstallStatus): boolean =>
   job.state === 'waiting' || (job.state === 'running' && (job.trigger === 'button' || job.missing !== null));
 
+/** Ollama has its rows in Settings, so its job does not open the card of Home. */
+const isOnHome = (target: string): boolean => target !== 'ollama' && target !== 'ollama-model';
+
 const needsPolling = ({ starting, targets }: SetupInstallsData): boolean =>
   starting || Object.values(targets).some(({ job }) => job.state === 'running' || job.state === 'waiting');
 
@@ -80,7 +83,7 @@ async function fetchInstalls(queryClient: QueryClient): Promise<SetupInstallsDat
     await queryClient.cancelQueries(report);
     void queryClient.invalidateQueries(report);
   }
-  return { starting, targets, ranThisVisit: Object.values(targets).some(isAtWork) || previous?.ranThisVisit === true };
+  return { starting, targets, ranThisVisit: Object.entries(targets).some(([target, status]) => isOnHome(target) && isAtWork(status)) || previous?.ranThisVisit === true };
 }
 
 async function requestInstall(target: SetupInstallTarget): Promise<SetupInstallStatus> {
@@ -108,7 +111,7 @@ export function useSetupInstalls(): SetupInstalls {
           // Cache the running job now: one that ends before the next read would otherwise never be
           // seen running, and the report would not be refetched.
           queryClient.setQueryData<SetupInstallsData>(QUERY_KEY, (previous) =>
-            previous && { ...previous, targets: { ...previous.targets, [target]: status }, ranThisVisit: true });
+            previous && { ...previous, targets: { ...previous.targets, [target]: status }, ranThisVisit: previous.ranThisVisit || isOnHome(target) });
         },
         (error: unknown) => {
           const message = error instanceof Error && error.message ? error.message : 'Overdeck could not start it.';

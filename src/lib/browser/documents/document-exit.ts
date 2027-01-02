@@ -5,7 +5,8 @@
  * pass: a navigation the host itself starts (`grantDocumentExit`, valid 5 s, used once), or the
  * controller's click or Enter within `HANDOFF_CLICK_WINDOW_MS` (each activation is used once).
  * Everything else, such as a script's `location.href`, is answered 204 by the document route, so
- * the document stays. This module imports nothing from `server-browser.ts`.
+ * the document stays. A page of a simple thing (`stays`, PAN-8319) has no exit by click at all: a
+ * player clicks all the time, so its script could use any click to leave. This module imports nothing from `server-browser.ts`.
  */
 import { HANDOFF_CLICK_WINDOW_MS } from '../dashboard-handoff.js';
 import type { ServerTab, ViewerState } from '../host-types.js';
@@ -32,13 +33,18 @@ export function dropDocumentExit(tab: object): void {
   hostPasses.delete(tab);
 }
 
-/** Whether a document exit may happen now; uses up the pass that allows it. */
-export function takeDocumentExit(tab: Pick<ServerTab, 'viewerSet' | 'control'>, now: number = Date.now()): boolean {
+/** Whether a document exit may happen now; uses up the pass that allows it. With `stays` only a host pass does. */
+export function takeDocumentExit(
+  tab: Pick<ServerTab, 'viewerSet' | 'control'>,
+  now: number = Date.now(),
+  options: { readonly stays?: boolean } = {},
+): boolean {
   const passAt = hostPasses.get(tab);
   if (passAt !== undefined) {
     hostPasses.delete(tab);
     if (now - passAt <= DOCUMENT_EXIT_PASS_MS) return true;
   }
+  if (options.stays) return false;
   const controller = controllingViewer(tab as ServerTab) as (ReturnType<typeof controllingViewer> & Partial<ViewerState>) | undefined;
   const activatedAt = controller?.activatedAt ?? 0;
   if (activatedAt === 0 || now - activatedAt > HANDOFF_CLICK_WINDOW_MS) return false;

@@ -47,6 +47,7 @@ describe('the programs of a trial', () => {
   it('names every program that Overdeck installs or that can hold a conversation', () => {
     const installed = new Set<string>([...Object.keys(MANAGED_TOOLS), ...SETUP_INSTALL_TARGETS, ...HARNESS_BINARIES]);
     installed.delete('tools'); // the job of Node.js, Git and tmux
+    installed.delete('ollama-model'); // what Ollama downloads
     expect([...PROGRAMS_HIDDEN_FROM_TRIAL].sort()).toEqual([...installed].sort());
   });
 

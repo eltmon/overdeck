@@ -161,7 +161,7 @@ await mkdir(getOverdeckHome(), { recursive: true, mode: 0o700 }).then(() => impo
 const remoteAgentFolders = primeRemoteAgentFolders(); // PAN-7188: runs beside the start work; awaited before the server
 
 await import('../../lib/claude-permission-mode-pin.js').then(async (m) => { const r = await m.pinClaudePermissionModeOnce(); if (r.notice) console.log(`[overdeck] ${r.notice}`); }).catch(() => undefined); // PAN-5151
-if (process.env.OVERDECK_MODE === 'desktop') void networkBoot.ready.then(() => import('../../lib/browser/engine-installer.js')).then((m) => m.installBrowserEngineAtDesktopBoot()).catch((error: unknown) => console.warn('[browser] Could not start the browser engine install at boot', error)); // PAN-6336
+if (process.env.OVERDECK_MODE === 'desktop') void networkBoot.ready.then(() => import('./services/viewer-download.js')).then((m) => m.downloadViewerAtDesktopBoot()).catch((error: unknown) => console.warn('[browser] Could not start the browser engine install at boot', error)); // PAN-6336, PAN-8319
 
 // Ensure the internal token exists before any in-process CLI sender resolves it (PAN-891).
 // Generates and persists a random token at <OVERDECK_HOME>/internal-token (mode 0600)

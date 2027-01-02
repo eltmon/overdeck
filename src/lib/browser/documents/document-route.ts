@@ -12,7 +12,8 @@
  *   `Referrer-Policy: no-referrer` (so leaving never sends the grant id).
  *
  * It also blocks document exits: a main-frame navigation from a document page to another origin
- * is answered 204 (the document stays) unless `takeDocumentExit` allows it. Every other request
+ * is answered 204 (the document stays) unless `takeDocumentExit` allows it, which for a page of a
+ * simple thing only the host's own pass does (`documentStays`, PAN-8319). Every other request
  * falls back to P6's route.
  */
 import { browserCaptureFailureCopy } from '@overdeck/contracts';
@@ -20,7 +21,7 @@ import type { BrowserContext, Frame, Request, Route } from 'playwright-core';
 
 import type { BrowserHostInternals, ServerTab } from '../host-types.js';
 import { reportLoaded } from '../tab-page.js';
-import { bindGrant, grantFor, isDocumentOrigin, isDocumentUrl, parseDocumentUrl } from './document-grants.js';
+import { bindGrant, documentStays, grantFor, isDocumentOrigin, isDocumentUrl, parseDocumentUrl } from './document-grants.js';
 import { dropDocumentExit, takeDocumentExit } from './document-exit.js';
 import { DOCUMENT_CONTENT_SECURITY_POLICY, readDocumentFile } from './document-reader.js';
 
@@ -118,8 +119,10 @@ export async function handleDocumentRequest(
   const documentRequest = isDocumentUrl(request.url());
   // The page's origin, not its URL scheme: a same-origin `blob:` page of a document is a document page too.
   if (mainFrameTab && !documentRequest && isDocumentOrigin(frame?.url() ?? '')) {
-    if (!takeDocumentExit(mainFrameTab, now())) {
-      notice(mainFrameTab, `The page tried to open ${originOf(request.url()) ?? 'another site'}. A document leaves only when you click a link or press Enter.`);
+    const stays = documentStays(frame?.url() ?? '');
+    if (!takeDocumentExit(mainFrameTab, now(), { stays })) {
+      const rule = stays ? 'This page cannot leave its folder.' : 'A document leaves only when you click a link or press Enter.';
+      notice(mainFrameTab, `The page tried to open ${originOf(request.url()) ?? 'another site'}. ${rule}`);
       await route.fulfill({ status: 204, body: '' });
       onExitBlocked(mainFrameTab);
       return;

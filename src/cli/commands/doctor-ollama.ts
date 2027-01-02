@@ -7,17 +7,15 @@ interface CheckResult {
   fix?: string;
 }
 import type { NormalizedConfig } from '../../lib/config-yaml/schema.js';
-import { getOllamaInstallGuidance } from './install-ollama.js';
 import { configuredOllamaModels } from '../../lib/ollama-usage.js';
 import {
   checkOllamaHealth,
   isOllamaInstalled,
   MIN_OLLAMA_VERSION,
+  OLLAMA_SETTINGS_PATH,
   stripOllamaPrefix,
   type OllamaHealth,
 } from '../../lib/ollama.js';
-import { detectPlatform } from '../../lib/platform.js';
-import { Effect } from 'effect';
 
 /** Bound on the diagnostic `/api/ps` read; same budget as the health probe. */
 const PS_TIMEOUT_MS = 5_000;
@@ -62,12 +60,11 @@ export async function checkOllama(options: CheckOllamaOptions): Promise<CheckRes
   const health: OllamaHealth = await checkHealth(tags[0] ?? '', baseUrl, { fetchImpl: options.fetchImpl });
 
   if (!installed && !health.endpointReachable) {
-    const platform = await Effect.runPromise(detectPlatform());
     return [{
       name: 'Ollama',
       status: 'warn',
       message: `Not installed, but ${models.length} local model${models.length === 1 ? ' is' : 's are'} configured (${models.join(', ')})`,
-      fix: getOllamaInstallGuidance(platform),
+      fix: `Install it in ${OLLAMA_SETTINGS_PATH}.`,
     }];
   }
 
@@ -76,7 +73,7 @@ export async function checkOllama(options: CheckOllamaOptions): Promise<CheckRes
       name: 'Ollama',
       status: 'warn',
       message: `Installed but not reachable at ${baseUrl}`,
-      fix: 'Start it with `ollama serve`, or let `pan up` start it for you.',
+      fix: `Download a model in ${OLLAMA_SETTINGS_PATH}; that starts it. An agent on a local model starts it too.`,
     }];
   }
 
@@ -104,7 +101,7 @@ export async function checkOllama(options: CheckOllamaOptions): Promise<CheckRes
         name: `Ollama model ${tag}`,
         status: 'warn',
         message: `Configured but not pulled at ${baseUrl}`,
-        fix: `Run: ollama pull ${tag}`,
+        fix: `Download it in ${OLLAMA_SETTINGS_PATH}.`,
       });
     }
   }

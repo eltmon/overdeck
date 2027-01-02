@@ -10,6 +10,8 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { emitActivityEntry } from '../../../lib/activity-logger.js';
+import type { FunnelDeps, FunnelResult, FunnelStatus } from '../../../lib/tailscale/funnel.js';
 import type { InstallPlan } from '../../../lib/tailscale/installer.js';
 import type { LoginResult } from '../../../lib/tailscale/login.js';
 import type { TailnetPeer } from '../../../lib/tailscale/peers.js';
@@ -43,6 +45,18 @@ vi.mock('../../../lib/tailscale/userspace.js', () => ({
   installUserspaceTailscale: () => installUserspaceTailscale(),
   restartUserspaceDaemon: () => restartUserspaceDaemon(),
 }));
+const funnel = {
+  read: vi.fn<() => Promise<FunnelStatus>>(),
+  open: vi.fn<(surface: string, deps: FunnelDeps) => Promise<FunnelResult>>(),
+  close: vi.fn<(surface: string) => Promise<FunnelResult>>(),
+};
+const applyMcpRelayConfig = vi.fn<() => Promise<boolean>>();
+vi.mock('../../../lib/tailscale/funnel.js', () => ({
+  readFunnelStatus: () => funnel.read(),
+  openFunnel: (surface: string, deps: FunnelDeps) => funnel.open(surface, deps),
+  closeFunnel: (surface: string) => funnel.close(surface),
+}));
+vi.mock('../services/mcp-relay-service.js', () => ({ applyMcpRelayConfig: () => applyMcpRelayConfig() }));
 vi.mock('../routes/origin-validation.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../routes/origin-validation.js')>();
   return {
@@ -125,6 +139,8 @@ beforeEach(async () => {
   _resetTrustedOriginsForTests();
   _resetAccessTokensForTests();
   for (const mock of [startTailscaleLogin, enableTailscaleServe, installUserspaceTailscale, restartUserspaceDaemon, invalidateTrustedOriginsCache, discoverTailnetPeers]) mock.mockReset();
+  for (const mock of [...Object.values(funnel), applyMcpRelayConfig, vi.mocked(emitActivityEntry)]) mock.mockReset();
+  applyMcpRelayConfig.mockResolvedValue(true);
   readTailscaleState.mockReset();
   resolveInstallPlan.mockReset();
   readTailscaleState.mockResolvedValue(state());
@@ -296,5 +312,80 @@ describe('GET /api/tailscale/peers', () => {
 
   it('answers 401 without a credential', async () => {
     expect((await call('GET', '/api/tailscale/peers', {})).status).toBe(401);
+  });
+});
+
+describe('/api/tailscale/funnel (PAN-8471)', () => {
+  const STATUS: FunnelStatus = { host: 'desk.tailnet.ts.net', surfaces: { bots: 'open', triggers: 'closed' }, foreign: null, problem: null };
+  const post = (body: unknown, headers: Record<string, string> = { ...ROOT, 'x-overdeck-csrf-token': dashboardCsrfToken() }) =>
+    call('POST', '/api/tailscale/funnel', headers, body);
+
+  it('answers the state, not cacheable, and 401 without a credential', async () => {
+    funnel.read.mockResolvedValue(STATUS);
+    const res = await call('GET', '/api/tailscale/funnel', INTERNAL);
+    expect(res).toMatchObject({ status: 200, json: STATUS });
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect((await call('GET', '/api/tailscale/funnel', {})).status).toBe(401);
+    expect(funnel.read).toHaveBeenCalledTimes(1);
+  });
+
+  it('only a root session may write; for every other caller nothing runs', async () => {
+    const device = await createAccessToken({ name: 'phone', scopes: ['admin'], kind: 'device' });
+    const scoped = await createAccessToken({ name: 'ci', scopes: ['admin'], kind: 'token' });
+    const agent = await createAccessToken({ name: 'agent', scopes: ['read:state'], kind: 'token', agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' });
+    const callers = [
+      INTERNAL,
+      { cookie: `overdeck_device=${device.token}`, 'x-overdeck-csrf-token': dashboardCsrfToken() },
+      { authorization: `Bearer ${scoped.token}` },
+    ];
+    for (const headers of callers) {
+      for (const open of [true, false]) {
+        const res = await post({ surface: 'bots', open }, headers);
+        expect(res).toMatchObject({ status: 403, json: { error: 'Only a browser on this machine can open or close this address.' } });
+      }
+    }
+    // The scope check refuses an agent before the route does.
+    expect((await post({ surface: 'bots', open: true }, { authorization: `Bearer ${agent.token}` })).status).toBe(403);
+    expect((await post({ surface: 'bots', open: true }, {})).status).toBe(401);
+    expect(funnel.open).not.toHaveBeenCalled();
+    expect(funnel.close).not.toHaveBeenCalled();
+  });
+
+  it('opens bots for the root session, and tells the relay and Activity', async () => {
+    process.env.OVERDECK_TRUSTED_ORIGINS = 'https://already.example';
+    _resetTrustedOriginsForTests();
+    funnel.open.mockResolvedValue({ ok: true, changed: true, status: STATUS });
+    const res = await post({ surface: 'bots', open: true });
+    expect(res).toMatchObject({ status: 200, json: { ok: true, changed: true, status: STATUS } });
+    expect(funnel.open).toHaveBeenCalledExactlyOnceWith('bots', { alreadyTrusted: expect.arrayContaining(['https://already.example']) });
+    expect(invalidateTrustedOriginsCache).toHaveBeenCalledTimes(1);
+    expect(applyMcpRelayConfig).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(emitActivityEntry).mock.calls.map(([entry]) => entry.message)).toEqual([
+      'Opened the public address for bots at https://desk.tailnet.ts.net:8443',
+    ]);
+  });
+
+  it('closes triggers without the relay, and logs nothing when nothing changed', async () => {
+    funnel.close.mockResolvedValue({ ok: true, changed: false, status: STATUS });
+    expect((await post({ surface: 'triggers', open: false })).status).toBe(200);
+    expect(funnel.close).toHaveBeenCalledExactlyOnceWith('triggers');
+    expect(applyMcpRelayConfig).not.toHaveBeenCalled();
+    expect(emitActivityEntry).not.toHaveBeenCalled();
+  });
+
+  it('answers 409 with the reason and the link of Tailscale', async () => {
+    const failure: FunnelResult = { ok: false, reason: 'funnel-disabled', message: 'Turn on Funnel.', adminUrl: 'https://login.tailscale.com/f/funnel?node=x' };
+    funnel.open.mockResolvedValue(failure);
+    applyMcpRelayConfig.mockRejectedValue(new Error('boom'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect(await post({ surface: 'bots', open: true })).toMatchObject({ status: 409, json: failure });
+    expect(invalidateTrustedOriginsCache).toHaveBeenCalledTimes(1);
+    expect(emitActivityEntry).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it.each([{}, { surface: 'dashboard', open: true }, { surface: 'bots', open: 'yes' }, null])('refuses the body %j', async (body) => {
+    expect((await post(body)).status).toBe(400);
+    expect(funnel.open).not.toHaveBeenCalled();
   });
 });

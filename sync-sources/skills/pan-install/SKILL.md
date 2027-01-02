@@ -63,11 +63,12 @@ This will:
   (`overdeck-herdr.service` on systemd hosts), and the pilot integrations
   (`pi`, `omp`, `kimi`, `opencode`) for harnesses that are installed
 - Guide you through platform-specific setup
-- Detect Ollama, for experimenting with a local GPU model. `pan install` never
-  runs an installer for you: if Ollama is missing it prints the command for
-  your platform. If Ollama is present and you are on an interactive terminal,
-  it offers to pull `gemma4:12b` (about 8 GB, defaults to No); without a
-  terminal it prints the pull command instead. A missing binary or a failed
+- Offer Ollama, for experimenting with a local GPU model. If Ollama is missing
+  or older than 0.14.0 and you are on an interactive terminal, `pan install`
+  asks, and after a yes it downloads and installs Ollama itself (1.8 GB, on a
+  Mac 199 MB; defaults to No; no password needed). Then it offers to pull
+  `gemma4:12b` (about 8 GB, defaults to No). Without a terminal it downloads
+  nothing. Both are also in Settings → Providers → Ollama. A failed download or
   pull is a warning, never a failed install. Note: no local model has completed
   an Overdeck work-agent task yet, and `gemma4:12b` made zero tool calls when
   tried — the offer is for experiments, not a supported agent setup.
@@ -83,7 +84,7 @@ Options:
 | `--skip-moonshine` | Skip the Moonshine voice sidecar build |
 | `--skip-tts-daemon` | Skip the Qwen TTS daemon venv install |
 | `--skip-herdr` | Skip Herdr terminal backend install/verify (tmux-only hosts) |
-| `--skip-ollama` | Skip Ollama local-model detection and the optional `gemma4:12b` pull (experimental; see the note above) |
+| `--skip-ollama` | Do not offer to install Ollama or to pull `gemma4:12b` (experimental; see the note above) |
 
 Herdr setup is also skipped under `CI`, under Vitest, and when the terminal
 backend is explicitly tmux (`terminal.backend: tmux` in

@@ -1,5 +1,4 @@
 import { readFile } from 'node:fs/promises';
-import { platform } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -16,10 +15,6 @@ import {
   warmOllamaModel,
 } from '../ollama.js';
 
-vi.mock('node:os', () => ({
-  platform: vi.fn(() => 'linux'),
-}));
-
 function response(ok: boolean): Response {
   return { ok } as Response;
 }
@@ -28,10 +23,9 @@ describe('ensureOllama', () => {
   it('pulls the model when localhost Ollama is healthy', async () => {
     const fetchImpl = vi.fn(async () => response(true));
     const runCommand = vi.fn(async () => {});
-    const installOllama = vi.fn(async () => {});
     const startServer = vi.fn(async () => {});
 
-    const result = await ensureOllama({ fetchImpl, runCommand, installOllama, startServer });
+    const result = await ensureOllama({ fetchImpl, runCommand, startServer });
 
     expect(result).toEqual({
       status: 'already-running',
@@ -41,51 +35,9 @@ describe('ensureOllama', () => {
     expect(fetchImpl).toHaveBeenCalledWith('http://localhost:11434/api/tags', { method: 'GET' });
     expect(runCommand).toHaveBeenCalledWith('ollama', ['pull', DEFAULT_OLLAMA_MODEL]);
     expect(startServer).not.toHaveBeenCalled();
-    expect(installOllama).not.toHaveBeenCalled();
   });
 
-  it('installs, starts a stopped server, pulls nomic-embed-text, and resolves after the health check passes', async () => {
-    vi.useFakeTimers();
-    try {
-      const health = [false, false, true];
-      const fetchImpl = vi.fn(async () => response(health.shift() ?? true));
-      const installOllama = vi.fn(async () => {});
-      const startServer = vi.fn(async () => {});
-      const runCommand = vi.fn(async (_command: string, args: string[]) => {
-        if (args[0] === '--version') throw new Error('missing binary');
-      });
-
-      const resultPromise = ensureOllama({
-        autoInstall: true,
-        retryDelayMs: 100,
-        maxHealthAttempts: 3,
-        fetchImpl,
-        runCommand,
-        installOllama,
-        startServer,
-      });
-
-      await vi.advanceTimersByTimeAsync(200);
-      const result = await resultPromise;
-
-      expect(result).toEqual({
-        status: 'started',
-        baseUrl: 'http://localhost:11434',
-        model: 'nomic-embed-text',
-      });
-      expect(installOllama).toHaveBeenCalledOnce();
-      expect(startServer).toHaveBeenCalledOnce();
-      expect(runCommand.mock.calls).toEqual([
-        ['ollama', ['--version']],
-        ['ollama', ['pull', 'nomic-embed-text']],
-      ]);
-      expect(fetchImpl).toHaveBeenCalledTimes(3);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('starts a stopped server without auto-install when the binary already exists', async () => {
+  it('starts a stopped server when the binary exists', async () => {
     vi.useFakeTimers();
     try {
       const health = [false, true, true];
@@ -122,15 +74,16 @@ describe('ensureOllama', () => {
     }
   });
 
-  it('refuses unsafe curl|sh auto-install on Linux and points to manual install', async () => {
-    vi.mocked(platform).mockReturnValue('linux');
+  it('a missing Ollama installs nothing and names the Settings place', async () => {
     const fetchImpl = vi.fn(async () => response(false));
-    const runCommand = vi.fn(async (_command: string, args: string[]) => {
-      if (args[0] === '--version') throw new Error('missing binary');
-    });
+    const startServer = vi.fn(async () => {});
+    const runCommand = vi.fn(async () => { throw new Error('missing binary'); });
 
-    await expect(ensureOllama({ autoInstall: true, fetchImpl, runCommand })).rejects.toBeInstanceOf(OllamaEnsureError);
-    expect(runCommand).toHaveBeenCalledWith('ollama', ['--version']);
+    await expect(ensureOllama({ fetchImpl, runCommand, startServer })).rejects.toThrow(
+      /^Ollama is not installed\. Install it in Settings → Providers → Ollama\.$/,
+    );
+    expect(runCommand.mock.calls).toEqual([['ollama', ['--version']]]);
+    expect(startServer).not.toHaveBeenCalled();
   });
 
   it('rejects non-localhost base URLs before command execution', async () => {

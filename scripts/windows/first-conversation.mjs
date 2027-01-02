@@ -10,6 +10,8 @@
  * PAN-8317: the sign-in also runs without a window, and ends when the page says so.
  * PAN-8315: that dialog waits while Home shows the first screen, so it comes at the second start.
  * PAN-8318: without `~/Projects` the conversation starts in a folder of its own, which Explorer can open.
+ * PAN-8319: a wish from the first screen becomes a game, which plays in the browser of Overdeck, changes there, and
+ * opens in the browser of Windows too.
  *
  * Usage: node first-conversation.mjs <Overdeck.exe> <output folder>
  *
@@ -29,10 +31,12 @@ import { homedir, userInfo } from 'node:os';
 import { basename, join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 
+import { WebSocket } from 'ws';
+
 import {
   app, APP_WINDOW, ask, closeApp, conversation, DIALOG, followConversation, herdr, home, messages, name,
-  nothingMissing, noToolWindow, pidsOf, powershell, readHerdrPaneText, reply, request, row, say, signInWithoutWindow, sleep,
-  startApp, step, text, tool, tools, toolsArrive, trial, until, waitsFor, watchWindows, windowsAsBefore, windowsOfApp,
+  nothingMissing, noToolWindow, ORIGIN, ownHeaders, pidsOf, powershell, readHerdrPaneText, reply, request, row, say, signInWithoutWindow, sleep,
+  startApp, step, text, tool, tools, toolsArrive, toolsNamed, trial, until, waitsFor, watchWindows, windowsAsBefore, windowsOfApp,
   withoutPrograms,
 } from './trial-kit.mjs';
 
@@ -120,7 +124,42 @@ const explorerAtThing = ({ close = false } = {}) => Number(powershell(
   `$at = @((New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.LocationURL -and ([uri]$_.LocationURL).LocalPath -eq '${thing.replaceAll("'", "''")}' }); $at.Count${close ? '; $at | ForEach-Object { $_.Quit() }' : ''}`,
 ).split(/\r?\n/)[0]);
 
-const api = await startStandInApi();
+/** PAN-8319: a wish of the first screen, and the folder of the game that comes of it. */
+const WISH = 'A small game with a spaceship';
+const gameFolder = join(homedir(), 'Overdeck', WISH);
+const result = async () => JSON.parse(await request('GET', conversation('result')));
+const showResult = async () => JSON.parse(await request('POST', conversation('result/tab'))).tabId;
+const titleOf = (tabId, title) => until(`the title "${title}" in the browser of Overdeck`, 60_000, async () => {
+  const { navStatus } = JSON.parse(await request('GET', `/api/browser/tabs/${encodeURIComponent(tabId)}`));
+  return navStatus.title === title && title;
+});
+/** Presses Enter in a tab as "Play" does: take control, wait for it, then the key. The window of the app shows the game too. */
+async function pressEnter(tabId) {
+  const socket = new WebSocket(`${ORIGIN.replace('http', 'ws')}/ws/browser?tabId=${encodeURIComponent(tabId)}`, { headers: ownHeaders() });
+  const send = (input) => socket.send(JSON.stringify(input));
+  let failed = '';
+  let inControl = false;
+  socket.on('error', (error) => { failed = text(error); });
+  socket.on('close', (code, reason) => { failed ||= `it closed with ${code} ${reason}`; });
+  socket.on('message', (data, isBinary) => {
+    if (isBinary) return send({ type: 'ack' });
+    const output = JSON.parse(data.toString());
+    if (output.type !== 'control') return;
+    inControl = output.controller === 'you';
+    if (!inControl) send({ type: 'takeControl' });
+  });
+  try {
+    await until('the control of the page', 30_000, () => { if (failed) throw new Error(`/ws/browser: ${failed}`); return inControl; });
+    const enter = { type: 'key', key: 'Enter', code: 'Enter', keyCode: 13, modifiers: 0 };
+    send({ ...enter, action: 'down', text: '\r' });
+    send({ ...enter, action: 'up' });
+    await titleOf(tabId, 'Playing');
+  } finally {
+    socket.close();
+  }
+}
+
+const api = await startStandInApi(0, gameFolder);
 const reachedApi = ({ bytes }) => api.received.some(({ type, source }) => type === 'image' && source.data === bytes.toString('base64'));
 let signInPane;
 await trial(async () => {
@@ -134,6 +173,7 @@ await trial(async () => {
   await step('every visible window is recorded', watchWindows);
 
   await step('the app starts, and its dashboard is healthy', startApp);
+  await step('the page names Node.js, Git and Herdr with their size', toolsNamed);
 
   // PAN-8315: the app reads what Home shows when it makes its window. The message below ends the first screen.
   await step('the window opens on the first screen', async () => {
@@ -165,7 +205,7 @@ await trial(async () => {
     return `${cwd}: Pictures\\Picture 1.png, Files\\${own}`;
   });
 
-  await step('the app gets Node.js, Git and Herdr by itself, and names them with their size', toolsArrive);
+  await step('the app gets Node.js, Git and Herdr by itself', toolsArrive);
 
   await step('the app has started Herdr', () => until('an answer of Herdr', 60_000, async () => {
     const { version } = await herdr.call('ping', {});
@@ -393,6 +433,74 @@ await trial(async () => {
       if (!all.every((where) => where.includes(`mock-reply:${words}`))) throw new Error(`the answer "${words}" is gone`);
     }
     return `one transcript, ${found[0]}`;
+  });
+
+  // PAN-8319. The view of Home went back to everything above, so this is the switch of the person.
+  const firstConversation = name;
+  let tab;
+  let madeVersion;
+  await step('a wish from the first screen is being made, and has no result yet', async () => {
+    await request('PUT', '/api/home-view', { view: 'simple' });
+    followConversation(JSON.parse(await request('POST', '/api/conversations', { message: WISH, homeView: 'simple' })));
+    const { page, ended } = await result();
+    if (page || ended) throw new Error(JSON.stringify({ page, ended }));
+  });
+
+  await step('the game is there, with its title', async () => {
+    const made = await until('the end of the first turn with a page', 150_000, async () => { const now = await result(); return now.ended && now.page && now; });
+    if (made.name !== WISH || made.kind !== 'game' || made.page.title !== 'Space game' || !made.here || !made.opens) throw new Error(JSON.stringify(made));
+    if (!existsSync(join(gameFolder, 'index.html'))) throw new Error(`no index.html in ${gameFolder}`);
+    madeVersion = made.page.version;
+    return `"${made.page.title}" in ${gameFolder}`;
+  });
+
+  await step('the browser of Overdeck comes by itself', async () => {
+    const before = Date.now();
+    await until('the browser', 8 * 60_000, async () => {
+      const { viewer } = await result();
+      if (viewer === 'cannot') throw new Error(`the page would say that it cannot show the game: ${await request('GET', '/api/browser/status')}`);
+      return viewer === 'ready';
+    });
+    return `after ${Math.round((Date.now() - before) / 1000)} s more`;
+  });
+
+  await step('the game shows there, and Enter starts it', async () => {
+    tab = await showResult();
+    await titleOf(tab, 'Space game');
+    await pressEnter(tab);
+  });
+
+  await step('a change comes into the same tab', async () => {
+    await say('Make it slower');
+    await until('the end of the change', 90_000, async () => { const now = await result(); return now.ended && now.page?.version !== madeVersion; });
+    const again = await showResult();
+    if (again !== tab) throw new Error(`the tab was ${tab} and is ${again}`);
+    return titleOf(tab, 'Space game 2');
+  });
+
+  await step('the game opens in the browser of Windows too', async () => {
+    // The sign-in left a new Edge on its welcome page. A running Edge takes a page from a process that ends at once,
+    // and its window has no title then, so nothing would show the page. A new one keeps it in its command line.
+    powershell('Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force');
+    const { status } = await ask('POST', conversation('result/open'));
+    if (status !== 204) throw new Error(`the route answered ${status}`);
+    const page = join(gameFolder, 'index.html');
+    // The user of the runner has the desktop. Another user, started beside it, may get no browser.
+    let seen = '';
+    const browser = await until('a browser with the page', 60_000, () => {
+      seen = powershell("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*index.html*' -and $_.Name -notmatch '^(powershell|explorer)' } | ForEach-Object { \"$($_.Name) $($_.CommandLine)\" }");
+      return seen.split(/\r?\n/).find((line) => line.includes(page));
+    }).catch((error) => {
+      if (userInfo().username === 'runneradmin') throw new Error(`${text(error)}; seen: ${seen}`);
+      return '';
+    });
+    return browser ? `${browser.split(' ')[0]} got ${page}` : `no browser for ${userInfo().username}, who has no desktop; the request was taken`;
+  });
+
+  await step('the first conversation is the one to go on with', async () => {
+    await request('POST', conversation('stop'));
+    followConversation({ name: firstConversation });
+    await request('PUT', '/api/home-view', { view: 'everything' });
   });
 
   await step('CLIProxy, which no model needed, is not on the disk, and the settings of Windows are as before', async () => windowsAsBefore());

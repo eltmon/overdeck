@@ -16,6 +16,7 @@ import { answerAllParts } from './fixtures/all-parts.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { closeContextQuietly } from './fixtures/route-teardown.js';
 import { endConversations, makeStandInAccounts, PAGE_CODES, prepareHomeForCodex, STAND_INS, type StandInAccounts } from './fixtures/stand-in-accounts.js';
+import { firstAnswer } from './fixtures/stand-in-things.js';
 
 const WISH = 'A small game with a spaceship';
 const FINISH = 'Finish signing in in your browser';
@@ -131,7 +132,7 @@ async function typeCode(where: Page | Locator, code: string): Promise<void> {
 /** The message went out by itself: its conversation is open, and only this program has it, once. */
 async function expectArrived(page: Page, program: Program): Promise<void> {
   await expect(page).toHaveURL(/\/conv\//, { timeout: 120_000 });
-  await expect(page.locator('[data-conversation-panel]').first().getByText('On it.').first()).toBeVisible({ timeout: 60_000 });
+  await expect(firstAnswer(page)).toBeVisible({ timeout: 60_000 });
   expect(Object.fromEntries(STAND_INS.map((each) => [each, accounts.messages(each)]))).toEqual({ claude: [], codex: [], agy: [], [program]: [WISH] });
   // The search for a code finds what Overdeck does keep.
   expect(filesWith(WISH)).not.toEqual([]);

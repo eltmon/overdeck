@@ -5,6 +5,7 @@ import { normalizeEmbedding } from '../embeddings/providers.js';
 import { buildEmbeddingText, embedSessions } from '../embeddings/index.js';
 import { upsertDiscoveredSession, findDiscoveredSessions, getEmbedding, updateEnrichment } from '../../overdeck/discovered-sessions.js';
 import type { EmbeddingResult } from '../embeddings/providers.js';
+import { ensureOllama } from '../../ollama.js';
 import {
   setupOverdeckTestDb,
   teardownOverdeckTestDb,
@@ -265,7 +266,6 @@ describe('embedSessions', () => {
 
     expect(result.embedded).toBe(1);
     expect(ensureOllamaFn).toHaveBeenCalledWith({
-      autoInstall: true,
       baseUrl: undefined,
       model: 'nomic-embed-text',
     });
@@ -273,35 +273,18 @@ describe('embedSessions', () => {
     expect(getEmbedding(session!.id, 'nomic-embed-text')?.length).toBe(768);
   });
 
-  it('enables Ollama auto-install when the local provider is selected', async () => {
+  it('installs no Ollama: without one the error names the Settings place', async () => {
     seedEnrichedSession(1);
-    const ensureOllamaFn = vi.fn(async (opts: { autoInstall?: boolean; baseUrl?: string; model?: string }) => ({
-      status: 'already-running' as const,
-      baseUrl: opts.baseUrl ?? 'http://localhost:11434',
-      model: opts.model ?? 'nomic-embed-text',
-    }));
-
-    await embedSessions({
+    const embedFn = vi.fn();
+    const runCommand = vi.fn(async () => { throw new Error('missing binary'); });
+    const work = embedSessions({
       provider: 'ollama',
-      embedFn: mockEmbedFn as typeof import('../embeddings/providers.js').embed,
-      ensureOllamaFn: ensureOllamaFn as typeof import('../../ollama.js').ensureOllama,
-      maxParallel: 1,
-      config: {
-        compactionModel: 'claude-haiku-4-5',
-        manualCompactMode: 'claude-code',
-        richCompaction: true,
-        titleModel: 'claude-haiku-4-5',
-        watchDirs: [],
-        scanMaxParallel: null,
-        embeddings: true,
-        embeddingProvider: 'ollama',
-        embeddingModel: 'text-embedding-3-small',
-        embeddingAutoOnDeep: false,
-        enrichment: { quickModel: null, deepModel: null, maxParallel: 1, costConfirmThreshold: 1 },
-      },
+      embedFn: embedFn as unknown as typeof import('../embeddings/providers.js').embed,
+      ensureOllamaFn: (options) => ensureOllama({ ...options, fetchImpl: async () => { throw new Error('refused'); }, runCommand }),
     });
-
-    expect(ensureOllamaFn).toHaveBeenCalledWith(expect.objectContaining({ autoInstall: true }));
+    await expect(work).rejects.toThrow('Install it in Settings → Providers → Ollama.');
+    expect(runCommand.mock.calls).toEqual([['ollama', ['--version']]]);
+    expect(embedFn).not.toHaveBeenCalled();
   });
 
   it('stores Voyage voyage-code-3 embeddings as 1024 dimensions', async () => {

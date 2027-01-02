@@ -1,4 +1,5 @@
 /** PAN-8238: what the stand-in for the Anthropic API tells first-conversation.mjs about attached files. */
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { answerTo, startStandInApi } from '../../../scripts/windows/stand-in-api.mjs';
 
@@ -22,6 +23,22 @@ describe('startStandInApi', () => {
     });
     expect((await response.json()).content).toEqual([{ type: 'text', text: 'mock-reply:look at this' }]);
     expect(api.received).toEqual([{ type: 'text', text: 'a text without blocks' }, PICTURE, words]);
+  });
+});
+
+/** PAN-8319: the wish of the first screen. */
+describe('the game', () => {
+  const wish = (text: string, folder?: string) => answerTo({ messages: [{ role: 'user', content: text }], tools: [{ name: 'Write' }] }, folder);
+
+  it('is one file in the folder of the game, and a change writes it again under another title', () => {
+    const [made] = wish('A small game with a spaceship', '/games/one');
+    expect(made).toMatchObject({ type: 'tool_use', name: 'Write', input: { file_path: join('/games/one', 'index.html'), content: expect.stringContaining('<title>Space game</title>') } });
+    const [changed] = wish('Make it slower', '/games/one');
+    expect(changed.input.content).toContain('<title>Space game 2</title>');
+  });
+
+  it('is not made without a folder', () => {
+    expect(wish('A small game with a spaceship')).toEqual([{ type: 'text', text: 'mock-reply:A small game with a spaceship' }]);
   });
 });
 

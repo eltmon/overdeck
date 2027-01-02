@@ -16,6 +16,7 @@ import { answerAllParts } from './fixtures/all-parts.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { closeContextQuietly } from './fixtures/route-teardown.js';
 import { CODE_PAGE, endConversations, makeStandInAccounts, prepareHomeForCodex, STAND_INS, type StandIn, type StandInAccounts } from './fixtures/stand-in-accounts.js';
+import { firstAnswer } from './fixtures/stand-in-things.js';
 
 const WISH = 'A small game with a spaceship';
 const FINISH = 'Finish signing in in your browser';
@@ -104,7 +105,7 @@ async function expectTheSignIn(page: Page, program: StandIn, name: string, times
 /** The message went out by itself: its conversation is open, and only this program has it, once. */
 async function expectArrived(page: Page, program: StandIn): Promise<void> {
   await expect(page).toHaveURL(/\/conv\//, { timeout: 120_000 });
-  await expect(page.locator('[data-conversation-panel]').first().getByText('On it.').first()).toBeVisible({ timeout: 60_000 });
+  await expect(firstAnswer(page)).toBeVisible({ timeout: 60_000 });
   expect(Object.fromEntries(STAND_INS.map((each) => [each, accounts.messages(each)]))).toEqual({ claude: [], codex: [], agy: [], [program]: [WISH] });
 }
 

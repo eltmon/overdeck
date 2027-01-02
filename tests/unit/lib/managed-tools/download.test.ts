@@ -1,8 +1,13 @@
-/** PAN-8131: how a pinned file is unpacked on Windows. The programs are stand-ins, so this runs on Linux. */
+/**
+ * How a pinned file is unpacked. Windows (PAN-8131): the programs are stand-ins, so this runs on Linux.
+ * tar.zst and progress (PAN-8471).
+ */
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { zstdCompressSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Done = (error: Error | null, result?: { stdout: string; stderr: string }) => void;
@@ -89,5 +94,47 @@ describe('fetchPinned on Windows', () => {
   it('leaves the zips of macOS to its own tar', async () => {
     await fetchPinned(pinned('node'), { file, dir }, fetchImpl, 'darwin');
     expect(program.run.mock.calls[0]!.slice(0, 2)).toEqual(['/usr/bin/tar', ['-xf', file, '-C', dir]]);
+  });
+});
+
+describe('fetchPinned', () => {
+  const pin = (bytes: Buffer, over: Partial<ManagedToolAsset>): ManagedToolAsset => ({
+    url: 'https://tools.invalid/tool', bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'),
+    archive: 'none', links: { tool: 'tool' }, ...over,
+  });
+
+  it('unpacks a tar.zst', async () => {
+    const source = join(root, 'source');
+    mkdirSync(join(source, 'bin'), { recursive: true });
+    writeFileSync(join(source, 'bin', 'ollama'), 'the program');
+    const packed = zstdCompressSync(execFileSync('tar', ['-cf', '-', '-C', source, '.']));
+    await fetchPinned(pin(packed, { archive: 'tar.zst' }), { file, dir }, async () => new Response(new Uint8Array(packed)), 'linux');
+    expect(readFileSync(join(dir, 'bin', 'ollama'), 'utf8')).toBe('the program');
+    expect(readdirSync(dirname(file))).toEqual([]);
+  });
+
+  it('leaves no folder of a tar.zst that is broken', async () => {
+    const broken = Buffer.from('no archive');
+    const work = fetchPinned(pin(broken, { archive: 'tar.zst' }), { file, dir }, async () => new Response(new Uint8Array(broken)), 'linux');
+    await expect(work).rejects.toThrow();
+    expect(existsSync(dir)).toBe(false);
+  });
+
+  it('reports progress by whole percent', async () => {
+    const bytes = Buffer.alloc(1_000, 1);
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        // 0.4 %, 0.8 %, 1.2 %, 1.4 %, 50 %, 100 %
+        let from = 0;
+        for (const to of [4, 8, 12, 14, 500, 1_000]) {
+          controller.enqueue(new Uint8Array(bytes.subarray(from, to)));
+          from = to;
+        }
+        controller.close();
+      },
+    });
+    const onProgress = vi.fn();
+    await fetchPinned(pin(bytes, {}), { file, dir }, async () => new Response(body), 'linux', onProgress);
+    expect(onProgress.mock.calls).toEqual([[12, 1_000], [500, 1_000], [1_000, 1_000]]);
   });
 });

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate as realSetImmediate } from 'node:timers/promises'
@@ -126,7 +126,10 @@ function writeConfig(resources: Record<string, number> | string): void {
   const text = typeof resources === 'string'
     ? resources
     : ['resources:', ...Object.entries(resources).map(([key, value]) => `  ${key}: ${value}`), ''].join('\n')
-  writeFileSync(join(process.env.OVERDECK_HOME!, 'config.yaml'), text)
+  // In one step: a poll that reads between the truncate and the write takes the empty file for a good one with 2 slots.
+  const path = join(process.env.OVERDECK_HOME!, 'config.yaml')
+  writeFileSync(`${path}.new`, text)
+  renameSync(`${path}.new`, path)
 }
 
 beforeEach(() => {

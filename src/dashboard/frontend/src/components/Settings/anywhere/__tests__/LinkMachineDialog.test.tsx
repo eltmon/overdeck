@@ -24,15 +24,16 @@ vi.mock('../machinesApi', async (importOriginal) => ({
   markAgentRequestLinked: markLinkedMock,
 }));
 
+import type { LinkPeer } from '../anywhereDialogStore';
 import { LinkMachineDialog } from '../LinkMachineDialog';
 
 const LINK = { id: 'link-1', environmentId: 'env-1', label: 'desk' };
 
-function renderDialog(agentRequestId: string | null, onClose = vi.fn()) {
+function renderDialog(agentRequestId: string | null, onClose = vi.fn(), peer: LinkPeer | null = null) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <LinkMachineDialog open onClose={onClose} agentRequestId={agentRequestId} />
+      <LinkMachineDialog open onClose={onClose} agentRequestId={agentRequestId} peer={peer} />
     </QueryClientProvider>,
   );
   return onClose;
@@ -102,6 +103,39 @@ describe('LinkMachineDialog with an agent request (PAN-4942)', () => {
     await link();
     expect(await screen.findByRole('alert')).toHaveTextContent('desk refused the pairing code');
     expect(markLinkedMock).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('LinkMachineDialog for a computer on the tailnet (PAN-8471)', () => {
+  const PEER: LinkPeer = { label: 'laptop', url: 'https://mbp.tailnet.ts.net' };
+
+  it('names the computer, links to its page for a pairing link, and shows no command', () => {
+    renderDialog(null, vi.fn(), PEER);
+    const dialog = screen.getByRole('dialog', { name: 'Link laptop' });
+    expect(screen.getByRole('link', { name: 'Open laptop' })).toHaveAttribute('href', 'https://mbp.tailnet.ts.net/settings#anywhere-pair-device');
+    expect(dialog).toHaveTextContent('Open laptop. Press Pair a device there, then paste the link here. You can also do this on that computer itself.');
+    expect(dialog).not.toHaveTextContent('pan pair');
+  });
+
+  it('names no computer without one', () => {
+    renderDialog(null);
+    expect(screen.getByRole('dialog', { name: 'Link a machine' })).toHaveTextContent('pan pair');
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('sends nothing after Cancel', async () => {
+    const onClose = renderDialog(null, vi.fn(), PEER);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(linkMachineMock).not.toHaveBeenCalled();
+  });
+
+  it('stays open with the reason when the computer refuses the link', async () => {
+    linkMachineMock.mockResolvedValue({ status: 401, body: { error: 'pairing-refused', message: 'laptop refused the pairing code.' } });
+    const onClose = renderDialog(null, vi.fn(), PEER);
+    await link();
+    expect(await screen.findByRole('alert')).toHaveTextContent('laptop refused the pairing code.');
     expect(onClose).not.toHaveBeenCalled();
   });
 });

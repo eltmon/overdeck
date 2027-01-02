@@ -12,6 +12,7 @@ vi.mock('../../../../lib/wsTransport', () => ({
 }));
 
 const FUNNEL_COMMAND = 'tailscale funnel --bg --https=8443 --set-path=/hooks http://127.0.0.1:3011/hooks';
+const FUNNEL = { host: 'm.t.ts.net', surfaces: { bots: 'closed', triggers: 'open' }, foreign: null, problem: null };
 const TRIGGERS = [
   {
     id: 'trg_3f9a0c1d2e4b',
@@ -73,6 +74,7 @@ describe('TriggersPanel (PAN-4648)', () => {
       if (url === '/api/triggers' && !init?.method) {
         return Promise.resolve(jsonResponse(200, { triggers: TRIGGERS, funnel: { port: 8443, baseUrl: null, command: FUNNEL_COMMAND } }));
       }
+      if (url === '/api/tailscale/funnel') return Promise.resolve(jsonResponse(200, FUNNEL));
       if ((url === '/api/triggers/trg_3f9a0c1d2e4b' || url === '/api/triggers/trg_bbbbbbbbbbbb') && init?.method === 'DELETE') {
         return Promise.resolve(jsonResponse(200, { removed: true }));
       }
@@ -85,7 +87,7 @@ describe('TriggersPanel (PAN-4648)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders each trigger with its target and verification, and the Funnel command', async () => {
+  it('renders each trigger with its target and verification, and the buttons of the address instead of a command', async () => {
     const { container } = renderWithProviders(<TriggersPanel />);
 
     const github = (await screen.findByText('ci-failures')).closest('li') as HTMLElement;
@@ -95,7 +97,8 @@ describe('TriggersPanel (PAN-4648)', () => {
     expect(within(stripe).getByText(/Starts a conversation in overdeck/)).toBeInTheDocument();
     expect(within(stripe).getByText(/Stripe signature · signing secret not set/)).toBeInTheDocument();
     expect(screen.getByText(/overdeck\.ai never sees them/)).toBeInTheDocument();
-    expect(screen.getByTestId('trigger-funnel-command')).toHaveTextContent(FUNNEL_COMMAND);
+    expect(await screen.findByText('https://m.t.ts.net:8443/hooks')).toBeInTheDocument();
+    expect(container.textContent).not.toContain('tailscale funnel');
     expect(container.textContent).not.toMatch(/[0-9a-f]{64}/);
   });
 
@@ -150,12 +153,11 @@ describe('TriggersPanel (PAN-4648)', () => {
   });
 
   it('shows the empty state when there are no triggers', async () => {
-    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(200, { triggers: [], funnel: { port: 8443, baseUrl: null, command: FUNNEL_COMMAND } })));
+    fetchMock.mockImplementation((url: string) => Promise.resolve(url === '/api/tailscale/funnel' ? jsonResponse(200, FUNNEL) : jsonResponse(200, { triggers: [], funnel: { port: 8443, baseUrl: null, command: FUNNEL_COMMAND } })));
     renderWithProviders(<TriggersPanel />);
     expect(
       await screen.findByText('No triggers. A trigger is a secret URL that sends a message to a conversation or starts one in a project.'),
     ).toBeInTheDocument();
     expect(screen.getByText(/Events reach this machine directly through Tailscale Funnel; overdeck\.ai never sees them\./)).toBeInTheDocument();
-    expect(screen.getByTestId('trigger-funnel-command')).toHaveTextContent(FUNNEL_COMMAND);
   });
 });

@@ -19,6 +19,7 @@ import formStyles from '../../shared/ModalForm.module.css';
 import { SensitiveText } from '../../SensitiveText';
 import { AntigravityAuthPanel } from './AntigravityAuthPanel';
 import { GatewaysPanel } from './GatewaysPanel';
+import { OllamaPanel } from './OllamaPanel';
 import { CliproxyAccountsPanel } from './CliproxyAccountsPanel';
 import { OpenRouterPage } from '../OpenRouterPage';
 import { MODELS_BY_PROVIDER } from '../modelCatalog';
@@ -651,6 +652,7 @@ export function ProviderManagementSection({
             )}
           </div>
         </div>
+        <OllamaPanel />
         <GatewaysPanel />
         <CliproxyAccountsPanel />
       </section>

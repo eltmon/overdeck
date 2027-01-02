@@ -1,11 +1,11 @@
 /**
  * Client for the Tailscale routes (PAN-1254): status, userspace install,
- * sign-in, Serve HTTPS and tailnet peers, plus the terminal panes the setup
+ * sign-in, Serve HTTPS, the public address (PAN-8471) and tailnet peers, plus the terminal panes the setup
  * dialog runs installer commands in. Same `{ status, body }` result shape as
  * `anywhereApi.ts`.
  */
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
-import type { ApiResult } from './anywhereApi';
+import { apiError, isOk, type ApiResult } from './anywhereApi';
 
 export type TailscaleNextStep =
   | 'install'
@@ -65,6 +65,26 @@ export interface TailnetPeer {
   overdeck: { environmentId: string; label: string; serverVersion: string; url: string } | null;
 }
 
+/** Mirrors the types of src/lib/tailscale/funnel.ts. */
+export type FunnelSurface = 'bots' | 'triggers';
+export type FunnelFailureReason =
+  | 'not-running'
+  | 'https-disabled'
+  | 'funnel-disabled'
+  | 'foreign-handler'
+  | 'old-version'
+  | 'access-denied'
+  | 'unreadable'
+  | 'failed';
+export interface FunnelStatus {
+  host: string | null;
+  surfaces: Record<FunnelSurface, 'open' | 'partly' | 'closed'>;
+  foreign: string | null;
+  problem: FunnelFailureReason | null;
+}
+export interface FunnelFailure { ok: false; reason: FunnelFailureReason; message: string; adminUrl?: string }
+
+export const TAILSCALE_FUNNEL_QUERY_KEY = ['tailscale-funnel'] as const;
 export const TAILSCALE_STATUS_QUERY_KEY = ['tailscale-status'] as const;
 
 async function readResult<T>(response: Response): Promise<ApiResult<T>> {
@@ -94,6 +114,18 @@ export function postLogin(): Promise<ApiResult<{ authUrl: string | null }>> {
 
 export function postServe(): Promise<ApiResult<ServeResult>> {
   return post('/api/tailscale/serve');
+}
+
+/** Query function for `TAILSCALE_FUNNEL_QUERY_KEY`, or a thrown error. */
+export async function loadFunnelStatus(): Promise<FunnelStatus> {
+  const result = await readResult<FunnelStatus>(await fetch('/api/tailscale/funnel'));
+  if (!isOk(result)) throw new Error(apiError(result));
+  return result.body;
+}
+
+/** Opens or closes the public address of one surface. */
+export function postFunnel(surface: FunnelSurface, open: boolean): Promise<ApiResult<{ ok: true; changed: boolean; status: FunnelStatus }>> {
+  return post('/api/tailscale/funnel', { surface, open });
 }
 
 export async function fetchPeers(): Promise<ApiResult<{ peers: TailnetPeer[] }>> {

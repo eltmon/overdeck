@@ -12,7 +12,7 @@ import type { GetSetUpReport } from './setUpReport';
  */
 
 /** Mirrors SETUP_TERMINALS on the server. */
-export type SetupTerminal = 'claude' | 'codex' | 'grok' | 'agy' | 'pi' | 'gh' | 'bubblewrap';
+export type SetupTerminal = 'claude' | 'codex' | 'grok' | 'agy' | 'pi' | 'gh' | 'bubblewrap' | 'file-watchers';
 
 export interface SetupTerminals {
   errors: Partial<Record<SetupTerminal, string>>;
@@ -29,6 +29,7 @@ const WATCH_MS = 5_000;
 const WATCH_LIMIT_MS = 10 * 60_000;
 
 function isDone(id: SetupTerminal, report: GetSetUpReport | undefined): boolean {
+  if (id === 'file-watchers') return true; // No check waits for it; the health poll sees the new limit.
   if (id === 'gh') return report?.auth?.gh.ok === true;
   if (id === 'bubblewrap') return report?.isolation?.bubblewrap.found === true;
   const agent = report?.codingAgents?.agents.find(({ prerequisiteId }) => prerequisiteId === id);

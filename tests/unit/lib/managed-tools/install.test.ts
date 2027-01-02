@@ -133,6 +133,29 @@ describe('ensureManagedTool', () => {
     expect(run({ GIT_SSL_CAINFO: '/own.pem' })[1]).toBe('/own.pem');
   });
 
+  const ollama = () => setup('ollama', { ollama: 'bin/ollama' }, 'echo "Warning: client version is 0.40.26"');
+
+  it("keeps the user's own Ollama from 0.14.0 on", async () => {
+    const own = script(join(userBin, 'ollama'), 'echo "ollama version is 0.14.0"');
+    const { deps, fetchImpl } = ollama();
+    expect(await ensureManagedTool('ollama', deps)).toMatchObject({ status: 'system', path: own });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(existsSync(link('ollama'))).toBe(false);
+
+    script(own, 'echo "ollama version is 0.13.5"');
+    expect(await planManagedTools(['ollama'], deps)).toMatchObject({ missing: ['ollama'] });
+    const onProgress = vi.fn();
+    expect(await ensureManagedTool('ollama', { ...deps, onProgress })).toMatchObject({ status: 'installed', path: link('ollama') });
+    expect(realpathSync(link('ollama'))).toBe(join(home, 'tools', 'ollama', '0.40.26', 'bin', 'ollama'));
+    const { bytes } = deps.specs!.ollama.assets['linux-x64']!;
+    expect(onProgress).toHaveBeenLastCalledWith(bytes, bytes);
+  });
+
+  it('judges an Ollama by its own version, not by that of the running server', async () => {
+    const own = script(join(userBin, 'ollama'), 'echo "ollama version is 0.13.5"; echo "Warning: client version is 0.20.0"');
+    expect(await ensureManagedTool('ollama', ollama().deps)).toMatchObject({ status: 'system', path: own });
+  });
+
   it('never runs the git stub of Apple without the Command Line Tools', async () => {
     const spawned: string[] = [];
     const run = async (file: string, args: string[]) => {
@@ -237,6 +260,7 @@ describe('on Windows', () => {
     ['node', 'node-v24.24.0-win-x64/node.exe', '24.24.0', 'node-v24.24.0-win-x64', 'node.exe'],
     ['herdr', 'herdr.exe', '0.9.5', '', 'herdr.exe'],
     ['gh', 'bin/gh.exe', '2.108.0', 'bin', 'gh.exe'],
+    ['ollama', 'ollama.exe', '0.40.26', '', 'ollama.exe'],
   ] as const)('links the folder of %s', async (tool, inner, version, folder, exe) => {
     const { deps, fetchImpl } = windows(tool, inner, `echo ${version}`);
     expect(await ensureManagedTool(tool, deps)).toMatchObject({ status: 'installed', path: join(link(tool), exe) });
@@ -299,7 +323,7 @@ describe('on Windows', () => {
 
   it('never offers its own copies as a tool of the user', async () => {
     const { deps, findOwn } = windows('gh', 'bin/gh.exe', 'echo gh version 2.108.0');
-    const managed = ['git/cmd', 'node', 'herdr', 'gh'].map((dir) => join(home, 'tools', 'bin', dir));
+    const managed = ['git/cmd', 'node', 'herdr', 'gh', 'ollama'].map((dir) => join(home, 'tools', 'bin', dir));
     await ensureManagedTool('gh', { ...deps, pathEnv: [...managed, 'C:\\Windows'].join(';') });
     expect(findOwn).toHaveBeenCalledWith('gh', 'C:\\Windows');
   });

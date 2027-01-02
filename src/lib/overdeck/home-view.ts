@@ -110,6 +110,17 @@ export function markBeganInSimpleView(name: string): void {
   getOverdeckDatabase().prepare('UPDATE conversations SET began_in_simple_view = 1 WHERE name = ?').run(name);
 }
 
+/** Whether this conversation began in the simple view. */
+export function beganInSimpleView(name: string): boolean {
+  return getOverdeckDatabase(undefined, { readOnly: true })
+    .prepare('SELECT 1 FROM conversations WHERE name = ? AND began_in_simple_view = 1').get(name) !== undefined;
+}
+
+/** Whether a conversation from the simple view has ever started, so its first message went out. */
+export function simpleViewHasStarted(): boolean {
+  return hasConversation('began_in_simple_view = 1 AND awaiting_start IS NULL');
+}
+
 /** The successor of a conversation (after `/clear`, or a fork) takes over its mark. */
 export function inheritSimpleViewMark(from: string, to: string): void {
   getOverdeckDatabase()
