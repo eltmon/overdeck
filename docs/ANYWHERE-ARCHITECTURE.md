@@ -453,6 +453,24 @@ turns `require_token_mint` on by itself; YAML `false` cannot turn it off while r
 exists (D-4645-12). The toggle distrusts forwarded requests only: a browser on the machine
 itself still signs in with no token (PAN-5344). A plain-HTTP browser on another device gets the "Use HTTPS" page (D-4645-13).
 
+### Whose a linked machine is (PAN-7886)
+
+`peer_owners` in `overdeck.db` (`src/lib/overdeck/peer-owner-records.ts`) says for a linked
+machine or a connected app whether it is the owner's (`mine`) or of somebody else (`other`), and
+how that is known. No row means not known.
+
+- **`account`** proves `mine`. The directory of the owner's overdeck.ai account lists the machine
+  with the same environment id and the same key that the link pinned. Each `welcome` and
+  `directory` frame is read, so a link from before this table gets its fact at the next start.
+- **`owner-said`** is the choice in the settings. Only it can say `other`, and no proof replaces
+  it. What a machine says about itself, such as another account, proves nothing, because one
+  person can have two accounts.
+
+The key is the environment id, so the fact stays after an unlink and holds for a new link. `mine`
+and not known act the same. What a machine with `other` may still do is in
+[DASHBOARD-AUTH.md](DASHBOARD-AUTH.md#machines-and-apps-of-somebody-else-pan-7886). The choice
+`other` closes its sockets and channels at once.
+
 ## Phone app (PAN-4823)
 
 The Overdeck app (`apps/mobile`, Capacitor 8) is a client of this channel, not a machine. Four

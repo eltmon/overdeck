@@ -1,5 +1,5 @@
 /** PAN-6286: the sender a message route speaks as, for every kind of credential. */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { isOperatorConversation, promptAuthorityRefusal, senderFromEnv, tokensFromLaunchMetadata } from '../../../lib/terminal-backends/prompt-guard.js';
 import type { PaneTokens } from '../../../lib/terminal-backends/types.js';
@@ -7,6 +7,10 @@ import { messageCallerFromCredential, type MessageCaller } from '../message-call
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
 import { selfCallerFromCredential, type SelfCallerDeps } from '../self-caller.js';
 import { selfJobEnv } from '../services/self-jobs.js';
+
+/** PAN-7886: what the owner said of each peer. */
+const owners = vi.hoisted(() => new Map<string, string>());
+vi.mock('../../../lib/overdeck/peer-owner-records.js', () => ({ getPeerOwner: (peer: string) => (owners.has(peer) ? { owner: owners.get(peer) } : null) }));
 
 const agents: Record<string, { issueId: string; role: string }> = {
   'agent-pan-1': { issueId: 'PAN-1', role: 'work' },
@@ -37,6 +41,7 @@ function callerOf(credential: DashboardCredential | null): MessageCaller {
 }
 
 let operatorId: string;
+beforeEach(() => { owners.clear(); });
 beforeEach(() => { operatorId = senderFromEnv({}).id; });
 
 describe('messageCallerFromCredential', () => {
@@ -67,6 +72,17 @@ describe('messageCallerFromCredential', () => {
     expect(promptAuthorityRefusal(WORK, caller.sender)).toBeNull();
     expect(promptAuthorityRefusal({}, caller.sender)).toBeNull();
     expect(promptAuthorityRefusal(WORKER, caller.sender)).toContain('may not prompt a worker pane');
+  });
+
+  it.each<[string, DashboardCredential, string]>([
+    ['an admin token', { kind: 'token', tokenId: 't', scopes: ['admin'] }, 'token:t'],
+    ['the operator on a linked machine', { kind: 'machine', tokenId: 't', environmentId: 'e', scopes: ['tell'], actor: 'operator', access: 'operate' as never }, 'machine:e'],
+  ])('PAN-7886: %s is the operator only while nobody said that it is somebody else\'s', (_name, credential, peer) => {
+    owners.set(peer, 'mine');
+    expect(callerOf(credential).sender).toEqual({ id: operatorId });
+    owners.set(peer, 'other');
+    expect(callerOf(credential)).toEqual({ sender: { id: peer }, closesDecision: false });
+    expect(promptAuthorityRefusal(WORKER, callerOf(credential).sender)).toContain('may not prompt a worker pane');
   });
 
   it('refuses a token whose agent or conversation is gone instead of using the operator', () => {

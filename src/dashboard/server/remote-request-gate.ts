@@ -52,6 +52,10 @@
  *      else 403 `{ "error": "insufficient_scope", "missingScope": "<scope>" }`.
  *      A registry credential is judged by its scopes, never by the peer
  *      (PAN-2351 D-7): a narrow token from 127.0.0.1 still gets 403.
+ *  3b. The credential is of a linked machine or a connected app that the owner marked as
+ *      somebody else's (PAN-7886, `foreign-peer-fence.ts`): reads pass, messages, answers and
+ *      starts go to "To approve" instead of their route, and the rest gets
+ *      403 `{ "code": "foreign-peer-fenced" }`.
  *   4. The request is a trusted local caller: pass. A loopback peer (the local
  *      browser, or the host-local Traefik) is local, except that with
  *      `dashboard.require_token_mint` a loopback peer carrying a proxy
@@ -89,6 +93,8 @@ import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { findRevokedMemberRecord, scopeSatisfies, type AccessTokenScope } from '../../lib/access-tokens.js';
 import { isPublicIngressOpen, publicMcpSurface } from '../../lib/mcp/public-mcp.js';
 import { type ChannelMarker, channelOfRequest } from './channel-peer.js';
+import { readCappedBody } from './capped-body.js';
+import { FOREIGN_PEER_FENCED, FOREIGN_PEER_FENCED_MESSAGE, foreignPeerDecision, heldRequestHandler, type HeldRequest } from './foreign-peer-fence.js';
 import { jsonResponse } from './http-helpers.js';
 import { phoneMayUseBrowserRoute } from './phone-browser-access.js';
 import { publicIngressOf } from './public-ingress.js';
@@ -187,6 +193,8 @@ export type RemoteGateRejection =
   | { status: 403; code: 'team-route-not-shared' }
   | { status: 403; code: 'cross-site' }
   | { status: 403; code: 'host-not-allowed' }
+  | { status: 403; code: typeof FOREIGN_PEER_FENCED }
+  | { status: 202; held: HeldRequest }
   | { status: 404 }
   | { status: 400 };
 
@@ -263,7 +271,11 @@ export function remoteGateRejection(
     // PAN-2351 D-7: a registry credential is judged by its scopes, never by the peer.
     const required = requiredScopeFor(request.method, pathname);
     // PAN-6051 D-1: a paired phone also reaches the browser viewer routes, by kind and an explicit list.
-    if (scopeSatisfies(credentialScopes(credential), required) || phoneMayUseBrowserRoute(credential, request.method, pathname)) return null;
+    if (scopeSatisfies(credentialScopes(credential), required) || phoneMayUseBrowserRoute(credential, request.method, pathname)) {
+      const foreign = foreignPeerDecision(credential, request.method, casedPath, required);
+      if (foreign === null) return null;
+      return foreign === 'refuse' ? { status: 403, code: FOREIGN_PEER_FENCED } : { status: 202, held: foreign };
+    }
     return { status: 403, missingScope: required };
   }
   // A channel request is never a trusted local caller (D-4645-10).
@@ -278,6 +290,31 @@ export function remoteGateRejection(
   return { status: 401 };
 }
 
+/** The longest body of a held request: words and options, never a file. */
+const HELD_BODY_MAX_BYTES = 256 * 1024;
+
+/** Answers a held request without its route: the door of "To approve" keeps it and says what the sender reads. */
+const answerHeld = (held: HeldRequest, request: HttpServerRequest.HttpServerRequest) =>
+  Effect.gen(function* () {
+    const handle = heldRequestHandler();
+    if (handle === null) return jsonResponse({ error: 'This dashboard cannot ask its owner.', code: 'gate-not-here' }, { status: 503 });
+    const raw = yield* readCappedBody(request, HELD_BODY_MAX_BYTES);
+    if (raw === 'too-large') return jsonResponse({ error: 'This request is too long to wait for the owner.' }, { status: 413 });
+    const body = raw === 'unreadable' ? null : jsonObjectOf(raw.toString('utf8'));
+    if (body === null) return jsonResponse({ error: 'The body must be a JSON object.' }, { status: 400 });
+    const answer = yield* Effect.promise(() => handle(held, body));
+    return jsonResponse(answer.body, { status: answer.status });
+  });
+
+function jsonObjectOf(text: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
+}
+
 export const remoteRequestGateLayer = HttpRouter.middleware(
   (httpEffect) =>
     Effect.gen(function* () {
@@ -286,11 +323,13 @@ export const remoteRequestGateLayer = HttpRouter.middleware(
       // gate read a cached managed-Traefik identity; refresh it first.
       yield* Effect.promise(() => ensurePeerIdentityFresh(request));
       const rejection = remoteGateRejection(request);
+      if (rejection?.status === 202) return yield* answerHeld(rejection.held, request);
       if (rejection?.status === 403 && 'code' in rejection) {
         const error = rejection.code === 'cross-site' ? CROSS_SITE_MESSAGE
           : rejection.code === 'host-not-allowed' ? HOST_NOT_ALLOWED_MESSAGE
           : rejection.code === 'isolated-fenced' ? ISOLATED_FENCED_MESSAGE
           : rejection.code === 'team-route-not-shared' ? TEAM_ROUTE_NOT_SHARED_MESSAGE
+          : rejection.code === FOREIGN_PEER_FENCED ? FOREIGN_PEER_FENCED_MESSAGE
           : AGENT_FENCED_MESSAGE;
         if (rejection.code === 'team-route-not-shared') {
           // PAN-630 D-26: the one denied audit line for this refusal.

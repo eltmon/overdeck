@@ -34,6 +34,7 @@ import { getOverdeckVersion } from '../routes/misc/shared.js';
 import { defaultApprovalDeps, DirectoryApprovalService, setApprovalService } from './directory-approval.js';
 import { DirectoryClient, defaultOpenSocket, setDirectoryClient } from './directory-client.js';
 import { directoryRoutesFor } from './directory-routes.js';
+import { proveOwnMachinesFrom } from './peer-owners.js';
 import { startDirectoryRtc, stopDirectoryRtc } from './directory-rtc.js';
 import { InboxDedupe } from '../../../lib/triggers/inbox.js';
 import { defaultRelayDeps } from '../../../lib/push/phone-prefs-relay.js';
@@ -179,6 +180,7 @@ export async function startAnywhere(options: { primary: boolean; startGate: () =
     random: Math.random,
   });
   setDirectoryClient(directory);
+  proveOwnMachinesFrom(directory); // PAN-7886
   // PAN-6146: integration intake, installs cache and token client subscribe before the socket opens (D-11).
   integrationInstalls = new IntegrationInstalls(directory);
   integrationInstalls.start();

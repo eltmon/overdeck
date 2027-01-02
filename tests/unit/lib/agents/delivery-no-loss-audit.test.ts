@@ -169,9 +169,12 @@ const KNOWN_CALL_SITES = new Set([
  * - `system`: Overdeck itself, with a text of its own.
  * - `gated`: other people too, and their words wait at the approval gate first.
  * - `not-held`: other people too, and it does not wait on purpose. A webhook runs what its owner set up (PAN-7881 D-6).
+ *   The report of a bot task is one that the owner's agent asked for, and it says that somebody else wrote it (PAN-7886).
  *   A chat with a managed bot takes the words of a person whom the operator let ask it. The bot can only read its folder
  *   and answer, and every other step waits for the operator (PAN-8188, docs/managed-bots/authority.md).
  * - `open: <issue>`: other people, machines or apps too, and nothing waits yet. The issue closes it.
+ *
+ * A machine or app of somebody else meets the fence of the request gate before every route (PAN-7886, `foreign-peer-fence.ts`).
  *
  * For a new line, follow its callers. If a guest, a member, a machine or an app can reach it, it is open.
  */
@@ -223,34 +226,39 @@ const DOORS = new Map<string, string>([
   ['dashboard/server/routes/team-member.ts|spawn: (input) => spawnIssueAgentForRoute(input),', 'owner'],
   ['dashboard/server/routes/team-door-layer.ts|type StartServices = Effect.Services<ReturnType<typeof spawnIssueAgentForRoute>>;', 'gated'],
   ['dashboard/server/routes/team-door-layer.ts|start: async (issueId, startedBy) => decodeDoorResponse(await run(spawnIssueAgentForRoute({ body: { issueId }, internalRequest: false, startedBy }))),', 'gated'],
+  // PAN-7886: what the owner approved of a machine or app of somebody else.
+  ['dashboard/server/routes/peer-door-layer.ts|type StartServices = Effect.Services<ReturnType<typeof spawnIssueAgentForRoute>>;', 'gated'],
+  ['dashboard/server/routes/peer-door-layer.ts|return decodeDoorResponse(await run(handleFleetIssueStart(target ?? \'\', body, callerHere(credential), { ...defaultFleetWorkerDeps(), spawn: spawnIssueAgentForRoute })));', 'gated'],
+  ['dashboard/server/routes/peer-door-layer.ts|return decodeDoorResponse(await handleConversationCreate(body, {', 'gated'],
+  ['dashboard/server/routes/peer-door-layer.ts|case \'/api/workers\': return startWorkerFromBody(body, startWorker, tokenActor(credential), {}, grantOf(credential));', 'gated'],
   ['dashboard/server/sharing/submit-queue.ts|deliver: async (text) => decodeDoorResponse(await handleConversationMessage(conversationName, { message: text }, {', 'gated'],
-  ['dashboard/server/routes/conversations.ts|return yield* Effect.promise(async () => handleConversationCreate(body, {', 'open: PAN-7886'],
-  ['dashboard/server/routes/fleet-work.ts|const [{ handleConversationCreate }, { generateAiTitle }, { conversationReadDependencies }] = await Promise.all([', 'open: PAN-7886'],
-  ['dashboard/server/routes/fleet-work.ts|return readJsonResponse(await handleConversationCreate(body, {', 'open: PAN-7886'],
-  ['dashboard/server/routes/fleet-work.ts|return yield* handleFleetIssueStart(params[\'id\'] ?? \'\', body, caller, { ...defaultFleetWorkerDeps(), spawn: spawnIssueAgentForRoute });', 'open: PAN-7886'],
-  ['dashboard/server/routes/fleet-work.ts|startLocal: (options) => startWorker(options),', 'open: PAN-7886'],
+  ['dashboard/server/routes/conversations.ts|return yield* Effect.promise(async () => handleConversationCreate(body, {', 'gated'],
+  ['dashboard/server/routes/fleet-work.ts|const [{ handleConversationCreate }, { generateAiTitle }, { conversationReadDependencies }] = await Promise.all([', 'gated'],
+  ['dashboard/server/routes/fleet-work.ts|return readJsonResponse(await handleConversationCreate(body, {', 'gated'],
+  ['dashboard/server/routes/fleet-work.ts|return yield* handleFleetIssueStart(params[\'id\'] ?? \'\', body, caller, { ...defaultFleetWorkerDeps(), spawn: spawnIssueAgentForRoute });', 'gated'],
+  ['dashboard/server/routes/fleet-work.ts|startLocal: (options) => startWorker(options),', 'gated'],
   // PAN-8208: the same door (POST /api/fleet/workers) with required capabilities. A linked machine has no grant for a role, so it gets a refusal.
-  ['dashboard/server/routes/workers.ts|const { id, queue }: { id: string; queue?: DelegationQueueTicket } = await (deps.start ?? startWorker)({ ...worker, parentId: parentId as string | null, delegationId, confirm, policy, recheck });', 'open: PAN-7886'],
-  ['dashboard/server/routes/machines-work-lanes.ts|launch: (spec, context) => launchOwnedLane(spec, context),', 'open: PAN-7886'],
-  ['dashboard/server/routes/machines-work.ts|create: async (body) => readJsonResponse(await handleConversationCreate(body, {', 'open: PAN-7886'],
-  ['dashboard/server/routes/machines-work.ts|spawn: spawnIssueAgentForRoute,', 'open: PAN-7886'],
-  ['dashboard/server/routes/machines-work.ts|start: startWorker,', 'open: PAN-7886'],
-  ['dashboard/server/routes/workers.ts|const result = external ? await handleA2aWorkerPost(credential, body as Record<string, unknown>) : await startWorkerFromBody(body, startWorker, tokenActor(credential), {}, grantOf(credential));', 'open: PAN-7886'],
-  ['dashboard/server/routes/workers.ts|start: (options: StartWorkerOptions) => Promise<{ id: string; cwd: string | null; branch: string | null; queue?: DelegationQueueTicket }> = startWorker,', 'open: PAN-7886'],
+  ['dashboard/server/routes/workers.ts|const { id, queue }: { id: string; queue?: DelegationQueueTicket } = await (deps.start ?? startWorker)({ ...worker, parentId: parentId as string | null, delegationId, confirm, policy, recheck });', 'gated'],
+  ['dashboard/server/routes/machines-work-lanes.ts|launch: (spec, context) => launchOwnedLane(spec, context),', 'gated'],
+  ['dashboard/server/routes/machines-work.ts|create: async (body) => readJsonResponse(await handleConversationCreate(body, {', 'gated'],
+  ['dashboard/server/routes/machines-work.ts|spawn: spawnIssueAgentForRoute,', 'gated'],
+  ['dashboard/server/routes/machines-work.ts|start: startWorker,', 'gated'],
+  ['dashboard/server/routes/workers.ts|const result = external ? await handleA2aWorkerPost(credential, body as Record<string, unknown>) : await startWorkerFromBody(body, startWorker, tokenActor(credential), {}, grantOf(credential));', 'gated'],
+  ['dashboard/server/routes/workers.ts|start: (options: StartWorkerOptions) => Promise<{ id: string; cwd: string | null; branch: string | null; queue?: DelegationQueueTicket }> = startWorker,', 'gated'],
   // PAN-8212: a job that waited for its target, from any door above. Its turn checks the caller's access again and approves nothing.
-  ['lib/fleet/queue-drain.ts|else await startWorker({ ...request as QueuedWorkerRequest, ...again }, { ...deps.worker, turnOf: workerId });', 'open: PAN-7886'],
-  ['dashboard/server/services/bot-tasks.ts|const outcome = await deps.messageAgent(task.senderId, message, BOT_TASK_REPORT_CALLER);', 'open: PAN-7886'],
-  ['dashboard/server/services/conversation-message-door.ts|handleConversationMessage(name, body, {', 'open: PAN-7886'],
-  ['dashboard/server/services/conversation-schedule-service.ts|message: (name, body) => handleConversationMessage(name, body, { resolveSessionFile, generateAiTitle: async () => {} }),', 'open: PAN-7886'],
-  ['lib/mcp/tools-write.ts|export const WRITE_TOOLS: readonly OverdeckTool[] = [sendMessage, startConversation, startWorker, startIssue, stopConversation, resumeConversation, interruptConversation, archiveConversation, unarchiveConversation, addSkills];', 'open: PAN-7886'],
-  ['lib/overdeck/scheduled-message-delivery.ts|return decodeDoorResponse(await handleConversationMessage(name, { message: text }, {', 'open: PAN-7886'],
-  ['dashboard/server/routes/agents/messaging.ts|const outcome = await messageAgent(id, await inAgentSkillForm(id, message), label, { ...(options.steer ? { steer: true } : {}), sender: options.from.sender });', 'open: PAN-7886'],
-  ['dashboard/server/routes/agents/messaging.ts|const outcome = yield* Effect.promise(() => messageAgent(id, pokeMsg, \'internal\', { sender: from.caller.sender }));', 'open: PAN-7886'],
-  ['dashboard/server/routes/agents/permissions.ts|const delivery = await deliverAgentMessage(id, message, \'ask-user-question-answer\');', 'open: PAN-7886'],
-  ['dashboard/server/routes/agents/permissions.ts|const result = await deliverAgentMessage(id, message, \'operator-decision-answer\');', 'open: PAN-7886'],
+  ['lib/fleet/queue-drain.ts|else await startWorker({ ...request as QueuedWorkerRequest, ...again }, { ...deps.worker, turnOf: workerId });', 'gated'],
+  ['dashboard/server/services/bot-tasks.ts|const outcome = await deps.messageAgent(task.senderId, message, BOT_TASK_REPORT_CALLER);', 'not-held'],
+  ['dashboard/server/services/conversation-message-door.ts|handleConversationMessage(name, body, {', 'gated'],
+  ['dashboard/server/services/conversation-schedule-service.ts|message: (name, body) => handleConversationMessage(name, body, { resolveSessionFile, generateAiTitle: async () => {} }),', 'open: PAN-8494'],
+  ['lib/mcp/tools-write.ts|export const WRITE_TOOLS: readonly OverdeckTool[] = [sendMessage, startConversation, startWorker, startIssue, stopConversation, resumeConversation, interruptConversation, archiveConversation, unarchiveConversation, addSkills];', 'gated'],
+  ['lib/overdeck/scheduled-message-delivery.ts|return decodeDoorResponse(await handleConversationMessage(name, { message: text }, {', 'open: PAN-8494'],
+  ['dashboard/server/routes/agents/messaging.ts|const outcome = await messageAgent(id, await inAgentSkillForm(id, message), label, { ...(options.steer ? { steer: true } : {}), sender: options.from.sender });', 'gated'],
+  ['dashboard/server/routes/agents/messaging.ts|const outcome = yield* Effect.promise(() => messageAgent(id, pokeMsg, \'internal\', { sender: from.caller.sender }));', 'gated'],
+  ['dashboard/server/routes/agents/permissions.ts|const delivery = await deliverAgentMessage(id, message, \'ask-user-question-answer\');', 'gated'],
+  ['dashboard/server/routes/agents/permissions.ts|const result = await deliverAgentMessage(id, message, \'operator-decision-answer\');', 'gated'],
 ]);
 
-const DOOR_WORD = /^(owner|system|gated|not-held|open: PAN-7886)$/;
+const DOOR_WORD = /^(owner|system|gated|not-held|open: PAN-8494)$/;
 const DOOR_ROOTS = ['lib', 'cli', 'dashboard/server'];
 const DOOR_NAMES = new Set([
   'handleConversationMessage', 'handleConversationCreate', 'spawnIssueAgentForRoute', 'startWorker', 'launchIssueCommand', 'launchOwnedLane',
@@ -477,7 +485,7 @@ await messageAgent('agent-1', 'text');
     expect(doorLines(messaging!, source)).toContain(`${messaging}|await messageAgent('agent-1', 'text');`);
   });
 
-  it('gives every door one of the five words', () => {
+  it('gives every door one of the words above', () => {
     expect([...DOORS].filter(([, word]) => !DOOR_WORD.test(word))).toEqual([]);
   });
 });
