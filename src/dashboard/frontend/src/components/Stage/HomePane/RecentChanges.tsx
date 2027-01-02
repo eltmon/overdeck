@@ -135,22 +135,21 @@ export function RecentChanges(props: RecentChangesProps) {
       const bookkeeping = isBookkeepingCommit(commit)
       const who = whoFor(commit, props)
       const Icon = who.icon === 'conversation' ? MessageSquare : who.icon === 'agent' ? Bot : null
+      // The row is a plain box for the mouse; the subject is its Tab stop, because a narrow pane hides the author (PAN-8429).
+      const name = `${commit.subject}: ${who.label}`
+      const control = 'block w-fit max-w-full truncate text-left -outline-offset-2'
+      const subject = who.issueId
+        ? <IssueAnchor issueId={who.issueId} onOpen={who.open} aria-label={name} className={control}>{commit.subject}</IssueAnchor>
+        // No handler of its own: the click reaches the row.
+        : who.open ? <button type="button" aria-label={name} className={control}>{commit.subject}</button> : commit.subject
       const row = (
         <div
           key={commit.sha}
           data-testid="recent-change-row"
           data-by={commit.by.kind}
           data-bookkeeping={bookkeeping || undefined}
-          role={who.open ? 'button' : undefined}
-          tabIndex={who.open ? 0 : undefined}
           title={who.hint}
           onClick={who.open}
-          onKeyDown={who.open ? (event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault()
-              who.open?.()
-            }
-          } : undefined}
           className={cn(
             styles.row,
             'border-border px-3.5 py-[7px]',
@@ -170,10 +169,10 @@ export function RecentChanges(props: RecentChangesProps) {
           >
             {commit.shortSha}
           </button>
-          <span className={cn('truncate text-[13px]', bookkeeping ? 'text-muted-foreground' : 'text-foreground')} title={commit.subject}>{commit.subject}</span>
+          <span className={cn('truncate text-[13px]', bookkeeping ? 'text-muted-foreground' : 'text-foreground')} title={commit.subject}>{subject}</span>
           <span className={cn(styles.author, 'min-w-0 items-center gap-1.5 text-[12px]', Icon ? 'text-body-foreground' : 'text-muted-foreground')}>
             {Icon && <Icon aria-hidden size={13} className="shrink-0 text-muted-foreground" />}
-            {/* The row takes the focus, so the link is no tab stop. */}
+            {/* The subject takes the focus, so this link is no tab stop. */}
             {who.issueId
               ? <IssueAnchor issueId={who.issueId} onOpen={who.open} tabIndex={-1} className="truncate" />
               : <span className="truncate">{who.label}</span>}

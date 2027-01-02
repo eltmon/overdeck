@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 
 import { cn } from '../../lib/utils';
 import { IssueAnchor, keepBrowserMenu } from '../issue-link/IssueAnchor';
@@ -131,20 +131,13 @@ export default function IssueRow({
   const hasAgent = Boolean(agent?.name);
   const gridTemplateColumns = GRID_TEMPLATES[variant];
   const open = () => onOpen?.(issueId);
-  // The row takes the focus itself, so its links are no tab stops (PAN-8072).
-  const link = { issueId, onOpen: onOpen && open, tabIndex: -1 };
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget) return;
-    if (event.key !== 'Enter' && event.key !== ' ') return;
-    event.preventDefault();
-    open();
-  };
+  // The row is a plain box for the mouse; the title link is its Tab stop (PAN-8429).
+  const link = { issueId, onOpen: onOpen && open };
+  const stateId = useId();
 
   const addToDock = useConvoDock((state) => state.add);
   const row = (
     <div
-      role="button"
-      tabIndex={0}
       data-component="issue-row"
       data-issue-id={issueId}
       data-phase={phase}
@@ -159,7 +152,6 @@ export default function IssueRow({
       )}
       style={{ gridTemplateColumns }}
       onClick={open}
-      onKeyDown={handleKeyDown}
       onContextMenu={(event) => {
         if (!onContextMenu) return;
         event.preventDefault();
@@ -170,17 +162,25 @@ export default function IssueRow({
       <span aria-hidden="true" className="hidden @[1100px]:block" />
       {/* The ID leads to the issue in Overdeck (PAN-8027); the tracker has a button of its own. */}
       <span className="flex min-w-0 shrink-0 items-center gap-[4px]">
-        <IssueAnchor {...link} onContextMenu={keepBrowserMenu} className="truncate font-mono text-[11px] leading-none tracking-[0.02em] text-muted-foreground" />
+        <IssueAnchor {...link} tabIndex={-1} onContextMenu={keepBrowserMenu} className="truncate font-mono text-[11px] leading-none tracking-[0.02em] text-muted-foreground" />
         <TrackerButton issueId={issueId} url={trackerUrl} className="-my-[4px]" />
       </span>
       <PhaseGlyph phase={phase} />
       <span className="order-last min-w-0 basis-full @[1100px]:order-none">
         <span className="flex min-w-0 flex-wrap items-center gap-[8px] @[1100px]:flex-nowrap">
-          <span className="line-clamp-2 basis-full text-[13px] leading-[1.35] text-foreground @[1100px]:block @[1100px]:basis-auto @[1100px]:truncate @[1100px]:leading-none"><IssueAnchor {...link}>{title}</IssueAnchor></span>
+          <span className="line-clamp-2 basis-full text-[13px] leading-[1.35] text-foreground @[1100px]:block @[1100px]:basis-auto @[1100px]:truncate @[1100px]:leading-none"><IssueAnchor
+              {...link}
+              aria-label={typeof title === 'string' ? `${issueId} ${title}` : undefined}
+              aria-describedby={stateId}
+              // The link is cut itself, so its focus ring stays whole (PAN-8429).
+              className="line-clamp-2 w-fit max-w-full -outline-offset-2 @[1100px]:block @[1100px]:truncate"
+            >
+              {title}
+            </IssueAnchor></span>
           {verbBadge && <span className="shrink-0">{verbBadge}</span>}
           {trailingBadge && <span className="shrink-0">{trailingBadge}</span>}
         </span>
-        <span className="mt-[7px] flex min-w-0 flex-wrap items-center gap-[6px] text-[11px] leading-none text-muted-foreground">
+        <span id={stateId} className="mt-[7px] flex min-w-0 flex-wrap items-center gap-[6px] text-[11px] leading-none text-muted-foreground">
           {stateLine}
           {project && (
             <span className="inline-flex min-w-0 items-center gap-[6px]">

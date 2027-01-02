@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -149,12 +150,12 @@ describe('BacklogPanel', () => {
     expect(screen.getByTestId('backlog-chip-all')).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('a row click and Enter on a focused row call onOpenIssue with the id', () => {
+  it('a row click and Enter on its title call onOpenIssue with the id', async () => {
     const { props } = renderPanel();
     const row = screen.getAllByTestId('backlog-row')[0]!;
     fireEvent.click(row);
-    row.focus();
-    fireEvent.keyDown(row, { key: 'Enter' });
+    row.querySelector<HTMLElement>('[data-cell="title"] a')!.focus();
+    await userEvent.setup().keyboard('{Enter}');
     expect(props.onOpenIssue).toHaveBeenCalledTimes(2);
     expect(props.onOpenIssue).toHaveBeenCalledWith('PAN-1');
   });

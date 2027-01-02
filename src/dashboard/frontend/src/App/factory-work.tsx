@@ -143,9 +143,12 @@ export function WorkView({
       const rows = `[data-issue-id="${id}"], [data-issue="${id}"]`;
       const panel = document.getElementById('work-panel');
       const opener = opened === closed && panel?.contains(document.activeElement) ? document.activeElement : null;
-      const target = opener ? opener.closest<HTMLElement>(rows) : panel?.querySelector<HTMLElement>(rows);
+      const row = opener ? opener.closest<HTMLElement>(rows) : panel?.querySelector<HTMLElement>(rows);
+      // A row or card is a plain box: the focus goes to its title link, which has its name and opens it (PAN-8429).
+      const link = row?.querySelector<HTMLElement>(`a[href="/issues/${id}"]:not([tabindex="-1"])`);
+      const target = link ?? row;
       if (!target) return;
-      if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+      if (!link && !target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
       target.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);

@@ -64,15 +64,24 @@ describe('links of the Board', () => {
     expect(screen.getByRole('link', { name: 'Open TEST-1 on its tracker' })).toHaveAttribute('href', 'https://example.test/TEST-1');
   });
 
-  it('a Board card: no tab stops of its own, and the row menu opens on the title only', () => {
+  it('a Board card: the title is a tab stop and the number is none, and the row menu opens on the title only', () => {
     show(CARDS.IssueCard!);
     const card = within(screen.getByTestId('issue-card-TEST-1'));
     const [number, title] = ['TEST-1', 'The title'].map((text) => card.getByRole('link', { name: text }));
-    for (const link of [number!, title!]) expect(link).toHaveAttribute('tabindex', '-1');
+    expect(number).toHaveAttribute('tabindex', '-1');
+    expect(title).not.toHaveAttribute('tabindex');
     fireEvent.contextMenu(number!);
     expect(screen.queryByTestId('issue-action-overflow-menu')).toBeNull();
     expect(fireEvent.contextMenu(title!)).toBe(false);
     expect(screen.getByTestId('issue-action-overflow-menu')).toBeInTheDocument();
+  });
+
+  it('the box that is dragged is a focusable group named with the number and the title (PAN-8429)', () => {
+    render(<DndContext><DraggableCardWrapper issue={ISSUE}><p>card</p></DraggableCardWrapper></DndContext>);
+    const group = screen.getByRole('group', { name: 'TEST-1 The title' });
+    expect(group).toHaveAttribute('tabindex', '0');
+    expect(group).toHaveAttribute('aria-roledescription', 'draggable card');
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('a card takes no pointer events while it is dragged, so the drop on its title clicks no link', () => {

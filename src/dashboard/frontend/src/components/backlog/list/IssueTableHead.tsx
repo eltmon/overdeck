@@ -76,13 +76,21 @@ export function IssueTableHead({ filter, onFilter, placeholder, sort, onSort, on
         )}
         <OrderMenu sort={sort} onPick={onPickOrder} />
       </div>
-      <div className={`${styles.cols} ${styles.head}`} role="row">
+      {/* A group of sort buttons, not a table head: the rows below are no table (PAN-8429). */}
+      <div className={`${styles.cols} ${styles.head}`} role="group" aria-label="Sort the issues">
         {COLUMNS.map((column) => {
           const active = sort.key === column.key;
-          const ariaSort = active ? (sort.desc ? 'descending' : 'ascending') : 'none';
+          const direction = active ? (sort.desc ? 'descending' : 'ascending') : 'none';
           return (
-            <span key={column.key} role="columnheader" aria-sort={ariaSort} className={column.right ? styles.right : undefined}>
-              <button type="button" title={column.hint} data-testid={`issue-sort-${column.key}`} onClick={() => onSort(column.key)}>
+            <span key={column.key} data-sort={direction} className={column.right ? styles.right : undefined}>
+              <button
+                type="button"
+                title={column.hint}
+                // A hidden span would put a space before the comma in Chromium's name.
+                aria-label={active ? `${column.label}, ${sort.desc ? 'reversed' : 'in order'}` : undefined}
+                data-testid={`issue-sort-${column.key}`}
+                onClick={() => onSort(column.key)}
+              >
                 {column.label}
                 {active && (sort.desc ? <ArrowDown aria-hidden className="h-[11px] w-[11px]" /> : <ArrowUp aria-hidden className="h-[11px] w-[11px]" />)}
               </button>

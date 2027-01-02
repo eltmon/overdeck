@@ -1,14 +1,15 @@
 /**
  * PAN-6397 FR-3: one row of the shared issue table, for a lane row or a
  * backlog row. Rank, id, title, status (dot, headline, rest, the time in this
- * state, at most one action), size, the time open and a ⋯ button. A click, Enter or Space opens the issue;
- * the id and the title are links to it (PAN-8072);
+ * state, at most one action), size, the time open and a ⋯ button. The row is a plain box for the mouse: the
+ * title link is its Tab stop and has its name, so Enter or Space on it opens the issue (PAN-8429). The id is a
+ * link too, but no Tab stop (PAN-8072);
  * a right-click or ⋯ opens the one context menu of the table (the ⋯ button
  * dispatches a `contextmenu` event on the row, so the surrounding Radix
  * `ContextMenuRoot` opens the same menu a right-click does). Props only, but
  * the two times read the store and the clock themselves (PAN-7616).
  */
-import { useId, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useId, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import { PLAN_AND_START } from '../../../lib/issueStateWords';
 import type { Opened } from '../../../lib/issueTimes';
@@ -68,14 +69,6 @@ export function IssueRow({
   const action = onAction ? status.action : undefined;
   const timesId = useId();
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget) return;
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      onOpen(issueId);
-    }
-  };
-
   const openMenuFromButton = (event: ReactMouseEvent<HTMLButtonElement>) => {
     event.stopPropagation();
     const row = event.currentTarget.closest<HTMLElement>(`[data-testid="${testId}"]`);
@@ -89,29 +82,23 @@ export function IssueRow({
     }));
   };
 
-  // The row takes the focus itself, so its links are no tab stops (PAN-8072).
-  const link = { issueId, onOpen: () => onOpen(issueId), tabIndex: -1 };
+  const link = { issueId, onOpen: () => onOpen(issueId) };
   // The row's own tooltip would lie on the card.
   const noTooltip = peek ? '' : undefined;
   const names = (
     <>
-      <span className={styles.id} data-cell="id" title={noTooltip}><IssueAnchor {...link} onContextMenu={keepBrowserMenu}>{highlightMatch(issueId, filter)}</IssueAnchor></span>
-      <span className={styles.title} data-cell="title" title={noTooltip}><IssueAnchor {...link}>{highlightMatch(title, filter)}</IssueAnchor></span>
+      <span className={styles.id} data-cell="id" title={noTooltip}><IssueAnchor {...link} tabIndex={-1} onContextMenu={keepBrowserMenu}>{highlightMatch(issueId, filter)}</IssueAnchor></span>
+      <span className={styles.title} data-cell="title" title={noTooltip}><IssueAnchor {...link} aria-label={`${issueId} ${title}: ${sentence}`} aria-describedby={`${timesId}-state ${timesId}-open`}>{highlightMatch(title, filter)}</IssueAnchor></span>
     </>
   );
 
   return (
     <div
-      role="button"
-      tabIndex={0}
-      aria-label={`${issueId} ${title}: ${sentence}`}
-      aria-describedby={`${timesId}-state ${timesId}-open`}
       title={tooltip}
       data-testid={testId}
       className={`${styles.cols} ${styles.row}`}
       {...dataAttrs}
       onClick={() => onOpen(issueId)}
-      onKeyDown={onKeyDown}
       onContextMenu={() => onContextMenuOpen(issueId)}
     >
       <span className={`${styles.num} ${styles.rankCell}`} data-cell="rank">{rank ?? '–'}</span>

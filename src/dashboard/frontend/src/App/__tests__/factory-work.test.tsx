@@ -222,6 +222,25 @@ describe('WorkView (PAN-6510)', () => {
     focus.mockRestore();
   });
 
+  it('PAN-8429: closing the drawer gives the title link of a row the focus, not the row itself', async () => {
+    renderHost('/work/list');
+    const panel = (await screen.findByTestId('list-stub')).closest('#work-panel')!;
+    const row = document.createElement('div');
+    row.dataset.issueId = 'PAN-2';
+    row.innerHTML = '<a href="/issues/PAN-2" tabindex="-1">PAN-2</a><a href="/issues/PAN-2">Title</a>';
+    panel.append(row);
+    const [number, title] = row.querySelectorAll('a');
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    for (const opener of [title!, number!]) {
+      opener.focus();
+      act(() => useDashboardStore.getState().openIssue('PAN-2'));
+      act(() => useDashboardStore.getState().closeIssue());
+      act(() => { vi.advanceTimersToNextFrame(); });
+      expect(document.activeElement).toBe(title);
+    }
+    for (const element of [row, title!]) expect(element).not.toHaveAttribute('tabindex');
+  });
+
   it('work preserves state on refusal or retry', async () => {
     renderHost('/work/board');
     expect(await screen.findByTestId('board-stub')).toBeInTheDocument();

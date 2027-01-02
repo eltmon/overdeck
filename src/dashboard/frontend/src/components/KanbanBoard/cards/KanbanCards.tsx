@@ -233,6 +233,8 @@ export function DraggableCardWrapper({ issue, children }: DraggableCardWrapperPr
   const { attributes, listeners, setNodeRef: setDraggableNodeRef, setActivatorNodeRef, transform, isDragging } = useDraggable({
     id: issue.id,
     data: { issue },
+    // A card holds controls, so it is a group and no button (PAN-8429).
+    attributes: { role: 'group', roleDescription: 'draggable card' },
   });
   const { setNodeRef: setDroppableNodeRef } = useDroppable({
     id: issue.id,
@@ -257,6 +259,7 @@ export function DraggableCardWrapper({ issue, children }: DraggableCardWrapperPr
       style={style}
       {...listeners}
       {...attributes}
+      aria-label={`${issue.identifier} ${issue.title}`}
       // dnd-kit stops the click after a drag before React sees it, so a link under the pointer would load its page (PAN-8072).
       className={`${isDragging ? 'pointer-events-none opacity-30' : 'opacity-100'} cursor-grab active:cursor-grabbing`}
     >
@@ -420,9 +423,9 @@ export function IssueCard({ issue, standing, reading, workAgent, workAgents = []
         ? `Jira ${issue.identifier}`
         : issue.identifier;
 
-  // The drag wrapper takes the focus, so the links are no tab stops (PAN-8072).
-  const link = { issueId: issue.identifier, onOpen: onSelect, tabIndex: -1 };
-  const number = <IssueAnchor {...link} onContextMenu={keepBrowserMenu} className="font-mono text-[10px] text-muted-foreground" />;
+  // The title is the Tab stop of the card, because Enter on the card itself starts a drag (PAN-8429); the number is none.
+  const link = { issueId: issue.identifier, onOpen: onSelect };
+  const number = <IssueAnchor {...link} tabIndex={-1} onContextMenu={keepBrowserMenu} className="font-mono text-[10px] text-muted-foreground" />;
 
   return (
     // PAN-2908 C-CONVO: every card carries the hover peek (level 1 · glance) —
@@ -529,7 +532,8 @@ export function IssueCard({ issue, standing, reading, workAgent, workAgents = []
             overflow: 'hidden',
           }}
         >
-          <IssueAnchor {...link}>{issue.title}</IssueAnchor>
+          {/* The link is cut itself, so its focus ring stays whole. */}
+          <IssueAnchor {...link} className="line-clamp-2 -outline-offset-2">{issue.title}</IssueAnchor>
         </h3>
         <DeftScopeSummary issueId={issue.identifier} />
 

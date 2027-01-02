@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '../../../../lib/store';
 import { IssueRow, type IssueRowProps } from '../IssueRow';
@@ -24,6 +25,9 @@ function renderRow(over: Partial<IssueRowProps> = {}) {
   return { props, row: screen.getByTestId(props.testId) };
 }
 
+const TITLE_NAME = 'PAN-42 Zone lock reader: Not released: nobody has told it to start';
+const titleLink = () => screen.getByRole('link', { name: TITLE_NAME });
+
 describe('IssueRow', () => {
   it('shows every column, with – for a missing rank and size', () => {
     const { row } = renderRow({ rank: null, size: null });
@@ -46,26 +50,33 @@ describe('IssueRow', () => {
     expect(titleMarks[0]!.textContent).toBe('reader');
   });
 
-  it('Enter and Space call onOpen with the id', () => {
-    const { props, row } = renderRow();
-    fireEvent.keyDown(row, { key: 'Enter' });
-    fireEvent.keyDown(row, { key: ' ' });
-    expect(props.onOpen).toHaveBeenCalledTimes(2);
-    expect(props.onOpen).toHaveBeenCalledWith('PAN-42');
+  it('is a plain box: the title link is its one Tab stop beside the buttons and has its name (PAN-8429)', () => {
+    const { row } = renderRow();
+    expect(row).not.toHaveAttribute('role');
+    expect(row).not.toHaveAttribute('tabindex');
+    const stops = [...row.querySelectorAll('a[href], button, [tabindex]')].filter((element) => element.getAttribute('tabindex') !== '-1');
+    expect(stops).toEqual([titleLink(), screen.getByTestId('row-action-start'), screen.getByTestId('row-menu-button')]);
   });
 
-  it('a click on the row opens the issue', () => {
+  it.each(['{Enter}', ' '])('%j on the title opens the issue once', async (key) => {
+    const { props } = renderRow();
+    titleLink().focus();
+    await userEvent.setup().keyboard(key);
+    expect(props.onOpen).toHaveBeenCalledExactlyOnceWith('PAN-42');
+  });
+
+  it('a click on the row opens the issue once', () => {
     const { props, row } = renderRow();
     fireEvent.click(row);
-    expect(props.onOpen).toHaveBeenCalledWith('PAN-42');
+    expect(props.onOpen).toHaveBeenCalledExactlyOnceWith('PAN-42');
   });
 
-  it('the number and the title are links, no tab stops, and open the issue once; only the title has the row menu (PAN-8072)', () => {
+  it('the number and the title are links that open the issue once; only the title has the row menu (PAN-8072)', () => {
     const { props } = renderRow();
-    const links = ['PAN-42', 'Zone lock reader'].map((name) => screen.getByRole('link', { name }));
+    const links = [screen.getByRole('link', { name: 'PAN-42' }), titleLink()];
+    expect(links[0]).toHaveAttribute('tabindex', '-1');
     for (const link of links) {
       expect(link).toHaveAttribute('href', '/issues/PAN-42');
-      expect(link).toHaveAttribute('tabindex', '-1');
       fireEvent.click(link, { ctrlKey: true });
     }
     expect(props.onOpen).not.toHaveBeenCalled();
@@ -122,7 +133,7 @@ describe('IssueRow', () => {
       status: { tone: 'live', headline: 'Building', rest: ': Fix login', link: { text: 'Fix login', href: '/conv/41' } },
     });
     expect(row.querySelector('[data-cell="status"]')).toHaveTextContent('Building: Fix login');
-    expect(row).toHaveAccessibleName('PAN-42 Zone lock reader: Building: Fix login');
+    expect(screen.getByRole('link', { name: 'PAN-42 Zone lock reader: Building: Fix login' })).toHaveTextContent('Zone lock reader');
     const link = screen.getByRole('link', { name: 'Fix login' });
     expect(link).toHaveAttribute('href', '/conv/41');
     link.addEventListener('click', (event) => event.preventDefault());
@@ -147,7 +158,7 @@ describe('IssueRow', () => {
       expect(time.className).toContain('--thread-strong-weight');
       expect(time.compareDocumentPosition(screen.getByTestId('row-action-start'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(row.querySelector('[data-cell="age"]')).toHaveTextContent(/^4d 3h$/);
-      expect(row).toHaveAccessibleDescription('2h 5m 4d 3h');
+      expect(titleLink()).toHaveAccessibleDescription('2h 5m 4d 3h');
     });
 
     it('shows the time of its words when they have a moment of their own (PAN-7647)', () => {
@@ -172,7 +183,7 @@ describe('IssueRow', () => {
       const { row } = renderRow({ opened: { createdAt: '2026-04-07T07:00:00Z' } });
       expect(screen.queryByTestId('issue-state-time')).toBeNull();
       expect(row.querySelector('[data-cell="age"]')).toHaveTextContent(/^264d 5h$/);
-      expect(row).toHaveAccessibleDescription(/^\s*264d 5h$/);
+      expect(titleLink()).toHaveAccessibleDescription(/^\s*264d 5h$/);
       expect(row).not.toHaveTextContent('not known');
     });
   });
@@ -202,15 +213,28 @@ function renderRowAgain(over: Partial<IssueRowProps>) {
 }
 
 describe('IssueTableHead', () => {
-  it('column buttons carry aria-sort and call onSort with their key', () => {
+  it('is a group of sort buttons; the active one says its direction (PAN-8429)', () => {
+    const { rerender } = render(
+      <IssueTableHead filter="" onFilter={vi.fn()} placeholder="Filter" sort={{ key: 'title', desc: true }} onSort={vi.fn()} onResetSort={vi.fn()} onPickOrder={vi.fn()} />,
+    );
+    const head = screen.getByRole('group', { name: 'Sort the issues' });
+    expect(head.querySelector('[role], [aria-sort]')).toBeNull();
+    expect(screen.getByTestId('issue-sort-title')).toHaveAccessibleName('Title, reversed');
+    expect(screen.getByTestId('issue-sort-rank')).toHaveAccessibleName('#');
+    rerender(<IssueTableHead filter="" onFilter={vi.fn()} placeholder="Filter" sort={PICKUP_ORDER} onSort={vi.fn()} onResetSort={vi.fn()} onPickOrder={vi.fn()} />);
+    expect(screen.getByTestId('issue-sort-rank')).toHaveAccessibleName('#, in order');
+    expect(screen.getByTestId('issue-sort-title')).toHaveAccessibleName('Title');
+  });
+
+  it('marks the column of the sort and calls onSort with the key of a column', () => {
     const onSort = vi.fn();
     render(
       <IssueTableHead filter="" onFilter={vi.fn()} placeholder="Filter the pipeline" sort={{ key: 'title', desc: true }} onSort={onSort} onResetSort={vi.fn()} onPickOrder={vi.fn()} />,
     );
-    const header = (key: string) => screen.getByTestId(`issue-sort-${key}`).closest('[role="columnheader"]')!;
-    expect(header('title')).toHaveAttribute('aria-sort', 'descending');
-    expect(header('rank')).toHaveAttribute('aria-sort', 'none');
-    expect(header('age')).toHaveAttribute('aria-sort', 'none');
+    const header = (key: string) => screen.getByTestId(`issue-sort-${key}`).closest('[data-sort]')!;
+    expect(header('title')).toHaveAttribute('data-sort', 'descending');
+    expect(header('rank')).toHaveAttribute('data-sort', 'none');
+    expect(header('age')).toHaveAttribute('data-sort', 'none');
     fireEvent.click(screen.getByTestId('issue-sort-size'));
     expect(onSort).toHaveBeenCalledWith('size');
   });
@@ -220,7 +244,7 @@ describe('IssueTableHead', () => {
     const { rerender } = render(
       <IssueTableHead filter="" onFilter={vi.fn()} placeholder="Filter" sort={PICKUP_ORDER} onSort={vi.fn()} onResetSort={onResetSort} onPickOrder={vi.fn()} />,
     );
-    expect(screen.getByTestId('issue-sort-rank').closest('[role="columnheader"]')).toHaveAttribute('aria-sort', 'ascending');
+    expect(screen.getByTestId('issue-sort-rank').closest('[data-sort]')).toHaveAttribute('data-sort', 'ascending');
     expect(screen.queryByText('Back to pickup order')).toBeNull();
     rerender(<IssueTableHead filter="" onFilter={vi.fn()} placeholder="Filter" sort={{ key: 'id', desc: false }} onSort={vi.fn()} onResetSort={onResetSort} onPickOrder={vi.fn()} />);
     fireEvent.click(screen.getByText('Back to pickup order'));
