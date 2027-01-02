@@ -21,7 +21,7 @@ export function HostProcessesSection({ processes, filter, onFocusRow }: HostProc
               key={process.id}
               type="button"
               data-row-id={`process:${process.id}`}
-              className="grid w-full grid-cols-[1fr_140px_140px_1fr] items-center gap-3 bg-background px-4 py-3 text-left text-sm hover:bg-muted/40 focus:bg-muted focus:outline-none"
+              className="grid w-full grid-cols-[1fr_140px_140px_1fr] items-center gap-3 bg-background px-4 py-3 text-left text-sm hover:bg-muted/40 focus:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               onFocus={() => onFocusRow(`process:${process.id}`)}
             >
               <span>

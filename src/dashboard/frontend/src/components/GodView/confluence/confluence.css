@@ -36,6 +36,7 @@
 .confluence-active.on { border-color: rgba(57, 255, 20, .3); color: var(--gv-green); background: rgba(57, 255, 20, .08); }
 .confluence-topbar-button { flex: 0 0 auto; height: 27px; padding: 0 8px; border: 1px solid var(--gv-border); border-radius: 7px; color: var(--gv-text-secondary); background: rgba(255, 255, 255, .02); font: 8px var(--gv-font-mono); cursor: pointer; }
 .confluence-topbar-button:hover { border-color: rgba(0, 212, 255, .35); color: var(--gv-blue); }
+.confluence-topbar-button:focus-visible { outline: 2px solid var(--gv-blue); outline-offset: -2px; }
 .confluence-topbar-button.icon { display: grid; width: 28px; padding: 0; place-items: center; }
 .confluence-topbar-button.icon svg { width: 13px; height: 13px; }
 

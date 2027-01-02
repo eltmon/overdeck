@@ -1,6 +1,7 @@
 /**
- * PAN-8430: every text can be read, in all eight themes, light and dark. Measured on every desktop
- * page; there is no list of allowed faults. See docs/ACCESSIBILITY.md. `npm run build` first.
+ * PAN-8430: every text, the edge of every field and every focus ring can be seen, in all eight themes,
+ * light and dark. Measured on every desktop page; there is no list of allowed faults. See
+ * docs/ACCESSIBILITY.md. `npm run build` first.
  */
 import { DESIGN_LANGUAGE_IDS } from '@overdeck/contracts';
 import { expect, test, type Browser, type Page } from '@playwright/test';
@@ -41,6 +42,32 @@ async function faintTexts(page: Page): Promise<string[]> {
   return [...await lowContrast(page, 'body', SKIP), ...await faintHints(page), ...axe.flatMap(({ nodes }) => nodes.map(({ target, html }) => `axe: ${target} ${html}`))];
 }
 
+/** Marks one Tab stop for each tag and class, and presses Tab, so that the browser shows the ring of what a script focuses. */
+async function markTabStops(page: Page): Promise<void> {
+  await page.keyboard.press('Tab');
+  await page.evaluate(({ stops, skip }) => {
+    const kinds = new Set<string>();
+    for (const el of document.querySelectorAll(stops)) {
+      const kind = `${el.tagName} ${el.getAttribute('class') ?? ''}`;
+      if (kinds.has(kind) || Number(el.getAttribute('tabindex')) < 0 || el.matches(':disabled') || el.closest(skip) || !el.checkVisibility({ visibilityProperty: true })) continue;
+      kinds.add(kind);
+      el.setAttribute('data-tab-stop', '');
+    }
+  }, { stops: 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex], [contenteditable="true"]', skip: [...SKIP, '.xterm', '.monaco-editor'].join(',') });
+}
+
+/** Marked Tab stops that show the focus with less than 3 to 1. The ring of a field in a frame is the frame's. */
+async function weakRings(page: Page): Promise<string[]> {
+  return page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-tab-stop]')].flatMap((el) => {
+    el.focus({ preventScroll: true });
+    if (document.activeElement !== el) return [];
+    const frame = el.matches('input, textarea, [contenteditable="true"]') ? el.closest('.field-frame') : null;
+    const value = window.__paint.ring(frame ?? el);
+    el.blur();
+    return value < 3 ? [`${value.toFixed(2)}: focus ring of <${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}"> "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 40)}"`] : [];
+  }));
+}
+
 /** Puts the pointer, as far as CSS can tell, on everything that reacts to it. */
 async function hoverAll(page: Page): Promise<void> {
   const session = await page.context().newCDPSession(page);
@@ -52,11 +79,11 @@ async function hoverAll(page: Page): Promise<void> {
 }
 
 type Look = (typeof LOOKS)[number];
-interface Problems { texts: string[]; edges: string[] }
+interface Problems { texts: string[]; edges: string[]; rings: string[] }
 
 /** What is wrong on `page` in each of `looks`, as `page, theme mode: ratio, element`. */
 async function problemsOf(id: string, page: Page, looks: readonly Look[] = LOOKS): Promise<Problems> {
-  const found: Problems = { texts: [], edges: [] };
+  const found: Problems = { texts: [], edges: [], rings: [] };
   const inEachLook = async (kind: keyof Problems, when: string, read: () => Promise<string[]>) => {
     for (const { theme, mode } of looks) {
       await setLook(page, theme, mode === 'dark');
@@ -66,6 +93,8 @@ async function problemsOf(id: string, page: Page, looks: readonly Look[] = LOOKS
   await installPainter(page);
   await inEachLook('texts', '', () => faintTexts(page));
   await inEachLook('edges', '', () => faintEdges(page, SKIP));
+  await markTabStops(page);
+  await inEachLook('rings', '', () => weakRings(page));
   await hoverAll(page);
   await inEachLook('texts', ', under the pointer', () => lowContrast(page, 'body', SKIP));
   return found;
@@ -79,11 +108,12 @@ let measured: Promise<Problems> | undefined;
 /** Opens every desktop page once; the tests below share the result. */
 function measure(browser: Browser): Promise<Problems> {
   measured ??= (async () => {
-    const all: Problems = { texts: [], edges: [] };
+    const all: Problems = { texts: [], edges: [], rings: [] };
     await onEveryDesktopPage((desktopPage) => withLookPage(browser, dashboard.baseUrl, desktopPage, 'light', async (page) => {
-      const { texts, edges } = await problemsOf(desktopPage.id, page);
+      const { texts, edges, rings } = await problemsOf(desktopPage.id, page);
       all.texts.push(...texts);
       all.edges.push(...edges);
+      all.rings.push(...rings);
     }));
     return all;
   })();
@@ -98,6 +128,26 @@ test('every text reaches 4.5 to 1, also under the pointer', async ({ browser }) 
 test('every field has an edge of 3 to 1', async ({ browser }) => {
   test.setTimeout(300_000);
   expect((await measure(browser)).edges.join('\n')).toBe('');
+});
+
+test('everything that takes the focus shows it with 3 to 1', async ({ browser }) => {
+  test.setTimeout(300_000);
+  expect((await measure(browser)).rings.join('\n')).toBe('');
+});
+
+test('a menu row that the keyboard reaches has a focus ring of 3 to 1', async ({ browser }) => {
+  await withLookPage(browser, dashboard.baseUrl, THEME_PAGES.find(({ id }) => id === 'work-board')!, 'light', async (page) => {
+    await installPainter(page);
+    await page.getByTestId('issue-card-PAN-201').getByRole('button', { name: /issue actions$/i }).focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowDown');
+    const row = page.locator('[role^="menuitem"]:focus-visible');
+    await expect(row).toBeVisible();
+    for (const { theme, mode } of LOOKS) {
+      await setLook(page, theme, mode === 'dark');
+      expect(await row.evaluate((el) => window.__paint.ring(el)), `${theme} ${mode}`).toBeGreaterThanOrEqual(3);
+    }
+  });
 });
 
 test('the time under a message, the separator beside it and the model of a session are drawn in the muted color', async ({ browser }) => {
@@ -142,5 +192,18 @@ test('a field without an edge and one with a faint edge are reported, also throu
   const { edges } = await problemsOf('probe', page, [{ theme: 'ledger', mode: 'light' }]);
   expect(edges.map((line) => line.replace(/ of .*class="(.*?)".*/, ' $1'))).toEqual([
     'probe, ledger light: 0.00: edge none', 'probe, ledger light: 1.61: edge faint', 'probe, ledger light: 1.61: edge badly-framed',
+  ]);
+});
+
+test('a Tab stop without a focus ring and one with a faint ring are reported, also through its frame', async ({ page }) => {
+  await page.setContent(`<html lang="en"><title>x</title><style>
+    :focus { outline: 0 } .faint:focus-visible { outline: 2px solid #ccc } .inside { background: #00f } .inside:focus-visible { outline: 2px solid #00c; outline-offset: -2px }
+    .strong:focus-visible, .field-frame:has(.framed:focus-visible) { outline: 2px solid #777 }</style><main>
+    <button class="none">None</button><button class="faint">Faint</button><button class="inside">Inside</button><button class="strong">Strong</button>
+    <div class="field-frame"><input class="framed"></div><div class="field-frame"><input class="badly-framed"></div><h1 tabindex="-1" class="heading">x</h1></main></html>`);
+  const { rings } = await problemsOf('probe', page, [{ theme: 'ledger', mode: 'light' }]);
+  expect(rings.map((line) => line.replace(/ring of .*class="(.*?)".*/, 'ring $1'))).toEqual([
+    'probe, ledger light: 0.00: focus ring none', 'probe, ledger light: 1.61: focus ring faint',
+    'probe, ledger light: 1.31: focus ring inside', 'probe, ledger light: 0.00: focus ring badly-framed',
   ]);
 });

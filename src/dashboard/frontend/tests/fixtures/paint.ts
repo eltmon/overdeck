@@ -13,7 +13,7 @@ declare global {
       /** Background colors from the page up to and including `el`, bottom first. */
       layers: (el: Element | null) => string[];
       ratio: (a: number[], b: number[]) => number;
-      /** The contrast of the element's focus ring with what surrounds it; 0 when it has none. */
+      /** The contrast of the element's focus ring with what it is drawn on; 0 when it has none. */
       ring: (el: Element) => number;
       /** The contrast of the element's bottom border with what surrounds it; 0 when it has none. */
       edge: (el: Element) => number;
@@ -54,13 +54,15 @@ export async function installPainter(page: Page): Promise<void> {
       },
       ring: (el) => {
         const style = getComputedStyle(el);
-        const behind = paint.layers(el.parentElement);
+        const [around, inside] = [paint.layers(el.parentElement), paint.layers(el)];
         // A box-shadow layer with a spread is a Tailwind ring.
         const rings = style.boxShadow.split(/,(?![^(]*\))/)
           .filter((layer) => /[1-9]\d*px\s*(inset)?$/.test(layer.trim()))
-          .map((layer) => layer.match(/[a-z-]+\([^)]*\)/)?.[0] ?? 'transparent');
-        if (style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0) rings.push(style.outlineColor);
-        return Math.max(0, ...rings.map((ring) => paint.ratio(paint.over([...behind, ring]), paint.over(behind))));
+          .map((layer) => ({ color: layer.match(/[a-z-]+\([^)]*\)/)?.[0] ?? 'transparent', behind: layer.includes('inset') ? inside : around }));
+        if (style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0) {
+          rings.push({ color: style.outlineColor, behind: Number.parseFloat(style.outlineOffset) <= -2 ? inside : around });
+        }
+        return Math.max(0, ...rings.map(({ color, behind }) => paint.ratio(paint.over([...behind, color]), paint.over(behind))));
       },
     };
     window.__paint = paint;

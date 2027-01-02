@@ -1723,3 +1723,19 @@ body:has([data-component="modal-scrim"]) #plan-usage-popover { z-index: 90; }
   --input: var(--field-border);
   --border-overlay: var(--field-border);
 }
+
+/* PAN-8430: the focus ring of a field. :root, so that it beats focus:outline-none and the CSS modules. */
+:root :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']), select, textarea):focus-visible:not(:where(.xterm *, .monaco-editor *, .excalidraw *, .field-frame *)) {
+  outline: 2px solid var(--ring);
+  outline-offset: -1px;
+}
+/* A field that fills a frame (an icon, buttons or chips beside it) leaves the edge and the ring to the frame. */
+.field-frame:has(:is(input, textarea, [contenteditable='true']):focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: -1px;
+}
+/* The tint of a menu row alone is too faint. Inside the row, because a menu clips. */
+:root :is([role^='menuitem'], [role='option']):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}

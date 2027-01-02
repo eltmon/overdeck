@@ -341,7 +341,7 @@ export function HistoryChart({ history, range, visible, onMarkerActivate }: Hist
           return (
             <g
               key={marker.numbers.join(',')}
-              className="history-marker cursor-pointer focus:outline-none [&:focus-visible_.history-marker-shape]:[fill:var(--muted)] [&:hover_.history-marker-shape]:[fill:var(--muted)]"
+              className="history-marker cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&:focus-visible_.history-marker-shape]:[fill:var(--muted)] [&:hover_.history-marker-shape]:[fill:var(--muted)]"
               role="button"
               tabIndex={0}
               data-annotation-numbers={marker.numbers.join(',')}

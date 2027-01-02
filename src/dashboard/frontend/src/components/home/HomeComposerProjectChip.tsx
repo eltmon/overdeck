@@ -110,7 +110,7 @@ export function HomeComposerProjectChip({ projects, value, onChange, disabled }:
         type="button"
         disabled={disabled}
         onClick={() => (open ? close() : setOpen(true))}
-        className="inline-flex h-7 min-w-0 w-full max-w-full items-center @[570px]/home-composer:w-auto gap-1.5 rounded-md border border-border bg-foreground/[0.03] px-2 text-xs text-foreground outline-none hover:bg-foreground/[0.06] focus-visible:border-ring disabled:opacity-50 aria-expanded:bg-foreground/[0.06]"
+        className="inline-flex h-7 min-w-0 w-full max-w-full items-center @[570px]/home-composer:w-auto gap-1.5 rounded-md border border-border bg-foreground/[0.03] px-2 text-xs text-foreground hover:bg-foreground/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50 aria-expanded:bg-foreground/[0.06]"
         data-testid="home-composer-project"
         aria-haspopup="menu"
         aria-expanded={open}
