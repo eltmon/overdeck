@@ -559,6 +559,18 @@ The server decides it for all pages (`src/lib/overdeck/home-view.ts`, `GET` and 
   `conversations.began_in_simple_view = 1`, so the first message does not end the view. Every other one
   keeps 0. `answered` in the same answer means that some conversation has tokens; the desktop app asks its
   own questions only after that ([DESKTOP-APP.md](DESKTOP-APP.md#nag-flow)).
+- **The folder** (PAN-8318): a new conversation without a project that begins in the simple view (every system),
+  or runs on Windows without `~/Projects`, starts in `~/Overdeck/<name>`; every other one starts in
+  `getDefaultCwd()`. That holds for every caller of `handleConversationCreate` (`src/lib/overdeck/start-folder.ts`).
+  `thing-folder.ts` there names it: the parent is `Overdeck`, or `Overdeck things`, `Overdeck things 2`, … when
+  that is no folder or holds a Git repository; the name comes from the message, 50 code points at most, else
+  `My thing`; a name that exists, or that a stored conversation has, gets a number. The folder is made after every
+  check that can refuse, and removed when no row comes of it. The first message's files are copied into `Pictures`
+  and `Files`; the message keeps its own paths. Whether a conversation has such a folder is read from the path
+  (`thingOf`, `packages/contracts/src/thing-folder.ts`), not stored. `GET /api/conversations/:name/files` and
+  `POST …/files/open` (`routes/conversation-files.ts`) take only the name. The folder opens only for a local caller
+  of a computer with a screen and a file manager, and never from `/m`. The page is
+  `components/chat/ShowFilesDialog.tsx` with the list of `ThingFiles.tsx`.
 - **The first paint:** the server writes `data-home-view="simple"` on `<html>` of `index.html`, so no frame
   flashes. Later changes come with the page status `homeView`. `useHomeView()` (`lib/homeView.ts`) reads the
   pushed answer, then the attribute, else `everything`.

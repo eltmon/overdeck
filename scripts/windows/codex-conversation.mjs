@@ -29,8 +29,11 @@ const { QUESTION, startStandInOpenAi } = await import('./stand-in-openai.mjs');
 /** The workflow writes this port into the system's settings of Codex. */
 const PORT = 18322;
 const MODEL = 'gpt-6-luna';
-/** Overdeck makes this folder for a conversation without a project, because Codex's sandbox refuses the whole profile. */
-const projects = join(homedir(), 'Projects');
+/**
+ * PAN-8318: without `~/Projects` a conversation without a project gets a folder of its own, because Codex's
+ * sandbox refuses the whole profile.
+ */
+const thing = join(homedir(), 'Overdeck', 'first message');
 const nativeAuth = join(homedir(), '.codex', 'auth.json');
 const agentFolder = () => join(home, 'agents', `conv-${name}`);
 const codexHome = () => join(agentFolder(), 'codex-home-v2');
@@ -108,7 +111,7 @@ async function answerAsPage(id, answer) {
 await trial(async () => {
   await step('a new user, without Git, Node.js, Herdr, Claude Code and Codex', async () => {
     withoutPrograms(['git', 'node', 'herdr', 'claude', 'codex']);
-    for (const folder of [join(homedir(), '.codex'), projects]) if (existsSync(folder)) throw new Error(`there is a ${folder}`);
+    for (const folder of [join(homedir(), '.codex'), join(homedir(), 'Projects'), join(homedir(), 'Overdeck')]) if (existsSync(folder)) throw new Error(`there is a ${folder}`);
   });
   await step('every visible window is recorded', watchWindows);
   await step('the app starts, and its dashboard is healthy', startApp);
@@ -136,9 +139,9 @@ await trial(async () => {
     if (!said.includes('"kind":"sign-in","terminal":"codex"')) throw new Error(`no button for the sign-in: ${said}`);
     return `${name} ${said}`;
   });
-  await step('the conversation starts in the new folder "Projects"', async () => {
+  await step('the conversation starts in the new folder "Overdeck\\first message"', async () => {
     const { cwd } = await row();
-    if (cwd !== projects || !existsSync(projects)) throw new Error(`it starts in ${cwd}`);
+    if (cwd !== thing || !existsSync(thing) || existsSync(join(homedir(), 'Projects'))) throw new Error(`it starts in ${cwd}`);
     return cwd;
   });
 
@@ -189,7 +192,7 @@ await trial(async () => {
     return model;
   });
 
-  await step('a command writes a file into that folder, and neither the user nor a reviewer is asked', () => commandWrites(projects));
+  await step('a command writes a file into that folder, and neither the user nor a reviewer is asked', () => commandWrites(thing));
 
   await step('the page shows a question of Codex, and the answer given there arrives', async () => {
     const question = async () => JSON.parse(await request('GET', '/api/questions')).questions.find(({ title }) => title === QUESTION);

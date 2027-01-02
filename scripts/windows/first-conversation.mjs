@@ -9,6 +9,7 @@
  * PAN-8228: a close request ends the app at its first start, after its dialog and with it open.
  * PAN-8317: the sign-in also runs without a window, and ends when the page says so.
  * PAN-8315: that dialog waits while Home shows the first screen, so it comes at the second start.
+ * PAN-8318: without `~/Projects` the conversation starts in a folder of its own, which Explorer can open.
  *
  * Usage: node first-conversation.mjs <Overdeck.exe> <output folder>
  *
@@ -23,8 +24,8 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, globSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { existsSync, globSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir, userInfo } from 'node:os';
 import { basename, join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 
@@ -109,6 +110,16 @@ const picture = { file: 'Bild für Jörg.png', type: 'image/png', bytes: png(120
 const secondPicture = { file: 'zweites Bild für Jörg.png', type: 'image/png', bytes: png(200) };
 const note = { file: 'Notiz für später.txt', type: 'text/plain', bytes: Buffer.from(`${NOTE}\n`) };
 
+/** PAN-8318: the folder of the conversation, and the folder that Overdeck must not make. */
+const thing = join(homedir(), 'Overdeck', 'first message');
+const noProjects = () => {
+  if (existsSync(join(homedir(), 'Projects'))) throw new Error('there is a folder Projects');
+};
+/** How many windows of Explorer show `thing`; with `close`, they are closed too. */
+const explorerAtThing = ({ close = false } = {}) => Number(powershell(
+  `$at = @((New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.LocationURL -and ([uri]$_.LocationURL).LocalPath -eq '${thing.replaceAll("'", "''")}' }); $at.Count${close ? '; $at | ForEach-Object { $_.Quit() }' : ''}`,
+).split(/\r?\n/)[0]);
+
 const api = await startStandInApi();
 const reachedApi = ({ bytes }) => api.received.some(({ type, source }) => type === 'image' && source.data === bytes.toString('base64'));
 let signInPane;
@@ -140,6 +151,18 @@ await trial(async () => {
   await step('a message sent at once with both files, without a project, is kept until the tools are there', async () => {
     followConversation(JSON.parse(await request('POST', '/api/conversations', { message: 'first message', draftId, attachments: [picture.path, note.path] })));
     return `${name} ${await waitsFor(/^(Installing Claude Code|Setting up Overdeck)/, 20_000)}`;
+  });
+
+  await step('its folder is below Overdeck and holds both files, and there is no Projects', async () => {
+    const { cwd } = await row();
+    if (cwd !== thing) throw new Error(`it starts in ${cwd}`);
+    noProjects();
+    if (!picture.bytes.equals(readFileSync(join(thing, 'Pictures', 'Picture 1.png')))) throw new Error('the picture in the folder has other bytes');
+    // The name that the upload gave the file, without the id in front.
+    const own = basename(note.path).replace(/^[0-9a-f-]{36}-/, '');
+    const files = readdirSync(join(thing, 'Files'));
+    if (files.join() !== own || !note.bytes.equals(readFileSync(join(thing, 'Files', own)))) throw new Error(`Files holds ${files.join(', ')}`);
+    return `${cwd}: Pictures\\Picture 1.png, Files\\${own}`;
   });
 
   await step('the app gets Node.js, Git and Herdr by itself, and names them with their size', toolsArrive);
@@ -279,6 +302,18 @@ await trial(async () => {
   });
 
   await step('no tool opened a window', async () => noToolWindow());
+
+  await step('"Show the files" lists the folder, and opens it in Explorer', async () => {
+    noProjects();
+    const list = JSON.parse(await request('GET', conversation('files')));
+    if (list.state !== 'there' || list.place.join('\\') !== 'Overdeck\\first message' || !list.opens) throw new Error(JSON.stringify(list));
+    if (explorerAtThing() !== 0) throw new Error('a window of Explorer shows the folder before the request');
+    await request('POST', conversation('files/open'));
+    // The user of the runner has the desktop. Another user, started beside it, may get no window of Explorer.
+    const seen = await until('a window of Explorer at the folder', 60_000, () => explorerAtThing({ close: true }))
+      .catch((error) => { if (userInfo().username === 'runneradmin') throw error; return 0; });
+    return seen ? `${seen} window of Explorer at ${thing}, closed again` : `no window of Explorer for ${userInfo().username}, who has no desktop; the request was taken`;
+  });
 
   await step('its pane runs the Git Bash that the app got', async () => {
     const running = powershell('(Get-Process bash).Path | Sort-Object -Unique').split(/\r?\n/).filter(Boolean);

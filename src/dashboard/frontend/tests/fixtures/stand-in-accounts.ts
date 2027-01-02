@@ -12,6 +12,8 @@
  *
  * Without a screen Claude Code and agy read a code (PAN-8447). They show it as a terminal does, and know the right one
  * only by its SHA-256: a test searches these folders for a code that somebody kept.
+ *
+ * The file manager is a stand-in too (PAN-8318): it writes down what it was asked to open and opens nothing.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -267,6 +269,8 @@ export interface StandInAccounts {
   messages: (program: StandIn) => string[];
   /** How often a program was started to work, and not only asked something. */
   starts: (program: StandIn) => number;
+  /** What the file manager was asked to open, in order. */
+  opened: () => string[];
 }
 
 /** The dashboard looks up the host of a provider to learn whether there is a network. Here a file decides. */
@@ -335,6 +339,9 @@ rm '${word}'
 [ "$how" = works ] || { echo 'npm error code E500'; echo 'npm error the stand-in says no'; exit 1; }
 ${leaveOut ? `mv '${join(folder(leaveOut), leaveOut)}' '${join(bin, leaveOut)}'` : ''}
 `, { mode: 0o755 });
+  // Before the real one on PATH, so no window opens on the screen of this computer.
+  const openedLog = join(root, 'opened.log');
+  writeFileSync(join(bin, process.platform === 'darwin' ? 'open' : 'xdg-open'), `#!/bin/sh\nprintf '%s\\n' "$1" >> '${openedLog}'\n`, { mode: 0o755 });
   const offlineFile = join(root, 'offline');
   const network = join(root, 'network.cjs');
   writeFileSync(network, networkSource(offlineFile));
@@ -347,7 +354,7 @@ ${leaveOut ? `mv '${join(folder(leaveOut), leaveOut)}' '${join(bin, leaveOut)}'`
       // CI has no screen. This one does not exist, and nothing here looks for it.
       DISPLAY: screen ? ':8317' : '',
       WAYLAND_DISPLAY: '',
-      NODE_OPTIONS: `--require=${network}`,
+      NODE_OPTIONS: `--require="${network}"`,
     },
     endInstall: (how) => writeFileSync(word, how),
     signIn: (program) => writeFileSync(marker(program), markerText(program)),
@@ -362,5 +369,12 @@ ${leaveOut ? `mv '${join(folder(leaveOut), leaveOut)}' '${join(bin, leaveOut)}'`
     setOffline: (offline) => (offline ? writeFileSync(offlineFile, '') : rmSync(offlineFile, { force: true })),
     messages: (program) => lines(program, 'messages'),
     starts: (program) => lines(program, 'starts').length,
+    opened: () => {
+      try {
+        return readFileSync(openedLog, 'utf8').split('\n').filter(Boolean);
+      } catch {
+        return [];
+      }
+    },
   };
 }
