@@ -756,13 +756,17 @@ describe.skipIf(isBun)('time of turn-started (PAN-8540)', () => {
     const fake = createFakePty();
     const enterTimes: string[] = [];
     const write = fake.child.write.bind(fake.child);
+    const pasted = Promise.withResolvers<void>();
     fake.child.write = (data) => {
       if (data === '\r') enterTimes.push(new Date().toISOString());
       write(data);
+      pasted.resolve();
     };
     const posts: Array<{ event: string; at: string }> = [];
+    const posted = Promise.withResolvers<void>();
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
       posts.push(JSON.parse(String(init.body)) as { event: string; at: string });
+      posted.resolve();
       return { ok: true };
     }));
     const server = createPtySupervisorServer(agentId, fake.child, { readPayloadPresence });
@@ -774,11 +778,12 @@ describe.skipIf(isBun)('time of turn-started (PAN-8540)', () => {
     vi.setSystemTime(new Date('2027-01-02T10:00:00.000Z'));
     try {
       const responded = postToUnixSocket(socketPath, token, { content: 'make a game', echo: false, ...extra });
-      await vi.waitFor(() => expect(fake.writes).toEqual(['make a game']), { interval: 1 });
+      await pasted.promise;
+      expect(fake.writes).toEqual(['make a game']);
       fake.emit('make a game');
       await vi.advanceTimersByTimeAsync(advanceMs);
       const result = await responded;
-      if (result.status === 200) await vi.waitFor(() => expect(posts).toHaveLength(1), { interval: 1 });
+      if (result.status === 200) await posted.promise;
       return { status: result.status, writes: fake.writes, enterTimes, posts };
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -786,7 +791,7 @@ describe.skipIf(isBun)('time of turn-started (PAN-8540)', () => {
   }
 
   const slowlyAbsent = () => new Promise<'absent'>((resolve) => {
-    setTimeout(() => resolve('absent'), CONFIRMATION_MS);
+    setTimeout(() => resolve('absent'), CONFIRMATION_MS); // wall-clock-ok: fake timers
   });
 
   it.each([
