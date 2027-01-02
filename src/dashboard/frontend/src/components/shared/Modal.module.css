@@ -135,14 +135,15 @@
   background: color-mix(in srgb, var(--surface-overlay-field, var(--background)) 60%, var(--surface-overlay, var(--popover)));
 }
 @media (max-width: 600px) {
+  /* --toast-room: what PageToaster's toasts need at the top. A tall sheet ends below them (PAN-8531). */
   .scrim {
     align-items: flex-end;
-    padding: 12px 0 0;
+    padding: max(12px, var(--toast-room, 0px)) 0 0;
   }
   /* The phone bottom sheet is full width whatever the size class says. */
   .panel {
     max-width: none;
-    max-height: calc(100vh - 12px);
+    max-height: calc(100vh - max(12px, var(--toast-room, 0px)));
     border-radius: var(--radius) var(--radius) 0 0;
     border-bottom: 0;
   }

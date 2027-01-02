@@ -1,11 +1,11 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Toaster } from 'sonner';
 import { initTelemetry } from './lib/telemetry';
 import { installPollPause } from './lib/pollPause';
 import { installRequestFailureObserver } from './lib/requestFailures';
 import { DialogProvider } from './components/DialogProvider';
+import { PageToaster } from './components/shared/PageToaster';
 import App from './App';
 import { installRecovery, RootErrorBoundary } from './recovery';
 import { installAnnouncer } from './lib/announcer';
@@ -45,7 +45,6 @@ import { OutsideFileHost } from './components/explorer/outside/OutsideFileHost';
 import { DisplayCurrencyBootstrap } from './components/DisplayCurrencyBootstrap';
 import { startBootRequests } from './lib/bootRequests';
 import { beginFirstAnswers } from './lib/needsYouPush';
-import { isPhonePage } from './lib/phonePage';
 import { normalizeCurrentRoute, phoneIssueAddress } from './App/routes';
 import { installSettingsPathToasts } from './components/settings-path/settingsPathToasts';
 import { discardUnclaimedEarlySearch } from './lib/earlySearch';
@@ -122,9 +121,6 @@ if (!memberPage && !phoneAddress) {
   beginFirstAnswers();
 }
 
-// On the phone, toasts stand at the top, below the notch, so they do not cover the composer (PAN-7869).
-const PHONE_TOAST_OFFSET = isPhonePage() ? { top: 'calc(env(safe-area-inset-top) + 16px)' } : undefined;
-
 if (!phoneAddress) ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <RootErrorBoundary>
@@ -161,8 +157,7 @@ if (!phoneAddress) ReactDOM.createRoot(document.getElementById('root')!).render(
           <XBriefFileHost />
           <OutsideFileHost />
           <FileOverlayHost />
-          {/* The only one: App renders the popout windows, the phone page and the dashboard. */}
-          <Toaster position={isPhonePage() ? 'top-center' : undefined} mobileOffset={PHONE_TOAST_OFFSET} />
+          <PageToaster />
         </DialogProvider>
         )}
       </QueryClientProvider>

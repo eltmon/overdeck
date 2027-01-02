@@ -1,4 +1,3 @@
-// playwright-ci: exclude needs the built dashboard (`npm run build`), as the other isolated-dashboard specs do
 /**
  * PAN-8207: capability tags on the real Agents page of an isolated dashboard, at desktop and phone width.
  * The registry is a real file from a server on this computer. Only the empty and the offline state are stubbed.
@@ -41,7 +40,7 @@ const row = (page: Page, name: string) => area(page).locator('[data-component="t
 const toggle = (page: Page, name: string) => row(page, name).getByRole('button', { name: new RegExp(`^${name} Role on`) });
 const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
-for (const [name, size, role] of [['desktop', { width: 1280, height: 800 }, 'work'], ['phone', { width: 390, height: 844 }, 'plan']] as const) {
+for (const [name, size, role] of [['desktop', { width: 1280, height: 800 }, 'work'], ['phone', { width: 375, height: 667 }, 'plan']] as const) {
   test(`the keyboard edits tags, and a stale editor sees what changed (${name})`, async ({ page, context }, info) => {
     await page.setViewportSize(size);
     await open(page);
@@ -129,3 +128,42 @@ for (const [name, size, role] of [['desktop', { width: 1280, height: 800 }, 'wor
     await expect(row(page, 'worker')).toBeVisible();
   });
 }
+
+// PAN-8531: on a narrow screen the dialog is a sheet at the bottom, where a toast stood over its buttons.
+test('a message stays clear of an open dialog (375 px)', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  agents = [{ name: 'worker', capabilities: ['Mobile QA'] }];
+  await open(page);
+  await area(page).getByLabel('Address of the file').fill(`http://127.0.0.1:${(registry.address() as AddressInfo).port}/agents.json`);
+  await area(page).getByRole('button', { name: 'Show what it would change' }).click();
+  await area(page).getByRole('group', { name: 'Preview' }).getByRole('button', { name: 'Approve and import' }).click();
+  const toast = page.locator('[data-sonner-toast]:not([data-removed="true"])').first();
+  // The pointer on the toast holds its timer.
+  await toast.hover();
+  await area(page).getByRole('button', { name: 'Stop using it' }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toBeVisible();
+
+  /** The names of the dialog's buttons that the toast lies over or that leave the window. */
+  const covered = () => page.evaluate(() => {
+    const note = document.querySelector('[data-sonner-toast]:not([data-removed="true"])')?.getBoundingClientRect();
+    const buttons = [...document.querySelectorAll('[data-component="modal"] button')];
+    if (!note || !buttons.length) return ['nothing to compare'];
+    return buttons.filter((button) => {
+      const box = button.getBoundingClientRect();
+      const under = box.left < note.right && box.right > note.left && box.top < note.bottom && box.bottom > note.top;
+      return under || box.top < 0 || box.bottom > window.innerHeight;
+    }).map((button) => button.getAttribute('aria-label') ?? button.textContent);
+  });
+  await expect(toast).toHaveAttribute('data-y-position', 'top');
+  await expect.poll(covered).toEqual([]);
+
+  // Too short for the sheet to fit under the toast: the sheet gets shorter.
+  await page.setViewportSize({ width: 375, height: 220 });
+  await expect(toast).toBeVisible();
+  await expect.poll(covered).toEqual([]);
+
+  // The tests of this file share one dashboard.
+  await dialog.getByRole('button', { name: 'Stop and remove its tags' }).click();
+  await expect(row(page, 'worker')).not.toContainText('mobile-qa');
+});
