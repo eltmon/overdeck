@@ -318,6 +318,22 @@ function admit(id: string | null, workerId: string): boolean {
     delegationDatabase().prepare('SELECT outcome FROM delegation_log WHERE id = ?').get<{ outcome: string | null }>(id)?.outcome !== 'canceled');
 }
 
+/**
+ * The machine of somebody else keeps the request until its owner decides, and sends nothing later (D-10 of PAN-7886).
+ * So the row gets no end time, and no worker that somebody here could look at or stop. Call it after `admit`.
+ */
+function awaitsOwner(id: string | null, sentence: string): void {
+  if (id === null) return;
+  quietly('record a wait for an owner', undefined, () => {
+    const safe = oneLine(sentence, REASON_MAX);
+    delegationDatabase().prepare(`
+      UPDATE delegation_log SET state = 'ended', outcome = 'waits-for-owner', reason = ?, worker_id = NULL, started_at = NULL,
+        decisions = ${ADD_DECISION}, revision = revision + 1
+      WHERE id = ? AND state = 'running'
+    `).run(safe, decision(Date.now(), 'waiting', 'waits-for-approval', safe), id);
+  });
+}
+
 /** The account and the owner of a change at a vendor (PAN-8213), again after the account got another owner. */
 function write(id: string | null, change: DelegationWrite): void {
   if (id === null) return;
@@ -534,7 +550,7 @@ function receivedOverA2a(): string[] {
     .all<{ worker_id: string }>().map(({ worker_id: id }) => id);
 }
 
-export const ledgerLog = { open, place, waits, governed, admit, write, step, launched, refuse, reported, ended, cancel, cancelUnstarted, get, list, pages, textOf, settle, receivedOverA2a };
+export const ledgerLog = { open, place, waits, governed, admit, awaitsOwner, write, step, launched, refuse, reported, ended, cancel, cancelUnstarted, get, list, pages, textOf, settle, receivedOverA2a };
 export type LedgerLog = typeof ledgerLog;
 
 /** Somebody canceled the delegation before it started. */

@@ -6,6 +6,9 @@
  */
 import { WebSocket } from 'ws';
 
+/** The terminal is refused and the reason says why: the page shows it and stops (PAN-8546). */
+export const TERMINAL_REFUSED_CLOSE_CODE = 4403;
+
 /** Herdr did not answer: the client keeps retrying and names the backend (PAN-7053). */
 export const BACKEND_DOWN_CLOSE_CODE = 4504;
 

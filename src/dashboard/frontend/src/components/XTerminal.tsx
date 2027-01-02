@@ -156,6 +156,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
   // PAN-6014: a live terminal takes focus as soon as a Needs-you row asks for it.
   useEffect(() => onTerminalFocusRequest(() => focusKeyRef.current, () => readyForLiveData.current, () => terminalInstance.current?.focus()), []);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connected');
+  const [refusal, setRefusal] = useState('');
   // PAN-6445: skip the state set when the status is unchanged (live data sets 'connected' per frame).
   const connectionStatusRef = useRef<ConnectionStatus>('connected');
   const setStatusIfChanged = (next: ConnectionStatus) => {
@@ -750,7 +751,9 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
       if (next === 'stop') {
         if (status === 'ended') term!.writeln(`\r\n\x1b[33m● Session \x1b[1m${sessionName}\x1b[0m\x1b[33m has ended.\x1b[0m`);
         setStatusIfChanged(status);
-        onDisconnectRef.current?.();
+        // PAN-8546: a refused terminal stays with its reason; a host told of a disconnect would close or replace it.
+        if (status === 'refused') setRefusal(event.reason);
+        else onDisconnectRef.current?.();
         return;
       }
 
@@ -994,7 +997,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
         {TERMINAL_EXIT_HINT}
       </div>
 
-      <XTerminalStatusBanner status={connectionStatus} onReconnect={handleReconnect} wayOut={wayOut} />
+      <XTerminalStatusBanner status={connectionStatus} refusal={refusal} onReconnect={handleReconnect} wayOut={wayOut} />
 
       {/* Context menu */}
       {contextMenu.visible && (

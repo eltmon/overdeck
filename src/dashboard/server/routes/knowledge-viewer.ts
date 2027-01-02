@@ -596,8 +596,8 @@ function writeJsonError(response: http.ServerResponse, status: number, message: 
 }
 
 function rejectUpgrade(socket: Socket, status: number, message: string): void {
-  socket.write(`HTTP/1.1 ${status} ${message}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
-  socket.destroy();
+  // end(), not write() + destroy(): over a secure channel destroy() drops the queued response (PAN-8546).
+  socket.end(`HTTP/1.1 ${status} ${message}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`, () => socket.destroy());
 }
 
 function errorMessage(error: unknown): string {

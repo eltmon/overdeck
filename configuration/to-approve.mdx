@@ -180,7 +180,7 @@ A start that names another computer, an external agent, files or a wanted capabi
 
 - **A shared session:** a line under the prompt box of the guest for each prompt that waits and for the last one that ended, also after they connect again.
 - **A team member:** a list **Your messages** on `/team`, with what waits and the last five that ended.
-- **A machine or an app of somebody else:** the answer to its request, which says that the request waits for you. Overdeck tells it nothing later.
+- **A machine or an app of somebody else:** the answer to its request, which says that the request waits for you. Overdeck tells it nothing later. On a linked machine, `pan tell` prints that sentence and ends with exit code 1, because nothing was delivered yet. Work that it gave to a worker shows **Waits for the owner there** under [Delegations](/reference/agents-directory#delegations).
 
 In a chat or tracker, the writer reads "Your message waits for Ed's approval. No model has read it." When you approve, or a countdown ends, Overdeck posts nothing about that. What becomes of the line depends on the service:
 

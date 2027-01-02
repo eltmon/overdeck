@@ -104,6 +104,16 @@ it('names an outside caller of a published bot as one, and offers no worker to o
   expect(within(row).queryByRole('link', { name: /worker/i })).toBeNull();
 });
 
+it('says that a request waits for the owner there, and not that no worker started (PAN-8542)', async () => {
+  records = [record({ route: 'machine', target: { kind: 'machine', id: 'env-desk', label: 'desk' }, workerId: null, outcome: 'waits-for-owner', startedAt: null, endedAt: null, durationMs: null })];
+  show();
+  const row = await screen.findByRole('listitem');
+  expect(row).toHaveTextContent('Waits for the owner there');
+  fireEvent.click(within(row).getByRole('button', { expanded: false }));
+  expect(row).toHaveTextContent('desk does not say what became of it');
+  expect(row).not.toHaveTextContent('No worker started');
+});
+
 describe('the numbers', () => {
   it('shows another top pair for another time, and the same filter goes to the export', async () => {
     summary = (url) => ({

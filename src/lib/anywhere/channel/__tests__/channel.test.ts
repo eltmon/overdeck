@@ -28,6 +28,7 @@ import {
   xxInitiator,
 } from '@overdeck/anywhere-channel';
 import { nodeCrypto } from '@overdeck/anywhere-channel/node';
+import { rejectUpgrade } from '../../../../dashboard/server/ws-auth.js';
 import type { MachineKeyPair } from '../../machine-key.js';
 import { acceptChannel, type AcceptChannelOptions } from '../accept.js';
 import { type ChannelSocket, createChannelSocket, isChannelSocket } from '../channel-socket.js';
@@ -158,6 +159,64 @@ describe('secure channel (PAN-4645 WI-2)', () => {
     expect(responder.accepted[0]!.channel).toEqual({ mode: 'link', remoteKeyHex: hex(initiator), pairingId: null });
     expect(channel.bytesOut).toBeGreaterThan(0);
     expect(channel.bytesIn).toBeGreaterThan(0);
+  });
+
+  it('delivers a refused upgrade with its status and reason (PAN-8546)', async () => {
+    const initiator = freshKey();
+    const responderKey = freshKey();
+    const responder = await startResponder({
+      localKey: responderKey,
+      isPinnedPeer: () => true,
+      takePairing: neverPairing,
+      onPairingFailure: () => undefined,
+    });
+    responder.http.on('upgrade', (_request, socket) => rejectUpgrade(socket as Socket, 403, 'Forbidden: not yours'));
+
+    const channel = await openChannel(responder.url, { mode: 'link', localKey: initiator, remoteKeyHex: hex(responderKey) });
+    cleanups.push(() => channel.destroy());
+    const answer = new Promise<string>((resolve) => {
+      let text = '';
+      channel.on('data', (chunk: Buffer) => { text += chunk.toString(); });
+      channel.on('close', () => resolve(text));
+    });
+    channel.write('GET /ws/terminal HTTP/1.1\r\nHost: link.invalid\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+
+    expect(await answer).toBe('HTTP/1.1 403 Forbidden: not yours\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+  });
+
+  it('finishes only once its transport has sent the written bytes, so a destroy then loses nothing (PAN-8546)', async () => {
+    const initiator = freshKey();
+    const responderKey = freshKey();
+    let transport!: Socket;
+    let sentAtFinish = false;
+    const server = createNetServer((raw: Socket) => {
+      transport = raw;
+      void acceptChannel(raw, {
+        localKey: responderKey,
+        isPinnedPeer: () => true,
+        takePairing: neverPairing,
+        onPairingFailure: () => undefined,
+      }).then((owner) => {
+        owner.end('the last words', () => {
+          sentAtFinish = transport.writableFinished;
+          owner.destroy();
+        });
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+    const url = `tcp://127.0.0.1:${(server.address() as { port: number }).port}` as const;
+    const channel = await openChannel(url, { mode: 'link', localKey: initiator, remoteKeyHex: hex(responderKey) });
+    cleanups.push(() => channel.destroy());
+    let received = '';
+    await new Promise<void>((resolve) => {
+      channel.on('data', (chunk: Buffer) => { received += chunk.toString(); });
+      channel.on('close', () => resolve());
+    });
+
+    expect(received).toBe('the last words');
+    expect(sentAtFinish).toBe(true);
   });
 
   it('rejects with identity-refused when the responder holds a different key, and no request reaches HTTP', async () => {

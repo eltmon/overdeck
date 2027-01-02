@@ -12,6 +12,10 @@
  * both. A failed upgrade answers with the cause's status: 401/403 local
  * auth, 503 link unavailable, or the owner's own non-101 status.
  *
+ * PAN-8546: a browser cannot read the status of a failed handshake, so when
+ * the owner refuses `/terminal` with 403 the browser's handshake is completed
+ * and closed with 4403 and the owner's reason; the terminal shows it and stops.
+ *
  * PAN-4887: a paired phone reaches its own paired machine only through its
  * channel, so `/rpc` admits it there with `WS_LINKED_RPC_PHONE_SCOPE`, and
  * writes its scopes (minus `admin`) as the owner's `x-overdeck-link-ceiling`.
@@ -26,15 +30,19 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 
+import { WebSocketServer } from 'ws';
+
 import type { AccessTokenScope } from '../../lib/access-tokens.js';
 import { LINK_ACTOR_HEADER, LINK_CEILING_HEADER } from '../../lib/anywhere/link-actor.js';
 import { LinkUnavailableError, openLinkSocket } from '../../lib/anywhere/link-client.js';
 import { getLink, type MachineLink } from '../../lib/anywhere/link-store.js';
+import { guardSocket } from '../../lib/connection-guard.js';
 import type { ChannelMarker } from './channel-peer.js';
 import { WS_LINKED_RPC_PHONE_SCOPE } from './route-scopes.js';
 import { credentialScopes } from './routes/dashboard-auth.js';
 import { onUpgrade, requestPathname } from './upgrade-dispatcher.js';
 import { authorizeDashboardUpgrade, channelOfIncoming, rejectUpgrade, type UpgradeAuthResult } from './ws-auth.js';
+import { closeTerminal, TERMINAL_REFUSED_CLOSE_CODE } from './ws-terminal-close.js';
 
 const LINKED_PATH = /^\/ws\/linked\/([^/]+)\/(rpc|terminal)$/;
 /** Longest wait for the owner's upgrade answer. */
@@ -115,6 +123,20 @@ function readResponseHead(owner: Duplex, timeoutMs: number): Promise<{ status: n
   });
 }
 
+const refusedTerminals = new WebSocketServer({ noServer: true });
+
+/** Give the browser the owner's refusal as a close it can read. The browser has passed the local check. */
+function closeRefusedTerminal(request: IncomingMessage, socket: Socket, head: Buffer, reason: string): void {
+  refusedTerminals.handleUpgrade(request, socket, head, (ws) => {
+    guardSocket(ws);
+    const session = new URL(request.url ?? '', 'http://localhost').searchParams.get('session') ?? '(no session)';
+    // A close reason holds at most 123 bytes.
+    let fitted = reason;
+    while (Buffer.byteLength(fitted) > 123) fitted = fitted.slice(0, -1);
+    closeTerminal(ws, session, TERMINAL_REFUSED_CLOSE_CODE, fitted);
+  });
+}
+
 /** Pipe two sockets both ways; either ending or failing closes both. */
 function joinSockets(client: Duplex, owner: Duplex): void {
   const closeBoth = () => {
@@ -175,6 +197,7 @@ async function relayUpgrade(
   }
   if (answer.status !== 101) {
     owner.destroy();
+    if (kind === 'terminal' && answer.status === 403) return closeRefusedTerminal(request, socket, head, answer.reason);
     return rejectUpgrade(socket, answer.status, answer.reason);
   }
   socket.write(answer.head);

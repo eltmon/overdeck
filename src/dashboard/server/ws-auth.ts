@@ -165,6 +165,6 @@ export function trackDeviceSocket(credential: DashboardCredential, ws: ClosableS
 }
 
 export function rejectUpgrade(socket: Socket, status: number, message: string): void {
-  socket.write(`HTTP/1.1 ${status} ${message}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
-  socket.destroy();
+  // Destroy only once the answer has left: over a secure channel an earlier destroy() drops it (PAN-8546).
+  socket.end(`HTTP/1.1 ${status} ${message}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`, () => socket.destroy());
 }

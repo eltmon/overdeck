@@ -53,6 +53,14 @@ export async function tellRemote(target: string, message: string, options: TellO
     console.error(chalk.red(`Message NOT delivered to ${parsed.name} on ${parsed.target}: ${await errorText(response)}`));
     return 1;
   }
+  // PAN-8542: a machine of somebody else answers 202 while the message waits for its owner. Nothing was delivered.
+  const answer = await response.json().catch(() => null) as { waiting?: unknown; message?: unknown } | null;
+  if (answer?.waiting === true) {
+    const sentence = typeof answer.message === 'string' ? answer.message : 'It waits for the owner of that machine.';
+    console.error(chalk.yellow(`${parsed.name} on ${parsed.target}: ${sentence}`));
+    console.error(chalk.dim('  Do not send it again: each send waits there as a message of its own.'));
+    return 1;
+  }
   console.log(chalk.green(`Delivered to ${parsed.name} on ${parsed.target}`));
   return 0;
 }
