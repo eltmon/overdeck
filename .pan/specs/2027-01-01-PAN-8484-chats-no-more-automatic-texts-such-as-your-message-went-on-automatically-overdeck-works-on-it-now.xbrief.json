@@ -4,17 +4,17 @@
     "created": "2027-01-01T23:56:33Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8484: Chats: no more automatic texts such as \"Your message went on automatically. Overdeck works on it now.\"",
-    "updated": "2027-01-01T23:56:56.999Z"
+    "updated": "2027-01-01T23:57:25.241Z"
   },
   "plan": {
     "id": "pan-8484",
     "title": "Chats: no more automatic texts such as \"Your message went on automatically. Overdeck works on it now.\"",
-    "status": "proposed",
+    "status": "running",
     "uid": "e30e3f5d-2881-4667-8e74-7d936da5a3ef",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-01T23:56:33Z",
-    "updated": "2027-01-01T23:56:56.999Z",
+    "updated": "2027-01-01T23:57:25.241Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8484",
@@ -860,5 +860,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
