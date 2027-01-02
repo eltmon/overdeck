@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8523",
   "created": "2027-01-02T06:34:22.125Z",
-  "updated": "2027-01-02T06:37:04.108Z",
+  "updated": "2027-01-02T06:37:05.104Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "patrol-siblings.ac4": {
       "status": "completed",
       "doneAt": "2027-01-02T06:37:04.108Z"
+    },
+    "boot-and-crash": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8523",
+      "claimedAt": "2027-01-02T06:37:05.104Z"
     }
   }
 }
