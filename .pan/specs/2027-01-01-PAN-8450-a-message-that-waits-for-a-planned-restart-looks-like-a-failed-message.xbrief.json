@@ -1,0 +1,328 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:47:43Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8450: A message that waits for a planned restart looks like a failed message",
+    "updated": "2027-01-01T21:53:29.313Z"
+  },
+  "plan": {
+    "id": "pan-8450",
+    "title": "A message that waits for a planned restart looks like a failed message",
+    "status": "running",
+    "uid": "e5caec19-c70a-4461-a4c0-af4a6c5fe5bf",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2027-01-01T21:47:43Z",
+    "updated": "2027-01-01T21:53:29.313Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8450",
+        "label": "PAN-8450",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "conversation",
+      "degraded-mode"
+    ],
+    "narratives": {
+      "Problem": "A message written during a planned restart or an outage waits in the red look of a failed message, with the buttons Cancel, Copy and Discard, and moves to another place when it is sent.",
+      "Proposal": "Show a waiting message as an ordinary row of the conversation with a neutral line and one Cancel button, under the same row id that the sent message gets.",
+      "NonGoals": "- No change to when or in which order held messages are sent, or to what a page reload keeps\n- No change to the amber or red line under the message box or to the sign in the top bar\n- No new look or words for a message that waits for a permission answer, a usage limit or the start of its conversation\n- No change to messages that failed, were not delivered, or whose delivery is not confirmed\n- No waiting of /pan commands, and no change to sends from Home or from the phone's start screen\n- No sent message in the issue's message box: after sending it is in the Conversation tab, as today"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The waiting message becomes a timeline row instead of a recolored entry of the strip under the timeline.",
+        "rationale": "PRD D-1 to D-3: only a row with the id of the sent bubble keeps its place."
+      },
+      {
+        "summary": "The issue names words for two connection states; the others get the connection sentence, and a live connection shows Sending….",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "A waiting message loses Resend as well as Copy and Discard.",
+        "rationale": "PRD D-6: the issue asks for one button, and every waiting message is sent when the connection is live."
+      },
+      {
+        "summary": "A cancelled message also loses its red look.",
+        "rationale": "PRD D-8: the issue keeps red for messages that really failed."
+      },
+      {
+        "summary": "The waiting bubble has full opacity and no dashed edge.",
+        "rationale": "PRD D-4: the issue asks for the normal bubble."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "waiting-looks-sent",
+          "expected": "A waiting message shows in the normal bubble with a small neutral line, without red",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A message that waits looks like an ordinary sent message that is still on its way: the normal bubble, a small neutral line, no red."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-row",
+            "criterion": "waiting-row.ac1"
+          }
+        },
+        {
+          "id": "words-restarting",
+          "expected": "During a planned restart the line says \"Goes out when Overdeck is back, in a few seconds\"",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "during a planned restart \"Goes out when Overdeck is back, in a few seconds\""
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-row",
+            "criterion": "waiting-row.ac1"
+          }
+        },
+        {
+          "id": "words-unreachable",
+          "expected": "When the server cannot be reached the line says \"Goes out when the connection is back\"",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "when the server cannot be reached \"Goes out when the connection is back\""
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-row",
+            "criterion": "waiting-row.ac1"
+          }
+        },
+        {
+          "id": "only-cancel",
+          "expected": "A waiting message has one button, Cancel",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One button, **Cancel**."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-row",
+            "criterion": "waiting-row.ac2"
+          }
+        },
+        {
+          "id": "same-place-when-sent",
+          "expected": "A sent message stays where it waited",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When it has been sent, it takes its normal place without a jump."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "waiting-row",
+            "criterion": "waiting-row.ac3"
+          }
+        },
+        {
+          "id": "failed-stays-red",
+          "expected": "A failed message stays red and keeps Copy and Discard",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Discard and Copy stay for messages that failed."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "outside-timeline",
+            "criterion": "outside-timeline.ac3"
+          }
+        },
+        {
+          "id": "cancelled-not-red",
+          "expected": "A waiting message that the user cancels does not turn red",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Red stays for messages that really failed."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "outside-timeline",
+            "criterion": "outside-timeline.ac2",
+            "added": true
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-8450-a-message-that-waits-for-a-planned-restart-looks-like-a-failed-message.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "waiting-row",
+        "title": "The waiting message is a row of the conversation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:47:43Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8450",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/heldMessages.ts",
+            "src/dashboard/frontend/src/lib/composerStore.ts",
+            "src/dashboard/frontend/src/lib/__tests__/composerCancel.test.ts",
+            "src/dashboard/frontend/src/components/chat/chat-types.ts",
+            "src/dashboard/frontend/src/components/chat/MessagesTimeline.logic.ts",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MessagesTimeline.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MessagesTimeline.logic.test.ts",
+            "src/dashboard/frontend/tests/pan-8411-planned-restart.spec.ts",
+            "src/dashboard/frontend/tests/pan-4279-degraded-mode.spec.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "configuration/linked-machines.mdx",
+            "docs/screenshots/pan-8450/*.png",
+            "changelog.d/pan-8450.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/MessagesTimeline.test.tsx src/components/chat/__tests__/MessagesTimeline.logic.test.ts src/components/chat/__tests__/composerHeldMessages.test.tsx src/lib/__tests__/composerCancel.test.ts src/components/chat/messagesTimeline/messageRows.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-8411-planned-restart.spec.ts tests/pan-4279-degraded-mode.spec.ts",
+            "npm run lint:manual-memo",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The five named Vitest files pass",
+            "Both Playwright specs pass, with the waiting message at 1440 and at 390 px",
+            "lint:manual-memo and lint:docs exit 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8450.md: draw held messages as timeline rows under the id of the sent bubble, and take the \"before\" pictures before the first component change."
+        },
+        "items": [
+          {
+            "id": "waiting-row.ac1",
+            "title": "Given a prompt written while the server is away, when the conversation shows it, then it renders in the normal user bubble, without a red class, with the line \"Goes out when Overdeck is back, in a few seconds\" during a planned restart and \"Goes out when the connection is back\" while the server is unreachable, at 1440 and at 390 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-row.ac2",
+            "title": "Given a waiting message, when its row renders, then Cancel is its only button; clicking it returns the text to an empty message box, or leaves the message as Cancelled when the box has text, and the reconnect sends nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-row.ac3",
+            "title": "Given a waiting message, when the server is back and the message goes out exactly once, then the conversation preserves the row id and the bubble's top and right edge within 1 px, at 1440 and at 390 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-row.ac4",
+            "title": "Given two waiting messages and a live connection, when the first one goes out, then the conversation renders both in the order they were written, and the second one shows \"Sending…\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-row.ac5",
+            "title": "The pull request renders pictures before and after for the restart and for the unreachable server at 1440 and at 390 px, docs/DASHBOARD-ARCHITECTURE.md names the new place, words and single button of a held message, configuration/linked-machines.mdx names the new words, and changelog.d/pan-8450.md returns no error from npm run lint:docs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "outside-timeline",
+        "title": "The same look in the issue's message box, and no red for a cancelled message",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:47:43Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8450",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-view/IssueMessageDock.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueMessageDock.test.tsx",
+            "src/dashboard/frontend/src/components/chat/FailedMessages.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MessagesTimeline.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-view/IssueMessageDock.test.tsx src/components/chat/__tests__/MessagesTimeline.test.tsx",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "IssueMessageDock.test.tsx and MessagesTimeline.test.tsx pass",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8450.md: draw the same row above the issue's message box, and leave only failed messages red."
+        },
+        "items": [
+          {
+            "id": "outside-timeline.ac1",
+            "title": "Given a message written in an issue's message box while Overdeck restarts, when it waits, then the box renders it in the normal bubble with \"Goes out when Overdeck is back, in a few seconds\" and Cancel as its only button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-timeline.ac2",
+            "title": "Given a message that the user cancelled while the message box had text, when it renders as Cancelled, then its bubble and label have no red class and it still offers Resend, Copy and Discard",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-timeline.ac3",
+            "title": "Given a message that failed, was not delivered or is not confirmed, when it renders, then it keeps the red bubble and label, and Copy and Discard",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "waiting-row",
+        "to": "outside-timeline",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

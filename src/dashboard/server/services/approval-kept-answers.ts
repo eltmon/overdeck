@@ -50,8 +50,8 @@ export interface KeptAnswersPort {
   sendAndReport(id: string): void;
   /** The same for a caller that reads why nothing arrived; null: it was sent. */
   send(id: string): Promise<string | null>;
-  /** Tells the thread that the answer waits: for a look the owner asked for, or because it has files. */
-  tellWaits(entry: Pick<ForeignMessageRecord, 'id' | 'door' | 'payload'>, ownerName: string | null, why: 'first' | 'files'): void;
+  /** Shows in the thread that the answer waits. */
+  tellWaits(entry: Pick<ForeignMessageRecord, 'id' | 'door' | 'payload'>, ownerName: string | null): void;
 }
 
 /** A message that a conversation prepared for its connected place. */
@@ -106,13 +106,13 @@ export function makeKeptAnswers(port: KeptAnswersPort) {
     });
     port.log(id, 'answer_waits');
     port.changed();
-    port.tellWaits({ id, door, payload }, context.ownerName, 'first');
+    port.tellWaits({ id, door, payload }, context.ownerName);
     return true;
   }
 
   /**
    * Keeps the answer of a turn in which something else spoke, because it may be private, or one with files: the
-   * owner sends it, or a countdown of theirs the one with files. `answer` names it, as in `holdAnswer`. Of a mixed one the caller tells the thread. False when it
+   * owner sends it, or a countdown of theirs the one with files. `answer` names it, as in `holdAnswer`. False when it
    * could never be posted.
    */
   function keepAnswer(from: AnswerSource, answer: string, text: string, { mixed, files, secret, conversation }: KeptAnswer): boolean {
@@ -146,9 +146,8 @@ export function makeKeptAnswers(port: KeptAnswersPort) {
     const kept = getForeignMessage(id);
     if (kept !== null) port.loadFiles(kept);
     port.changed();
-    if (mixed) return true;
     if (port.willCount(id)) oweForeignCountdownText(id);
-    else port.tellWaits({ id, door, payload }, context.ownerName, 'files');
+    else port.tellWaits({ id, door, payload }, context.ownerName);
     return true;
   }
 

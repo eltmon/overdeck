@@ -25,6 +25,7 @@ import { type ApprovalGate, approvalGate } from '../approval-gate.js';
 import { ChatFileTryLater, type ChatFiles, chatFiles } from '../chat-files.js';
 import { registerChatRooms } from '../chat-rooms.js';
 import { tellManagedBotRules } from '../chat-rule-events.js';
+import { chatStatusLines } from '../chat-status-line.js';
 import type { ManagedBotIncomingEvent } from './automation-event-port.js';
 import { type ManagedBotMessengers, MESSENGER_TEXT, messengerReceivers, type MessengerReceiving } from './messengers-adapter.js';
 import { isOnMessengerList, MESSENGER_STALE_MS, messengerDoor, type MessengerDoorDeps, MessengerError, type MessengerMessage, MessengerThreadStore } from './messengers-door.js';
@@ -40,6 +41,7 @@ const TRIES_MAX = 10;
 export interface TelegramMessengerDeps {
   readonly api: TelegramApi;
   readonly gate: Pick<ApprovalGate, 'admit' | 'register'>;
+  readonly status: MessengerDoorDeps['status'];
   readonly store: MessengerDoorDeps['store'];
   readonly files: Pick<ChatFiles, 'load' | 'read' | 'forget'>;
   readonly routes: MessengerDoorDeps['routes'];
@@ -49,7 +51,7 @@ export interface TelegramMessengerDeps {
 }
 
 const defaultDeps = (): TelegramMessengerDeps => ({
-  api: createTelegramApi(), gate: approvalGate, store: new MessengerThreadStore('telegram'), files: chatFiles, routes: currentManagedBotRoutes,
+  api: createTelegramApi(), gate: approvalGate, status: chatStatusLines, store: new MessengerThreadStore('telegram'), files: chatFiles, routes: currentManagedBotRoutes,
   noteEvent: tellManagedBotRules, now: Date.now, log: (line) => console.info(line),
 });
 
@@ -64,12 +66,13 @@ export function telegramManagedBotMessengers(given: Partial<TelegramMessengerDep
   }
 
   const door = messengerDoor({
-    provider: 'telegram', name: { source: 'telegram', label: 'Telegram', place: 'group' }, store: deps.store, files: deps.files, gate: deps.gate, routes: deps.routes, noteEvent: deps.noteEvent, now, log: deps.log,
+    provider: 'telegram', name: { source: 'telegram', label: 'Telegram', place: 'group' }, store: deps.store, files: deps.files, gate: deps.gate, status: deps.status, routes: deps.routes, noteEvent: deps.noteEvent, now, log: deps.log,
     mayWrite: async ({ installationId, person }) => isOnMessengerList({ provider: 'telegram', installationId }, person.id),
     api: {
       split: splitTelegramText, safe: safeTelegramText, isResting: api.isResting,
       send: (ref, to, part) => withToken(ref, (token) => api.sendMessage(token, to, part)),
       sendFile: (ref, to, file, signal) => withToken(ref, (token) => api.sendDocument(token, to, file, signal)),
+      remove: (ref, to, id) => withToken(ref, (token) => api.deleteMessage(token, to, id)),
       async loadFile(ref, { ref: id }) {
         try {
           return await withToken(ref, (token) => api.file(token, id!));

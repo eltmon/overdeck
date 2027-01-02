@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useTerminalPalette } from '../../../hooks/useTerminalPalette';
 import { useTheme } from '../../../hooks/useTheme';
+import { TerminalTextAddon } from '../../terminal/TerminalTextAddon';
 
 export type TerminalWatch = (listener: (payload: TerminalPayload) => void) => () => void;
 
@@ -53,6 +54,7 @@ export function SharedTerminalView({ watch }: { watch: TerminalWatch }) {
     // No key belongs to this terminal. disableStdin alone still cancels Tab, which traps the focus.
     term.attachCustomKeyEventHandler(() => false);
     term.open(host);
+    term.loadAddon(new TerminalTextAddon());
     termRef.current = term;
     const stop = watch((payload) => {
       switch (payload.kind) {
@@ -92,7 +94,8 @@ export function SharedTerminalView({ watch }: { watch: TerminalWatch }) {
       {notice ? (
         <p role="status" className="px-4 py-2 text-sm text-muted-foreground">{NOTICES[notice]}</p>
       ) : null}
-      <div data-testid="shared-terminal" className="min-h-0 flex-1 overflow-auto bg-background p-2">
+      {/* relative: the hidden text of the terminal scrolls in this box, not in the page (PAN-8432). */}
+      <div data-testid="shared-terminal" className="relative min-h-0 flex-1 overflow-auto bg-background p-2">
         <div ref={hostRef} className="inline-block" />
       </div>
     </div>

@@ -1,7 +1,7 @@
 /** PAN-8026 (WI-4) — the message box under every tab of an issue. */
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../chat/useConversationMessagesStream', () => ({
@@ -10,6 +10,7 @@ vi.mock('../chat/useConversationMessagesStream', () => ({
 }));
 
 import { resetComposerStore } from '../../lib/composerStore';
+import { useConnectionState } from '../../lib/connectionState';
 import { loadDraft } from '../../lib/composerDraft';
 import { resetFirstMessageDrafts } from '../../lib/firstMessageDraft';
 import type { SessionAgent } from '../../lib/agentConversation';
@@ -160,6 +161,26 @@ describe('the box of a live session', () => {
     enter();
     fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
     expect(screen.queryByText('The session is busy.')).not.toBeInTheDocument();
+  });
+
+  it('shows a message written during a restart in the normal bubble, with Cancel as its only button (PAN-8450)', async () => {
+    useConnectionState.setState({ serverReachable: false, streamLive: false, restarting: true });
+    try {
+      renderDock({ agents: [AGENT] });
+      write('held ping');
+      enter();
+      expect(await screen.findByText(/Goes out when Overdeck is back, in a few seconds/)).toBeInTheDocument();
+      const held = document.querySelector<HTMLElement>('[data-failed-messages]')!;
+      expect(held).toHaveTextContent('held ping');
+      expect(within(held).getAllByRole('button')).toHaveLength(1);
+      expect(held.querySelector('[class*="failedMessage"]')).toBeNull();
+      expect(messagePosts()).toHaveLength(0);
+      fireEvent.click(within(held).getByRole('button', { name: 'Cancel this message' }));
+      await waitFor(() => expect(document.querySelector('[data-failed-messages]')).toBeNull());
+      expect(field()).toHaveTextContent('held ping');
+    } finally {
+      useConnectionState.setState({ serverReachable: true, streamLive: false, restarting: false });
+    }
   });
 
   it('waits with a conversation that still starts instead of calling it ended', () => {

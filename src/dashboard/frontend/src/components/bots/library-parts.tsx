@@ -33,7 +33,7 @@ export function LibraryPage({ title, intro, back, notice = '', error, problem, c
   // Whoever comes from another page has lost the button they used.
   useEffect(() => headingRef.current?.focus(), []);
   return (
-    <main data-testid="bot-library" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
+    <div data-testid="bot-library" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
       <button type="button" className={BUTTON} onClick={back.go}>{back.label}</button>
       <h1 ref={headingRef} tabIndex={-1} className="mt-4 break-words text-xl font-medium text-foreground focus:outline-none">{title}</h1>
       {intro && <p className="mt-1 break-words text-sm text-muted-foreground">{intro}</p>}
@@ -48,7 +48,7 @@ export function LibraryPage({ title, intro, back, notice = '', error, problem, c
         )}
       </div>
       {children}
-    </main>
+    </div>
   );
 }
 

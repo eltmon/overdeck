@@ -38,7 +38,7 @@ import { getOverdeckHome } from '../../../lib/paths.js';
 import type { Passed } from './approval-gate.js';
 import { chatFileKey, type ChatFiles, type LeftChatFile } from './chat-files.js';
 import { REQUEST_MAX_CHARS } from './chat-request.js';
-import { firstWords, isTieLine, type QuotedWords, type TieLine } from './chat-tie-text.js';
+import { firstWords, isTieLine, isToldLine, type QuotedWords, type TieLine, type ToldLine } from './chat-tie-text.js';
 import type { IntegrationInstalls } from './integration-installs.js';
 
 export const CHAT_TIES_FILENAME = 'integrations/chat-ties.json';
@@ -125,7 +125,7 @@ export interface TiedMessage extends ChatFileFacts {
   /** When the delivery began. */
   readonly sentAt: number | null;
   /** The lines that its thread has heard. */
-  readonly told: readonly TieLine[];
+  readonly told: readonly ToldLine[];
   /** Deliveries that certainly did not arrive. */
   readonly attempts: number;
   readonly answer: string | null;
@@ -255,7 +255,7 @@ function messageOf(value: unknown): TiedMessage | null {
   // Nothing could be done with it: no conversation to read, or nothing to post.
   if ((state === 'sending' || state === 'sent') && (conversation === null || sentAt === null)) return null;
   if (state === 'answered' && answer === null && closing === null) return null;
-  return { id, tieId, eventId, thread, writer: { id: writerId, name, owner, ...(automatic === true ? { automatic } : {}) }, ...(entryId === undefined ? {} : { entryId }), text, ...(asked === undefined ? {} : { asked }), quote, ...(quoted === undefined ? {} : { quoted }), files, ...(fileRefs === undefined ? {} : { fileRefs }), ...(left === undefined ? {} : { left }), state, at, conversation, sentAt, told: told.filter(isTieLine), attempts, answer, closing, ...(value['attached'] === true ? { attached: true as const } : {}) };
+  return { id, tieId, eventId, thread, writer: { id: writerId, name, owner, ...(automatic === true ? { automatic } : {}) }, ...(entryId === undefined ? {} : { entryId }), text, ...(asked === undefined ? {} : { asked }), quote, ...(quoted === undefined ? {} : { quoted }), files, ...(fileRefs === undefined ? {} : { fileRefs }), ...(left === undefined ? {} : { left }), state, at, conversation, sentAt, told: told.filter(isToldLine), attempts, answer, closing, ...(value['attached'] === true ? { attached: true as const } : {}) };
 }
 
 function noticeOf(value: unknown): readonly ChatNotice[] {

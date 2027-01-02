@@ -97,12 +97,12 @@ export function ActivityFeed({ issueId, onIssueHover, onIssueSelect }: ActivityF
 
   return (
     <div className="flex flex-col gap-1 overflow-y-auto flex-1">
-      <h3
+      <h2
         className="text-xs font-bold uppercase tracking-widest px-1 shrink-0"
         style={{ color: 'var(--gv-text-secondary)' }}
       >
         Activity
-      </h3>
+      </h2>
       <div className="flex flex-col gap-1 overflow-y-auto">
         {events.length === 0 ? (
           <div className="text-xs text-center py-4" style={{ color: 'var(--gv-text-dim)' }}>

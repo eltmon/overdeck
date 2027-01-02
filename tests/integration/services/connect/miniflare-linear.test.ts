@@ -77,7 +77,7 @@ const KEYS = { [TARGET]: keyPair(0x31), [OBSERVER]: keyPair(0x32) } as const;
 /** What the Linear stub saw. */
 const linear = {
   refreshes: 0,
-  activities: [] as Array<{ type: string; body: string }>,
+  activities: [] as Array<{ type: string; body: string; ephemeral?: boolean }>,
   revoked: [] as string[],
   wake: [] as Array<() => void>,
 };
@@ -91,7 +91,7 @@ function notifyLinear(): void {
 }
 
 /** Waits, on stub events only, until an activity body contains `text`. */
-async function activityContaining(text: string): Promise<{ type: string; body: string }> {
+async function activityContaining(text: string): Promise<{ type: string; body: string; ephemeral?: boolean }> {
   for (;;) {
     const found = linear.activities.find((a) => a.body.includes(text));
     if (found) return found;
@@ -126,11 +126,11 @@ async function linearApi(request: Request): Promise<Response> {
   }
   if (url.pathname === '/graphql') {
     const auth = request.headers.get('authorization') ?? '';
-    const { query, variables } = JSON.parse(text) as { query: string; variables: { input?: { content?: { type: string; body: string } } } };
+    const { query, variables } = JSON.parse(text) as { query: string; variables: { input?: { content?: { type: string; body: string }; ephemeral?: boolean } } };
     if (query.includes('agentActivityCreate')) {
       if (auth !== 'Bearer app-access-token-a2') return Response.json({ errors: [{ message: 'unauthorized' }] }, { status: 401 });
-      const content = variables.input?.content;
-      if (content) linear.activities.push(content);
+      const { content, ephemeral } = variables.input ?? {};
+      if (content) linear.activities.push({ ...content, ...(ephemeral === undefined ? {} : { ephemeral }) });
       notifyLinear();
       return Response.json({ data: { agentActivityCreate: { success: true } } });
     }
@@ -382,7 +382,7 @@ describe('Linear integration intake on real workerd (PAN-6140 WI-11)', () => {
     const envelope = envelopeOf(frame, KEYS[TARGET]);
     expect(envelope).toMatchObject({ v: 1, eventId: frame['eventId'], kind: 'created', sessionId: 'session-live', actorId: 'user-1' });
     expect(envelope['body']).toBe(body);
-    expect(await activityContaining('got your message')).toEqual({ type: 'thought', body: 'Overdeck got your message. The answer comes here.' });
+    expect(await activityContaining('got your message')).toEqual({ type: 'thought', body: 'Overdeck got your message. The answer comes here.', ephemeral: true });
     target.send({ type: 'integration-ack', eventId: frame['eventId'] });
 
     // A redelivery is answered 200 and forwards nothing.

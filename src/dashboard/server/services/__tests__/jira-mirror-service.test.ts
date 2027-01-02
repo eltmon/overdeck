@@ -403,14 +403,15 @@ describe('startJiraMirror (PAN-6508)', () => {
   });
 
   it('shows a writer\'s run only that a decision waits', async () => {
-    await store.update(KEY, () => record({ note: 'message_sent', startedByOwner: false, gateLines: [{ writer: 'Dana Kim', text: 'The owner approved your message.', at: 1 }] }), Date.now());
+    await store.update(KEY, () => record({ note: 'message_sent', startedByOwner: false, gateLines: [{ writer: 'Dana Kim', text: 'The owner declined your message.', at: 1 }] }), Date.now());
     questions = [{ toolId: 'q1', timestamp: '', questions: [{ question: 'Which database?', header: 'DB', multiSelect: false, options: [{ label: 'SQLite', description: '' }] }] }];
     await mirror.reconcileNow();
     expect(jira.comments).toHaveLength(1);
     const status = jira.comments[0]!.body;
     expect(status).toContain('- A decision is waiting in Overdeck.');
     expect(status).not.toContain('Waiting for an answer');
-    expect(status).toContain('- Last request (Dana Kim): sent to the agent.\n- Dana Kim: The owner approved your message.');
+    expect(status).toContain('\n- Dana Kim: The owner declined your message.');
+    expect(status).not.toContain('Last request');
     expect((await store.get(KEY))!.question).toBeNull();
   });
 

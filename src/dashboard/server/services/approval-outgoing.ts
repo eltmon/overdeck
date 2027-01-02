@@ -13,7 +13,7 @@
  * - At zero the last look (`approval-last-look.ts`) decides.
  * - Only while the owner wants to see messages of Overdeck first (PAN-8465). Else new ones go out at once, and one that
  *   waits from before stays with the owner.
- * - The thread hears nothing of a countdown. That an answer waits is told once, when it does.
+ * - The thread hears nothing of a countdown. Only while an answer waits for the owner does a line there say so.
  *
  * The log carries ids and outcomes only.
  */
@@ -61,7 +61,7 @@ export interface OutgoingDeps {
   showFirst(): boolean;
   readonly files: Pick<ChatFiles, 'view'>;
   readonly lastLook: LastLook;
-  /** Posts in the thread of an answer that it waits. */
+  /** Shows in the thread of an answer that it waits. */
   tellWaits(record: ForeignMessageRecord): void;
 }
 

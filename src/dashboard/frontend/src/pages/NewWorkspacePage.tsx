@@ -184,6 +184,7 @@ export function NewWorkspacePage({ onCancel, onCreated }: NewWorkspacePageProps)
 
   return (
     <div data-testid="new-workspace-page" className="h-full w-full overflow-y-auto bg-background">
+      <h1 className="sr-only">New workspace</h1>
       <form
         className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-8 py-12 lg:px-12 lg:py-16"
         onSubmit={(event) => {

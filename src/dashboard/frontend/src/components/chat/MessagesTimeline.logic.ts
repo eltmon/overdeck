@@ -199,7 +199,8 @@ export function findStreamingAssistantRowId(rows: ReadonlyArray<MessagesTimeline
     const row = rows[i]!;
     if (row.kind !== 'message' || row.message.role === 'system') continue;
     if (row.message.role === 'user') {
-      if (row.message.deliveryState === 'scheduled' || row.message.deliveryState === 'held') continue;
+      const { deliveryState } = row.message;
+      if (deliveryState === 'scheduled' || deliveryState === 'held' || deliveryState === 'held-offline') continue;
       return null;
     }
     return row.message.completedAt ? null : row.id;

@@ -19,8 +19,8 @@
  * `checks` lists the requests whose sender GitHub is still being asked about (PAN-7796), so a restart
  * in the middle does not end them in silence (`endLostChecks` in `factory-github.ts`).
  *
- * `gateLines` is what the approval gate tells people (PAN-7892), beside the note: the gate tells
- * "approved" after the run has written its note. A status comment that said a request waits goes on as the
+ * `gateLines` is what the approval gate tells people (PAN-7892), beside the note: the gate can
+ * tell something after the run has written its note. A status comment that said a request waits goes on as the
  * comment of the next run (`goesOn` in `gate-lines.ts`).
  *
  * The file holds ids, logins, states, times and gate lines only: never a title, a comment, a question

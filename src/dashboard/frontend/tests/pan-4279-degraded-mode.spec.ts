@@ -20,7 +20,9 @@
  *     block stands in for the restart.
  *   - Held message: the fixture home cannot host a live conversation (that
  *     needs a harness), so the conversation list, transcript and message POST
- *     are intercepted. The outage itself and the reconnect are real.
+ *     are intercepted, and the sign-in answer is passed on without
+ *     `messageDelivery` so that the page sends by that POST (PAN-8450). The
+ *     outage itself and the reconnect are real.
  *   - Terminal inline reconnecting state: the fixture has no terminal to open;
  *     `XTerminal.tsx` is unchanged by PAN-4279 and covered by its unit tests.
  */
@@ -29,6 +31,9 @@ import { mkdirSync } from 'node:fs';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { connectionSign } from './fixtures/connection-sign.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import {
+  expectSamePlace, expectWaiting, heldAnswer, messageRow, signInWithoutSocketSends, WAITING_SIZES,
+} from './fixtures/waiting-message.js';
 
 const SHOT_DIR = 'test-results/pan-4279';
 const PIPELINE_VIEW = '[data-component="pipeline-view"]';
@@ -190,7 +195,7 @@ test('shows the first-load screen only when nothing is cached, then loads the ap
   }
 });
 
-test('holds a prompt submitted while the server is stopped and sends it once after restart', async ({ browser }) => {
+for (const size of WAITING_SIZES) test(`holds a prompt submitted while the server is stopped and sends it once after restart, at ${size.width} px`, async ({ browser }) => {
   // A negative id keeps the transcript on the one-shot HTTP path, which is
   // intercepted below; a real id would subscribe over /ws/rpc, which the
   // isolated server cannot answer for a conversation it does not have.
@@ -212,9 +217,11 @@ test('holds a prompt submitted while the server is stopped and sends it once aft
   };
   const posts: Array<{ message?: string; clientMessageId?: string; retry?: boolean }> = [];
 
-  const context = await browser.newContext();
+  const answer = heldAnswer();
+  const context = await browser.newContext({ viewport: size });
   try {
     await collapseShell(context);
+    await signInWithoutSocketSends(context);
     await context.route('**/api/conversations', (route) => (
       route.request().method() === 'GET' ? route.fulfill({ json: [conversation] }) : route.fallback()
     ));
@@ -223,6 +230,7 @@ test('holds a prompt submitted while the server is stopped and sends it once aft
       const url = request.url();
       if (request.method() === 'POST' && url.endsWith('/message')) {
         posts.push(request.postDataJSON() as (typeof posts)[number]);
+        await answer.released;
         return route.fulfill({ json: {} });
       }
       if (url.includes('/pending-input')) return route.fulfill({ json: [] });
@@ -235,22 +243,31 @@ test('holds a prompt submitted while the server is stopped and sends it once aft
     const editor = page.locator('[contenteditable="true"][aria-placeholder]').last();
     await expect(editor).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('status', { name: 'Loading conversation' })).toHaveCount(0, { timeout: 30_000 });
+    // The app fetches some chunks when it is idle. One that fails because the server is stopped makes the page
+    // reload afterwards (recovery.tsx), which drops the held message; a page open for a while never does that.
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(3_000);
 
     await dashboard.stop({ keepHome: true });
     await expect(connectionSign(page, 'unreachable')).toBeVisible({ timeout: 20_000 });
 
     await editor.click();
     await page.keyboard.type('held ping');
-    await page.getByTitle('Send message (Enter)').click();
+    await page.keyboard.press('Enter');
 
-    const heldLabel = page.getByText('Waiting to send — will send when the server reconnects');
-    await expect(heldLabel).toBeVisible();
+    await expect(page.getByTestId('messages-timeline-scroll').locator('..').getByText('held ping')).toBeVisible();
     expect(posts).toHaveLength(0);
+    mkdirSync(SHOT_DIR, { recursive: true });
+    await page.screenshot({ path: `${SHOT_DIR}/unreachable-${size.width}.png` });
+    const waiting = await expectWaiting(page, 'Goes out when the connection is back');
 
     await restartServer();
 
     await expect.poll(() => posts.filter((post) => post.message === 'held ping').length, { timeout: 90_000 }).toBe(1);
-    await expect(heldLabel).toHaveCount(0);
+    await expectSamePlace(page, 'Sending…', waiting);
+    answer.release();
+    await expectSamePlace(page, 'Sent · waiting for transcript', waiting);
+    await expect(messageRow(page)).toHaveCount(1);
     const [sent] = posts.filter((post) => post.message === 'held ping');
     expect(sent?.clientMessageId).toBeTruthy();
     expect(sent?.retry).toBeUndefined();

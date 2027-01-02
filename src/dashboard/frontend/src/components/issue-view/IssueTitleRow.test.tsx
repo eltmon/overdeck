@@ -62,15 +62,10 @@ describe('IssueTitleRow (PAN-5246)', () => {
     expect(meta?.nextElementSibling).toBe(heading);
   });
 
-  it('uses an h2 by default and an h1 when asked', () => {
-    const { container, unmount } = renderRow();
+  it('uses an h2, because the page or the deck has the h1', () => {
+    const { container } = renderRow();
     expect(root(container).querySelector('h2')).not.toBeNull();
     expect(root(container).querySelector('h1')).toBeNull();
-    unmount();
-
-    const h1 = renderRow({ heading: 'h1' });
-    expect(root(h1.container).querySelector('h1')).not.toBeNull();
-    expect(root(h1.container).querySelector('h2')).toBeNull();
   });
 
   it('shows the title skeleton while the record loads', () => {
@@ -83,15 +78,12 @@ describe('IssueTitleRow (PAN-5246)', () => {
   const LONG = 'Merge trains restored: one MergeTrain component on the Flywheel page, the Command Deck and the issue view';
 
   it('clamps the title to two lines and keeps the full title in the title attribute', () => {
-    for (const heading of ['h1', 'h2'] as const) {
-      const { unmount } = renderRow({ heading, title: LONG });
-      const el = screen.getByRole('heading', { name: LONG });
-      expect(el).toHaveClass('line-clamp-2');
-      expect(el).toHaveClass('break-words');
-      expect(el).not.toHaveClass('truncate');
-      expect(el).toHaveAttribute('title', LONG);
-      unmount();
-    }
+    renderRow({ title: LONG });
+    const el = screen.getByRole('heading', { name: LONG });
+    expect(el).toHaveClass('line-clamp-2');
+    expect(el).toHaveClass('break-words');
+    expect(el).not.toHaveClass('truncate');
+    expect(el).toHaveAttribute('title', LONG);
   });
 
   // PAN-8029: a gathered ticket that no tracker answers for still has the title its workspace keeps.

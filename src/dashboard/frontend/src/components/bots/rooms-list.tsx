@@ -128,7 +128,7 @@ export function ListManagedBotRooms({ isNew = false }: { isNew?: boolean }) {
   useEffect(() => { if (!isNew) headingRef.current?.focus(); }, [isNew]);
   const { data } = rooms;
   return (
-    <main data-testid="bot-rooms" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
+    <div data-testid="bot-rooms" className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4">
       <button type="button" className={BUTTON} onClick={() => goToBots({})}>Back to Bots</button>
       <h1 ref={headingRef} tabIndex={-1} className="mt-4 text-xl font-medium text-foreground">Rooms</h1>
       <p className="mt-1 text-sm text-muted-foreground">People and bots in one conversation, also over linked computers. A bot works only when somebody names it with @.</p>
@@ -157,7 +157,7 @@ export function ListManagedBotRooms({ isNew = false }: { isNew?: boolean }) {
       {data?.mayCreate && !isMaking && <button type="button" className={`${BUTTON} mt-3`} onClick={() => setIsMaking(true)}>New room</button>}
       {isMaking && <NewRoom onClose={() => setIsMaking(false)} />}
       <SharedWithYou onNotice={setNotice} />
-    </main>
+    </div>
   );
 }
 

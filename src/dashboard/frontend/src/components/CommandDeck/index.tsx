@@ -321,8 +321,15 @@ export function CommandDeck({
     [issueTitles, createdAtByIssue, selectedProjectData, agentIdByIssue],
   );
 
+  // PAN-8432: the page's one main heading names the project, because a deck can show several panes.
+  const deckName = !selectedProject ? 'Projects'
+    : isNoProject ? NO_PROJECT_LABEL
+    : selectedProject === ALL_PROJECTS_KEY ? 'All projects'
+    : `Project ${selectedRegisteredProject?.name ?? selectedProject}`;
+
   return (
     <div className={styles.commandDeck}>
+      <h1 className="sr-only">{deckName}</h1>
       <div className={styles.layout}>
         {/* Content Area — the project-scoped deck (PAN-1561) */}
         <div className={styles.content}>

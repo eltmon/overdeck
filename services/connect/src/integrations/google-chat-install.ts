@@ -52,7 +52,7 @@ import { plain } from './google-chat-api.ts';
 import { chatCallOf } from './google-chat-call.ts';
 import { openTicket, sealFiles, sealTicket } from './google-chat-files.ts';
 import type { ChatFailure, ChatRest, PostContent } from './google-chat-rest.ts';
-import { downloadPiece, findDirect, listPeople, postMessage, updateMessage } from './google-chat-rest.ts';
+import { deleteMessage, downloadPiece, findDirect, listPeople, postMessage, updateMessage } from './google-chat-rest.ts';
 import { callSharedFile, SHARED_FILE_KEPT_MS, sharedFileUrl } from './google-chat-shared-file.ts';
 import type { InstallRow } from './install-base.ts';
 import { ACCOUNT_DO_ID_RE, BadRequest, field, ID_RE, InstallHostBase, name, parseJsonObject, readAnswer, readBody, user } from './install-base.ts';
@@ -450,6 +450,10 @@ export class GoogleChatInstallHost extends InstallHostBase {
         // Google does not say whether an app may change a private message, so a 403 is about this one message
         // and the space stays on the list (PAN-7719 D-9). A post still finds out that Overdeck has left.
         return res.ok ? { ok: true, answer: { op: 'update' } } : this.refused(res, { missing: 'unknown_message' });
+      }
+      case 'delete': {
+        const res = await deleteMessage(rest, call);
+        return res.ok ? { ok: true, answer: { op: 'delete' } } : this.refused(res, { missing: 'unknown_message' });
       }
       case 'people': {
         const res = await listPeople(rest, call.space, call.page);

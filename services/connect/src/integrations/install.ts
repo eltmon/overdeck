@@ -425,7 +425,9 @@ export class IntegrationInstallHost extends InstallHostBase {
       const delivered = answer['delivered'];
       this.recordSeen(key, now);
       if (kind === 'created') {
-        this.postStatus(linear, row, sessionId, { type: 'thought', body: delivered ? STATUS_TEXT.sent : STATUS_TEXT.queuedCreated(label) });
+        // Linear wants a first sign of life within 10 seconds. The next activity replaces it (PAN-8484).
+        if (delivered) this.postStatus(linear, row, sessionId, { type: 'thought', body: STATUS_TEXT.sent }, true);
+        else this.postStatus(linear, row, sessionId, { type: 'thought', body: STATUS_TEXT.queuedCreated(label) });
       } else if (!delivered) {
         this.postStatus(linear, row, sessionId, { type: 'thought', body: STATUS_TEXT.queuedPrompted(label) });
       }
@@ -448,11 +450,11 @@ export class IntegrationInstallHost extends InstallHostBase {
   }
 
   /** Posts one status activity after the answer (D-6140-5); a failure is logged and never retried. */
-  private postStatus(linear: Linear, row: InstallRow, sessionId: string, content: LinearActivityContent): void {
-    this.ctx.waitUntil(this.post(linear, row.environment_id, sessionId, content));
+  private postStatus(linear: Linear, row: InstallRow, sessionId: string, content: LinearActivityContent, ephemeral?: true): void {
+    this.ctx.waitUntil(this.post(linear, row.environment_id, sessionId, content, ephemeral));
   }
 
-  private async post(linear: Linear, environmentId: string, sessionId: string, content: LinearActivityContent): Promise<void> {
+  private async post(linear: Linear, environmentId: string, sessionId: string, content: LinearActivityContent, ephemeral?: true): Promise<void> {
     try {
       let token = await this.currentToken(linear, false);
       for (let attempt = 0; ; attempt++) {
@@ -461,7 +463,7 @@ export class IntegrationInstallHost extends InstallHostBase {
           return;
         }
         try {
-          await createActivity(linear.api, token.accessToken, sessionId, content);
+          await createActivity(linear.api, token.accessToken, sessionId, content, ephemeral);
           return;
         } catch (err) {
           if (!(err instanceof LinearUnauthorized) || attempt > 0) throw err;

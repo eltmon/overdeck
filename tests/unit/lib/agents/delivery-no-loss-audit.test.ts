@@ -342,6 +342,8 @@ const COMMENT_READERS = new Map<string, string>([
   ['lib/github-issue-comments.ts|githubApi(`${repoPath(owner, repo)}/issues/comments/${commentId}`, withBody(\'PATCH\', body)),', 'no-text'],
   ['lib/github-issue-comments.ts|const comment = await readNow<{ body?: string | null }>(\'comment read\', `${repoPath(owner, repo)}/issues/comments/${commentId}`);', 'no-text'],
   ['lib/github-issue-comments.ts|`${repoPath(owner, repo)}/issues/${number}/comments`,', 'no-text'],
+  ['lib/github-issue-comments.ts|await call(\'comment delete\', \'mirror\', () => githubApi(`${repoPath(owner, repo)}/issues/comments/${commentId}`, { method: \'DELETE\' }));', 'no-text'],
+  ['lib/github-issue-comments.ts|await call(\'review comment delete\', \'mirror\', () => githubApi(`${repoPath(owner, repo)}/pulls/comments/${commentId}`, { method: \'DELETE\' }));', 'no-text'],
   // PAN-8194: the gate compares it with what a bot was asked, and the owner sees a change before they approve.
   ['lib/github-issue-comments.ts|const path = { body: `issues/${number}`, comment: `issues/comments/${id}`, review: `pulls/${number}/reviews/${id}`, \'review-comment\': `pulls/comments/${id}` }[kind];', 'no-text'],
   ['lib/github-issue-comments.ts|githubApi<{ id: number }>(`${repoPath(owner, repo)}/pulls/${number}/comments/${discussion}/replies`, withBody(\'POST\', body)),', 'no-text'],

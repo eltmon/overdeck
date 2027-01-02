@@ -72,6 +72,7 @@ export interface LarkApi {
   quoted(token: string, message: string): Promise<LarkQuoted>;
   send(token: string, to: MessengerAddress, markdown: string): Promise<string>;
   sendFile(token: string, to: MessengerAddress, file: { readonly name: string; readonly bytes: Buffer }, signal: AbortSignal): Promise<string>;
+  deleteMessage(token: string, id: string): Promise<void>;
   file(token: string, ref: string): Promise<{ readonly bytes: Buffer } | { readonly why: 'not_loaded' }>;
   isResting(): boolean;
 }
@@ -250,6 +251,10 @@ export function createLarkApi(region: LarkRegion, fetchFn: typeof fetch = fetch,
       const key = idOf(data[isImage ? 'image_key' : 'file_key']);
       if (key === null) throw new MessengerError('refused', `${label} did not take the file`);
       return post(token, to, isImage ? 'image' : 'file', isImage ? { image_key: key } : { file_key: key }, signal);
+    },
+
+    async deleteMessage(token, id) {
+      await call(token, `/im/v1/messages/${id}`, { method: 'DELETE', isWrite: true });
     },
 
     async file(token, ref) {

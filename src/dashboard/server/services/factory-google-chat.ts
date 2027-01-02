@@ -53,7 +53,7 @@ import { hasLoadableFile } from './chat-files.js';
 import { everybodyAllowed } from './chat-place-people.js';
 import { approvedQuote, isQuoteAlone, parseProjectChoice, waitingQuote, type ChatRequest } from './chat-request.js';
 import { registerChatRooms } from './chat-rooms.js';
-import { chatStatusLines, type ChatStatusLines } from './chat-status-line.js';
+import { chatStatusLines, type ChatStatusLines, showGateStatus } from './chat-status-line.js';
 import { emptyChatRecord, hasWork } from './chat-threads.js';
 import { defaultStopConversation, type DoorAnswer } from './delegation-conversations.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
@@ -81,11 +81,11 @@ const TO_AGENT_KEY = 'toAgent';
 
 export interface GoogleChatHandlerDeps extends ChatDelegationDeps<GoogleChatThreadRecord> {
   readonly store: Pick<GoogleChatThreadStore, 'get' | 'update' | 'find'>;
-  readonly api: Pick<GoogleChatApi, 'post' | 'updateText' | 'postFile' | 'file'>;
+  readonly api: Pick<GoogleChatApi, 'post' | 'deleteText' | 'postFile' | 'file'>;
   /** The answers to questions and permission requests on their cards (PAN-7719). */
   readonly asks: Pick<GoogleChatAsks, 'click' | 'hasOpenCard' | 'idle'>;
   /** The one status line of a question (PAN-8249). */
-  readonly status: Pick<ChatStatusLines, 'show'>;
+  readonly status: Pick<ChatStatusLines, 'show' | 'clear'>;
   config(): Promise<NormalizedIntegrationsConfig['googleChat']>;
   readonly github: GitHubProjectLookups;
   stopConversation(name: string): Promise<DoorAnswer>;
@@ -357,7 +357,7 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
         const ask = askOf(command, null);
         if (ask === null) return;
         const how = googleChatStatusPost(deps.api, { ...ask, thread: await threadOf(store, ask) }, { patienceMs: POST_PATIENCE_MS });
-        await deps.status.show({ provider: 'google-chat', ...ask }, status, text, how);
+        await showGateStatus(deps.status, { provider: 'google-chat', ...ask }, status, text, how);
       },
       current: async () => 'unknown',
       async approved(command, as, passed) {

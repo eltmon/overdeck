@@ -237,7 +237,7 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
     <>
     <section ref={sectionRef} tabIndex={-1} aria-label="Skill packs" className="scroll-mt-4 space-y-2 pt-2 focus:outline-none" data-testid={`skill-packs-${level}`}>
       <div>
-        <h3 className="text-[13px] font-medium text-foreground">Skill packs</h3>
+        <h2 className="text-[13px] font-medium text-foreground">Skill packs</h2>
         <p className="max-w-[72ch] text-xs leading-5 text-muted-foreground">
           Skill sets from other repositories. Pack skills stay off until you turn on the pack or the skill; opt-in skills ignore the pack switch.
         </p>

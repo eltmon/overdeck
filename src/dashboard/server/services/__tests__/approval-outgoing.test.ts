@@ -14,7 +14,8 @@ import { getForeignMessage, listForeignMessageRecipients } from '../../../../lib
 import { getOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { operatorAnsweredBetween, resetOperatorAnswers } from '../../../../lib/push/operator-answers.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
-import { type ApprovalGate, DELIVERY_OVERDUE_MS, type GateDoor, makeApprovalGate, WRITER_TEXT } from '../approval-gate.js';
+import { answerWaitsText } from '../approval-answer-line.js';
+import { type ApprovalGate, DELIVERY_OVERDUE_MS, type GateDoor, makeApprovalGate } from '../approval-gate.js';
 import { type PlacePeople, PlaceTooBig } from '../approval-last-look.js';
 import { OUTGOING_PER_HOUR } from '../approval-outgoing.js';
 import { keptFiles, loaderFor } from '../chat-answer-files.js';
@@ -24,7 +25,7 @@ const T0 = Date.parse('2026-12-30T12:00:00.000Z');
 const OWNER: DashboardCredential = { kind: 'root-session' };
 const MIA = { id: 'U2', name: 'Mia' };
 const ED = { id: 'U1', name: 'Ed' };
-const ANSWER_WAITS = WRITER_TEXT.answerFilesWait('Ed');
+const ANSWER_WAITS = answerWaitsText('Ed');
 
 type Kind = 'answer' | 'prepared';
 const KINDS: readonly Kind[] = ['answer', 'prepared'];

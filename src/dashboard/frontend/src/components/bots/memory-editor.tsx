@@ -365,7 +365,7 @@ function Notes({ botId, botName, memory, order, shownSuggestions, opened, matche
 export function EditorManagedBotMemory({ botId }: { botId: string }) {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
-  const pageRef = useRef<HTMLElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const openedBy = useRef<HTMLElement | null>(null);
   const [search, setSearch] = useState('');
@@ -482,7 +482,7 @@ export function EditorManagedBotMemory({ botId }: { botId: string }) {
   const hasLine = notice !== '' || failure !== null || problem !== null || waiting.length > 0;
 
   return (
-    <main ref={pageRef} className="mx-auto w-full max-w-3xl px-6 py-8 max-sm:px-4 [&_:is(button,h2,h3,input,li,select,textarea)]:scroll-mt-16" data-testid="bot-memory">
+    <div ref={pageRef} className="mx-auto w-full max-w-3xl px-6 py-8 max-sm:px-4 [&_:is(button,h2,h3,input,li,select,textarea)]:scroll-mt-16" data-testid="bot-memory">
       <button type="button" className={`${formStyles.button} ${touchable}`} onClick={editor.leave}>Back to Bots</button>
       <h1 ref={headingRef} tabIndex={-1} className="mt-3 break-words text-xl font-medium text-foreground focus:outline-none">{botName}: memory and tools</h1>
       {/* Its room is always there, and it stays in view. A longer message lies over the page, so nothing moves. */}
@@ -523,6 +523,6 @@ export function EditorManagedBotMemory({ botId }: { botId: string }) {
       )}
       {/* Last, because they arrive last: looking for the skills takes longer. */}
       {abilities.data && !memory.isPending && <BotAbilities botId={botId} botName={botName} abilities={abilities.data} matches={matches} editor={editor} />}
-    </main>
+    </div>
   );
 }

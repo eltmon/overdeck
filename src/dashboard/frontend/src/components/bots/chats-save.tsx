@@ -45,7 +45,7 @@ export function SaveConversationAsBot({ name }: { name: string }) {
   }
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-6 py-8" data-testid="save-as-bot">
+    <div className="mx-auto w-full max-w-3xl px-6 py-8" data-testid="save-as-bot">
       <h1 className="text-xl font-medium text-foreground">Save as bot</h1>
       {conversations.isPending && <p className="mt-2 text-sm text-muted-foreground">Loading the conversation…</p>}
       {conversations.isError && <p role="alert" className="mt-2 text-sm text-destructive">Could not load the conversation. {conversations.error.message}</p>}
@@ -73,6 +73,6 @@ export function SaveConversationAsBot({ name }: { name: string }) {
           <button type="button" className={`${formStyles.button} mt-3`} onClick={() => goToBots({ bot: saved.bot.id, chat: 'home' })}>Open {saved.bot.name}</button>
         </>
       )}
-    </main>
+    </div>
   );
 }

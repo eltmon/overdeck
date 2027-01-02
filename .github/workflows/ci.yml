@@ -893,6 +893,7 @@ jobs:
               - 'src/lib/fleet/gateway-model-id.ts'
               - 'src/lib/model-retirements.ts'
               - 'src/lib/orders/**'
+              - 'src/lib/overdeck/conversation-questions/text.ts'
               - 'packages/**'
               - 'tests/fixtures/phone-push/**' # test resources of the Android build
               - '**/package.json'

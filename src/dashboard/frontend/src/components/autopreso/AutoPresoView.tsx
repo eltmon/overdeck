@@ -75,6 +75,7 @@ export function AutoPresoView() {
 
   return (
     <div className="flex h-full w-full gap-4 overflow-hidden bg-background p-4 text-foreground">
+      <h1 className="sr-only">AutoPreso</h1>
       <div className="min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-card shadow-sm">
         <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading whiteboard…</div>}>
           <Excalidraw
