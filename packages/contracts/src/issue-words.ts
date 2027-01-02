@@ -27,6 +27,10 @@ export const ISSUE_WORDS = {
   plannedNotStarted: 'Planned, not started',
   /** The plan is ready, and Docker has no free network for the workspace (PAN-8174). */
   waitsForDockerRoom: 'Waits for room in Docker',
+  // A ticket that goes on after a merged part; `{merged}` and `{next}` are numbers (PAN-8466).
+  partPlanning: 'Part {merged} is merged. Part {next} is being planned',
+  partBuilding: 'Part {merged} is merged. Part {next} is being built',
+  partWaiting: 'Part {merged} is merged. Part {next} waits for its agent',
   parked: 'Parked',
   notStarted: 'Not started',
   // Before the name of the tracker, where only the tracker knows of the work: "In progress in Linear" (PAN-8035).

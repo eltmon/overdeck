@@ -193,13 +193,27 @@ function buildWords({ derived, issue, standing, agentLive }: IssueStateWordsInpu
   return words;
 }
 
+/** PAN-8466: one part is merged and the next one goes on. The headline says so, whoever works on it. */
+function nextPartWords({ derived, issue, standing, agentLive }: IssueStateWordsInput, words: IssueStateWords): IssueStateWords {
+  const next = derived?.mergedSlice?.nextPart;
+  // Why the work did not start says more.
+  if (!next || derived.state === 'parked' || words.text === ISSUE_WORDS.waitsForDockerRoom) return words;
+  const headlineOf = (text: string) => text.replace('{merged}', String(next.mergedPart)).replace('{next}', String(next.part));
+  if (next.phase === 'planning' || standing?.kind === 'planning') {
+    return { ...words, text: PLANNING.text, headline: headlineOf(ISSUE_WORDS.partPlanning), sentence: PLANNING.sentence };
+  }
+  // The surface can see the agent before the state does.
+  if (next.phase === 'building' || agentLive) return { ...words, headline: headlineOf(ISSUE_WORDS.partBuilding), sentence: taskProgress(issue) };
+  return { ...words, headline: headlineOf(ISSUE_WORDS.partWaiting), sentence: 'No agent works on it now.' };
+}
+
 /** The words of an open issue without what it asks of a person. */
 function wordsWithoutAttention(input: IssueStateWordsInput): IssueStateWords {
   const { derived } = input;
   if (derived?.operatorPush) return { ...plain(PUSH_WORDS[derived.operatorPush.status], derived.operatorPush.fix), title: derived.operatorPush.fix };
   if (derived?.state === 'ready') return READY;
   if (derived?.state === 'in-review' || derived?.state === 'changes-requested') return reviewWords(derived);
-  return buildWords(input);
+  return nextPartWords(input, buildWords(input));
 }
 
 export function issueStateWords(input: IssueStateWordsInput): IssueStateWords {
