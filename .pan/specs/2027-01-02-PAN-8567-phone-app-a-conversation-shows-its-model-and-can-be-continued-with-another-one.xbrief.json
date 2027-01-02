@@ -1,0 +1,492 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T14:12:34Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8567",
+    "updated": "2027-01-02T14:12:49.978Z"
+  },
+  "plan": {
+    "id": "pan-8567",
+    "title": "Phone app: a conversation shows its model, and can be continued with another one",
+    "status": "proposed",
+    "uid": "6d90f2e8-fb66-4869-aca2-d968a98c291c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-02T14:12:34Z",
+    "updated": "2027-01-02T14:12:49.978Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8567",
+        "label": "PAN-8567",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "phone",
+      "conversations",
+      "models"
+    ],
+    "narratives": {
+      "Problem": "A conversation in the phone app does not show its model, and neither the model change nor the hand-off can be reached there.",
+      "Proposal": "Add a model button and a Model row that open one phone sheet, which changes the model where the server allows it and otherwise hands off to a new conversation with the chosen model.",
+      "NonGoals": "- A change of the model inside a running Claude conversation (#2626)\n- The choice of a model for a new conversation on the phone (#7948)\n- Changes to the desktop picker, the desktop hand-off dialog or /m in a browser\n- Summary forks, exact copies and the other options of the desktop dialog on the phone\n- Hand-off of a conversation that runs on a linked machine\n- A build or an upload of the phone app; TestFlight needs the operator's yes"
+    },
+    "autoDecisions": [
+      {
+        "summary": "A phone-only exception opens four routes; their scope stays admin",
+        "rationale": "PRD D-1: a scope row with operate would also open the hand-off to connectors and isolated agents. Routes: GET /api/settings/available-models, GET /api/settings/harness-policy, GET /api/settings/openrouter/models, POST /api/conversations/:name/summary-fork."
+      },
+      {
+        "summary": "An empty chat with a session id gets a fresh start with the chosen model",
+        "rationale": "PRD D-3: the server locks the model as soon as the session id exists, and a plain hand-off needs a transcript."
+      },
+      {
+        "summary": "The phone lists only models that the policy allows for a switch",
+        "rationale": "PRD D-5: switch-model does not check the pair when the program stays."
+      },
+      {
+        "summary": "The hand-off has one confirm step with an optional focus text",
+        "rationale": "PRD D-7: a hand-off starts an agent, so one wrong tap in a long list must not start it."
+      },
+      {
+        "summary": "The model is in the message box and in the ⋯ sheet",
+        "rationale": "PRD FR-1: a stopped, starting or linked chat has no message box."
+      },
+      {
+        "summary": "Only the phone app changes, not /m in a browser",
+        "rationale": "PRD D-9: /m keeps its picker and its hand-off dialog."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "shows-model",
+          "expected": "An open chat in the phone app shows its model and its program, at most one tap away.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "which model, and which program (harness), a conversation runs with, one tap away at most."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "phone-model-view",
+            "criterion": "phone-model-view.ac2"
+          }
+        },
+        {
+          "id": "not-started",
+          "expected": "A chat that has not started offers a choice of another model.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Not started yet: choose another model there."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "phone-model-view",
+            "criterion": "phone-model-view.ac3"
+          }
+        },
+        {
+          "id": "pi-live",
+          "expected": "A running Pi chat offers a choice of model, and the running session takes it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Pi, which can change its model while it runs: what the server allows today."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "phone-model-view",
+            "criterion": "phone-model-view.ac4"
+          }
+        },
+        {
+          "id": "started-fixed",
+          "expected": "Every other started chat says that its model is fixed and has the button \"Continue with another model\".",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a sentence that the model is fixed, and a button"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "phone-model-view",
+            "criterion": "phone-model-view.ac5"
+          }
+        },
+        {
+          "id": "phone-handoff",
+          "expected": "The hand-off runs in a phone sheet and ends in the new chat, inside the app.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "in a phone sheet, and opens the new conversation in the app."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "phone-continue-with",
+            "criterion": "phone-continue-with.ac2"
+          }
+        },
+        {
+          "id": "chosen-model",
+          "expected": "The hand-off starts the new chat with the model that was chosen.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the hand-off request carries the chosen model."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "phone-continue-with",
+            "criterion": "phone-continue-with.ac1"
+          }
+        },
+        {
+          "id": "named-access",
+          "expected": "Only the routes named here open to a phone, and to nothing else.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "widen nothing silently: name the route and the scope in the plan."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "phone-model-access",
+            "criterion": "phone-model-access.ac2"
+          }
+        }
+      ],
+      "sizeJustification": "About 850 changed lines in four items. 13 of the 25 files are tests and documents, and the code is one phone flow: the phone access, the view and the hand-off are of no use without each other, so sibling issues would ship a button that the server refuses.",
+      "canonicalFilename": "2027-01-02-PAN-8567-phone-app-a-conversation-shows-its-model-and-can-be-continued-with-another-one.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "phone-model-access",
+        "title": "A paired phone may read the models and hand off",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T14:12:34Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "security",
+          "issueLabel": "pan-8567",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "traces": [
+            "FR-4"
+          ],
+          "files_scope": [
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/phone-browser-access.ts",
+            "src/dashboard/server/__tests__/phone-browser-access.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/phone-browser-access.test.ts src/dashboard/server/__tests__/route-scopes-phone.test.ts"
+          ],
+          "expected_outputs": [
+            "Both test files report no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8567.md: admit a phone with operate to the four PHONE_MODEL_ROUTES and to nothing else."
+        },
+        "items": [
+          {
+            "id": "phone-model-access.ac1",
+            "title": "Given a phone credential with operate, when it requests each of the four routes of PRD D-1, then both access gates return no rejection",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-model-access.ac2",
+            "title": "Given a phone without operate, a connector, a linked machine, an agent token or a plain token with operate, when it requests one of the four routes, then both gates return 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-model-access.ac3",
+            "title": "Given a phone credential with operate, when it requests GET /api/settings, GET /api/settings/handoff-authors, POST /api/conversations/c1/retitle or POST /api/conversations/@desk/c1/summary-fork, then the gate returns 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-model-access.ac4",
+            "title": "Given the scope table, when requiredScopeFor reads each of the four routes, then it returns admin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-model-view",
+        "title": "The phone shows the model and changes it where the server allows it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T14:12:34Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8567",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/index.ts",
+            "src/dashboard/frontend/src/components/mobile/phoneModels.ts",
+            "src/dashboard/frontend/src/components/mobile/PhoneModelView.tsx",
+            "src/dashboard/frontend/src/components/mobile/PhoneModelButton.tsx",
+            "src/dashboard/frontend/src/components/mobile/PhoneConversationHeader.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerToolbar.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/phoneModels.test.ts",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneModelView.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneConversationHeader.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerFooter.native.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/phoneModels.test.ts src/components/mobile/__tests__/PhoneModelView.test.tsx src/components/mobile/__tests__/PhoneConversationHeader.test.tsx src/components/chat/__tests__/ComposerFooter.native.test.tsx src/components/shared/ModelPicker/ModelPicker.render.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The five test files report no failed test",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8567.md: add the model button, the Model row and the view that offers what modelChoiceOf returns."
+        },
+        "items": [
+          {
+            "id": "phone-model-view.ac1",
+            "title": "Given the phone app and a live conversation, when it opens, then the message box renders a button that names the model and the program, and the chat requests no /api/settings route",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-model-view.ac2",
+            "title": "Given the phone app and a stopped conversation, when the ⋯ sheet opens, then it renders a Model row with the model and the program, and a tap on it renders the same view",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-model-view.ac3",
+            "title": "Given isNativeShell() is true and a conversation without a session id that is not running, when a model is tapped, then the phone posts switch-model with that model and a program that the policy allows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-model-view.ac4",
+            "title": "Given isNativeShell() is true and a running Pi conversation, when the view opens, then it lists only models with an allowed decision for Pi, and a tap posts switch-model with the chosen model and no other program",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-model-view.ac5",
+            "title": "Given isNativeShell() is true and a started Claude Code conversation, when the view opens, then it renders the sentence that the model is fixed and the button Continue with another model",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-continue-with",
+        "title": "Continue with another model from the phone",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T14:12:34Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8567",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "traces": [
+            "FR-3"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/useConversationMutations.ts",
+            "src/dashboard/frontend/src/components/mobile/PhoneContinueWith.tsx",
+            "src/dashboard/frontend/src/components/mobile/PhoneModelView.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneContinueWith.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneContinueWith.test.tsx src/components/mobile/__tests__/PhoneModelView.test.tsx"
+          ],
+          "expected_outputs": [
+            "Both test files report no failed test"
+          ],
+          "readiness": "sequential"
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8567.md: hand off with the chosen model in the phone sheet and open the new conversation in the app."
+        },
+        "items": [
+          {
+            "id": "phone-continue-with.ac1",
+            "title": "Given isNativeShell() is true and a started conversation, when a model is chosen and confirmed, then one POST to summary-fork carries that model and forkMode handoff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-continue-with.ac2",
+            "title": "Given the server answers with the new conversation, when the sheet is still open, then the sheet closes and the app address names the new conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-continue-with.ac3",
+            "title": "Given a hand-off of the same conversation still runs, when the server answers 409 handoff-in-progress, then the view renders its reason and a button that opens the running conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-continue-with.ac4",
+            "title": "Given the machine gives no answer, when the request ends, then the view renders the sentence that the new conversation may exist and sends no second request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-continue-with.ac5",
+            "title": "Given an empty conversation with a session id, when a model is tapped, then one POST to summary-fork carries that model and fresh true, and the app opens the new conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-model-docs",
+        "title": "Pictures at 390 px and the documentation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T14:12:34Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8567",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "traces": [
+            "FR-5"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8567-phone-model.spec.ts",
+            "apps/mobile/acceptance/PAN-8567.md",
+            "configuration/phone-app.mdx",
+            "configuration/phone.mdx",
+            "docs/DASHBOARD-AUTH.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/FORKS.md",
+            "changelog.d/pan-8567.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8567-phone-model.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The Playwright spec reports no failed test and writes the pictures",
+            "lint:docs exits 0"
+          ],
+          "readiness": "sequential"
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8567.md: add the browser test with its pictures, and describe the button, the sheet and the phone access."
+        },
+        "items": [
+          {
+            "id": "phone-model-docs.ac1",
+            "title": "Given an isolated Playwright browser context at 390 px in light and in dark, when the message box, the ⋯ sheet, the model view and the model list render, then nothing ends right of the screen and each of their controls is at least 44 px high",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-model-docs.ac2",
+            "title": "apps/mobile/acceptance/PAN-8567.md shows a light and a dark picture of each of these four views and lists the devices that were not tested",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-model-docs.ac3",
+            "title": "Given configuration/phone-app.mdx, when the docs page renders, then the section Use the app shows the model button, the Model row and what each kind of conversation offers, and the page shows that the phone may read the model lists and hand off",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-model-docs.ac4",
+            "title": "docs/DASHBOARD-AUTH.md lists the four routes of PHONE_MODEL_ROUTES with the reason that their scope stays admin, and changelog.d/pan-8567.md has an entry that links issue 8567",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "phone-model-view",
+        "to": "phone-continue-with",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-continue-with",
+        "to": "phone-model-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
