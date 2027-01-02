@@ -1543,3 +1543,7 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 
 - 2026-12-31: a message that `pan tell` saves for a stopped agent was never delivered on resume; the only reader is `pan monitor`, which no agent runs (PAN-8371). Until that is live: after a resume, check the transcript for the message and send it again.
 - 2026-12-31: compare what I say is open with `list_pending_input`. Two questions were not in the operator's list (PAN-8359, PAN-8361).
+- 2027-01-02: a browser test that gives the first page of a fresh dashboard 5 s turns main red by chance; the repair belongs in the shared wait for all tests, not in one test (PAN-8498 was too narrow, PAN-8511 did it).
+- 2027-01-02: before I call a red main job a flake, compare its measured value with earlier runs (18, 18, 18, then 33) and read the uploaded trace; a repeat passed, and the cause has a ticket (PAN-8521).
+- 2027-01-02: a second Deacon notice for the same agent is a fault, not a repeat: a restart asked again for the review of a closed ticket (PAN-8523).
+- 2027-01-02: for code that goes to another maintainer, compare the diff with the newest words of that person before it is sent: only the named function, no extra checks, no extra repairs.
