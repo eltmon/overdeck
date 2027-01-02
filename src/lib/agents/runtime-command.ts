@@ -634,7 +634,8 @@ export async function writeOhmypiAgentPrompt(agentId: string, prompt: string, ti
   }
 }
 
-export async function getProviderAuthMode(model: string): Promise<AuthMode | undefined> {
+/** With `harness`, the own ChatGPT login of that tool counts as a subscription too (PAN-8535). */
+export async function getProviderAuthMode(model: string, harness?: RuntimeName): Promise<AuthMode | undefined> {
   const provider = getProviderForModel(model);
   if (provider.name === 'anthropic') {
     const authStatus = await Effect.runPromise(getClaudeAuthStatus());
@@ -643,9 +644,9 @@ export async function getProviderAuthMode(model: string): Promise<AuthMode | und
   }
 
   if (provider.name === 'openai') {
-    const { kind } = await openAiRoute(model);
+    const { kind } = await openAiRoute(model, harness);
     if (kind === 'none') return loadYamlConfig().config.providerAuth?.openai ?? 'api-key';
-    return kind === 'chatgpt' ? 'subscription' : 'api-key';
+    return kind === 'api-key' ? 'api-key' : 'subscription';
   }
 
   if (provider.name === 'google') {

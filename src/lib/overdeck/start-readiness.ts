@@ -131,20 +131,33 @@ async function antigravitySignInGap(): Promise<CredentialGap | null> {
   return antigravityAuth === 'agent-platform' ? null : SIGN_IN;
 }
 
+/** PAN-8535: one read of a tool's own login answers both the route and the gap. */
+function readOnce<T>(read: () => Promise<T>): () => Promise<T> {
+  let answer: Promise<T> | undefined;
+  return () => (answer ??= read());
+}
+
+/** A start with the API key or on the tool's own login has no sign-in gap. */
+async function needsNoSignIn(model: string | null, harness: RuntimeName, ownLogin: () => Promise<{ status: string }>): Promise<boolean> {
+  const { kind } = await openAiRoute(model ?? undefined, harness, ownLogin);
+  return kind === 'api-key' || kind === 'own-login';
+}
+
 async function piSignInGap(model: string | null): Promise<CredentialGap | null> {
-  if (providerOf(model) === 'openai' && await usesOpenAiKey(model, 'pi')) return null;
-  const signIn = await readCodingAgentSignIn('pi', providerOf(model), {
-    // A token that Pi can renew is no gap.
-    piCodexAuth: () => getPiCodexAuthStatus({ refreshIfExpired: true }),
-  });
+  // A token that Pi can renew is no gap.
+  const piCodexAuth = readOnce(() => getPiCodexAuthStatus({ refreshIfExpired: true }));
+  if (providerOf(model) === 'openai' && await needsNoSignIn(model, 'pi', piCodexAuth)) return null;
+  const signIn = await readCodingAgentSignIn('pi', providerOf(model), { piCodexAuth });
   // Without a sign-in command the reader looked for an API key, which `providerGap` decides.
   return signIn && !signIn.ok && signIn.commands.length > 0 ? SIGN_IN : null;
 }
 
 /** Oh My Pi keeps its own ChatGPT sign-in, and the launch refuses an OpenAI model without it or an API key. */
 async function ohmypiSignInGap(model: string | null): Promise<CredentialGap | null> {
-  if (providerOf(model) !== 'openai' || await usesOpenAiKey(model, 'ohmypi')) return null;
-  const { status } = await getOhmypiCodexAuthStatus({ refreshIfExpired: true });
+  if (providerOf(model) !== 'openai') return null;
+  const ownLogin = readOnce(() => getOhmypiCodexAuthStatus({ refreshIfExpired: true }));
+  if (await needsNoSignIn(model, 'ohmypi', ownLogin)) return null;
+  const { status } = await ownLogin();
   return status === 'missing' || status === 'expired' ? { kind: 'unavailable-sign-in' } : null;
 }
 
