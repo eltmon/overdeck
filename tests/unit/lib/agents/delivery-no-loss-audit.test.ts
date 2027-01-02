@@ -249,8 +249,8 @@ const DOORS = new Map<string, string>([
   ['lib/overdeck/scheduled-message-delivery.ts|return decodeDoorResponse(await handleConversationMessage(name, { message: text }, {', 'open: PAN-8494'],
   ['dashboard/server/routes/agents/messaging.ts|const outcome = await messageAgent(id, await inAgentSkillForm(id, message), label, { ...(options.steer ? { steer: true } : {}), sender: options.from.sender });', 'gated'],
   ['dashboard/server/routes/agents/messaging.ts|const outcome = yield* Effect.promise(() => messageAgent(id, pokeMsg, \'internal\', { sender: from.caller.sender }));', 'gated'],
-  ['dashboard/server/routes/agents/permissions.ts|const delivery = await deliverAgentMessage(id, message, \'ask-user-question-answer\');', 'open: PAN-7886'],
-  ['dashboard/server/routes/agents/permissions.ts|const result = await deliverAgentMessage(id, message, \'operator-decision-answer\');', 'open: PAN-7886'],
+  ['dashboard/server/routes/agents/permissions.ts|const delivery = await deliverAgentMessage(id, message, \'ask-user-question-answer\');', 'gated'],
+  ['dashboard/server/routes/agents/permissions.ts|const result = await deliverAgentMessage(id, message, \'operator-decision-answer\');', 'gated'],
 ]);
 
 const DOOR_WORD = /^(owner|system|gated|not-held|open: PAN-(7886|8494))$/;

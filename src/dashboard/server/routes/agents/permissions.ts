@@ -131,7 +131,7 @@ export const postAgentPaneChoiceRoute = HttpRouter.add(
 );
 
 /** The open questions of an agent, or of a conversation by its session name `conv-<name>`. */
-async function pendingQuestionsOfSession(id: string) {
+export async function pendingQuestionsOfSession(id: string) {
   const conv = id.startsWith('conv-') ? getConversationByTmuxSession(id) : null;
   return conv ? getAgentPendingQuestions(id, await resolveSessionFile(conv)) : getAgentPendingQuestions(id);
 }
@@ -165,7 +165,7 @@ export const getAgentPendingQuestionsRoute = HttpRouter.add(
 // PAN-6520 D-11: with `exactToolUseId` (the team paths), an unmatched toolUseId is
 // `409 decision-closed` instead of the first-question fallback, and a failed
 // AskUserQuestion delivery is `502 delivery-failed`; without it nothing changes.
-// PAN-7885: `answeredBy` names a teammate. The agent reads that name, and nothing records an answer of the operator.
+// PAN-7885: `answeredBy` names a teammate, or a machine or app of somebody else (PAN-7886). The agent reads that name, and nothing records an answer of the operator.
 
 export async function handlePostAgentAnswerQuestion(
   id: string,
@@ -258,13 +258,14 @@ export const postAgentAnswerQuestionRoute = HttpRouter.add(
 
 /**
  * PAN-6520 D-7(b): the host operator's answer. A shared project's decision passes the claim door, which is always
- * exact; any other keeps the main path, where `exactToolUseId` is the caller's choice (PAN-6602 D-6).
+ * exact; any other keeps the main path, where `exactToolUseId` is the caller's choice (PAN-6602 D-6). With `answeredBy`
+ * the operator approved the answer of somebody else (PAN-7886).
  */
 export async function answerQuestionForOperator(
   id: string,
   body: Record<string, unknown>,
   deps: FactoryQueueDeps = liveFactoryQueueDeps(),
-  opts: { exactToolUseId?: boolean } = {},
+  opts: { exactToolUseId?: boolean; answeredBy?: string } = {},
 ) {
   const toolUseId = typeof body['toolUseId'] === 'string' ? body['toolUseId'] : undefined;
   const ref = await teamDecisionRef(id, toolUseId, deps);
@@ -273,7 +274,7 @@ export async function answerQuestionForOperator(
   return submitDecisionAnswer({ kind: 'operator' }, ref, {
     ownerRevision,
     requestPath: `/api/agents/${id}/answer-question`,
-    deliver: () => handlePostAgentAnswerQuestion(id, { ...body, toolUseId: ref.decisionId }, { exactToolUseId: true }),
+    deliver: () => handlePostAgentAnswerQuestion(id, { ...body, toolUseId: ref.decisionId }, { ...opts, exactToolUseId: true }),
   }, deps);
 }
 

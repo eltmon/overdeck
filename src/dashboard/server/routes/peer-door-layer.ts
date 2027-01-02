@@ -16,6 +16,7 @@ import { githubOwner } from '../services/gate-owners.js';
 import { makePeerDoors, type PeerRequest } from '../services/peer-door.js';
 import { hasActiveRecord, peerOfRecord } from '../services/peer-owners.js';
 import { handleAgentMessage } from './agents/messaging.js';
+import { answerQuestionForOperator, pendingQuestionsOfSession } from './agents/permissions.js';
 
 /** A request of a peer has no files, and this is the key of no set. */
 const FACTS: AccountFacts<PeerRequest> = { account: ({ peer }) => peer, fileKey: () => '' };
@@ -30,6 +31,11 @@ export const peerDoorLayer = Layer.effectDiscard(
         const from = messageCallerFromCredential(credential);
         if (!from.ok) return from;
         return decodeDoorResponse(await handleAgentMessage(to.agent, text, undefined, { from: from.caller, authorizeComposerCommand: () => false }));
+      },
+      openQuestions: pendingQuestionsOfSession,
+      async answer(agentId, given, answeredBy) {
+        const { status = 200, body } = await answerQuestionForOperator(agentId, { ...given }, undefined, { exactToolUseId: true, answeredBy });
+        return { status, body };
       },
     });
     const undo = [

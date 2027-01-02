@@ -26,11 +26,15 @@ const WAITS = "Your message waits for ed's approval. No model has read it.";
 const SIGNED_IN = `odc_${'a'.repeat(32)}`;
 const TO_CONVERSATION = '/api/conversations/lead/message';
 
+const ANSWER = '/api/agents/agent-pan-1/answer-question';
+const DB = { toolId: 'tu-1', questions: [{ question: 'Which DB?', context: 'It must be small.' }] };
+const TWO = { toolId: 'tu-2', questions: [{ question: 'Which DB?' }, { question: 'Which port?' }] };
+
 const oldHome = process.env.OVERDECK_HOME;
 let home: string;
 let machine: DashboardCredential & { tokenId: string };
 let app: DashboardCredential & { tokenId: string };
-let doors: { message: ReturnType<typeof vi.fn<PeerDoorDeps['message']>> };
+let doors: { [Key in 'message' | 'openQuestions' | 'answer']: ReturnType<typeof vi.fn<PeerDoorDeps[Key]>> };
 let peerDoors: ReturnType<typeof makePeerDoors>;
 let unregister: (() => void)[];
 
@@ -53,7 +57,8 @@ beforeEach(async () => {
   createConversation({ name: 'lead', tmuxSession: 'conv-lead', cwd: home, harness: 'claude-code' });
   agent('agent-pan-1', { issueId: 'PAN-1', role: 'work' });
   agent('agent-pan-1-w1', { issueId: 'PAN-1', role: 'worker', parentId: 'conv-lead' });
-  doors = { message: vi.fn(async () => ({ status: 200, body: { success: true } })) };
+  const done = async () => ({ status: 200, body: { success: true } });
+  doors = { message: vi.fn(done), openQuestions: vi.fn(async () => [DB]), answer: vi.fn(done) };
   peerDoors = makePeerDoors({ ownerName: async () => 'ed', ...doors });
   unregister = peerDoors.doors.map((door) => gate.register(door));
 });
@@ -168,6 +173,56 @@ describe('a message', () => {
   });
 });
 
+describe('an answer', () => {
+  it('ac1: shows the question beside it, and the agent gets nothing', async () => {
+    expect((await ask(machine, ANSWER, { answers: ['SQLite'] })).status).toBe(202);
+    expect(await waiting()).toMatchObject({
+      text: 'SQLite', quoted: 'Which DB?\nIt must be small.', quotedWriter: 'agent-pan-1', placeLabel: 'Answer to agent-pan-1', target: expect.objectContaining({ issueId: 'PAN-1' }),
+    });
+    expect(doors.answer).not.toHaveBeenCalled();
+  });
+
+  it("ac2: reaches the agent as somebody else's, which the owner approved", async () => {
+    await ask(machine, ANSWER, { answers: ['SQLite'], toolUseId: 'tu-1' });
+    expect((await approve({ text: 'Postgres' })).status).toBe(200);
+    expect(doors.answer).toHaveBeenCalledExactlyOnceWith('agent-pan-1', { toolUseId: 'tu-1', answers: ['Postgres'] }, `Somebody else's machine "desk", approved by the owner of this Overdeck,`);
+    await ask(app, '/api/agents/conv-lead/answer-question', { answers: ['SQLite'] });
+    await approve();
+    expect(doors.answer).toHaveBeenLastCalledWith('conv-lead', { toolUseId: 'tu-1', answers: ['SQLite'] }, `Somebody else's app "Her script", approved by the owner of this Overdeck,`);
+  });
+
+  it('ac3: that came too late is not used, and the entry says so', async () => {
+    await ask(machine, ANSWER, { answers: ['SQLite'] });
+    doors.answer.mockResolvedValueOnce({ status: 409, body: { error: 'closed', code: 'decision-closed' } });
+    expect(await approve()).toMatchObject({ status: 200 });
+    const [entry] = ((await gate.list(PAGE)).body as ToApproveFeed).decided;
+    expect(JSON.stringify(entry)).toContain('The question was already answered or withdrawn, so this answer was not used.');
+  });
+
+  it('with several parts is given as it was or not at all', async () => {
+    doors.openQuestions.mockResolvedValue([DB, TWO]);
+    await ask(machine, ANSWER, { answers: ['SQLite', '5432'], toolUseId: 'tu-2' });
+    expect(await waiting()).toMatchObject({ text: 'Q: Which DB?\nA: SQLite\n\nQ: Which port?\nA: 5432' });
+    expect(await approve({ text: 'Q: Which DB?\nA: no' })).toMatchObject({ status: 502, body: { error: 'Not sent: Several answers cannot be edited here. Approve them unchanged, or decline them.' } });
+    expect((await approve()).status).toBe(200);
+    expect(doors.answer).toHaveBeenCalledExactlyOnceWith('agent-pan-1', { toolUseId: 'tu-2', answers: ['SQLite', '5432'] }, expect.any(String));
+  });
+
+  it.each<[string, Record<string, unknown>, unknown[], number]>([
+    ['no answer', { answers: [] }, [DB], 400],
+    ['an answer that is no text', { answers: [1] }, [DB], 400],
+    ['a command', { answers: ['/clear'] }, [DB], 400],
+    ['more answers than questions', { answers: ['a', 'b'] }, [DB], 400],
+    ['several open questions and no id', { answers: ['a'] }, [DB, TWO], 400],
+    ['no open question', { answers: ['a'] }, [], 409],
+    ['another question', { answers: ['a'], toolUseId: 'tu-9' }, [DB], 409],
+  ])('is refused at once: %s', async (_case, body, open, status) => {
+    doors.openQuestions.mockResolvedValue(open as never);
+    expect(await ask(machine, ANSWER, body)).toEqual({ status, body: expect.objectContaining({ error: expect.any(String), ...(status === 409 ? { code: 'decision-closed' } : {}) }) });
+    expect(await entries()).toEqual([]);
+  });
+});
+
 describe('the access of the peer', () => {
   it('ac4: a message of a revoked peer is not delivered after the yes', async () => {
     await ask(app, TO_CONVERSATION, { message: 'hi' });
@@ -205,6 +260,13 @@ describe('the countdown', () => {
       machine,
     );
     expect(await waiting()).toMatchObject({ service: 'app', text: 'and me' });
+  });
+
+  it('lets an answer go on, and the agent reads that nobody may have read it', async () => {
+    await ask(app, ANSWER, { answers: ['SQLite'] });
+    gate.switchOn(PAGE, (await waiting()).id, { seconds: 5 });
+    await afterSeconds(6);
+    expect(doors.answer).toHaveBeenCalledExactlyOnceWith('agent-pan-1', expect.anything(), expect.stringMatching(/^Somebody else's app, Overdeck user token:.* who may not have read it,$/));
   });
 
   it('ac4: delivers nothing of a peer that was revoked meanwhile', async () => {
