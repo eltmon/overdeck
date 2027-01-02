@@ -1,0 +1,86 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T10:05:00Z",
+    "updated": "2027-01-02T09:57:32.764Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8545"
+  },
+  "plan": {
+    "id": "pan-8545",
+    "title": "Handle an answer of somebody else's machine or app as an answer on every way it takes",
+    "status": "running",
+    "uid": "f8426cb9-13af-4c00-8ee4-3d92cf23cc3c",
+    "created": "2027-01-02T10:05:00Z",
+    "updated": "2027-01-02T09:57:32.764Z",
+    "narratives": {
+      "Problem": "answer_question with a linked conversation name composes 'Operator answered the pending question' on the sender (src/lib/mcp/tools-approve.ts) and posts it to /message. A linked dashboard's browser does the same (frontend pendingInputAnswer.ts). The owner's peer door (src/dashboard/server/services/peer-door.ts prepareMessage) holds it as a plain message: no question on the card, no closed check, and the agent reads it as the owner's own answer.",
+      "Proposal": "Decide on the owner side, because the sender cannot be trusted and may be older. In peer-door.ts a held message that names answersToolUseId or starts with 'Operator answered the pending question' is an answer: it needs the approve scope, takes the same path as /answer-question (question on the card, exact toolUseId after the yes, answered in the name of the peer), and is refused when the answers cannot be read. Answers come from body.answers, else from the composed text. A start whose words begin with that sentence is refused. answer_question also sends answers (and toolUseId) for a linked name, so several questions need no text parsing. Risk: an older sender with several questions and paraphrased question texts is still read by the 'Q:'/'A:' lines; a text that cannot be read is refused, never delivered.",
+      "NonGoals": "The owner's own machines and apps, the dashboard's own composed answers, and the words the owner types when editing a card."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "peer-answer",
+        "title": "An answer of somebody else reaches the agent as theirs, whichever way it takes",
+        "status": "pending",
+        "narrative": {
+          "Action": "In src/dashboard/server/services/peer-door.ts route a held message that answers a question to the answer path and refuse start words that claim the owner's answer. In src/lib/mcp/tools-approve.ts send answers and toolUseId for a linked conversation. Describe it in configuration/to-approve.mdx and add changelog.d/pan-8545.md."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8545",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/peer-door.ts",
+            "src/lib/mcp/tools-approve.ts",
+            "src/dashboard/server/services/__tests__/peer-door.test.ts",
+            "configuration/to-approve.mdx",
+            "changelog.d/pan-8545.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/peer-door.test.ts"
+          ],
+          "expected_outputs": [
+            "peer-door.test.ts reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "peer-answer.ac1",
+            "title": "Given answer_question run with a linked conversation name by somebody else's machine, the card shows the question beside the answer and the agent reads that somebody else's machine answered and the owner approved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "peer-answer.ac2",
+            "title": "Given the question is closed before the request or before the approval, the answer is not used",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "peer-answer.ac3",
+            "title": "Given a message or a start of somebody else that begins with 'Operator answered the pending question', no agent receives it with that sentence in front",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2027-01-02-PAN-8545-handle-an-answer-of-somebody-else-s-machine-or-app-as-an-answer-on-every-way-it-takes.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}
