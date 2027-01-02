@@ -12,7 +12,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, type Browser, type Page } from '@playwright/test';
+import { errors, expect, type Browser, type Page } from '@playwright/test';
 import { connectionSign } from './connection-sign.js';
 import { threadRows, THREAD_PROJECT } from './conversation-thread-rows.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './isolated-dashboard.js';
@@ -29,6 +29,8 @@ export interface ThemePage {
   open: (page: Page, baseUrl: string, mode: Mode) => Promise<void>;
   /** Parts of the page that depend on the machine and are not recorded. */
   skip?: string;
+  /** The main area gets no level 1 heading, so `withLookPage` has none to wait for. */
+  noMainHeading?: boolean;
 }
 
 /** The time every page shows. */
@@ -315,7 +317,8 @@ export const THEME_PAGES: readonly ThemePage[] = [
     await openSeededHome(page, baseUrl, { theme: mode, needsYou: true, times: true });
     await delayedSign(page);
   } },
-  { id: 'phone', viewport: PHONE, open: async (page, baseUrl, mode) => {
+  // Its heading is in the header above the main area.
+  { id: 'phone', viewport: PHONE, noMainHeading: true, open: async (page, baseUrl, mode) => {
     await seedStore(page, mode, {}, { 'overdeck.appearance': mode });
     await page.addInitScript(() => sessionStorage.setItem('overdeck.logoSting.played', '1'));
     await answer(page, 'registered-projects', []);
@@ -514,6 +517,19 @@ export async function stopMotion(page: Page): Promise<void> {
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; caret-color: transparent !important; }' });
 }
 
+/**
+ * A part that is loaded late gets its heading after `open` is done, so a page that is read once is
+ * read too early. Waits for the first level 1 heading of the main area. A page that gets none in
+ * `timeout` ms goes on, and the check that reads it says what is missing (PAN-8550).
+ */
+export async function waitForMainHeading(page: Page, timeout = 15_000): Promise<void> {
+  try {
+    await page.getByRole('main').getByRole('heading', { level: 1 }).first().waitFor({ timeout });
+  } catch (error) {
+    if (!(error instanceof errors.TimeoutError)) throw error;
+  }
+}
+
 /** Opens one theme page in its own context with the clock fixed and nothing moving, and closes it after `run`. */
 export async function withLookPage(browser: Browser, baseUrl: string, themePage: ThemePage, mode: Mode, run: (page: Page) => Promise<void>): Promise<void> {
   const context = await browser.newContext({ viewport: themePage.viewport, locale: 'en-US', timezoneId: 'UTC', reducedMotion: 'reduce' });
@@ -525,6 +541,7 @@ export async function withLookPage(browser: Browser, baseUrl: string, themePage:
     await pollNeedsYouRoutes(page);
     for (const [path, json] of HOST_READS) await answer(page, path, json);
     await atFixedNow(() => themePage.open(page, baseUrl, mode));
+    if (!themePage.noMainHeading) await waitForMainHeading(page);
     await stopMotion(page);
     await page.evaluate(() => document.fonts.ready);
     await run(page);

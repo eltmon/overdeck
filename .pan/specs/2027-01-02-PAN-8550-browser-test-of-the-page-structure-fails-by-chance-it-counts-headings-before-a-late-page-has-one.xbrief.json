@@ -1,0 +1,84 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T10:30:00Z",
+    "updated": "2027-01-02T10:23:52.512Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8550"
+  },
+  "plan": {
+    "id": "pan-8550",
+    "title": "Judge a page in a browser test only when its main heading is there",
+    "status": "running",
+    "uid": "b7b3f3a2-6a9e-4c1e-9d0a-2f8f4c5d8550",
+    "created": "2027-01-02T10:30:00Z",
+    "updated": "2027-01-02T10:23:52.512Z",
+    "narratives": {
+      "Problem": "problemsOf in src/dashboard/frontend/tests/pan-8432-structure.spec.ts counts the level 1 headings once, with allTextContents(), which does not wait. A page that is loaded late (God View) can be counted before its heading is there (main run 53281678478: tab-god-view: 0 level 1 headings).",
+      "Proposal": "One shared wait in tests/fixtures/theme-pages.ts: withLookPage waits, after the page's own open, for the first level 1 heading inside the main area, with a limit of its own. A timeout is not an error, so the count still fails with the message of today. Every spec that reads a whole page (structure, axe, audit) goes through withLookPage. No fixed waiting time is added or made longer. Risk: a page without such a heading would wait the whole limit, so each page is measured first.",
+      "NonGoals": "The exact rules of the structure check, the phone screens of fixtures/phone-screens.ts (they have their own ready texts; PAN-8435), and any product code."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "late-heading",
+        "title": "Wait for the main heading before a whole page is read",
+        "status": "pending",
+        "narrative": {
+          "Action": "In src/dashboard/frontend/tests/fixtures/theme-pages.ts add one exported wait for the first level 1 heading inside the main area and call it in withLookPage. In tests/pan-8432-structure.spec.ts prove it with a page whose heading comes late. Describe the wait in docs/ACCESSIBILITY.md."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-8550",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/theme-pages.ts",
+            "src/dashboard/frontend/tests/pan-8432-structure.spec.ts",
+            "docs/ACCESSIBILITY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8432-structure.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-8432-structure.spec.ts reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "late-heading.ac1",
+            "title": "Given a page whose level 1 heading comes late, the structure check counts one heading; without the wait it counts none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "late-heading.ac2",
+            "title": "Given a page that never gets a level 1 heading, or has two, the check fails with the message of today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "late-heading.ac3",
+            "title": "Given a page opened with withLookPage whose heading is already there, the callback starts at once and the structure spec reports no failed test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2027-01-02-PAN-8550-judge-a-page-in-a-browser-test-only-when-its-main-heading-is-there.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}
