@@ -16,7 +16,8 @@
  * The file manager is a stand-in too (PAN-8318): it writes down what it was asked to open and opens nothing.
  *
  * In the folder of a thing each of them makes what the message asks for (PAN-8319, `stand-in-things.ts`). Claude Code
- * also waits while the test holds it, asks a question when the message has the word "ask", and fails once on "fail".
+ * also waits while the test holds it, asks a question when the message has the word "ask", and fails once on "fail". The
+ * test can have it end its turns without the Stop hook, as when the dashboard does not hear that hook (PAN-8540).
  * After the answer it makes what that message asked for. With `--resume` it goes on in the same transcript (PAN-8320).
  */
 import { execFileSync } from 'node:child_process';
@@ -25,8 +26,10 @@ import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'nod
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { test } from '@playwright/test';
 import { EFFORT_LEVELS } from '../../../../../packages/contracts/src/effort.js';
 import { MANAGED_TOOLS } from '../../../../lib/managed-tools/pins.js';
+import { writeFailureRecord, type FailureRecordSources } from './failure-record.js';
 import type { IsolatedDashboard } from './isolated-dashboard.js';
 import { makeThingSource } from './stand-in-things.js';
 import { claudeProjectsRoot } from '../../../../lib/runtimes/storage/claude-code.js';
@@ -45,8 +48,19 @@ export function prepareHomeForCodex(overdeckHome: string): void {
   writeFileSync(join(overdeckHome, 'bin/cliproxy'), `#!/bin/sh\necho 'CLIProxyAPI Version: ${MANAGED_TOOLS.cliproxy.version}'\nexit 2\n`, { mode: 0o755 });
 }
 
+/**
+ * When the spec has failed, writes what the server knew into its output folder, which CI uploads (PAN-8540). Call it
+ * before the dashboard stops and before the folder of the test is deleted.
+ */
+export async function keepFailureRecord(sources: FailureRecordSources, name = 'first-hour'): Promise<void> {
+  if (test.info().errors.length === 0) return;
+  await writeFailureRecord(test.info().outputPath(name), sources);
+}
+
 /** Before the dashboard stops: a launcher outlives the end of its terminal, and the stand-in in it too. */
-export async function endConversations({ baseUrl, home }: IsolatedDashboard): Promise<void> {
+export async function endConversations(dashboard: IsolatedDashboard): Promise<void> {
+  await keepFailureRecord(dashboard);
+  const { baseUrl, home } = dashboard;
   const headers = { 'x-overdeck-internal-token': readFileSync(join(home, 'internal-token'), 'utf8').trim(), origin: baseUrl };
   const conversations = await (await fetch(`${baseUrl}/api/conversations`)).json() as { name: string }[];
   await Promise.all(conversations.map(({ name }) => fetch(`${baseUrl}/api/conversations/${encodeURIComponent(name)}/stop`, { method: 'POST', headers })));
@@ -177,7 +191,7 @@ const inputLine = (send) => {
   setTimeout(() => process.exit(0), 10 * 60_000);
 };`;
 
-const claude = (home: string, hold: string): string => `
+const claude = (home: string, hold: string, unheard: string): string => `
 if (args[0] === '--version' || args[0] === '-v') { console.log('2.1.358 (Claude Code)'); process.exit(0); }
 if (args[0] === 'auth' && args[1] === 'login') { signIn(); return; }
 if (args[0] === 'auth') {
@@ -200,12 +214,13 @@ const PROMPT = '\\u276f';
 const say = (stop_reason, content, more) => write('assistant', { role: 'assistant', id: 'm' + count, model: 'claude-opus-5-6', stop_reason, content }, more);
 /** Like the real one, it tells Overdeck that a turn has ended. Nothing of the shell of the test run goes along. */
 const turnEnds = () => {
+  if (fs.existsSync(${JSON.stringify(unheard)})) return;
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CLAUDE|OVERDECK_(SESSION_TYPE|ISSUE_ID|AGENT_STARTED_BY)$)/.test(name)));
   require('node:child_process').spawn(process.execPath, [${JSON.stringify(HOOK)}, 'Stop'], { env, stdio: ['pipe', 'ignore', 'ignore'] })
     .stdin.end(JSON.stringify({ hook_event_name: 'Stop', session_id: id, transcript_path: file, cwd: process.cwd() }));
 };
-// No answer of a model comes sooner. Overdeck notes that a turn has begun once the message is confirmed, so a turn that
-// ends before that would count as one that still runs.
+// No answer of a model comes sooner. A hook tells whole seconds, so Overdeck takes an activity event for older than the
+// end of a turn only when that end is in a later second. With the Stop hook unheard, a shorter turn could count as running.
 const TURN_MS = 1500;
 let failed = false;
 let asked = '', question = '';
@@ -299,7 +314,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   say(answer ? { id, result: answer(params) } : { id, error: { code: -32601, message: 'Method not found' } });
 }).on('close', () => process.exit(0));`;
 
-const BODIES: Record<StandIn, (home: string, hold: string) => string> = { claude, codex, agy };
+const BODIES: Record<StandIn, (home: string, hold: string, unheard: string) => string> = { claude, codex, agy };
 
 export interface StandInAccounts {
   /** What a dashboard with these programs needs in its environment. */
@@ -321,6 +336,8 @@ export interface StandInAccounts {
   setOffline: (offline: boolean) => void;
   /** While it is held, Claude Code is in the middle of making something. */
   hold: (held: boolean) => void;
+  /** While it is on, Claude Code ends its turns without the Stop hook. */
+  endsUnheard: (on: boolean) => void;
   /** The page that the programs write from now on, in place of their own. */
   makes: (html: string) => void;
   /** The messages that reached a program, in order. */
@@ -357,6 +374,7 @@ export function makeStandInAccounts(root: string, leaveOut?: 'claude' | 'codex',
   const markerText = (program: StandIn) => ({ claude: CLAUDE_SIGN_IN, codex: codexSignIn(), agy: '' })[program];
 
   const hold = join(root, 'hold');
+  const unheard = join(root, 'unheard');
   const givenPage = join(root, 'given-page.html');
   const signInWord = (program: StandIn) => join(folder(program), 'word');
 
@@ -370,7 +388,7 @@ const log = (name, text) => fs.appendFileSync(path.join(${JSON.stringify(folder(
 ${signInSource(program, signInWord(program))}
 ${INPUT_LINE}
 ${makeThingSource(givenPage)}
-${BODIES[program](home, hold)}
+${BODIES[program](home, hold, unheard)}
 })();
 `;
   const lines = (program: StandIn, name: string): string[] => {
@@ -431,6 +449,7 @@ ${leaveOut ? `mv '${join(folder(leaveOut), leaveOut)}' '${join(bin, leaveOut)}'`
       .map((line) => line.trim().split(' ')[0]!),
     setOffline: (offline) => (offline ? writeFileSync(offlineFile, '') : rmSync(offlineFile, { force: true })),
     hold: (held) => (held ? writeFileSync(hold, '') : rmSync(hold, { force: true })),
+    endsUnheard: (on) => (on ? writeFileSync(unheard, '') : rmSync(unheard, { force: true })),
     makes: (html) => writeFileSync(givenPage, html),
     messages: (program) => lines(program, 'messages'),
     starts: (program) => lines(program, 'starts').length,
