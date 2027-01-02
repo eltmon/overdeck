@@ -3210,8 +3210,11 @@ asked.
 the repair through the same resolver (`sendMergeConflict`,
 `cloister/merge-conflict-feedback.ts`), so a stopped work agent is resumed
 for it. It shares the patrol's delivery key and journal entries for the head,
-so one conflicting commit gets one message, whichever path sends it. The
-patrol skips a head whose message still waits for memory.
+so one conflicting commit gets one message, whichever path sends it. When the
+patrol itself finds that the start must wait for memory, it journals the same
+`feedback.waiting` entry. While a message waits for a head, the patrol does not
+ask GitHub about it: the entry stands until the message was delivered or the
+head moved.
 
 **Declined heads are logged.** When the gate declines a candidate whose open
 PR the forge calls `mergeable: false`, the patrol logs
@@ -4603,7 +4606,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `feedback.held` | `cloister/coderabbit-feedback.ts` holds a review during verification or review (`data.kind` = `coderabbit`, `dedupKey`, `reason`, `repo`, `prNumber`, `reviewId`, `reviewUrl`, `threads`). This is not a pipeline step. `lastPipelineStep` and `lastPipelineEntry` skip it. |
 | `feedback.delivered` / `feedback.skipped` | `cloister/feedback-delivery-record.ts`, from the review and UAT relays (kind `review`, `uat`) and the CodeRabbit relay `cloister/coderabbit-feedback.ts` (kind `coderabbit`, keyed per CodeRabbit review; it writes `feedback.delivered`, carrying `stage`, `repo`, `prNumber`, `reviewId`, `reviewUrl` and `threads`) (`data.kind`, `dedupKey`, `agentId`) |
 | `feedback.undelivered` | `cloister/feedback-delivery-record.ts` `recordFeedbackUndelivered`, from the review relay `cloister/review-verdict-feedback.ts` and `pan admin specialists done` (kind `review`, PAN-6190) on every branch that leaves the work agent untold, and from the CodeRabbit relay with the same review details and `stage` as delivery (`data.kind`, `dedupKey` when the relay had one, `reason`). PAN-7274: also from the browser-test relay (kind `uat`) and the CI relay (kind `ci`, with `head` and `prNumber`); those two are not a pipeline step, because a review of the same head can still run. `ownRow: true` marks an entry whose reporter raises a row that asks for something else |
-| `feedback.waiting` | `cloister/feedback-delivery-record.ts` `recordFeedbackWaiting`, from the review, UAT, CodeRabbit, verification, CI and merge-conflict relays when the resolver answers that the start waits for memory (`data.kind`, `dedupKey`, `message`, `reason`, and what the relay journals with a delivery). Of the kinds `ci`, `uat`, `verification` and `conflict` it is not a pipeline step (PAN-8472) |
+| `feedback.waiting` | `cloister/feedback-delivery-record.ts` `recordFeedbackWaiting`, from the review, UAT, CodeRabbit, verification, CI and merge-conflict relays, and from the conflict-repair patrol, when the resolver answers that the start waits for memory (`data.kind`, `dedupKey`, `message`, `reason`, and what the relay journals with a delivery). Of the kinds `ci`, `uat`, `verification` and `conflict` it is not a pipeline step (PAN-8472) |
 | `feedback.followup_filed` | `cloister/advisory-followup.ts` `fileAdvisoryFollowups`, from the post-merge kick or the deacon-lite patrol, once per delivery key with unsettled threads (`data.kind`, `dedupKey`, `issueNumber`, `issueUrl`, `repo`, `prNumber`, `threads`, `recovered`) |
 | `feedback.followup_failed` | the same function, when filing failed and Needs-you was raised (`data.kind`, `dedupKey`, `reason`) |
 | `feedback.followup_settled` | the same function, when all threads of a delivery were settled (`data.kind`, `dedupKey`). This is not a pipeline step. |

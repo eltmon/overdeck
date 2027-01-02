@@ -8,6 +8,10 @@
  * at once when the agent cannot be reached. When a repair moved the head and
  * the agent never asked for review, it asks the guarded review door once.
  *
+ * A repair that must wait for memory is journaled as `feedback.waiting`, which
+ * `waiting-feedback.ts` delivers; until then the patrol does not ask GitHub
+ * about that head again (PAN-8472).
+ *
  * Nothing is stored. Each repair and escalation is an action journaled in the
  * workspace's pipeline journal with the head it was for (`data.head`), and
  * the next tick counts those entries, so a dashboard restart never re-sends a
@@ -24,6 +28,7 @@ import { messageAgent, type MessageDeliveryOutcome } from '../agents/messaging.j
 import { listWorkspaces } from '../workspaces/resolver.js';
 import type { WorkspaceRow } from '../workspaces/types.js';
 import { probeBranchConflictPaths } from './conflict-gate.js';
+import { recordFeedbackWaiting } from './feedback-delivery-record.js';
 import {
   resolveIssueFeedbackTarget,
   surfaceIssueFeedbackNeedsYou,
@@ -285,7 +290,6 @@ async function dispatchRepair(
   head: string,
 ): Promise<string | null> {
   const target = await d.resolveTarget(issueId);
-  if ('waitsForMemory' in target) return null; // Nothing is journaled, so the next pass asks again.
   if ('needsYou' in target) {
     d.log(`[conflict-repair] ${issueId}: no work agent to repair ${head}: ${target.reason}`);
     await escalate(d, workspacePath, issueId, gate, head, 'unreachable');
@@ -299,6 +303,14 @@ async function dispatchRepair(
   }
   const prompt = buildConflictRepairPrompt({ issueId, head, conflictPaths, staleApproval: gate.staleApproval === true });
   const dedupKey = `conflict-repair:${issueId.toLowerCase()}:${head}`;
+  const details = { head, conflictPaths, ...(gate.staleApproval ? { staleApproval: true } : {}) };
+  if ('waitsForMemory' in target) {
+    // The waiting entry ends the live checks of this head; without a journal the next pass asks again.
+    const recorded = recordFeedbackWaiting(workspacePath, {
+      issueId, kind: 'conflict', dedupKey, message: prompt, reason: target.reason, source: SOURCE, details,
+    });
+    return recorded ? 'waiting for memory' : null;
+  }
   let failure: string | null = null;
   try {
     const outcome = await d.deliver(target.agentId, prompt, dedupKey);
@@ -315,7 +327,7 @@ async function dispatchRepair(
     type: 'conflict.repair-requested',
     issueId,
     source: SOURCE,
-    data: { head, agentId: target.agentId, conflictPaths, ...(gate.staleApproval ? { staleApproval: true } : {}) },
+    data: { ...details, agentId: target.agentId },
   });
   d.log(`[conflict-repair] ${issueId}: sent a sync-main repair for ${head} to ${target.agentId}${gate.staleApproval ? ' (stale approval)' : ''}`);
   return 'repair-requested';

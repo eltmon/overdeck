@@ -263,18 +263,32 @@ describe('tickConflictRepair', () => {
     expect(deliver).not.toHaveBeenCalled();
   });
 
-  it('journals nothing and raises nothing while the agent waits for memory, and asks again (PAN-8472)', async () => {
+  it('journals the repair as waiting and asks GitHub no more for that head while it waits for memory (PAN-8472)', async () => {
     approve();
     const resolveTarget = vi.fn(async () => ({ waitsForMemory: true, reason: 'too little memory' }) as const);
-    const { deps, deliver, surfaceNeedsYou } = makeDeps({ resolveTarget });
+    let current = gate(true);
+    const evaluateGate = vi.fn(async () => current);
+    const confirmGate = vi.fn(async () => current);
+    const { deps, deliver, surfaceNeedsYou } = makeDeps({ resolveTarget, evaluateGate, confirmGate });
 
+    expect(await tickConflictRepair(deps)).toEqual([`${ISSUE}: waiting for memory`]);
     expect(await tickConflictRepair(deps)).toEqual([]);
     expect(await tickConflictRepair(deps)).toEqual([]);
 
-    expect(resolveTarget).toHaveBeenCalledTimes(2);
+    expect(confirmGate).toHaveBeenCalledTimes(1);
+    expect(resolveTarget).toHaveBeenCalledTimes(1);
     expect(deliver).not.toHaveBeenCalled();
     expect(surfaceNeedsYou).not.toHaveBeenCalled();
     expect(conflictEntries()).toEqual([]);
+    const head = current.facts.headSha!.slice(0, 8);
+    expect(readPipelineJournal(workspace).filter((entry) => entry.type === 'feedback.waiting')).toMatchObject([
+      { data: { kind: 'conflict', head, dedupKey: `conflict-repair:${ISSUE.toLowerCase()}:${head}` } },
+    ]);
+
+    // A new head is a new conflict.
+    current = { ...current, facts: { ...current.facts, headSha: 'f'.repeat(40) } };
+    expect(await tickConflictRepair(deps)).toEqual([`${ISSUE}: waiting for memory`]);
+    expect(confirmGate).toHaveBeenCalledTimes(2);
   });
 
   it('journals the escalation even when Needs-you cannot be raised', async () => {
