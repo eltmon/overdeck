@@ -15,6 +15,7 @@ import { parse } from 'yaml';
 import { contrast } from './fixtures/contrast.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { endConversations, makeStandInAccounts, prepareHomeForCodex, STAND_INS, type StandIn, type StandInAccounts } from './fixtures/stand-in-accounts.js';
+import { firstAnswer } from './fixtures/stand-in-things.js';
 
 const WISH = 'A small game with a spaceship';
 const QUESTION = 'Which account do you have?';
@@ -97,7 +98,7 @@ async function signIn(page: Page, program: StandIn): Promise<void> {
 /** The message went out: its conversation is open, and only this program has it. */
 async function expectOnlyIn(page: Page, program: StandIn, messages = [WISH]): Promise<void> {
   await expect(page).toHaveURL(/\/conv\//, { timeout: 120_000 });
-  await expect(page.locator('[data-conversation-panel]').first().getByText('On it.').first()).toBeVisible({ timeout: 60_000 });
+  await expect(firstAnswer(page)).toBeVisible({ timeout: 60_000 });
   expect(Object.fromEntries(STAND_INS.map((each) => [each, accounts.messages(each)])))
     .toEqual({ claude: [], codex: [], agy: [], [program]: messages });
   for (const other of STAND_INS) if (other !== program) expect(accounts.starts(other)).toBe(0);
