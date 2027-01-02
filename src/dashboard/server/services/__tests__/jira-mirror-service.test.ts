@@ -18,6 +18,7 @@ import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js'
 import { createTrigger, removeTrigger } from '../../../../lib/triggers/store.js';
 import { JiraDelegationStore, jiraDelegationKey, type JiraDelegationRecord } from '../jira-delegations.js';
 import { _resetTrustedOriginsForTests } from '../../routes/origin-validation.js';
+import { QUESTION_OVERDUE_MS, WAITS_FOR_OPERATOR } from '../question-places.js';
 import { jiraIssueLink, jiraMirrorTracker, startJiraMirror, TICK_MS, type JiraMirror, type JiraMirrorDeps, type JiraMirrorTracker } from '../jira-mirror-service.js';
 
 const SITE = 'https://acme.atlassian.net';
@@ -101,6 +102,7 @@ let jira: FakeJira;
 let trackers: Record<string, JiraMirrorTracker | null>;
 let derived: DerivedIssueState | null;
 let questions: PendingQuestion[];
+let showsQuestions: boolean;
 let mirror: JiraMirror;
 const log = vi.fn();
 
@@ -140,6 +142,7 @@ function start(): JiraMirror {
     derivedState: () => derived,
     runningAgent: async () => 'agent-acme-12',
     pendingQuestions: async () => questions,
+    showsQuestions: () => showsQuestions,
     workStartNotice: () => null,
     log,
   });
@@ -154,6 +157,7 @@ beforeEach(async () => {
   trackers = { web: jira };
   derived = state('in-review');
   questions = [];
+  showsQuestions = true;
   await store.update(KEY, () => record(), Date.now());
   mirror = start();
 });
@@ -402,17 +406,35 @@ describe('startJiraMirror (PAN-6508)', () => {
     expect(jira.statusComments()).toHaveLength(1);
   });
 
-  it('shows a writer\'s run only that a decision waits', async () => {
+  it('shows a writer\'s run only that a decision waits, also with the setting on', async () => {
     await store.update(KEY, () => record({ note: 'message_sent', startedByOwner: false, gateLines: [{ writer: 'Dana Kim', text: 'The owner declined your message.', at: 1 }] }), Date.now());
-    questions = [{ toolId: 'q1', timestamp: '', questions: [{ question: 'Which database?', header: 'DB', multiSelect: false, options: [{ label: 'SQLite', description: '' }] }] }];
+    questions = [{ toolId: 'q1', timestamp: new Date().toISOString(), questions: [{ question: 'Which database?', header: 'DB', multiSelect: false, options: [{ label: 'SQLite', description: '' }] }] }];
+    await vi.advanceTimersByTimeAsync(QUESTION_OVERDUE_MS);
     await mirror.reconcileNow();
     expect(jira.comments).toHaveLength(1);
     const status = jira.comments[0]!.body;
-    expect(status).toContain('- A decision is waiting in Overdeck.');
+    expect(status).toContain(`- ${WAITS_FOR_OPERATOR}`);
     expect(status).not.toContain('Waiting for an answer');
     expect(status).toContain('\n- Dana Kim: The owner declined your message.');
     expect(status).not.toContain('Last request');
     expect((await store.get(KEY))!.question).toBeNull();
+  });
+
+  it('says nothing of a question for 4 hours, then one sentence until it is answered (PAN-8481)', async () => {
+    showsQuestions = false;
+    questions = [{ toolId: 'q1', timestamp: new Date().toISOString(), questions: [{ question: 'Which database?', header: 'DB', multiSelect: false, options: [{ label: 'SQLite', description: '' }] }] }];
+    await mirror.reconcileNow();
+    const quiet = jira.statusComments()[0]!.body;
+    await vi.advanceTimersByTimeAsync(QUESTION_OVERDUE_MS - 60_000);
+    await mirror.reconcileNow();
+    expect(jira.statusComments()[0]!.body).toBe(quiet);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await mirror.reconcileNow();
+    expect(jira.statusComments()[0]!.body.split('\n').filter((line) => !quiet.split('\n').includes(line))).toEqual([`- ${WAITS_FOR_OPERATOR}`]);
+    questions = [];
+    await mirror.reconcileNow();
+    expect(jira.statusComments()[0]!.body).toBe(quiet);
+    expect([jira.comments.length, (await store.get(KEY))!.question]).toEqual([1, null]);
   });
 
   it('keeps the record for the next tick when Jira fails, and posts an answerable question once', async () => {

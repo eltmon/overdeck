@@ -18,11 +18,13 @@ import { join } from 'node:path';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { createChatAskSources, type ChatAskSources } from './chat-ask-sources.js';
 import { ChatAskStore, type ChatAskRecord } from './chat-ask-store.js';
-import { ChatAskWatch, type ChatAskSendPort } from './chat-ask-watch.js';
+import { ChatAskWatch, type ChatAskSendPort, tiedThreadKey } from './chat-ask-watch.js';
 import { ChatAsks, type ChatAskAnswerPort, type ChatAskEvent, type ChatAsksDeps } from './chat-asks.js';
+import type { TiedWork } from './chat-ties.js';
 import { isGoogleChatOffline, isGoogleChatTransient, POST_PATIENCE_MS, type GoogleChatApi } from './google-chat-api.js';
 import { askCard } from './google-chat-ask-card.js';
 import { GOOGLE_CHAT_NAME, GOOGLE_CHAT_TEXT } from './google-chat-request.js';
+import { safeGoogleChatText } from './google-chat-text.js';
 import type { GoogleChatThreadRecord } from './google-chat-threads.js';
 import type { IntegrationInstalls } from './integration-installs.js';
 
@@ -110,8 +112,8 @@ function sendPort(api: AskApi): ChatAskSendPort<GoogleChatAskRecord, GoogleChatT
   return {
     provider: PROVIDER,
     logTag: LOG_TAG,
-    texts: GOOGLE_CHAT_TEXT,
     newRecord: (shared, { key, space, threads, direct }) => ({ ...shared, thread: { key, space, thread: threads.at(-1) ?? null, direct }, dm: null }),
+    tiedRecord: (shared, work) => ({ ...shared, thread: { key: tiedThreadKey(work), space: work.place, thread: work.thread, direct: false }, dm: null }),
     inDirect: ({ thread, startedByOther }) => thread.direct && !startedByOther,
     async send(ask, view) {
       const { installationId, person, thread: work } = ask;
@@ -124,8 +126,8 @@ function sendPort(api: AskApi): ChatAskSendPort<GoogleChatAskRecord, GoogleChatT
       const thread = await api.postCard(installationId, { space: work.space, thread: work.thread, viewer: person }, post);
       return { space: work.space, thread: thread ?? work.thread, viewer: person };
     },
-    postLine: ({ id, installationId, thread: { space, thread } }, text) =>
-      api.post(installationId, { space, thread, viewer: null }, { key: `ask:${id}`, what: 'line', markdown: text }),
+    postLine: ({ id, installationId, thread: { space, thread } }, post) =>
+      api.post(installationId, { space, thread, viewer: null }, { key: `ask:${id}`, what: 'line', markdown: 'markdown' in post ? safeGoogleChatText(post.markdown) : post.text }),
     isTransient: isGoogleChatTransient,
     notReached: isGoogleChatOffline,
   };
@@ -170,6 +172,9 @@ export interface GoogleChatAsksDeps {
   readonly installs: Pick<IntegrationInstalls, 'get'>;
   readonly store?: GoogleChatAskStore;
   readonly sources?: ChatAskSources;
+  /** The conversations that spaces are connected to (PAN-8481). */
+  readonly tied?: () => Promise<readonly TiedWork[]>;
+  readonly showsQuestions?: () => boolean;
   readonly now?: () => number;
   readonly newId?: () => string;
   readonly log?: (line: string) => void;
@@ -181,11 +186,13 @@ export function createGoogleChatAsks({
   installs,
   store = new GoogleChatAskStore(),
   sources = createChatAskSources(GOOGLE_CHAT_NAME.label),
+  tied,
+  showsQuestions,
   now = Date.now,
   newId = randomUUID,
   log = (line) => console.info(line),
 }: GoogleChatAsksDeps): { readonly asks: GoogleChatAsks; readonly watch: GoogleChatAskWatch } {
   const shared = { store, installs, sources, now, log };
   const asks = new GoogleChatAsks({ ...shared, api });
-  return { asks, watch: new ChatAskWatch({ ...shared, asks, port: sendPort(api), newId }) };
+  return { asks, watch: new ChatAskWatch({ ...shared, asks, port: sendPort(api), tied, showsQuestions, newId }) };
 }

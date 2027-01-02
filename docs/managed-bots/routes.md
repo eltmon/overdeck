@@ -79,7 +79,7 @@ These checks stay apart, and each message passes all of them:
 3. The person has a grant at the bot now. It is asked again before the agent gets the message and before each post.
 4. A message of anybody but the owner waits in "To approve" (`approval-gate.ts`), and no model reads it before that.
 
-Earlier messages, quotations, files and text of a tracker reach the bot between marker lines as data. A decision about a step waits on the Bots page; the thread gets a fixed line without a detail. The bytes of a file are copied when the bot asks, so the operator allows
+Earlier messages, quotations, files and text of a tracker reach the bot between marker lines as data. A decision about a step waits on the Bots page. A direct chat gets a fixed line without a detail, and another one when the step is over. A place that others read gets neither (`planQuestions` in `routes-reply.ts`, PAN-8481). The bytes of a file are copied when the bot asks, so the operator allows
 exactly those. Secrets of a known form are taken out of the text of every post; one of an unknown form is not found.
 A file goes out as it is. One in which a secret of a known form is found is refused, and nothing else is looked for, so the operator looks at the file before they allow it. Logs hold ids and codes only.
 

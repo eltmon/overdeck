@@ -32,7 +32,7 @@ import {
   useManagedBotMessengerCode,
 } from '../../../../lib/overdeck/managed-bot-messenger-records.js';
 import { messengerToken } from '../../../../lib/overdeck/managed-bot-messenger-secrets.js';
-import { redactSensitiveText } from '../../../../lib/secret-redaction.js';
+import { redactMessageText } from '../../../../lib/secret-redaction.js';
 import { type ApprovalGate, approvalGate } from '../approval-gate.js';
 import { type ChatFiles, chatFiles, ChatFileTryLater } from '../chat-files.js';
 import { registerChatRooms } from '../chat-rooms.js';
@@ -235,7 +235,7 @@ export function messagesManagedBotLocalchat(given: Partial<MessagesLocalchatDeps
       return isOnMessengerList(ref, person.id);
     },
     api: {
-      split: (markdown) => splitMessage(plainMessagesText(markdown)), safe: redactSensitiveText, isResting: () => false,
+      split: (markdown) => splitMessage(plainMessagesText(markdown)), safe: redactMessageText, isResting: () => false,
       send: (ref, { chat }, part) => send(ref, chat, quoted(part), part),
       async sendFile(ref, { chat }, { name, bytes }, signal) {
         recipients(ref, chat);

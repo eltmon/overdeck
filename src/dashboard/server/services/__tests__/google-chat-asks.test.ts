@@ -14,9 +14,11 @@ import { chatCallOf } from '../../../../../services/connect/src/integrations/goo
 import { noteGivenAnswer, resetGivenAnswers } from '../../../../lib/given-answers.js';
 import { createChatAskSources, type AskAnswer, type PendingAsk } from '../chat-ask-sources.js';
 import { emptyChatRecord } from '../chat-threads.js';
+import type { TiedWork } from '../chat-ties.js';
 import { createGoogleChatApi } from '../google-chat-api.js';
 import { parseCardAnswer } from '../google-chat-ask-card.js';
 import { createGoogleChatAsks, GoogleChatAskStore, type GoogleChatAskEvent, type GoogleChatAskRecord, type GoogleChatAsks, type GoogleChatAskWatch } from '../google-chat-asks.js';
+import { QUESTION_OVERDUE_MS, WAITS_FOR_OPERATOR } from '../question-places.js';
 import { GOOGLE_CHAT_TEXT } from '../google-chat-request.js';
 import { directRecordKey, spaceRecordKey, type GoogleChatThreadRecord } from '../google-chat-threads.js';
 import type { IntegrationDirectoryPort } from '../integration-requests.js';
@@ -65,6 +67,8 @@ let refuse: (call: IntegrationChatCall) => Extract<IntegrationChatResult, { ok: 
 /** Google does the call, but the answer never comes back. */
 let loseAnswer: boolean;
 let online: boolean;
+let tied: TiedWork[];
+let showsQuestions: boolean;
 let logs: string[];
 
 const no = (error: Extract<IntegrationChatResult, { ok: false }>['error']): Extract<IntegrationChatResult, { ok: false }> => ({ ok: false, error, retryAfterSeconds: error === 'try_later' ? 60 : null });
@@ -125,6 +129,8 @@ function open(): void {
       // The real lookup of an answer that was given somewhere else; its reads are not needed for a note.
       given: createChatAskSources('Google Chat', {} as never).given,
     },
+    tied: async () => tied,
+    showsQuestions: () => showsQuestions,
     now: () => clock,
     newId: () => `ask-${(ids += 1)}`,
     log: (line) => logs.push(line),
@@ -143,6 +149,11 @@ const pass = async (records: GoogleChatThreadRecord[], count = 1): Promise<void>
     await watch.pass(records);
   }
 };
+/** The next passes meet what was asked 4 hours ago. */
+const later = async (records: GoogleChatThreadRecord[]): Promise<void> => {
+  clock += QUESTION_OVERDUE_MS;
+  await pass(records, 2);
+};
 const messages = (): Message[] => [...shown.values()];
 const places = (): string[] => messages().map(({ space, thread, viewer, text }) => `${viewer ?? 'all'}@${space}/${thread}: ${text}`);
 const one = async (): Promise<GoogleChatAskRecord> => {
@@ -160,7 +171,7 @@ const click = async (value: string, more: Partial<GoogleChatAskEvent> = {}): Pro
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'google-chat-asks-'));
   [clock, ids, waiting, owner, answered, shown, calls, publicTexts, logs] = [NOW, 0, {}, BOB, [], new Map(), [], [], []];
-  [direct, refuse, loseAnswer, online] = [DM, () => null, false, true];
+  [direct, refuse, loseAnswer, online, tied, showsQuestions] = [DM, () => null, false, true, [], false];
   resetGivenAnswers();
   open();
 });
@@ -173,13 +184,15 @@ afterEach(async () => {
 });
 
 describe('where a card goes', () => {
-  it('a question goes to the direct messages and the thread gets one line', async () => {
+  it('a question goes to the direct messages, and the thread gets one sentence when it is overdue', async () => {
     waiting = { 'agent-pan-1': [QUESTION, PERMISSION] };
     await pass([work()], 3);
+    expect(publicTexts).toEqual([]);
+    await later([work()]);
     expect(places()).toEqual([
       `all@${DM}/new-0: PAN-1 has a question`,
       `all@${DM}/new-1: PAN-1 asks for permission`,
-      `all@AAAA/t1: ${GOOGLE_CHAT_TEXT.asked}`,
+      `all@AAAA/t1: ${WAITS_FOR_OPERATOR}`,
     ]);
     expect(messages()[0]!.card!.text).toContain('Which confidential database?');
     expect((await store.all()).map(({ state, dm, thread }) => ({ state, dm, thread: thread.thread }))).toEqual([
@@ -192,7 +205,8 @@ describe('where a card goes', () => {
     direct = null;
     waiting = { 'agent-pan-1': [QUESTION] };
     await pass([work()], 2);
-    expect(places()).toEqual([`${BOB}@AAAA/t1: PAN-1 has a question`, `all@AAAA/t1: ${GOOGLE_CHAT_TEXT.asked}`]);
+    await later([work()]);
+    expect(places()).toEqual([`${BOB}@AAAA/t1: PAN-1 has a question`, `all@AAAA/t1: ${WAITS_FOR_OPERATOR}`]);
     expect((await one()).dm).toEqual({ space: 'AAAA', thread: 't1', viewer: BOB });
   });
 
@@ -204,12 +218,14 @@ describe('where a card goes', () => {
     expect(await one()).toMatchObject({ state: 'sending', dm: null });
     refuse = (call) => (call.op === 'post' && call.space === DM ? no('refused') : null);
     await pass([work()]);
-    expect(places()).toEqual([`${BOB}@AAAA/t1: PAN-1 has a question`, `all@AAAA/t1: ${GOOGLE_CHAT_TEXT.asked}`]);
+    await later([work()]);
+    expect(places()).toEqual([`${BOB}@AAAA/t1: PAN-1 has a question`, `all@AAAA/t1: ${WAITS_FOR_OPERATOR}`]);
   });
 
   it('work from a direct message gets no line', async () => {
     waiting = { 'agent-pan-1': [PERMISSION] };
     await pass([directWork()], 2);
+    await later([directWork()]);
     // A new message, also when the work has a thread, and nobody is looked up.
     expect(places()).toEqual([`all@${DM}/new-0: PAN-1 asks for permission`]);
     expect(calls.map(({ op }) => op)).toEqual(['post']);
@@ -226,8 +242,9 @@ describe('where a card goes', () => {
     owner = ALICE;
     waiting = { 'agent-pan-1': [QUESTION] };
     await pass([work()], 2);
+    await later([work()]);
     expect(calls[0]).toMatchObject({ op: 'direct', person: ALICE });
-    expect(places()).toEqual([`all@${DM}/new-0: PAN-1 has a question`, 'all@AAAA/t1: Overdeck asked Alice Example. Only they can see it.']);
+    expect(places()).toEqual([`all@${DM}/new-0: PAN-1 has a question`, 'all@AAAA/t1: ' + WAITS_FOR_OPERATOR]);
   });
 
   it('a card for the owner is never in the direct message of the person who started the work (PAN-7881)', async () => {
@@ -235,7 +252,8 @@ describe('where a card goes', () => {
     waiting = { 'agent-pan-1': [QUESTION] };
     const theirs = work({ key: directRecordKey(ALICE, 'DM77', 'm1'), space: 'DM77', direct: true, threads: ['t7'] });
     await pass([theirs], 2);
-    expect(places()).toEqual([`all@${DM}/new-0: PAN-1 has a question`, 'all@DM77/t7: Overdeck asked Alice Example. Only they can see it.']);
+    await later([theirs]);
+    expect(places()).toEqual([`all@${DM}/new-0: PAN-1 has a question`, 'all@DM77/t7: ' + WAITS_FOR_OPERATOR]);
     direct = null;
     waiting = { 'agent-pan-1': [{ ...QUESTION, ref: 'toolu_9' }] };
     shown.clear();
@@ -248,7 +266,9 @@ describe('where a card goes', () => {
     waiting = { 'agent-pan-1': [QUESTION] };
     owner = null;
     await pass([work()], 2);
-    expect(places()).toEqual([`all@AAAA/t1: ${GOOGLE_CHAT_TEXT.askUnreachable}`]);
+    expect(places()).toEqual([]);
+    await later([work()]);
+    expect(places()).toEqual([`all@AAAA/t1: ${WAITS_FOR_OPERATOR}`]);
     expect(await one()).toMatchObject({ state: 'closed', dm: null });
   });
 
@@ -256,7 +276,9 @@ describe('where a card goes', () => {
     waiting = { 'agent-pan-1': [QUESTION] };
     refuse = (call) => (call.op === 'direct' || (call.op === 'post' && call.viewer !== null) ? no('not_allowed') : null);
     await pass([work()], 2);
-    expect(places()).toEqual([`all@AAAA/t1: ${GOOGLE_CHAT_TEXT.askUnreachable}`]);
+    expect(places()).toEqual([]);
+    await later([work()]);
+    expect(places()).toEqual([`all@AAAA/t1: ${WAITS_FOR_OPERATOR}`]);
   });
 });
 
@@ -408,6 +430,7 @@ describe('what others can see', () => {
     direct = null;
     waiting = { 'agent-pan-1': [QUESTION, PERMISSION] };
     await pass([work()], 2);
+    await later([work()]);
     const [question, permission] = await store.all();
     const inSpace = { space: 'AAAA', thread: 't1', direct: false };
     await click(`ask:${question!.id}:0:send\n`, inSpace);
@@ -420,7 +443,7 @@ describe('what others can see', () => {
 
     // The starter saw both on private cards, and everybody else one line.
     expect(JSON.stringify(calls)).toMatch(SECRETS);
-    expect(publicTexts).toEqual([JSON.stringify({ kind: 'text', text: GOOGLE_CHAT_TEXT.asked })]);
+    expect(publicTexts).toEqual([JSON.stringify({ kind: 'text', text: WAITS_FOR_OPERATOR })]);
     expect(messages().filter(({ viewer }) => viewer === null)).toHaveLength(1);
     expect(messages().filter(({ card }) => card !== null).map(({ card }) => card!.buttons)).toEqual([[], []]);
     expect(logs.length).toBeGreaterThan(0);
@@ -428,5 +451,62 @@ describe('what others can see', () => {
     const file = await readFile(join(dir, 'asks.json'), 'utf8');
     expect(file).toContain('toolu_1');
     expect(file).not.toMatch(SECRETS);
+  });
+});
+
+describe('a question that was asked without stopping (PAN-8481)', () => {
+  const LATER: PendingAsk = { ...QUESTION, ref: 'agent-question:q-1' };
+  const connected: TiedWork = { conversation: 'otter', installationId: ALICE, place: 'AAAA', tieId: 'tie-1', messageId: 'm-1', thread: 't1' };
+
+  it('of a connected conversation goes to the direct messages of the owner, and the space gets nothing', async () => {
+    tied = [connected];
+    waiting = { otter: [LATER] };
+    await pass([], 3);
+    expect(places()).toEqual([`all@${DM}/new-0: Your conversation has a question`]);
+    expect(messages()[0]!.card!.text).toContain('Which confidential database?');
+    expect(publicTexts).toEqual([]);
+    expect((await one()).thread).toEqual({ key: 'tie-message|m-1', space: 'AAAA', thread: 't1', direct: false });
+    const { id } = await one();
+    expect(await click(`ask:${id}:0:1`, { requester: ALICE })).toBe('ask_not_yours');
+    expect(answered).toEqual([]);
+    expect(await click(`ask:${id}:0:1`)).toBe('ask_taken');
+    expect(answered).toEqual([{ subject: 'otter', answer: { answers: ['SQLite'] } }]);
+    expect((await one()).state).toBe('closed');
+  });
+
+  it('without direct messages its card is for the owner alone', async () => {
+    direct = null;
+    tied = [connected];
+    waiting = { otter: [LATER] };
+    await pass([], 2);
+    expect(places()).toEqual([`${BOB}@AAAA/t1: Your conversation has a question`]);
+    expect(publicTexts).toEqual([]);
+  });
+
+  it('of an owner who is alone with the app stands in that direct message, with its options', async () => {
+    waiting = { otter: [LATER] };
+    await pass([{ ...directWork(), issue: null, conversation: { name: 'otter', startedBy: BOB, turn: null } }], 2);
+    expect(places()).toEqual([`all@${DM}/new-0: Your conversation has a question`]);
+    expect(JSON.stringify(messages()[0]!.card)).toMatch(/Postgres.*SQLite/);
+  });
+
+  it('that was answered in Overdeck shows as closed', async () => {
+    tied = [connected];
+    waiting = { otter: [LATER] };
+    await pass([]);
+    waiting = {};
+    await pass([], 2);
+    expect((await one()).state).toBe('closed');
+    expect(messages()[0]!.card).toMatchObject({ buttons: [] });
+  });
+});
+
+describe('with the setting on (PAN-8481)', () => {
+  it('a question stands in the space once, for the owner to answer, and a command never', async () => {
+    showsQuestions = true;
+    waiting = { 'agent-pan-1': [{ ...QUESTION, questions: [{ ...asked('Which color, <users/all>?'), options: [option('Blue'), option('Green')] }] }, PERMISSION] };
+    await pass([work()], 3);
+    const text = 'Which color, <\u200busers/all>?\n\n- Blue\n- Green\n\nOnly Alice Example can answer this.';
+    expect(publicTexts).toEqual([JSON.stringify({ kind: 'text', text })]);
   });
 });

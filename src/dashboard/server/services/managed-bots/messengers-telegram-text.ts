@@ -1,10 +1,10 @@
 /** PAN-8195: an answer in the words and the few kinds of formatting that Telegram has. */
-import { redactSensitiveText } from '../../../../lib/secret-redaction.js';
+import { redactMessageText } from '../../../../lib/secret-redaction.js';
 import { closes, type Fence, opensFence } from '../answer-line-breaks.js';
 import { splitMessage } from '../google-chat-text.js';
 
 /** No secret goes out, and no name in an answer calls a person. */
-export const safeTelegramText = (text: string): string => redactSensitiveText(text).replace(/(^|[^\w`/@])@(?=\w)/g, '$1@\u200b');
+export const safeTelegramText = (text: string): string => redactMessageText(text).replace(/(^|[^\w`/@])@(?=\w)/g, '$1@\u200b');
 
 /** Telegram counts 4,096 characters after the formatting is read, so parts of 4,000 bytes fit. */
 export const splitTelegramText = (markdown: string): readonly string[] => splitMessage(markdown);

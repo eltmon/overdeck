@@ -1,0 +1,86 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T02:50:00Z",
+    "updated": "2027-01-02T02:45:11.365Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8501"
+  },
+  "plan": {
+    "id": "pan-8501",
+    "title": "Hide keys that follow an option such as --api-key",
+    "status": "running",
+    "uid": "c0fbb33a-a0e4-4212-8599-e5f3dfd79fac",
+    "created": "2027-01-02T02:50:00Z",
+    "updated": "2027-01-02T02:45:11.365Z",
+    "narratives": {
+      "Problem": "The details of a failed start keep a key that follows an option (`--api-key <key>`). The failed start (src/lib/overdeck/start-failure.ts) uses the chat list (redactSensitiveText in src/lib/secret-redaction.ts) and three rules of its own (Authorization, Bearer, quoted name and value), so the two lists differ.",
+      "Proposal": "One list: move the three rules into src/lib/secret-redaction.ts and add a rule for secret options there, so chat messages and failed starts hide the same forms. The new rules only redact; they do not block a Session Vault settlement. An ordinary word is no value after Bearer or Authorization, and an ordinary word that starts a sentence is no value after an option. Risk: a password that is a plain word and is followed by another plain word stays readable; a code line in a chat message with a quoted secret name now has its value hidden.",
+      "NonGoals": "The permission preview in the activity log and the protocol capture scrubber keep their own rules."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "option-secrets",
+        "title": "Hide the value after a secret option, with one list for chat and failed starts",
+        "status": "pending",
+        "narrative": {
+          "Action": "In src/lib/secret-redaction.ts add the option rule and take over the Authorization, Bearer and quoted-secret rules from src/lib/overdeck/start-failure.ts, which then only calls redactBundleText. Add changelog.d/pan-8501.md."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8501",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/secret-redaction.ts",
+            "src/lib/overdeck/start-failure.ts",
+            "tests/unit/lib/secret-redaction.test.ts",
+            "src/lib/overdeck/__tests__/start-failure.test.ts",
+            "changelog.d/pan-8501.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/secret-redaction.test.ts src/lib/overdeck/__tests__/start-failure.test.ts"
+          ],
+          "expected_outputs": [
+            "both test files report no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "option-secrets.ac1",
+            "title": "Given text with a value after --api-key, --token, --secret or --password, with a space or an equals sign, with or without quotes, redactSensitiveText returns it with [REDACTED] in place of the value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "option-secrets.ac2",
+            "title": "Given an option without a value, or the words 'token limit', redactSensitiveText returns the text unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "option-secrets.ac3",
+            "title": "Given an Authorization header, a Bearer value or a quoted secret name and value, redactSensitiveText, which chat messages and failed starts both call, returns it with [REDACTED]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2027-01-02-PAN-8501-hide-keys-that-follow-an-option-such-as-api-key.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

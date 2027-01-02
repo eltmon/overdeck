@@ -16,6 +16,7 @@ import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
 import { redactSensitiveText } from '../../../lib/secret-redaction.js';
 import { answerableFromTracker, stalledStartText, NORMAL_REQUEST_NOTES, type WorkStartNotice } from './delegation-agents.js';
 import type { JiraDelegationRecord as Run, JiraNote } from './jira-delegations.js';
+import { isQuestionOverdue, WAITS_FOR_OPERATOR } from './question-places.js';
 
 export const JIRA_COMMENT_PREFIX = '**[Overdeck]**';
 const PUBLIC_TEXT_MAX = 1500;
@@ -110,6 +111,9 @@ export interface JiraStatusFacts {
   readonly derived: DerivedIssueState | null;
   readonly planning: boolean;
   readonly questions: readonly PendingQuestion[];
+  /** The setting, and the time of this pass (PAN-8481). */
+  readonly showsQuestions: boolean;
+  readonly now: number;
   /** Why no work agent runs, or null when one does or the run is past its start. */
   readonly notice: WorkStartNotice | null;
 }
@@ -128,9 +132,12 @@ export function jiraNameOf({ id, name }: Run['requestedBy']): string {
   return name || id;
 }
 
-/** PAN-7892 D-5: the question of a run that somebody else started is for the owner, who sees it in Overdeck. */
-export function jiraQuestionShown(run: Run, set: PendingQuestion): boolean {
-  return run.startedByOwner === true && answerableFromTracker(set);
+/**
+ * A question is for the owner, who sees it in Overdeck. It stands in the issue only when the setting says so (PAN-8481) and
+ * the owner started the run (PAN-7892 D-5), or when it was posted before.
+ */
+export function jiraQuestionShown(run: Run, set: PendingQuestion, showsQuestions: boolean): boolean {
+  return run.postedKeys.includes('q:' + set.toolId) || (showsQuestions && run.startedByOwner === true && answerableFromTracker(set));
 }
 
 function prLink(pr: { readonly number: number; readonly url: string }): string {
@@ -142,7 +149,7 @@ function sentence(text: string): string {
 }
 
 /** The status comment: the run's state, its pull request, the last request's result and the link. */
-export function renderStatus(run: Run, { derived, planning, questions, notice }: JiraStatusFacts, link: string): string {
+export function renderStatus(run: Run, { derived, planning, questions, showsQuestions, now, notice }: JiraStatusFacts, link: string): string {
   const gateLines = run.gateLines ?? [];
   const note = noteText(run);
   const lines: string[] = [];
@@ -156,9 +163,9 @@ export function renderStatus(run: Run, { derived, planning, questions, notice }:
     }
     if (derived?.pr) lines.push(`- Pull request: ${prLink(derived.pr)}`);
     if (derived?.attention === 'stuck') lines.push('- The run needs a person. Open it in Overdeck.');
-    const shown = (set: PendingQuestion) => jiraQuestionShown(run, set);
+    const shown = (set: PendingQuestion) => jiraQuestionShown(run, set, showsQuestions);
     if (questions.some(shown)) lines.push('- Waiting for an answer to the question below.');
-    if (!questions.every(shown)) lines.push('- A decision is waiting in Overdeck.');
+    if (questions.some((set) => !shown(set) && isQuestionOverdue(Date.parse(set.timestamp), now))) lines.push(`- ${WAITS_FOR_OPERATOR}`);
     if (note && !NORMAL_REQUEST_NOTES.has(run.note!)) {
       lines.push(`- Last request (${jiraNameOf(run.requestedBy)}): ${note}`);
     }

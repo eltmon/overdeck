@@ -9,9 +9,12 @@
  *
  * The message of a closed ask keeps the question or the command and says what was answered (PAN-7905).
  *
+ * `askedInPlace` is a question as others read it, for an owner who wants that (PAN-8481).
+ *
  * `CHAT_ASK_TEXT` holds the sentences that the asks post, which a provider may put in its own words.
  */
-import { redactSensitiveText } from '../../../lib/secret-redaction.js';
+import type { Question } from '../../../lib/ask-user-question-signals.js';
+import { redactMessageText } from '../../../lib/secret-redaction.js';
 import type { GivenAnswer, PendingAsk } from './chat-ask-sources.js';
 import type { ChatAskOutcome } from './chat-ask-store.js';
 import type { ChatButton } from './chat-request.js';
@@ -39,14 +42,9 @@ export const CHAT_ASK_TEXT = {
   askFailed: 'Your answer did not arrive. Try again, or answer in Overdeck.',
   askEmpty: 'That reply has no text. Write your answer in this thread.',
   askAgain: 'Overdeck cannot tell which question that answers. Look at the message above and answer again.',
-  asked: 'Overdeck asked the person who started this in a direct message.',
-  askedOwner: (owner: string): string => `Overdeck asked ${owner} in a direct message.`,
-  askUnreachable: 'Overdeck needs an answer. Open it in Overdeck.',
 } as const;
 
-export type ChatAskTexts = { readonly [K in Exclude<keyof typeof CHAT_ASK_TEXT, 'askedOwner'>]: string } & {
-  /** The line in the thread of work that somebody else started. */
-  readonly askedOwner: (owner: string) => string;
+export type ChatAskTexts = { readonly [K in keyof typeof CHAT_ASK_TEXT]: string } & {
   /** For a click on a message that is still being sent; without it such a click hears `askClosed`. */
   readonly askNotReady?: string;
 };
@@ -102,23 +100,35 @@ function shortened(text: string): string {
   return text.length <= CHAT_ASK_DETAILS_MAX_CHARS ? text : `${text.slice(0, CHAT_ASK_DETAILS_MAX_CHARS)}…`;
 }
 
-function questionView(askId: string, who: string, { questions }: Extract<PendingAsk, { kind: 'question' }>, index: number): ChatAskView {
-  const { question, options, multiSelect } = questions[index]!;
-  const clickable = !multiSelect && options.length > 0 && options.length <= CHAT_ASK_CHOICES_MAX;
+/** A question and its options, below it. */
+function questionText({ question, options }: Question): string {
   const choices = options.map(({ label, description }) => (description ? `- ${label}: ${description}` : `- ${label}`)).join('\n');
+  return [question, choices].filter((part) => part !== '').join('\n\n');
+}
+
+/** Without buttons: only the owner can answer. `owner` is null when nobody can tell their name. */
+export function askedInPlace({ questions }: Extract<PendingAsk, { kind: 'question' }>, owner: string | null): string {
+  const asked = shortened(redactMessageText(questions.map(questionText).join('\n\n')));
+  return `${asked}\n\nOnly ${owner ?? 'the person who runs Overdeck'} can answer this.`;
+}
+
+function questionView(askId: string, who: string, { questions }: Extract<PendingAsk, { kind: 'question' }>, index: number): ChatAskView {
+  const shown = questions[index]!;
+  const { options, multiSelect } = shown;
+  const clickable = !multiSelect && options.length > 0 && options.length <= CHAT_ASK_CHOICES_MAX;
   return {
     kind: 'question',
     who,
     question: index,
     of: questions.length,
     clickable,
-    details: shortened(redactSensitiveText([question, choices].filter((part) => part !== '').join('\n\n'))),
+    details: shortened(redactMessageText(questionText(shown))),
     buttons: clickable ? options.map(({ label }, option) => ({ label, value: `ask:${askId}:${index}:${option}` })) : [],
   };
 }
 
 function permissionView(askId: string, who: string, pending: Extract<PendingAsk, { kind: 'permission' }>, waitedMs: number | null): ChatAskView {
-  const details = redactSensitiveText(pending.details);
+  const details = redactMessageText(pending.details);
   const tooLong = pending.cut || details.length > CHAT_ASK_DETAILS_MAX_CHARS;
   const hidden = details !== pending.details;
   const hours = waitedMs === null ? 0 : Math.max(1, Math.floor(waitedMs / 3_600_000));
@@ -171,7 +181,7 @@ function cutTo(text: string, max: number): string {
 
 /** Redacted before it is cut: a cut secret is not recognized. */
 function closedPart(text: string): string {
-  return cutTo(redactSensitiveText(text), CLOSED_PAIR_MAX_CHARS);
+  return cutTo(redactMessageText(text), CLOSED_PAIR_MAX_CHARS);
 }
 
 /** One block per question: the question, and its answer when one is known. */
@@ -186,7 +196,7 @@ function closedQuestions({ questions }: Extract<PendingAsk, { kind: 'question' }
 
 /** The tool and the command. A command is not cut short: whoever reads "Allowed" sees what was allowed. */
 function closedRequest(pending: Extract<PendingAsk, { kind: 'permission' }>): string[] {
-  const command = redactSensitiveText(pending.details) === pending.details ? pending.details : CLOSED_SECRET_NOTE;
+  const command = redactMessageText(pending.details) === pending.details ? pending.details : CLOSED_SECRET_NOTE;
   return [`${pending.tool}.${pending.fromScreen ? ` ${ASK_FROM_SCREEN_NOTE}` : ''}`, command];
 }
 

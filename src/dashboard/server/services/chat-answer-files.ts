@@ -32,7 +32,7 @@ import { answerWithFilesKey, getForeignMessageByEvent } from '../../../lib/overd
 import { listProjectsAsync, resolveProjectKeyForCwdAsync } from '../../../lib/projects.js';
 import { readFileInside } from '../../../lib/read-inside.js';
 import { encodeClaudeProjectDir } from '../../../lib/runtimes/storage/claude-code.js';
-import { findSecretMatches, redactSensitiveText } from '../../../lib/secret-redaction.js';
+import { findSecretMatches, redactMessageText } from '../../../lib/secret-redaction.js';
 import type { KeptAnswer } from './approval-answer-files.js';
 import { NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet, type LeftChatFile } from './chat-files.js';
 import { lookCommand } from './chat-tie-look.js';
@@ -162,7 +162,7 @@ export function keptFiles(key: string, { kept, left }: ChatFileSet): NonNullable
 
 /** `text` is the one before its secrets were hidden. A file that was left out because it may hold one counts too. */
 export function hidesSecret(text: string, left: readonly LeftChatFile[]): boolean {
-  return redactSensitiveText(text) !== text || left.some(({ why }) => why === 'secret');
+  return redactMessageText(text) !== text || left.some(({ why }) => why === 'secret');
 }
 
 function isOpen({ state }: Pick<TiedMessage, 'state'>): boolean {

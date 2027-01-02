@@ -1,0 +1,723 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T02:43:58.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8481: A conversation's question to the operator is posted into the shared chat space, where others read that work waits",
+    "updated": "2027-01-02T02:44:19.303Z"
+  },
+  "plan": {
+    "id": "pan-8481",
+    "title": "A conversation's question to the operator is posted into the shared chat space, where others read that work waits",
+    "status": "running",
+    "uid": "2e5986b7-f806-43c8-b256-3cb702c4eaa4",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2027-01-02T02:43:58.000Z",
+    "updated": "2027-01-02T02:44:19.303Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8481",
+        "label": "PAN-8481",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "chat",
+      "slack",
+      "google-chat",
+      "linear",
+      "github",
+      "jira",
+      "privacy"
+    ],
+    "narratives": {
+      "Problem": "Overdeck takes a question that a Codex conversation asks its operator for the answer of the turn and posts it in a shared chat, and it also tells shared chats and issues at once that work waits.",
+      "Proposal": "Never treat such a message as an answer, send it to the operator's private chat, and keep shared places quiet until the answer is 4 hours late, with one setting to show questions there.",
+      "NonGoals": "- No change to commentary texts that a Codex agent writes before a tool call, which can also look like the end of a turn for a moment.\n- No filter for a question that a model writes as its normal answer. The prompts ask it not to; the code does not guess.\n- No change to a managed bot's question to the person who asked it, in Telegram, Discord, Feishu, Lark or Messages.\n- No separate setting for each service, channel, space or issue.\n- No permission request and no command in a shared place, whatever the setting says.\n- Nobody but the operator can answer a question for the operator.\n- No change to the lines about messages that wait for approval (waits, answerWaits).\n- No change to Rally, which posts no question text.\n- No question text in the Linear thread of a conversation without an issue, also with the setting on.\n- No change to the 30-minute limit of a reply in Linear or to the 24 hours of a connected place.\n- No publication of the changed privacy policy. That needs the operator's yes."
+    },
+    "autoDecisions": [
+      {
+        "summary": "For the approver: Linear, GitHub and Jira stop showing the question of a run that the owner started, until the setting is on. Today they show it.",
+        "rationale": "PRD D-6. Overdeck cannot know who reads an issue, and the request names these services."
+      },
+      {
+        "summary": "Long overdue means 4 hours.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "One setting for all services, off by default, in Settings, Anywhere, Integrations.",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "Permission requests follow the same silence, and the setting never shows them in a shared place.",
+        "rationale": "They hold commands, and nobody else can act on them."
+      },
+      {
+        "summary": "Notes that an agent writes to its operator are kept out of shared chats too, not only questions.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "All questions of a connected conversation go to the private chat, its permission requests only while it works on a chat message.",
+        "rationale": "PRD D-8."
+      },
+      {
+        "summary": "In Telegram, Discord and the other messengers, groups no longer read that a step of a bot waits. A direct chat still does.",
+        "rationale": "PRD D-10."
+      },
+      {
+        "summary": "For the approver: questions of your coding agents do not go to your own Telegram or Discord chat with a bot. They go to Overdeck, the phone, and the private chat in Slack or Google Chat.",
+        "rationale": "Work does not start from Telegram or Discord except as a bot's own chat, and sending all agents' questions there would be a new channel that the request does not ask for."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One rule, never tell a shared place about the operator's question, has to hold in every reader and poster of answers. The items share the marker, the overdue rule and the setting, and a release with only some of them would still leak or would leave the operator without the question.",
+      "expectedBehaviors": [
+        {
+          "id": "question-goes-to-operator",
+          "expected": "A question for the operator reaches the dashboard, the phone and the operator's private chat with the bot, also from a connected conversation.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A question for the operator goes to the operator: the dashboard, the phone, and the private chat with the bot."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "private-delivery",
+            "criterion": "private-delivery.ac1"
+          }
+        },
+        {
+          "id": "shared-space-stays-quiet",
+          "expected": "In a space with other people nothing about the question appears while its answer is not long overdue.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "In a space with other people, Overdeck posts nothing about it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "quiet-places",
+            "criterion": "quiet-places.ac1"
+          }
+        },
+        {
+          "id": "one-sentence-when-overdue",
+          "expected": "When the answer is long overdue, the space gets at most one plain sentence, without the question.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "or one plain sentence when the answer is long overdue."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "quiet-places",
+            "criterion": "quiet-places.ac2"
+          }
+        },
+        {
+          "id": "owner-can-choose",
+          "expected": "The owner can switch on that questions are shown in the space.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The owner can choose to have questions in the space."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "questions-switch",
+            "criterion": "questions-switch.ac1"
+          }
+        },
+        {
+          "id": "same-in-messengers",
+          "expected": "Telegram and Discord groups stay quiet too.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check the same for Slack, Telegram, Discord, Linear, GitHub and Jira."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "quiet-places",
+            "criterion": "quiet-places.ac4"
+          }
+        },
+        {
+          "id": "same-in-trackers",
+          "expected": "Linear, GitHub and Jira stay quiet too.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check the same for Slack, Telegram, Discord, Linear, GitHub and Jira."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "quiet-trackers",
+            "criterion": "quiet-trackers.ac1"
+          }
+        },
+        {
+          "id": "alone-with-the-bot",
+          "expected": "An operator who is alone with the bot still gets the question in that chat.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An operator alone with the bot still gets the question there."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "private-delivery",
+            "criterion": "private-delivery.ac3"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "overdue sentence",
+          "owner": "quiet-trackers",
+          "check": "With the clock at 3 hours 59 minutes a GitHub status comment has no waiting line; at 4 hours it has exactly the sentence that a Slack thread gets"
+        },
+        {
+          "interface": "shared places setting",
+          "owner": "questions-switch",
+          "check": "After a save through the route, showsQuestionsInSharedPlaces() returns true from the same config file, without a restart"
+        }
+      ],
+      "canonicalFilename": "2027-01-02-PAN-8481-a-conversation-s-question-to-the-operator-is-posted-into-the-shared-chat-space-where-others-read-that-work-waits.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "aside-not-answer",
+        "title": "A private message of an agent is never taken for its answer",
+        "status": "pending",
+        "priority": "critical",
+        "created": "2027-01-02T02:43:58.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8481",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "private-delivery"
+          ],
+          "files_scope": [
+            "src/lib/codex-rollout-message.ts",
+            "packages/contracts/src/rpc.ts",
+            "src/dashboard/server/services/codex-conversation-parser.ts",
+            "src/dashboard/server/services/conversation/activity-summary.ts",
+            "src/dashboard/server/services/chat-tie-answer.ts",
+            "src/dashboard/server/services/chat-tie-resend.ts",
+            "src/dashboard/server/services/delegation-conversations.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/chat-thread-relay.ts",
+            "src/dashboard/server/services/linear-conversation-relay.ts",
+            "src/dashboard/server/services/managed-bots/chats-resume.ts",
+            "src/lib/__tests__/codex-rollout-message.test.ts",
+            "src/dashboard/server/services/__tests__/codex-conversation-parser.test.ts",
+            "src/dashboard/server/services/conversation/__tests__/activity-summary-codex-tail.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-answer.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-resend.test.ts",
+            "src/dashboard/server/services/__tests__/delegation-conversations.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "src/dashboard/server/services/__tests__/linear-conversation-relay.test.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/chats-resume.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/codex-rollout-message.test.ts src/dashboard/server/services/__tests__/codex-conversation-parser.test.ts src/dashboard/server/services/conversation/__tests__/activity-summary-codex-tail.test.ts src/dashboard/server/services/__tests__/chat-tie-answer.test.ts src/dashboard/server/services/__tests__/chat-tie-resend.test.ts src/dashboard/server/services/__tests__/delegation-conversations.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts src/dashboard/server/services/__tests__/linear-conversation-relay.test.ts src/dashboard/server/services/managed-bots/__tests__/chats-resume.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "Vitest reports no failed test in the named files",
+            "tsc ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "owns": [
+            "mark and skip private messages of an agent"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8481.md: mark async Codex messages as asides, keep the turn open after one, and skip them wherever an answer is chosen."
+        },
+        "items": [
+          {
+            "id": "aside-not-answer.ac1",
+            "title": "Given a Codex rollout whose last record is an async question, summarizeConversationActivity returns turnEnded false, from the tail reader and from the full parser; after task_complete it returns turnEnded true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "aside-not-answer.ac2",
+            "title": "Given a connected conversation that asks an async question and answers 16 seconds later, the runner posts nothing in between and posts the later answer exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "aside-not-answer.ac3",
+            "title": "Given an ended turn whose last assistant text is an async question or note, answerTo and readTurn return 'asked', and no service posts that text or an earlier text of the turn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "aside-not-answer.ac4",
+            "title": "The transcript messages that the dashboard receives still include the async question, marked with aside: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "private-delivery",
+        "title": "Questions of connected conversations reach the operator's private chat",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T02:43:58.000Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-8481",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "quiet-places"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/chat-ask-sources.ts",
+            "src/dashboard/server/services/chat-ask-watch.ts",
+            "src/dashboard/server/services/slack-ask-watch.ts",
+            "src/dashboard/server/services/google-chat-asks.ts",
+            "src/dashboard/server/services/chat-ties.ts",
+            "src/dashboard/server/services/factory-slack.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/chat-thread-relay.ts",
+            "src/dashboard/server/services/chat-tie-doors.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/linear-conversation-relay.ts",
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "src/dashboard/server/services/chat-request.ts",
+            "src/dashboard/server/services/factory-linearReply.ts",
+            "src/dashboard/server/services/__tests__/slack-ask-sources.test.ts",
+            "src/dashboard/server/services/__tests__/slack-ask-watch.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-asks.test.ts",
+            "src/dashboard/server/services/__tests__/slack-thread-relay.test.ts",
+            "src/dashboard/server/services/__tests__/chat-ties.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "src/dashboard/server/services/__tests__/linear-conversation-relay.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/slack-ask-sources.test.ts src/dashboard/server/services/__tests__/slack-ask-watch.test.ts src/dashboard/server/services/__tests__/google-chat-asks.test.ts src/dashboard/server/services/__tests__/slack-thread-relay.test.ts src/dashboard/server/services/__tests__/chat-ties.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts src/dashboard/server/services/__tests__/linear-conversation-relay.test.ts"
+          ],
+          "expected_outputs": [
+            "Vitest reports no failed test in the named files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-6",
+            "NFR-1"
+          ],
+          "owns": [
+            "deliver a question to the owner's private chat"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8481.md: send open agent questions and the questions of connected conversations to the owner's private chat, take the answer there, and hold only what really waits."
+        },
+        "items": [
+          {
+            "id": "private-delivery.ac1",
+            "title": "Given a question of a conversation that is connected to a Slack channel or a Google Chat space, the owner gets it with its options in the private chat, and the channel or space gets nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "private-delivery.ac2",
+            "title": "Given a click or a reply of the owner in the private chat, the question in agent_questions gets that answer; a click of anybody else is refused, and a question that was answered in Overdeck before shows as closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "private-delivery.ac3",
+            "title": "Given an operator alone with the bot in a direct message, a question of the work started there appears in that direct message with its options",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "private-delivery.ac4",
+            "title": "Given an open async question, a finished answer of the same conversation is still posted in its thread; a turn that holds only the question posts no answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "private-delivery.ac5",
+            "title": "Given a Claude conversation with an open question, whether its session runs or has ended, neither the connected place nor the Linear issue gets the question as an answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "quiet-places",
+        "title": "Shared chats stay quiet, with one sentence after 4 hours and a setting to show questions",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T02:43:58.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8481",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "quiet-trackers",
+            "questions-switch"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/question-places.ts",
+            "src/lib/config-yaml/integrations.ts",
+            "src/lib/integrations/outgoing-settings.ts",
+            "src/dashboard/server/services/chat-ask-watch.ts",
+            "src/dashboard/server/services/chat-ask-message.ts",
+            "src/dashboard/server/services/google-chat-request.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "src/dashboard/server/services/managed-bots/routes-reply.ts",
+            "configuration/google-chat.mdx",
+            "configuration/slack.mdx",
+            "configuration/bots.mdx",
+            "configuration/to-approve.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "docs/managed-bots/messengers.md",
+            "docs/managed-bots/routes.md",
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md",
+            "changelog.d/pan-8481.md",
+            "src/dashboard/server/services/__tests__/question-places.test.ts",
+            "src/dashboard/server/services/__tests__/slack-ask-watch.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-asks.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "src/lib/integrations/__tests__/outgoing-settings.test.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/routes-reply.test.ts",
+            "tests/unit/docs/legal-pages.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/question-places.test.ts src/dashboard/server/services/__tests__/slack-ask-watch.test.ts src/dashboard/server/services/__tests__/google-chat-asks.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts src/lib/integrations/__tests__/outgoing-settings.test.ts src/dashboard/server/services/managed-bots/__tests__/routes-reply.test.ts tests/unit/docs/legal-pages.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Vitest reports no failed test in the named files",
+            "the docs check ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "owns": [
+            "decide when a wait is overdue and with which words",
+            "read and write the shared places setting"
+          ],
+          "interfaces": [
+            {
+              "name": "overdue sentence",
+              "expects": "WAITS_FOR_OPERATOR and isQuestionOverdue(askedAtMs, nowMs) from services/question-places.ts; overdue is 4 hours after the question was asked"
+            },
+            {
+              "name": "shared places setting",
+              "expects": "showsQuestionsInSharedPlaces() from src/lib/integrations/outgoing-settings.ts; false unless integrations.outgoing.questions_in_shared_places is true"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8481.md: post nothing about a wait at first, post one sentence when it is overdue, and add the config key that shows questions in place."
+        },
+        "items": [
+          {
+            "id": "quiet-places.ac1",
+            "title": "Given a question or a permission request of work in a shared Slack or Google Chat thread, or of a connected place, the place receives no post about it for 4 hours, and none at all when it is answered before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-places.ac2",
+            "title": "Given one that still waits after 4 hours, the place receives exactly one post, with the text of PRD D-5 and without the question or the command, also after a restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-places.ac3",
+            "title": "Given integrations.outgoing.questions_in_shared_places is true, the place receives the question once with its options and the line that only the owner can answer; a permission request still shows no command there. The key defaults to false, also when show_first is missing, and rejects a value that is not a boolean",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-places.ac4",
+            "title": "Given a bot in a Telegram group or a Discord channel whose step waits for the operator, the group receives no line about it, before and after the decision; a direct chat with the bot still receives both lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-places.ac5",
+            "title": "Each of configuration/google-chat.mdx, slack.mdx and bots.mdx contains a sentence on where a question goes, what others see and after how long, and says that a bot's own question to the person who asked stays in the chat",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "quiet-trackers",
+        "title": "Linear, GitHub and Jira show no question unless the owner wants it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T02:43:58.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8481",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/github-mirror-service.ts",
+            "src/dashboard/server/services/jira-comments.ts",
+            "src/dashboard/server/services/jira-mirror-service.ts",
+            "src/dashboard/server/services/linear-mirror-service.ts",
+            "src/dashboard/server/services/factory-linearUpdates.ts",
+            "configuration/linear-agent.mdx",
+            "configuration/issue-trackers.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "src/dashboard/server/services/__tests__/github-mirror-service.test.ts",
+            "src/dashboard/server/services/__tests__/jira-comments.test.ts",
+            "src/dashboard/server/services/__tests__/jira-mirror-service.test.ts",
+            "src/dashboard/server/services/__tests__/factory-linearUpdates.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-mirror-service.test.ts src/dashboard/server/services/__tests__/jira-comments.test.ts src/dashboard/server/services/__tests__/jira-mirror-service.test.ts src/dashboard/server/services/__tests__/factory-linearUpdates.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Vitest reports no failed test in the named files",
+            "the docs check ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ],
+          "excludes": [
+            "decide when a wait is overdue and with which words",
+            "read and write the shared places setting"
+          ],
+          "interfaces": [
+            {
+              "name": "overdue sentence",
+              "expects": "WAITS_FOR_OPERATOR and isQuestionOverdue(askedAtMs, nowMs) from services/question-places.ts; overdue is 4 hours after the question was asked"
+            },
+            {
+              "name": "shared places setting",
+              "expects": "showsQuestionsInSharedPlaces() from src/lib/integrations/outgoing-settings.ts; false unless integrations.outgoing.questions_in_shared_places is true"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8481.md: put the question and the sentence of the three trackers behind the setting and the 4 hours."
+        },
+        "items": [
+          {
+            "id": "quiet-trackers.ac1",
+            "title": "Given the setting is off, an open question of a run emits no question text and no waiting line in Linear, GitHub and Jira for 4 hours, also when the owner started the run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-trackers.ac2",
+            "title": "Given the question is still open after 4 hours, each of the three shows the sentence of PRD D-5 once, and the GitHub and Jira status comments drop it again when the question is answered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-trackers.ac3",
+            "title": "Given the setting is on, a run that the owner started shows its question with its options, and a run that somebody else started shows none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-trackers.ac4",
+            "title": "Given a question that was posted before the update, a reply of the owner to it still answers that question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-trackers.ac5",
+            "title": "Each of configuration/linear-agent.mdx and configuration/issue-trackers.mdx contains the 4 hours, the sentence and the path of the switch in Settings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "questions-switch",
+        "title": "A switch in Settings shows questions in shared chats and issues",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T02:43:58.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8481",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/integrationsApi.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "configuration/slack.mdx",
+            "configuration/google-chat.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx",
+            "tests/unit/lib/overdeck/no-loss-matrix.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Vitest reports no failed test in the named files",
+            "the docs check ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ],
+          "excludes": [
+            "read and write the shared places setting"
+          ],
+          "interfaces": [
+            {
+              "name": "shared places setting",
+              "expects": "showsQuestionsInSharedPlaces() from src/lib/integrations/outgoing-settings.ts; false unless integrations.outgoing.questions_in_shared_places is true"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8481.md: add the route and the switch in Settings, Anywhere, Integrations."
+        },
+        "items": [
+          {
+            "id": "questions-switch.ac1",
+            "title": "POST /api/anywhere/integrations/questions with { inSharedPlaces: true } persists the key and returns { questionsInSharedPlaces: true }, and the next GET returns the same value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "questions-switch.ac2",
+            "title": "The route rejects a body with another shape with 400, a config file that does not load with 422, and a caller that the other writing routes refuse",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "questions-switch.ac3",
+            "title": "The Integrations panel renders the switch off by default with the label and both texts of WI-5, and a failed save shows an error and the switch in its earlier position",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "questions-switch.ac4",
+            "title": "Each of configuration/slack.mdx and configuration/google-chat.mdx contains the path Settings, Anywhere, Integrations and the key integrations.outgoing.questions_in_shared_places",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "aside-not-answer",
+        "to": "private-delivery",
+        "type": "blocks"
+      },
+      {
+        "from": "private-delivery",
+        "to": "quiet-places",
+        "type": "blocks"
+      },
+      {
+        "from": "quiet-places",
+        "to": "quiet-trackers",
+        "type": "blocks"
+      },
+      {
+        "from": "quiet-places",
+        "to": "questions-switch",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

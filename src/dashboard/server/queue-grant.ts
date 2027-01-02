@@ -2,7 +2,7 @@
  * The credential behind a job that waits for its target (PAN-8212). The line keeps only its id and whose it is (`QueueGrant`), never a
  * key. When the turn comes, `credentialNow` looks the record up again, so a token that was revoked or lost a scope starts nothing.
  */
-import { CONNECTOR_SCOPE_CHOICES, listActiveRecordsOfKind, type PublicAccessTokenRecord, scopeSatisfies } from '../../lib/access-tokens.js';
+import { type AccessTokenScope, CONNECTOR_SCOPE_CHOICES, listActiveRecordsOfKind, type PublicAccessTokenRecord, scopeSatisfies } from '../../lib/access-tokens.js';
 import type { QueueGrant } from '../../lib/fleet/queue-admit.js';
 import type { DashboardCredential } from './routes/dashboard-auth.js';
 
@@ -19,8 +19,12 @@ export function grantOf(credential: DashboardCredential | null): QueueGrant | nu
   return kind === 'machine' ? { kind, tokenId, actor: credential.actor } : { kind, tokenId };
 }
 
-/** The same caller as it is now; null when its access was taken away, has ended or may not start work any more. */
-export function credentialNow(grant: QueueGrant | null, active: typeof listActiveRecordsOfKind = listActiveRecordsOfKind): DashboardCredential | null {
+/** The same caller as it is now; null when its access was taken away, has ended or does not reach `scope` any more, by default that of starting work. */
+export function credentialNow(
+  grant: QueueGrant | null,
+  scope: AccessTokenScope = 'operate',
+  active: typeof listActiveRecordsOfKind = listActiveRecordsOfKind,
+): DashboardCredential | null {
   if (grant === null) return { kind: 'internal-token' };
   const { kind, tokenId, agentId, oauthClientId, actor } = grant;
   const records = active(kind);
@@ -28,7 +32,7 @@ export function credentialNow(grant: QueueGrant | null, active: typeof listActiv
   const record = records.find(({ id }) => id === tokenId)
     ?? (agentId === undefined && oauthClientId === undefined ? undefined : records.find((other) => other.agentId === agentId && other.oauthClientId === oauthClientId));
   const credential = record && credentialOf(record, actor);
-  return credential && scopeSatisfies(credential.scopes, 'operate') ? credential : null;
+  return credential && scopeSatisfies(credential.scopes, scope) ? credential : null;
 }
 
 function credentialOf(record: PublicAccessTokenRecord, actor: QueueGrant['actor']): Exclude<DashboardCredential, { kind: 'internal-token' | 'root-session' }> | null {
