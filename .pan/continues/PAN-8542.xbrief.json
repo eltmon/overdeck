@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8542",
   "created": "2027-01-02T11:18:38.495Z",
-  "updated": "2027-01-02T11:20:45.064Z",
+  "updated": "2027-01-02T11:20:45.619Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
     "tell-waits.ac2": {
       "status": "completed",
       "doneAt": "2027-01-02T11:20:45.063Z"
+    },
+    "log-waits": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8542",
+      "claimedAt": "2027-01-02T11:20:45.619Z"
     }
   }
 }
