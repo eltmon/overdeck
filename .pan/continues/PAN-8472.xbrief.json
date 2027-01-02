@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8472",
   "created": "2027-01-02T07:33:07.976Z",
-  "updated": "2027-01-02T07:53:38.501Z",
+  "updated": "2027-01-02T07:53:39.218Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -166,6 +166,11 @@
     "min-agents-removal.ac2": {
       "status": "completed",
       "doneAt": "2027-01-02T07:53:38.500Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8472",
+      "claimedAt": "2027-01-02T07:53:39.218Z"
     }
   }
 }
