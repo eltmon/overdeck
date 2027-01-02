@@ -110,7 +110,8 @@ describe('publish.ac1: only what was published can be found, with only what was 
       name: 'QA', description: 'Tests phone apps.', skills: [{ id: 'mobile-qa' }],
       supportedInterfaces: [{ url: `http://127.0.0.1:3011/a2a/${id}`, protocolBinding: 'JSONRPC', protocolVersion: '1.0' }],
     });
-    expect(text).not.toMatch(/payroll|secret-project|internal-deploy|\/home|Tester|Ops|mb_|1111/);
+    // `11111111-` is the start of HERE. The hyphen keeps it out of the random served ID, which the card holds (PAN-8495).
+    expect(text).not.toMatch(/payroll|secret-project|internal-deploy|\/home|Tester|Ops|mb_|11111111-/);
     // The client of PAN-8205 takes it as it is.
     const base = `http://127.0.0.1:3011/a2a/${id}`;
     const { agent } = await registerClient({ cardUrl: base, gateway: 'desk' }, {
