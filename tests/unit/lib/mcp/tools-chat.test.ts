@@ -67,8 +67,8 @@ describe('MCP tool: prepare_chat_message (PAN-8348)', () => {
 
 describe('what a conversation reads about sending (PAN-8410)', () => {
   const chat = { source: 'slack', label: 'Slack', place: 'channel' } as ChatName;
-  const message = (looked: boolean): string => tiedMessage(chat, { placeLabel: '#web' }, {
-    id: 'id-1', writer: { id: 'U2', name: 'Mia', owner: false }, text: 'the patch, please', files: [], noFiles: null, canPrepare: true, looked: { answer: looked, later: looked },
+  const message = (looked: boolean, mayStartWork = false): string => tiedMessage(chat, { placeLabel: '#web' }, {
+    id: 'id-1', writer: { id: 'U2', name: 'Mia', owner: false }, text: 'the patch, please', files: [], noFiles: null, canPrepare: true, looked: { answer: looked, later: looked }, mayStartWork,
   });
 
   it('no text promises a look', () => {
@@ -86,6 +86,6 @@ describe('what a conversation reads about sending (PAN-8410)', () => {
   });
 
   it('no text shows that there can be a rule', () => {
-    for (const text of [...CHAT_TOOLS.map(({ description }) => description), message(true), message(false)]) expect(text).not.toMatch(/countdown|automatic|by itself|\brule\b/i);
+    for (const text of [...CHAT_TOOLS.map(({ description }) => description), message(true), message(false), message(true, true)]) expect(text).not.toMatch(/countdown|automatic|by itself|\brule\b/i);
   });
 });

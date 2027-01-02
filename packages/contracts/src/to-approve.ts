@@ -102,6 +102,21 @@ export interface ToApproveRecipient {
   readonly since: string
 }
 
+/** The switch that lets one person in one connected place ask for work (PAN-8477). The conversation names it with these words too. */
+export const mayStartWorkLabel = (person: string, place: string): string => `Overdeck may start work that ${person} asks for in ${place}`
+
+/** One person who wrote in a channel or space that is connected to a conversation (PAN-8477). */
+export interface ToApproveAsker {
+  /** What `POST /api/to-approve/people` takes as `asker`. */
+  readonly key: string
+  readonly service: MessageService
+  readonly personId: string
+  readonly personName: string | null
+  readonly placeLabel: string
+  /** Since when they may ask for work; null while they may not. */
+  readonly since: string | null
+}
+
 /** Whether a message of Overdeck can go out by itself (PAN-8410). */
 export interface ToApproveOutgoing {
   /** Whom it is certainly for; null when nobody can be sure. */
@@ -159,6 +174,8 @@ export interface ToApproveEntry {
   readonly outgoing?: ToApproveOutgoing
   /** A message of Overdeck that waits from before it went out by itself (PAN-8465): new ones like it do. */
   readonly newOnesGoOut?: true
+  /** For a `message` to the conversation of its connected place (PAN-8477): whether its writer may ask for work there. `key` as in `ToApproveAsker`. */
+  readonly work?: { readonly key: string; readonly placeLabel: string; readonly on: boolean }
 }
 
 /** An entry that has ended, with what the owner did. */
@@ -187,6 +204,8 @@ export interface ToApproveFeed {
   readonly people?: readonly ToApprovePerson[]
   /** The people for whom Overdeck's own messages go out by themselves. Absent from a machine that never does that. */
   readonly recipients?: readonly ToApproveRecipient[]
+  /** The people who wrote in a connected channel or space, with and without the switch (PAN-8477). Absent from a machine that has no such switch. */
+  readonly askers?: readonly ToApproveAsker[]
   /** No message counts, whoever wrote it. */
   readonly paused?: boolean
   /** Messages of Overdeck wait here before they go out (PAN-8465). Absent from a machine that always does that. */

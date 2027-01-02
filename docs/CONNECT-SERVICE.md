@@ -361,6 +361,7 @@ A conversation that is tied to a place can send files with its answer: any kind 
 | `approval-kept-answers.ts` | Keeps what Overdeck wants to post until the owner decides: `holdAnswer`, `keepAnswer` and `keepPrepared` (PAN-8348). A part of the gate |
 | `approval-gate.ts` | Sends or ends the entry when the owner decides |
 | `approval-outgoing.ts` | Which answers with files and prepared messages may count down, and for whom (PAN-8410) |
+| `approval-work.ts` | Who may ask for work in a connected place, and whom the owner can switch that on for (PAN-8477) |
 | `approval-last-look.ts` | The last look before a countdown sends one: the person, who joined the place, the files |
 | `approval-place-people.ts` | Who is in a place, and who of them is from outside (Slack only) |
 | `approval-answer-files.ts` | Sends the files and then the text after Send, and remembers a place that refuses files |
@@ -439,7 +440,7 @@ The operator can tie a Slack channel or a Google Chat space (a **place**) to one
 | `chat-tie-resend.ts` | The last 20 answers of a tied conversation, to send one again (PAN-7990) |
 | `chat-tie-turn.ts` | Whether anything else spoke to the model in that turn, read from the transcript itself |
 | `chat-status-line.ts` | The one status line of a question: post it, delete it, and what is kept of it (PAN-8249, PAN-8484). The approval gate and the runner share it |
-| `chat-tie-text.ts` | Every line a place can get, the line that names a question, and the message that the conversation gets |
+| `chat-tie-text.ts` | Every line a place can get, the line that names a question, and the message that the conversation gets, with what its writer may ask for (PAN-8477) |
 
 [`chat-ties.ts`](../src/dashboard/server/routes/chat-ties.ts) in `routes/` serves `GET` and `POST /api/anywhere/chat-ties`, `DELETE …/:id`, and `GET` and `POST …/:id/answers`. All are admin-only without a `route-scopes.ts` row, so no agent token can tie a conversation. Each row has `queue`: the waiting messages, oldest first, with writer, first words and time (PAN-8249). The line above the message box and `pan integrations connections` show them, because the place hears nothing of the waiting. A second tie on a place answers `409 place_tied` unless the body has `replace: true`.
 
