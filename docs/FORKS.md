@@ -200,6 +200,8 @@ Switching models when forking is common, but comes with caveats:
 - **Plain fork + same model:** Safe. Raw history loads directly.
 - **Plain fork + different model:** Risky. Even with thinking sanitization, tool schemas and other provider-specific metadata may cause issues. The dashboard shows a warning when you select a different launch model with plain fork enabled.
 
+The phone app starts a handoff with another model from the sheet **Model** of a conversation (**Continue with another model**, PAN-8567), and a fresh start when nothing was written in the conversation yet.
+
 ## Token & Cost Implications
 
 **Summary fork costs:**
