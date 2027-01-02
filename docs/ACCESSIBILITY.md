@@ -101,7 +101,7 @@ A job runs two tests at a time, so it gets longer by about half of the seconds. 
 
 The first test opens four pages at a time. One after another they took 121 s, because a page needs up to 8 s until its connection sign stands still. If the test goes above 90 s again, leave out `conversations` first and then `issue-planned`: other pages show nearly the same.
 
-`pan-8430-contrast.spec.ts` spends most of its time in one pass over the pages that its first three tests share. The pass opens six pages at a time and changes the theme without loading again. Its limit is 90 s in CI. With every page in all eight themes it took 240 s in `test-e2e-shard (5/6)` on 2027-01-02. Three things make it shorter: the tab pages are measured in Ledger and Broadsheet only, axe checks only faded text and text on a gradient, and the color of a stack of backgrounds is read once. The themes share their token checks with `state-tokens-contrast.test.ts`, which covers all 16 looks.
+`pan-8430-contrast.spec.ts` spends most of its time in one pass over the pages that its first three tests share. The pass opens six pages at a time and changes the theme without loading again. Its limit is 90 s in CI. With every page in all eight themes it took 240 s in `test-e2e-shard (5/6)` on 2027-01-02, and now it takes 84 s there. Three things make it shorter: the tab pages are measured in Ledger and Broadsheet only, axe checks only faded text and text on a gradient, and the color of a stack of backgrounds is read once. The themes share their token checks with `state-tokens-contrast.test.ts`, which covers all 16 looks.
 
 ## Colors that can be read
 

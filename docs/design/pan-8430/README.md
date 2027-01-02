@@ -6,7 +6,7 @@ Left is main before the change (`6d7b017747c`), right is this change. Same seede
 
 - **Fields have a visible edge.** Lists, text boxes and the message box had an edge that was hard to see on the same-colored card. Now it is a 1 px grey line. Buttons, cards and tables keep their faint borders, so fields stand out from them.
 - **Small grey text can be read:** the time under a message, the separator beside it, and the model of a session.
-- **A field with the focus has a 2 px ring in the color of the theme.** In the message box it replaces a thin line with a soft glow. Most buttons had a clear ring already and look the same, such as the one in the Settings pictures. The ring of the **New** button is now inside the button. Before, it was around it, and in Blueprint it was green on green.
+- **A field with the focus has a 2 px ring in the color of the theme.** In the message box it replaces a thin line; the faint glow around it stays. Most buttons had a clear ring already and look the same, such as the one in the Settings pictures. The ring of the **New** button is now inside the button. Before, it was around it, and in Blueprint it was green on green.
 - **Colored numbers and words are darker in light themes and lighter in dark ones,** for example the cost and the stuck count on the board. Dots, bars and icons keep their color.
 - **Links in dark Ledger and Broadsheet are a lighter blue.**
 - **Initials on a board card are dark** instead of white.
