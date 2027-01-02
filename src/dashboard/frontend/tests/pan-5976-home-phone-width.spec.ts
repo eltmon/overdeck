@@ -110,6 +110,7 @@ async function leafTruncationScan(toolbar: Locator): Promise<string[]> {
   return toolbar.evaluate((root) => {
     const clipped: string[] = [];
     const walk = (el: Element) => {
+      if (el.classList.contains('sr-only')) return; // Words for a screen reader only (PAN-8428).
       if (el.children.length === 0) {
         const text = (el as HTMLElement).innerText?.trim();
         if (text && el.scrollWidth > el.clientWidth + 1) clipped.push(text);
@@ -184,10 +185,10 @@ test.describe('PAN-5976 Home phone-width layout', () => {
         expect(clipped, clipped.join(', ')).toEqual([]);
         const effort = card.getByTestId('home-composer-effort');
         const sendMode = card.getByTestId('home-composer-send-mode');
-        await expect(effort.locator('[class*="pickerLabelCompact"] > span')).toHaveText('high');
-        await expect(effort.locator('[class*="pickerLabelCompact"] > span')).toBeVisible();
-        await expect(sendMode.locator('[class*="pickerLabelCompact"] > span')).toHaveText('normal');
-        await expect(sendMode.locator('[class*="pickerLabelCompact"] > span')).toBeVisible();
+        await expect(effort.locator('[class*="pickerLabelCompact"] > span:not(.sr-only)')).toHaveText('high');
+        await expect(effort.locator('[class*="pickerLabelCompact"] > span:not(.sr-only)')).toBeVisible();
+        await expect(sendMode.locator('[class*="pickerLabelCompact"] > span:not(.sr-only)')).toHaveText('normal');
+        await expect(sendMode.locator('[class*="pickerLabelCompact"] > span:not(.sr-only)')).toBeVisible();
 
         // FR-5: three rows — the pickers group sits between the project chip
         // and the +/mic/Send row; Send and its arrow stay on the + row,

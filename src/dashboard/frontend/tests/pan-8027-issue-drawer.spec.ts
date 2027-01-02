@@ -188,7 +188,7 @@ const asBefore = (page: Page, marks: Awaited<ReturnType<typeof remember>>) => pa
 
 /** With `/ws/rpc` closed "Needs you" waits 5 s for the agents; until then rows still come and move the page. */
 async function settled(page: Page): Promise<void> {
-  await expect(page.getByTestId('flywheel-needs-you-indicator')).not.toHaveAccessibleName(/^Still reading/, { timeout: 30_000 });
+  await expect(page.getByTestId('flywheel-needs-you-indicator')).not.toHaveAccessibleName(/Still reading/, { timeout: 30_000 });
   let before = -1;
   await expect.poll(async () => {
     const last = before;
