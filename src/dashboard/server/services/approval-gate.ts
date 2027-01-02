@@ -40,9 +40,8 @@
  * The gate remembers which tracker comment a message came from, also of one it refused for lack of room
  * (PAN-7937), so the prompts can hold back what the owner did not approve (`foreign-comments.ts`).
  *
- * How far a message is, is one line in a service that can change it (`GateDoor.status`, PAN-8249): it waits, it
- * counts down, it was approved or went on by itself. A repeated message is the same question there, so its line stays
- * as it is. Every other text is a post of its own.
+ * What goes its normal way is silent (PAN-8484): only `GateDoor.status` hears that a message counts down or went on, and
+ * a chat then deletes its line "waits". A repeated message is the same question there. Every other text is a post.
  *
  * Messages of Overdeck do not wait (PAN-8465, `approval-at-once.ts`). They go out at once, unless the owner chose to see
  * them first, or asked to see one answer. Messages of other people wait as before.
@@ -87,6 +86,7 @@ import {
   purgeForeignMessage,
   listForeignMessagesWaitingSince,
   listLiveForeignMessages,
+  oweForeignCountdownText,
   putForeignMessagePerson,
   releaseForeignMessage,
   reopenForeignMessage,
@@ -162,7 +162,7 @@ export interface ApprovedMessage {
  */
 export type RunResult = { readonly ok: true; readonly nothingStarted?: string } | { readonly ok: false; readonly reason: string };
 
-/** The states of the line that says how far a message is. `waits` and `countsDown` can follow each other. */
+/** How far a message is. `waits` and `countsDown` can follow each other. */
 export type GateStatus = 'waits' | 'countsDown' | 'approved';
 
 /** What one service gives the gate. `P` is plain data that survives a restart. */
@@ -172,7 +172,7 @@ export interface GateDoor<P> {
   account(payload: P): string;
   /** Posts a fixed text where the writer wrote. */
   tell(payload: P, text: string): Promise<void>;
-  /** Shows how far the message is, in one line that is changed in place. Absent: `tell` posts each text. */
+  /** Hears how far the message is. Absent: `tell` posts that it waits, and nothing says the rest. */
   status?(payload: P, status: GateStatus, text: string): Promise<void>;
   /** Is the writer still on the list? Asked freshly; throws when the list cannot be read. */
   allowed(payload: P): Promise<boolean>;
@@ -388,11 +388,11 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     announce();
   };
 
-  /** Posts to the writer, or changes the line of `status`. Nobody waits for it, and a failure changes nothing. */
+  /** Posts to the writer, or tells the door the status. Nobody waits for it, and a failure changes nothing. */
   function tell(id: string, door: string, payload: unknown, text: string, status?: GateStatus): void {
     const target = doorOf(door);
     if (target === null) return log(id, 'writer_not_told');
-    const post = (async () => (status !== undefined && target.status !== undefined ? target.status(payload, status, text) : target.tell(payload, text)))().catch(() => log(id, 'writer_not_told'));
+    const post = (async () => (status === undefined || (status === 'waits' && target.status === undefined) ? target.tell(payload, text) : target.status?.(payload, status, text)))().catch(() => log(id, 'writer_not_told'));
     posts.add(post);
     void post.finally(() => posts.delete(post));
   }
@@ -435,13 +435,13 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     if (reopened > 0) changed();
   }
 
-  /** A message that counts has told its writer already when it goes on. */
+  /** Not of one that counts, or will when its files are there. */
   function tellThatItWaits(id: string, door: string, payload: unknown, owner: string): void {
     const record = getForeignMessage(id);
-    if ((record?.autoAtMs ?? null) !== null) return;
+    if (record === null || record.autoAtMs !== null) return;
+    if (countdown.willCount(record)) return oweForeignCountdownText(id);
     // The line belongs to the message that asked first.
-    const first = doorOf(door)?.status === undefined ? undefined : record?.payload;
-    tell(id, door, first ?? payload, WRITER_TEXT.waits(owner), 'waits');
+    tell(id, door, doorOf(door)?.status === undefined ? payload : record.payload, WRITER_TEXT.waits(owner), 'waits');
   }
 
   async function admit(message: ForeignMessage): Promise<Admission> {

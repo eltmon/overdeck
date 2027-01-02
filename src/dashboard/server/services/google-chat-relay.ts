@@ -40,28 +40,26 @@ function posting(api: Pick<GoogleChatApi, 'isOnline'>) {
   };
 }
 
-/** The post id follows from the question and this word, so nothing else has to be kept to change the line. */
+/** The post id follows from the question and this word, so nothing else has to be kept to find the line. */
 const STATUS = 'status';
 
-/** How the status line of a question is posted in its thread and changed there (PAN-8249). */
+/** How the status line of a question is posted in its thread (PAN-8249). */
 export function googleChatStatusPost(
-  api: Pick<GoogleChatApi, 'post' | 'updateText'>,
+  api: Pick<GoogleChatApi, 'post'>,
   { installationId, space, thread, eventId }: { readonly installationId: string; readonly space: string; readonly thread: string | null; readonly eventId: string },
   options?: GoogleChatCallOptions,
 ): ChatStatusPost {
-  const line = (markdown: string) => ({ key: `${STATUS}|${eventId}`, what: STATUS, markdown });
   return {
     post: async (text) => {
-      await api.post(installationId, { space, thread, viewer: null }, line(text), options);
+      await api.post(installationId, { space, thread, viewer: null }, { key: `${STATUS}|${eventId}`, what: STATUS, markdown: text }, options);
       return STATUS;
     },
-    change: (_ref, text) => api.updateText(installationId, space, line(text), options),
     mayRetry: (error) => isGoogleChatTransient(error) || isGoogleChatOffline(error),
   };
 }
 
 /** How the tied spaces are posted to (PAN-7880). */
-export function googleChatTiePort(api: Pick<GoogleChatApi, 'isOnline' | 'post' | 'updateText' | 'file'>): ChatTiePort {
+export function googleChatTiePort(api: Pick<GoogleChatApi, 'isOnline' | 'post' | 'file'>): ChatTiePort {
   return {
     ...posting(api),
     name: GOOGLE_CHAT_NAME,

@@ -513,7 +513,8 @@ describe('the texts', () => {
     expect(tieText('intro', 'space')).toBe(
       "This space is connected to one conversation in Overdeck. Overdeck reads only messages that mention it, and the answers come from that conversation. Messages of anybody but its owner wait for the owner's approval.",
     );
-    expect(tieText('stillWorking', 'space')).toBe(TIE_TEXT.stillWorking);
+    // A stored message can have heard it (PAN-8484).
+    expect(TIE_TEXT).not.toHaveProperty('stillWorking');
     expect([isTieLine('stillWorking'), isTieLine('toString'), isTieLine(1)]).toEqual([true, false, false]);
   });
 

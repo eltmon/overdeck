@@ -13,6 +13,9 @@
  * - Nobody looked at the clock for more than 10 seconds: the computer slept or Overdeck was off. A deadline that
  *   passed then was no time for the owner, so its countdown starts again in full. One that is still ahead stays.
  *
+ * In a chat and in a tracker the writer hears nothing of a countdown, and no "waits" while one is about to start
+ * (PAN-8484). They hear that the message waits once no countdown will send it.
+ *
  * At zero the message goes through `deliver` of the gate, as after a press. This module gives nothing to a route.
  *
  * Messages of Overdeck for a chosen person count here too (PAN-8410). `approval-outgoing.ts` says which ones and for
@@ -43,7 +46,7 @@ export const AWAY_AFTER_MS = 10_000;
 
 const PAUSED = 'automatic_paused';
 
-/** What the writer reads of a countdown. */
+/** What the writer reads of a countdown. Only Overdeck's own pages show `goesOn` and `wentOn`. */
 export const COUNTDOWN_TEXT = {
   goesOn: (owner: string, words: string) => `Your message goes on in ${words} unless ${owner} stops it. No model has read it.`,
   // It may have arrived before it waited again, so this says nothing about a model.
@@ -80,7 +83,7 @@ export interface CountdownDeps {
   filesReady(record: ForeignMessageRecord): boolean;
   /** Sends the entry whose countdown ends at `automaticAtMs`. Gives why it did not, or null. */
   deliver(record: ForeignMessageRecord, automaticAtMs: number): Promise<string | null>;
-  /** The status is for a service that shows it in one line (`GateDoor.status`). */
+  /** A door without `GateDoor.status` hears only `waits`. */
   tell(record: ForeignMessageRecord, text: string, status: 'waits' | 'countsDown'): void;
   readonly outgoing: OutgoingCountdown;
   /** Calls the listeners of the list. */
@@ -107,6 +110,16 @@ export function makeApprovalCountdown(deps: CountdownDeps) {
     return own.find((person) => person.account === account) ?? null;
   }
 
+  /** The rule whose countdown may take an entry, whether or not its files are there. */
+  function ruleFor(record: ForeignMessageRecord, people?: readonly ForeignMessagePerson[], recipients?: readonly ForeignMessageRecipient[]): Rule | null {
+    if (record.kind === 'answer') return deps.outgoing.willCount(record, recipients) ? deps.outgoing.ruleOf(record, recipients) : null;
+    const rule = record.autoOff === null && record.target.projects.length === 0 ? ruleOf(record, people) : null;
+    return rule === null || isAutomaticPaused() ? null : rule;
+  }
+
+  /** A countdown takes this message of a person as soon as its files are loaded. */
+  const willCount = (record: ForeignMessageRecord): boolean => isStarted && ruleFor(record) !== null && !deps.filesReady(record);
+
   /** Starts and stops countdowns, and tells the writers. True when it changed an entry. It never calls the listeners. */
   function pass(): boolean {
     if (!isStarted) return false;
@@ -117,24 +130,19 @@ export function makeApprovalCountdown(deps: CountdownDeps) {
 
     const people = listForeignMessagePeople();
     const recipients = listForeignMessageRecipients();
-    const paused = isAutomaticPaused();
-    const ruleFor = (record: ForeignMessageRecord): Rule | null => {
-      if (record.kind === 'answer') return deps.outgoing.willCount(record, recipients) ? deps.outgoing.ruleOf(record, recipients) : null;
-      return !paused && record.autoOff === null && record.target.projects.length === 0 ? ruleOf(record, people) : null;
-    };
     const waiting = listLiveForeignMessages().filter(({ status }) => status === 'waiting');
     /** The entries that do not count now. */
-    const idle: { readonly record: ForeignMessageRecord; readonly rule: Rule | null }[] = [];
+    const idle: { readonly record: ForeignMessageRecord; readonly rule: Rule | null; readonly isReady: boolean }[] = [];
     /** By person: when their last countdown ends. */
     const lastEnd = new Map<string, number>();
     let any = false;
 
     for (const record of waiting) {
       const { autoAtMs } = record;
-      const rule = ruleFor(record);
+      const rule = ruleFor(record, people, recipients);
       const isReady = rule !== null && deps.filesReady(record);
       if (autoAtMs === null) {
-        idle.push({ record, rule: isReady ? rule : null });
+        idle.push({ record, rule, isReady });
         continue;
       }
       const isOver = autoAtMs <= nowMs;
@@ -146,14 +154,16 @@ export function makeApprovalCountdown(deps: CountdownDeps) {
         lastEnd.set(rule.id, Math.max(lastEnd.get(rule.id) ?? 0, autoAtMs));
       } else if (clearForeignCountdown(record.id, autoAtMs)) {
         any = true;
-        idle.push({ record, rule: isReady ? rule : null });
+        idle.push({ record, rule, isReady });
       }
     }
 
     /** By person: the end of the countdown before, of those that start in this pass. */
     const before = new Map<string, number>();
-    for (const { record, rule } of idle) {
+    for (const { record, rule, isReady } of idle) {
       const isAnswer = record.kind === 'answer';
+      // Its files are not loaded yet.
+      if (rule !== null && !isReady) continue;
       if (rule !== null && isAnswer && deps.outgoing.isOverLimit(record)) {
         if (!limitForeignMessage(record.id, record.revision)) continue;
         any = true;
@@ -168,8 +178,6 @@ export function makeApprovalCountdown(deps: CountdownDeps) {
         any = true;
         deps.log(record.id, 'countdown_started');
         if (!isAnswer) deps.tell(record, COUNTDOWN_TEXT.goesOn(record.context.ownerName ?? 'the owner', countdownWords(seconds)), 'countsDown');
-      } else if (isAnswer && deps.outgoing.willCount(record, recipients)) {
-        // Its files are not loaded yet.
       } else if (takeBackForeignCountdownText(record.id)) {
         any = true;
         deps.log(record.id, 'countdown_stopped');
@@ -220,5 +228,5 @@ export function makeApprovalCountdown(deps: CountdownDeps) {
       sendFor(ruleId, records.sort((one, other) => one.autoAtMs! - other.autoAtMs! || one.arrivedAtMs - other.arrivedAtMs))));
   }
 
-  return { ruleOf, pass, tick, isAway: () => isAway(deps.now()) };
+  return { ruleOf, willCount, pass, tick, isAway: () => isAway(deps.now()) };
 }

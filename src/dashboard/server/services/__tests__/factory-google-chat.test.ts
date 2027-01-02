@@ -1456,7 +1456,6 @@ describe('through the intake', () => {
     let db: OverdeckTestDb;
     let approval: ReturnType<typeof testGate>;
     const WAITS = "Your message waits for Alice's approval. No model has read it.";
-    const APPROVED = 'Alice approved your message. Overdeck works on it now.';
 
     beforeEach(() => {
       db = setupOverdeckTestDb();
@@ -1499,11 +1498,10 @@ describe('through the intake', () => {
       expect(messages[0]!.text).toContain('Google Chat user 77 ("Bob"), approved by the owner of this Overdeck');
       expect(messages[0]!.text).toContain('only the build');
       expect(messages[0]!.text).toContain('the build broke');
-      expect(chat.said()).toEqual([`all@t1: ${APPROVED}`]);
-      expect(chat.changes).toEqual([APPROVED]);
+      expect(chat.said()).toEqual([`all@t1: ${WAITS}`]);
     });
 
-    it('goes on after the countdown, and says so to the writer and to the agent (PAN-8246)', async () => {
+    it('goes on after the countdown, which the agent hears and the writer does not (PAN-8246, PAN-8484)', async () => {
       await fromBob({ text: 'fix PAN-123' });
       expect((await approval.switchOn()).status).toBe(200);
       await approval.pass(29);
@@ -1514,8 +1512,7 @@ describe('through the intake', () => {
       expect(messages).toHaveLength(1);
       expect(messages[0]!.text).toContain('Google Chat user 77 ("Bob"), let through automatically by a rule of the owner, who may not have read it');
       expect(messages[0]!.text).not.toContain('approved by the owner');
-      expect(chat.said()).toEqual(['all@t1: Your message went on automatically. Overdeck works on it now.']);
-      expect(chat.changes).toEqual(['Your message goes on in 30 seconds unless Alice stops it. No model has read it.', 'Your message went on automatically. Overdeck works on it now.']);
+      expect(chat.said()).toEqual([`all@t1: ${WAITS}`]);
     });
 
     it('the person who connected Google Chat starts work at once', async () => {
@@ -1546,7 +1543,7 @@ describe('through the intake', () => {
       await approve({ answerFirst: true });
       expect(approval.gate.holdAnswer(['m-1'], 'turn:1', 'The build fails.')).toBe(true);
       await approval.gate.idle();
-      expect(chat.said()).toEqual([`all@t1: ${APPROVED}`, 'all@t1: The answer waits for Alice.']);
+      expect(chat.said()).toEqual([`all@t1: ${WAITS}`, 'all@t1: The answer waits for Alice.']);
       expect((await approve()).status).toBe(200);
       expect(chat.said().at(-1)).toBe('all@t1: The build fails.');
     });
@@ -1694,7 +1691,7 @@ describe('through the intake', () => {
       expect((await approval.entries())[0]).toMatchObject({ placeLabel: 'Direct message', target: { issueId: 'PAN-1' } });
       expect(chat.said()).toEqual([`all@-: ${WAITS}`]);
       await approve();
-      expect(chat.said()).toEqual([`all@-: ${APPROVED}`]);
+      expect(chat.said()).toEqual([`all@-: ${WAITS}`]);
       expect(launches).toHaveLength(1);
       expect(await directs()).toMatchObject([{ issue: { issueId: 'PAN-1' } }]);
     });

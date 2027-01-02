@@ -1,18 +1,19 @@
 /**
- * The one status line of a question in Slack or Google Chat (PAN-8249): "waits for approval", "goes on in 30 seconds",
- * "approved" or "went on automatically", "waits for its operator" and "still working" are one message, changed in
- * place. The approval gate shows them until the message goes on, and the runner of the tied places
- * (`chat-tie-runner.ts`) the last two.
+ * The one status line of a question in a chat (PAN-8249): "waits for approval", and later "waits for its operator". It
+ * stands only while somebody has to act, and it is deleted when the question goes on (PAN-8484). What goes its normal
+ * way has no line. The approval gate shows and clears the first one, and the runner of the tied places
+ * (`chat-tie-runner.ts`) the second.
  *
- * A question is the message that asked: `provider|installationId|eventId`. The file keeps the shown status and what
- * `change` needs to find the message, and no text and no name.
+ * A question is the message that asked: `provider|installationId|eventId`. The file keeps the status of its last line,
+ * what `remove` needs to find that line, and no text and no name.
  *
- * 1. A status only goes forward: `waits` and `countsDown`, which replace each other, then `approved`, then
- *    `needsOperator` and `stillWorking`, which replace each other too. The same status, or an earlier one, does nothing.
- *    Only `countsDown` is shown again, because a new countdown can have another time (PAN-8246).
- * 2. The record is written before the post. A restart before its `ref` is known leaves the first line as it is, so
+ * 1. `waits` is posted once for a question, and never after another line. `needsOperator` is posted again when the
+ *    line before it is over, as the next line of the question (`nth`).
+ * 2. The record is written before the post. A restart before its `ref` is known leaves the line as it is, so
  *    nothing is posted a second time. Only a post that failed for now takes the record back.
- * 3. A change that is refused posts nothing: a person may have deleted the line. The question gets no status after it.
+ * 3. A line is deleted with one try, and `over` is written before it. What the service refuses stays, and nothing is
+ *    posted in its place: a message can wait for 7 days, and many services delete only what is younger.
+ * 4. Files from before PAN-8484 also have the words of `OldStatus`. They are read, or their lines would be posted again.
  *
  * Calls for one question run one after the other. A write drops records older than 10 days: 7 days at the gate, one
  * day of waiting and one day of work fit in.
@@ -21,36 +22,44 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import type { DelegationProvider } from '@overdeck/contracts';
-
 import { getOverdeckHome } from '../../../lib/paths.js';
+import type { GateStatus } from './approval-gate.js';
 
 const STATUS_LINES_FILENAME = join('integrations', 'chat-status-lines.json');
 export const STATUS_LINE_KEEP_MS = 10 * 24 * 3_600_000;
 
-const RANK = { waits: 0, countsDown: 0, approved: 1, needsOperator: 2, stillWorking: 2 } as const;
-export type ChatStatus = keyof typeof RANK;
+export type ChatStatus = 'waits' | 'needsOperator';
+/** What a line said before PAN-8484. The first two replaced the text of a "waits" line. */
+type OldStatus = 'countsDown' | 'approved' | 'stillWorking';
+type KeptStatus = ChatStatus | OldStatus;
+/** Each word that a record can have, and the line that it stands for. */
+const LINE_OF: Readonly<Record<KeptStatus, ChatStatus | null>> = { waits: 'waits', countsDown: 'waits', approved: 'waits', needsOperator: 'needsOperator', stillWorking: null };
 
 export interface ChatQuestion {
-  readonly provider: DelegationProvider;
+  readonly provider: string;
   readonly installationId: string;
   readonly eventId: string;
 }
 
 /** How one provider posts the line; its relay file defines it. */
 export interface ChatStatusPost {
-  /** What `change` needs to find the message; null when it cannot be changed. */
-  post(text: string): Promise<string | null>;
-  change(ref: string, text: string): Promise<void>;
-  /** A later try may work. */
+  /** `nth`: 0 for the first line of the question. Gives what `remove` needs; null when the line cannot be removed. */
+  post(text: string, nth: number): Promise<string | null>;
+  /** Absent: the service deletes nothing, so the line stays. */
+  remove?(ref: string): Promise<void>;
+  /** A later try of `post` may work. */
   mayRetry(error: unknown): boolean;
 }
 
 interface StatusRecord {
-  readonly status: ChatStatus;
-  /** Null: nobody can change the line, or a restart came before its post was confirmed. */
+  readonly status: KeptStatus;
+  /** Null: nobody can remove the line, or a restart came before its post was confirmed. */
   readonly ref: string | null;
   readonly at: number;
+  /** Which line of the question it is. Absent: the first one. */
+  readonly nth?: number;
+  /** The question went on, and the one try to delete the line was made. */
+  readonly over?: true;
 }
 type StatusRecords = Readonly<Record<string, StatusRecord>>;
 
@@ -58,8 +67,11 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 
 function isRecordOfLine(value: unknown): value is StatusRecord {
   if (!isObject(value)) return false;
-  const { status, ref, at } = value;
-  return typeof status === 'string' && Object.hasOwn(RANK, status) && (ref === null || typeof ref === 'string') && typeof at === 'number';
+  const { status, ref, at, nth, over } = value;
+  return (
+    typeof status === 'string' && Object.hasOwn(LINE_OF, status) && (ref === null || typeof ref === 'string') && typeof at === 'number' &&
+    (nth === undefined || typeof nth === 'number') && (over === undefined || over === true)
+  );
 }
 
 /** The parsed file without wrong entries, or null when it is not a version-1 file. */
@@ -84,10 +96,25 @@ export class ChatStatusLines {
     this.now = now;
   }
 
-  /** Throws when the post failed, or when a change may work later. A post that is refused is not made again. */
+  /** Posts the line unless it stands already. Throws when the post failed; one that is refused is not made again. */
   show(question: ChatQuestion, status: ChatStatus, text: string, how: ChatStatusPost): Promise<void> {
+    return this.inTurn(question, (key) => this.post(key, status, text, how));
+  }
+
+  /** Deletes the line that says `status`. Never posts, and never throws for a refused delete. */
+  clear(question: ChatQuestion, status: ChatStatus, how: ChatStatusPost): Promise<void> {
+    return this.inTurn(question, (key) => this.remove(key, status, how));
+  }
+
+  /** The status of the line that stands; null without one. */
+  async shown(question: ChatQuestion): Promise<ChatStatus | null> {
+    const known = await this.read(keyOf(question));
+    return known === undefined || known.over ? null : LINE_OF[known.status];
+  }
+
+  private inTurn(question: ChatQuestion, step: (key: string) => Promise<void>): Promise<void> {
     const key = keyOf(question);
-    const run = (this.turns.get(key) ?? Promise.resolve()).then(() => this.step(key, status, text, how));
+    const run = (this.turns.get(key) ?? Promise.resolve()).then(() => step(key));
     const settled = run.catch(() => undefined).then(() => {
       if (this.turns.get(key) === settled) this.turns.delete(key);
     });
@@ -95,35 +122,33 @@ export class ChatStatusLines {
     return run;
   }
 
-  /** The status that the question's line has; null without one. */
-  async shown(question: ChatQuestion): Promise<ChatStatus | null> {
-    return (await this.read(keyOf(question)))?.status ?? null;
-  }
-
-  private async step(key: string, status: ChatStatus, text: string, how: ChatStatusPost): Promise<void> {
+  private async post(key: string, status: ChatStatus, text: string, how: ChatStatusPost): Promise<void> {
     const known = await this.read(key);
-    if (known === undefined) return this.first(key, status, text, how);
-    if (known.ref === null || (known.status === status && status !== 'countsDown') || RANK[status] < RANK[known.status]) return;
-    try {
-      await how.change(known.ref, text);
-    } catch (error) {
-      if (how.mayRetry(error)) throw error;
-      return this.write(key, { ...known, ref: null });
-    }
-    await this.write(key, { ...known, status });
-  }
-
-  private async first(key: string, status: ChatStatus, text: string, how: ChatStatusPost): Promise<void> {
-    const claim: StatusRecord = { status, ref: null, at: this.now() };
+    if (known !== undefined && (status === 'waits' || (known.status === status && !known.over))) return;
+    const nth = known === undefined ? 0 : (known.nth ?? 0) + 1;
+    const claim: StatusRecord = { status, ref: null, at: this.now(), ...(nth === 0 ? {} : { nth }) };
     await this.write(key, claim);
     let ref: string | null;
     try {
-      ref = await how.post(text);
+      ref = await how.post(text, nth);
     } catch (error) {
-      if (how.mayRetry(error)) await this.write(key, null);
+      if (how.mayRetry(error)) await this.write(key, known ?? null);
       throw error;
     }
     if (ref !== null) await this.write(key, { ...claim, ref });
+  }
+
+  private async remove(key: string, status: ChatStatus, how: ChatStatusPost): Promise<void> {
+    const known = await this.read(key);
+    if (known === undefined || known.over || LINE_OF[known.status] !== status) return;
+    await this.write(key, { ...known, over: true });
+    if (known.ref === null || how.remove === undefined) return;
+    try {
+      await how.remove(known.ref);
+    } catch {
+      // Too old, or a person deleted it.
+      console.info('[chat-status] line_not_removed');
+    }
   }
 
   // ---- the file ----
@@ -186,6 +211,12 @@ export class ChatStatusLines {
       throw error;
     }
   }
+}
+
+/** The line of a message at the approval gate: it stands while the message waits. A countdown changes nothing in the chat. */
+export async function showGateStatus(lines: Pick<ChatStatusLines, 'show' | 'clear'>, question: ChatQuestion, status: GateStatus, text: string, how: ChatStatusPost): Promise<void> {
+  if (status === 'waits') await lines.show(question, 'waits', text, how);
+  else if (status === 'approved') await lines.clear(question, 'waits', how);
 }
 
 /** The one of this process. The gate and the runner share it, because the line goes from one to the other. */

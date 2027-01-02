@@ -152,22 +152,24 @@ describe('at zero', () => {
     const [, as, proof] = door.run.mock.calls[0]!;
     expect(as).toMatchObject({ text: 'message 1', target: TALK, projectKey: null, writer: { id: 'U2', name: 'Mia', automatic: true }, withFiles: false });
     expect(proof).toEqual({ by: 'approval', entryId: id, automatic: true });
-    expect(told()).toEqual([WAITS, goesOn(), WENT_ON]);
+    expect(told()).toEqual([WAITS]);
     expect((await feed()).decided).toEqual([expect.objectContaining({ id, status: 'sent', automaticAfter: 30 })]);
     // The push history must not say that the owner answered.
     expect(operatorAnsweredBetween(`msg:${id}`, T0, Date.now())).toBe(false);
   });
 
-  it('counts a new message of the person at once, and tells the writer only that', async () => {
+  it('counts a new message of the person at once, and tells the writer nothing (PAN-8484)', async () => {
     switchOn(await waits(), 45);
     await pass(45);
     door.tell.mockClear();
     const id = await waits();
-    expect(told()).toEqual([goesOn('45 seconds')]);
     expect((await entry(id))?.automatic?.countdown?.seconds).toBe(45);
+    await pass(45);
+    expect(ran()).toHaveLength(2);
+    expect(told()).toEqual([]);
   });
 
-  it('shows every step in the one status line of a service that has it (PAN-8249)', async () => {
+  it('tells every step to a door that has a status, as the one of a shared session (PAN-8249)', async () => {
     const status = vi.fn<NonNullable<GateDoor<Payload>['status']>>(async () => {});
     gate.register({ ...door, status });
     const id = await waits();
@@ -192,7 +194,8 @@ describe('at zero', () => {
     }
     door.tell.mockClear();
     switchOn(ids[2]!);
-    expect(told()).toEqual([goesOn(), goesOn('60 seconds'), goesOn('90 seconds')]);
+    expect(await Promise.all(ids.map(async (id) => (await entry(id))?.automatic?.countdown?.seconds))).toEqual([30, 60, 90]);
+    expect(told()).toEqual([]);
     await pass(29);
     expect(ran()).toEqual([]);
     await pass(1);
@@ -213,7 +216,6 @@ describe('at zero', () => {
     const at = async (id: string): Promise<number> => (Date.parse((await entry(id))!.automatic!.countdown!.endsAt) - T0) / 1_000;
     expect([await at(first), await at(second), await at(third)]).toEqual([30, 60, 60]);
     expect((await entry(third))?.automatic?.countdown?.seconds).toBe(50);
-    expect(told().at(-1)).toBe(goesOn('50 seconds'));
     await pass(20);
     const fourth = await waits();
     expect(await at(fourth)).toBe(60);
@@ -252,6 +254,46 @@ describe('at zero', () => {
     await pass(30);
     expect(door.run.mock.calls[0]?.[1]).toMatchObject({ withFiles: true });
     expect((await feed()).decided[0]?.files).toEqual({ passedOn: ['notes.txt'], left: [] });
+  });
+
+  describe('of a message whose files are not loaded yet (PAN-8484)', () => {
+    const status = vi.fn<NonNullable<GateDoor<Payload>['status']>>(async () => {});
+    const shown = (): unknown[] => status.mock.calls.map(([{ event }, state, text]) => [event, state, text]);
+    let id: string;
+    beforeEach(async () => {
+      switchOn(await waits());
+      await pass(30);
+      status.mockClear();
+      door.tell.mockClear();
+      gate.register({ ...door, status });
+      id = await waits({ fileRefs: [FILE] });
+    });
+
+    it('says nothing before they are there, and nothing after', async () => {
+      await pass(5);
+      expect((await entry(id))?.automatic?.countdown).toBeNull();
+      expect([shown(), told()]).toEqual([[], []]);
+      await loaded();
+      await pass(30);
+      expect(getForeignMessage(id)?.status).toBe('sent');
+      expect([shown(), told()]).toEqual([[[2, 'countsDown', goesOn()], [2, 'approved', WENT_ON]], []]);
+    });
+
+    it('says that it waits when its rule is removed meanwhile', async () => {
+      gate.changePeople(OWNER, { id: listForeignMessagePeople()[0]!.id, remove: true });
+      expect(shown()).toEqual([[2, 'waits', WAITS_NOW]]);
+      await loaded();
+      await pass(60);
+      expect(shown()).toHaveLength(1);
+      expect(getForeignMessage(id)?.status).toBe('waiting');
+    });
+
+    it('a door without a status hears the same, and only that', async () => {
+      gate.register(door);
+      gate.changePeople(OWNER, { paused: true });
+      await pass(3);
+      expect([shown(), told()]).toEqual([[], [WAITS_NOW]]);
+    });
   });
 
   it('keeps the answer for the owner when the box is ticked at the switch or while it counts', async () => {
@@ -339,8 +381,7 @@ describe('for whom', () => {
     const [person] = listForeignMessagePeople();
     expect(gate.changePeople(OWNER, { id: person!.id, seconds: 300 })).toMatchObject({ status: 200, body: { people: [{ seconds: 300 }] } });
     expect((await entry(id))?.automatic).toMatchObject({ rule: { seconds: 300 }, countdown: { seconds: 30 } });
-    await waits();
-    expect(told().at(-1)).toBe(goesOn('5 minutes'));
+    expect((await entry(await waits()))?.automatic?.countdown?.seconds).toBe(300);
   });
 
   it('a removed person and Pause all stop what counts, and after Resume it counts in full', async () => {
@@ -422,7 +463,7 @@ describe('what needs a decision waits', () => {
     door.run.mockResolvedValueOnce({ ok: false, reason: 'the project is gone.' });
     await pass(30);
     expect(await entry(id)).toMatchObject({ status: 'waiting', lastError: 'Not sent: the project is gone.', automatic: { countdown: null, stopped: 'failed' } });
-    expect(told()).toEqual([WAITS, goesOn(), WAITS_NOW]);
+    expect(told()).toEqual([WAITS, WAITS_NOW]);
     gate.changePeople(OWNER, { id: listForeignMessagePeople()[0]!.id, remove: true });
     switchOn(id);
     await pass(300);
@@ -510,7 +551,7 @@ describe('the owner stops one', () => {
     switchOn(id);
     await pass(10);
     expect((await gate.approve(OWNER, id, { revision: 1 })).status).toBe(200);
-    expect(told()).toEqual([WAITS, goesOn(), 'Ed approved your message. Overdeck works on it now.']);
+    expect(told()).toEqual([WAITS]);
     expect(door.run.mock.calls[0]?.[1].writer).not.toHaveProperty('automatic');
     expect(door.run.mock.calls[0]?.[2]).not.toHaveProperty('automatic');
     expect((await feed()).decided[0]).not.toHaveProperty('automaticAfter');
@@ -536,7 +577,7 @@ describe('exactly once', () => {
     switchOn(await waits());
     await pass(90, [gate, other]);
     expect(door.run).toHaveBeenCalledTimes(1);
-    expect(told()).toEqual([WAITS, goesOn(), WENT_ON]);
+    expect(told()).toEqual([WAITS]);
   });
 
   it.each([['the press first', true], ['the countdown first', false]])('a press at zero sends it once: %s', async (_name, pressFirst) => {
@@ -597,7 +638,7 @@ describe('nobody was there', () => {
     expect(door.run).not.toHaveBeenCalled();
     expect(heard).toBe(1);
     expect((await entry(id))?.automatic?.countdown).toEqual({ endsAt: new Date(T0 + 3_630_000).toISOString(), seconds: 30 });
-    expect(told()).toEqual([WAITS, goesOn(), goesOn()]);
+    expect(told()).toEqual([WAITS]);
     await pass(30);
     expect(door.run).toHaveBeenCalledTimes(1);
   });

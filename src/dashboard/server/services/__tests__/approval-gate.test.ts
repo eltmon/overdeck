@@ -215,12 +215,12 @@ describe('one status line (PAN-8249)', () => {
     expect(status.mock.calls.map(([, shown]) => shown)).not.toContain('approved');
   });
 
-  it('tells both texts through a door without a status line', async () => {
+  it('tells a door without a status only that the message waits (PAN-8484)', async () => {
     gate.register(door);
     await waits({ text: 'again' });
     await gate.approve(OWNER, await waits({ text: 'again' }), { revision: 1 });
-    expect(await told()).toEqual([WAITS, WAITS, APPROVED]);
-    expect(door.tell.mock.calls.map(([payload]) => payload)).toEqual([{ event: 1 }, { event: 2 }, { event: 1 }]);
+    expect(await told()).toEqual([WAITS, WAITS]);
+    expect(door.tell.mock.calls.map(([payload]) => payload)).toEqual([{ event: 1 }, { event: 2 }]);
     expect(status).not.toHaveBeenCalled();
   });
 });
@@ -235,7 +235,7 @@ describe('a decision', () => {
     expect(payload).toEqual({ event: 1 });
     expect(as).toMatchObject({ text: 'fix PAN-1, try 1', projectKey: null, writer: { id: 'U2', name: 'Mia' } });
     expect(passed).toEqual({ by: 'approval', entryId: id });
-    expect((await told()).at(-1)).toBe('Ed approved your message. Overdeck works on it now.');
+    expect(await told()).toHaveLength(1);
     expect(await feed()).toMatchObject({ entries: [], decided: [{ id, status: 'sent', editedText: null }] });
   });
 

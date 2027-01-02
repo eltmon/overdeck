@@ -38,7 +38,7 @@ import { getOverdeckHome } from '../../../lib/paths.js';
 import type { Passed } from './approval-gate.js';
 import { chatFileKey, type ChatFiles, type LeftChatFile } from './chat-files.js';
 import { REQUEST_MAX_CHARS } from './chat-request.js';
-import { firstWords, isTieLine, type QuotedWords, type TieLine } from './chat-tie-text.js';
+import { firstWords, isTieLine, type QuotedWords, type TieLine, type ToldLine } from './chat-tie-text.js';
 import type { IntegrationInstalls } from './integration-installs.js';
 
 export const CHAT_TIES_FILENAME = 'integrations/chat-ties.json';
@@ -125,7 +125,7 @@ export interface TiedMessage extends ChatFileFacts {
   /** When the delivery began. */
   readonly sentAt: number | null;
   /** The lines that its thread has heard. */
-  readonly told: readonly TieLine[];
+  readonly told: readonly ToldLine[];
   /** Deliveries that certainly did not arrive. */
   readonly attempts: number;
   readonly answer: string | null;
@@ -246,7 +246,7 @@ function messageOf(value: unknown): TiedMessage | null {
   if (!(entryId === undefined || isText(entryId)) || !(asked === undefined || typeof asked === 'string')) return null;
   if (typeof text !== 'string' || typeof quote !== 'boolean' || !isNumber(files) || !isOneOf(STATES, state) || !isNumber(at)) return null;
   if (!isTextOrNull(conversation) || !(sentAt === null || isNumber(sentAt)) || !Array.isArray(told) || !isNumber(attempts)) return null;
-  if (!isTextOrNull(answer) || !(closing === null || isTieLine(closing))) return null;
+  if (!isTextOrNull(answer) || !(closing === null || (closing !== 'stillWorking' && isTieLine(closing)))) return null;
   const fileRefs = refsOf(value['fileRefs']);
   const left = leftOf(value['left']);
   // `quotedText`: a message that waits since PAN-8019, before the writer was kept.
