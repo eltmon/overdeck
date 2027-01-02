@@ -11,6 +11,7 @@ import { stripVTControlCharacters } from 'node:util';
 
 import { CODEX_APPSERVER_EVENTS_FILE } from '../runtimes/storage/codex.js';
 import { redactBundleText } from '../diagnostics/redact.js';
+import { redactMessageText } from '../secret-redaction.js';
 import { getOverdeckHome } from '../paths.js';
 import { readAgentPaneText } from '../terminal-backends/agent-pane-io.js';
 
@@ -54,7 +55,7 @@ async function readHostErrors(session: string, since: number): Promise<string> {
 
 /** A failed start is stored, logged and shown. The forms of a secret are the ones chat messages hide too. */
 export function withoutSecrets(text: string): string {
-  return redactBundleText(text, { kind: 'text', home: homedir() });
+  return redactBundleText(redactMessageText(text), { kind: 'text', home: homedir() });
 }
 
 /** What the tool wrote last in the launch that began at `since`, without secrets; '' when it left nothing. Never throws. */
