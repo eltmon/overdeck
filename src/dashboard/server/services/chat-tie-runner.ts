@@ -137,6 +137,8 @@ export interface ChatTieRunnerDeps {
   readonly sendPrepared: ApprovalGate['sendPrepared'];
   /** Keeps a message that a conversation prepared by itself (PAN-8348). */
   readonly keepPrepared: ApprovalGate['keepPrepared'];
+  /** The writer may ask for work in the place of this tie (PAN-8477). Asked at the delivery. */
+  readonly mayStartWork: ApprovalGate['mayStartWork'];
   /** Ends what the owner switched on for messages that go out by themselves in this place (PAN-8410). */
   readonly forgetPlace: ApprovalGate['forgetPlace'];
   /** A post that the provider refused; `conversationId` is where its answer can be read. */
@@ -448,7 +450,7 @@ export class ChatTieRunner {
     const hasTools = await doors.canAttach(conversation);
     const noFiles = this.deps.answerFiles.refusal(message, tie) ?? (hasTools ? null : 'You cannot send files with this answer.');
     const looked = { answer: this.deps.looksFirst(message.entryId), later: this.deps.showFirst() };
-    const text = tiedMessage(this.ports.get(tie.provider)!.name, tie, { ...message, files: copies.set.kept.map(({ name }) => name), noFiles, canPrepare: hasTools, looked }) + copies.below;
+    const text = tiedMessage(this.ports.get(tie.provider)!.name, tie, { ...message, files: copies.set.kept.map(({ name }) => name), noFiles, canPrepare: hasTools, looked, mayStartWork: this.mayStartWork(tie, message) }) + copies.below;
     const answer = await doors.deliver(conversation.name, text).catch(() => null);
     const status = answer?.status ?? 0;
     if (status >= 200 && status < 300) {
@@ -463,6 +465,16 @@ export class ChatTieRunner {
     if (status >= 400 && status < 500) return this.close({ tie, message: sending }, 'lost');
     this.log(sending, 'delivery_unknown');
     return true;
+  }
+
+  /** What cannot be read counts as no. */
+  private mayStartWork(tie: ChatTie, { writer }: TiedMessage): boolean {
+    try {
+      return !writer.owner && this.deps.mayStartWork(tie.id, writer.id);
+    } catch {
+      this.log(tie, 'work_not_read');
+      return false;
+    }
   }
 
   /** The files of the message; null while they are loaded. The runner is woken when they are there. */
@@ -883,6 +895,7 @@ export function startChatTies({ installs }: { readonly installs: Pick<Integratio
   approvalGate.tellConversations((conversation, text) => {
     void ties.notify(conversation, text).catch(() => console.warn('[chat-ties] notice_not_kept'));
   });
+  approvalGate.readTiedPlaces(ties);
   const runner: ChatTieRunner = new ChatTieRunner({
     ties,
     doors,
@@ -899,6 +912,7 @@ export function startChatTies({ installs }: { readonly installs: Pick<Integratio
     sendPrepared: approvalGate.sendPrepared,
     looksFirst: approvalGate.looksFirst,
     showFirst: approvalGate.showFirst,
+    mayStartWork: approvalGate.mayStartWork,
     forgetPlace: approvalGate.forgetPlace,
     refused(provider, name) {
       const conversation = name === null ? null : doors.conversation(name);

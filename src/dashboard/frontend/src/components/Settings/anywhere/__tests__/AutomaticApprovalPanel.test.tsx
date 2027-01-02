@@ -1,7 +1,7 @@
 /** PAN-8246 WI-6: the people with automatic approval in Settings. */
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ToApproveFeed, ToApprovePerson, ToApproveRecipient } from '@overdeck/contracts';
+import type { ToApproveAsker, ToApproveFeed, ToApprovePerson, ToApproveRecipient } from '@overdeck/contracts';
 
 import { counting, feedOf, machine, renderWithClient } from '../../../toApprove/__tests__/fixtures';
 import { ToApproveList } from '../../../toApprove/ToApproveList';
@@ -12,6 +12,8 @@ const MIA: ToApprovePerson = { id: 'p-1', service: 'slack', writerId: 'U-MIA', w
 const TOM: ToApprovePerson = { id: 'p-2', service: 'google-chat', writerId: 'users/77', writerName: 'Tom', seconds: 300, since: '2026-12-28T12:00:00.000Z' };
 /** The same person, for what Overdeck sends them in one channel (PAN-8410). */
 const MIA_OUT: ToApproveRecipient = { id: 'o-1', service: 'slack', personId: 'U-MIA', personName: 'Mia', placeLabel: '#web', seconds: 60, since: '2026-12-29T12:00:00.000Z' };
+/** She wrote in a connected channel, and no message of hers waits (PAN-8477). */
+const MIA_ASKS: ToApproveAsker = { key: 'tie-1|U-MIA', service: 'slack', personId: 'U-MIA', personName: 'Mia', placeLabel: '#web', since: null };
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
 /** A machine that changes its people as the real one does. */
@@ -19,6 +21,10 @@ function show(people: ToApprovePerson[], entries = feedOf(), extra: Partial<ToAp
   const fake = machine({ ...entries, people, paused: false, ...extra }, (path, body) => {
     if (!path.endsWith('/people')) return undefined;
     const { feed } = fake.state;
+    if ('asker' in body) {
+      fake.state.feed = { ...feed, askers: feed.askers!.map((one) => (one.key === body['asker'] ? { ...one, since: body['mayStartWork'] ? '2027-01-02T12:00:00.000Z' : null } : one)) };
+      return Response.json({});
+    }
     const changed = <R extends { readonly id: string }>(rules: readonly R[]): R[] =>
       rules.flatMap((rule) => (rule.id !== body['id'] ? rule : body['remove'] ? [] : { ...rule, seconds: body['seconds'] as number }));
     const next = changed(feed.people!);
@@ -138,6 +144,36 @@ describe('Settings, Automatic approval', () => {
     show([MIA]);
     await rows();
     expect(screen.queryByText('Overdeck’s messages go out to them')).toBeNull();
+  });
+
+  describe('who may ask for work (PAN-8477)', () => {
+    const toggle = (name = 'Overdeck may start work that Mia asks for in #web') => screen.findByRole('switch', { name });
+
+    it.each([['as usual', {}], ['while automatic approval is paused and nothing waits first', { paused: true, showFirst: false }]])('switches a person without a card on and off, %s', async (_when, extra) => {
+      const { sent } = show([], feedOf(), { askers: [MIA_ASKS, { ...MIA_ASKS, key: 'tie-2|U-MIA', placeLabel: '#all' }], ...extra });
+      expect(await toggle()).toHaveAttribute('aria-checked', 'false');
+      const [row] = screen.getAllByTestId('work-person');
+      expect(row).toHaveTextContent(/^Mia · Slack · #webU-MIA$/);
+      fireEvent.click(await toggle());
+      await waitFor(async () => expect(await toggle()).toHaveAttribute('aria-checked', 'true'));
+      expect(screen.getAllByTestId('work-person')[0]).toHaveTextContent(`U-MIA · Switched on ${day('2027-01-02T12:00:00.000Z')}`);
+      expect(await toggle('Overdeck may start work that Mia asks for in #all')).toHaveAttribute('aria-checked', 'false');
+      await waitFor(async () => expect(await toggle()).toHaveAttribute('aria-disabled', 'false'));
+      fireEvent.keyDown(await toggle(), { key: ' ' });
+      await waitFor(async () => expect(await toggle()).toHaveAttribute('aria-checked', 'false'));
+      expect(sent.map(({ body }) => body)).toEqual([{ asker: 'tie-1|U-MIA', mayStartWork: true }, { asker: 'tie-1|U-MIA', mayStartWork: false }]);
+    });
+
+    it('says when nobody has written yet', async () => {
+      show([], feedOf(), { askers: [] });
+      expect(await screen.findByText('Nobody else has written in a connected channel or space yet.')).toBeInTheDocument();
+    });
+
+    it('has no list on a machine without the switch', async () => {
+      show([MIA]);
+      await rows();
+      expect(screen.queryByText('They may ask for work')).toBeNull();
+    });
   });
 
   it('says why a change did not work', async () => {

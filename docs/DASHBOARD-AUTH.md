@@ -694,7 +694,10 @@ a countdown decides about texts that nobody reads first, so those routes have th
 same rule, and the list of the people is only in the feed of the first GET. They
 also serve the countdown of messages of Overdeck (PAN-8410): there `automatic`
 answers **400** `no-person` when nobody can be sure whom the message is for, and
-**409** `people-not-read` when Overdeck cannot read who is in the place. The feed
+**409** `people-not-read` when Overdeck cannot read who is in the place. `people`
+also takes `{ asker, mayStartWork }` (PAN-8477), which lets a person ask for work
+in a connected chat place; an `asker` that the feed does not list is **404**
+`unknown-asker`. The feed
 `toApprove` of `GET /api/needs-you/feeds` follows the same rule. This is no
 boundary against a process of the server's OS user, which can read the database and the files that wait.
 

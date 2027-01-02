@@ -9,6 +9,7 @@
  * - `POST /api/to-approve/:id/automatic`: the messages of its writer go on by themselves after a countdown (PAN-8246).
  *   `/:id/hold` stops the countdown of this message only, and `/:id/answer-first` stores that box while it counts.
  * - `POST /api/to-approve/people`: changes, removes or pauses the people of `automatic`. The list is in the feed.
+ *   `{ asker, mayStartWork }` lets a person ask for work in a connected chat place, or ends that (PAN-8477).
  * - `POST /api/to-approve/notice-seen`: the one-time notice was read.
  *
  * All of them take the scope `approve`, the GETs too, and the service refuses every credential that is not
