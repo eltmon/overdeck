@@ -28,6 +28,7 @@ import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
 import { Effect } from 'effect';
 
 import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
+import { installMarker } from './engine.js';
 import * as HostProcess from './host-process.js';
 import {
   APPARMOR_PROFILE_HEADER,
@@ -286,7 +287,9 @@ export async function runSetup(deps: BrowserSetupDeps): Promise<BrowserSetupResu
     if (!isRoot && !external) {
       let installed = false;
       try {
-        installed = await deps.exists(deps.executablePath());
+        const executable = deps.executablePath();
+        // A download that was cut off leaves the program without the marker, and Playwright then does it again.
+        installed = (await deps.exists(executable)) && (await deps.exists(installMarker(executable) ?? executable));
       } catch {
         deps.log("Overdeck could not load playwright-core, the browser engine driver. Reinstall Overdeck, then run this again.");
         return result({ exitCode: 1 });

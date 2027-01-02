@@ -163,8 +163,14 @@ function playwrightPackageDir(): string {
 export async function accessEngine(path: string, bundled = false): Promise<void> {
   await access(path, constants.X_OK);
   if (!bundled) return;
-  const installed = /^.*[\\/]chromium-\d+(?=[\\/])/.exec(path)?.[0];
-  if (installed !== undefined) await access(join(installed, 'INSTALLATION_COMPLETE'));
+  const marker = installMarker(path);
+  if (marker !== null) await access(marker);
+}
+
+/** The file that Playwright writes last, or null for a Chromium that it did not install. */
+export function installMarker(executable: string): string | null {
+  const installed = /^.*[\\/]chromium-\d+(?=[\\/])/.exec(executable)?.[0];
+  return installed === undefined ? null : join(installed, 'INSTALLATION_COMPLETE');
 }
 
 /** The real host; `overrides` replace single dependencies. */
