@@ -1,0 +1,338 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T14:20:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8568: Phone app: a tap into a field with small text zooms the page, which then slides around (fields outside the conversation)",
+    "updated": "2027-01-02T14:22:28.835Z"
+  },
+  "plan": {
+    "id": "pan-8568",
+    "title": "Phone app: a tap into a field with small text zooms the page, which then slides around (fields outside the conversation)",
+    "status": "proposed",
+    "uid": "3f78c271-547c-42f7-8e47-06f268ccff2a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-02T14:20:00Z",
+    "updated": "2027-01-02T14:22:28.835Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8568",
+        "label": "PAN-8568",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7941",
+        "label": "PAN-7941",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8340",
+        "label": "PAN-8340",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "phone",
+      "ios",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "iOS zooms the page into a phone field whose text is smaller than 16 px, and in the app the reader cannot undo that zoom.",
+      "Proposal": "One rule on the phone's page gives every field at least 16 px, and the app's own page also gets a maximum scale of 1.",
+      "NonGoals": "- No change to the text size of fields on the desktop, also not in a narrow window that is not the phone page.\n- No text-size class changed or added on a single field.\n- No maximum-scale or user-scalable in the web page src/dashboard/frontend/index.html, which also serves /m.\n- No change to lib/visualViewport.ts and none to zoomEnabled in apps/mobile/capacitor.config.ts.\n- No change to the size of the message box at 200% text, and no new size for texts that are not fields.\n- No rule for fields inside an embedded document (iframe) or inside a remote page that the browser streams as a picture.\n- No TestFlight or store build, upload or release; a new build needs the operator's yes.\n- No setting, flag or environment variable.\n- No browser test of each dialog and of the pages of one bot: they get the same rule, and the test opens the screens of the table in WI-1."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The app's own page apps/mobile/index.html gets maximum-scale=1; the web page /m does not.",
+        "rationale": "PRD D-5; the issue leaves the first to the plan and forbids the second."
+      },
+      {
+        "summary": "The rule is scoped by a new class phone-page on the root of PhoneAppearance.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The message box of a conversation keeps a fixed 16 px; all other fields get max(16px, 1rem).",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The rule covers every kind of input and uses no !important; one code field in Bots goes from 18 to 16 px.",
+        "rationale": "PRD D-3 and D-4"
+      },
+      {
+        "summary": "The check in the iOS Simulator is a separate item that may end with \"the rig could not be reached\".",
+        "rationale": "PRD WI-2; the issue states this fallback."
+      },
+      {
+        "summary": "The browser test opens one representative of each phone screen that shows a field with fixed answers, not each dialog and each page of a bot.",
+        "rationale": "PRD WI-1; one rule for the whole page covers the rest, also what renders into <body>."
+      },
+      {
+        "summary": "The request in the issue counts as the operator's OK to use the Mac rig, which apps/mobile/README.md asks for.",
+        "rationale": "PRD WI-2; the issue names the rig and the check."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "fields-16px",
+          "expected": "Every field on every phone screen, in the browser and in the app, has text of at least 16 px.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "each `input`, `textarea`, `select` and editable field has text of at least 16 px"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "field-text",
+            "criterion": "field-text.ac1"
+          }
+        },
+        {
+          "id": "one-rule",
+          "expected": "One shared rule sets the size, so a new field needs no class of its own.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One shared rule for the phone, not one class per field."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "field-text",
+            "criterion": "field-text.ac2"
+          }
+        },
+        {
+          "id": "desktop-unchanged",
+          "expected": "Fields on the desktop keep their text size.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The desktop stays as it is."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "field-text",
+            "criterion": "field-text.ac3"
+          }
+        },
+        {
+          "id": "app-never-zoomed",
+          "expected": "In the app, a tap into a field never leaves the page zoomed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "In the app, a tap into a field never leaves the page zoomed."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "field-text",
+            "criterion": "field-text.ac5"
+          }
+        },
+        {
+          "id": "web-can-zoom",
+          "expected": "A reader can still zoom the web page /m.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Do not add it to the web page `/m`, where a reader may need to zoom."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "field-text",
+            "criterion": "field-text.ac5"
+          }
+        },
+        {
+          "id": "browser-proof",
+          "expected": "A browser test opens each phone screen with a field and checks the text size.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A browser test that opens each phone screen with a field and checks the computed text size (at least 16 px)."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "field-text",
+            "criterion": "field-text.ac1"
+          }
+        },
+        {
+          "id": "ios-proof",
+          "expected": "The scale after a tap is recorded from the iOS Simulator, or the pull request says that the rig could not be reached.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If the rig cannot be reached, say so in the pull request."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ios-check",
+            "criterion": "ios-check.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-02-PAN-8568-phone-app-a-tap-into-a-field-with-small-text-zooms-the-page-which-then-slides-around-fields-outside-the-conversation.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "field-text",
+        "title": "One rule gives every phone field at least 16 px, and the app's page has a maximum scale of 1",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T14:20:00Z",
+        "metadata": {
+          "issueLabel": "pan-8568",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/PhoneAppearance.tsx",
+            "src/dashboard/frontend/src/components/mobile/phoneTokens.css",
+            "src/dashboard/frontend/src/components/mobile/phoneConversation.css",
+            "src/dashboard/frontend/tests/pan-8568-phone-fields.spec.ts",
+            "apps/mobile/index.html",
+            "apps/mobile/src/__tests__/build-config.test.ts",
+            "apps/mobile/src/shell/__tests__/pan-7942-phone-screens.tsx",
+            "apps/mobile/README.md",
+            "configuration/phone-app.mdx",
+            "changelog.d/pan-8568.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8568-phone-fields.spec.ts tests/pan-8340-phone-conversation.spec.ts tests/pan-7942-phone-themes.spec.ts",
+            "npm --prefix apps/mobile test -- src/__tests__/build-config.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three Playwright specs pass in an isolated browser, the new one for every row of the table in WI-1",
+            "build-config.test.ts passes",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8568.md: scope one text-size rule to the phone's page, delete the two older rules it replaces, and prove it on every phone screen with a field."
+        },
+        "items": [
+          {
+            "id": "field-text.ac1",
+            "title": "Given a screen of 360 px, when the browser test opens each screen of the table in WI-1 of the PRD at normal and at 200% text and shows its fields, then every input, textarea, select and editable field there, and the hint text of the empty message box, renders with a computed text size of at least 16 px, each row finds at least its stated number of fields, and neither the document nor main pans sideways.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "field-text.ac2",
+            "title": "One rule block in phoneTokens.css produces these sizes, also in a sheet that renders into <body>; the diff adds no text-size class to any field and leaves no second field rule in phoneConversation.css.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "field-text.ac3",
+            "title": "When the class phone-page is taken off the page, the pairing field falls back to its own 14 px, so a desktop page, which never has that class, keeps its field sizes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "field-text.ac4",
+            "title": "The message box of a conversation and the hint text in the empty box render at exactly 16 px at normal text and at 200% text, as before, also while the box is locked (contenteditable=\"false\"), and every check of pan-8340-phone-conversation.spec.ts still returns green.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "field-text.ac5",
+            "title": "The viewport tag of apps/mobile/index.html contains maximum-scale=1, and build-config.test.ts fails when it is missing or when src/dashboard/frontend/index.html gets maximum-scale or user-scalable; apps/mobile/README.md names the rule, its class and the reason for the tag, configuration/phone-app.mdx says that the text in a field is never smaller than 16 px and why, and changelog.d/pan-8568.md holds a Fixed entry that npm run lint:docs accepts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ios-check",
+        "title": "The zoom is checked in the iOS Simulator, or the pull request says that it was not",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T14:20:00Z",
+        "metadata": {
+          "issueLabel": "pan-8568",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "docs",
+          "files_scope": [
+            "apps/mobile/acceptance/PAN-8568.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git status --short",
+            "git diff origin/main -- apps/mobile/index.html src/dashboard/frontend/src/components/mobile/phoneTokens.css",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "git status lists no changed file after the commit of this item",
+            "the diff shows the viewport tag with maximum-scale=1 and the two rules, and no logging script",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8568.md: read visualViewport.scale in the Simulator after a tap into two fields, with a control build, or take the stated fallback."
+        },
+        "items": [
+          {
+            "id": "ios-check.ac1",
+            "title": "apps/mobile/acceptance/PAN-8568.md shows one of two results: the visualViewport.scale read after a tap into the message box of a conversation and into the address field, in the fixed build and in the control build, or the sentence that the Mac rig could not be reached and that nothing was tested on iOS.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ios-check.ac2",
+            "title": "The pull request shows the same result in its description, and it claims that iOS no longer zooms only when the fixed build stayed at 1 and the control build left 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ios-check.ac3",
+            "title": "The page and the pull request state that /m shows the change after an update of Overdeck, and that the app shows it only after a new build, which needs the operator's yes; the branch contains no logging script.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "field-text",
+        "to": "ios-check",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
