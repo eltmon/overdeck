@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8428",
   "created": "2027-01-02T08:33:42.199Z",
-  "updated": "2027-01-02T09:33:27.814Z",
+  "updated": "2027-01-02T09:33:28.648Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -90,9 +90,10 @@
       "doneAt": "2027-01-02T09:33:27.814Z"
     },
     "conversation-rows": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8428",
-      "claimedAt": "2027-01-02T09:33:12.294Z"
+      "claimedAt": "2027-01-02T09:33:12.294Z",
+      "doneAt": "2027-01-02T09:33:28.648Z"
     },
     "shorter-lists": {
       "status": "in_progress",
@@ -114,6 +115,26 @@
     "shown-words-rest.ac4": {
       "status": "completed",
       "doneAt": "2027-01-02T09:33:27.814Z"
+    },
+    "conversation-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:33:28.648Z"
+    },
+    "conversation-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:33:28.648Z"
+    },
+    "conversation-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:33:28.648Z"
+    },
+    "conversation-rows.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:33:28.648Z"
+    },
+    "conversation-rows.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:33:28.648Z"
     }
   }
 }
