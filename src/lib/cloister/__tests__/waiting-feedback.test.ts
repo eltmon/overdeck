@@ -191,6 +191,19 @@ describe('deliverWaitingFeedback', () => {
     })]);
   });
 
+  it('counts a conflict message that went to the agent’s mail as sent', async () => {
+    recordFeedbackWaiting(workspaceOf('PAN-1'), {
+      issueId: 'PAN-1', kind: 'conflict', dedupKey: 'k', message: 'Message for PAN-1', reason: 'too little memory',
+      source: 'conflict-repair', details: { head: 'abcdef12' },
+    });
+    const deps = makeDeps({ deliver: vi.fn<WaitingFeedbackDeps['deliver']>(async () => ({ delivered: false, queuedToMail: true })) });
+
+    await patrol(deps);
+
+    expect(entriesOf('PAN-1', 'conflict.repair-requested')).toHaveLength(1);
+    expect(entriesOf('PAN-1', 'feedback.undelivered')).toEqual([]);
+  });
+
   it('sends no waiting conflict message once another path sent one', async () => {
     recordFeedbackWaiting(workspaceOf('PAN-1'), {
       issueId: 'PAN-1', kind: 'conflict', dedupKey: 'k', message: 'Message for PAN-1', reason: 'too little memory', source: 'merge-conflict-feedback',

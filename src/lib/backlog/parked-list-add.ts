@@ -125,7 +125,8 @@ export async function parkIssue(issueId: string, { by, reason, labels = [] }: Pa
 
   // A person takes over an agent's hold: the mark goes.
   if (!byAgent && agents) {
-    const undone = await changeList(id, projectPath!, async (file, text) => writeFile(file, withoutAgentMark(text, id), 'utf8'),
+    // Read again right before the write, so that a line somebody added meanwhile stays.
+    const undone = await changeList(id, projectPath!, async (file) => writeFile(file, withoutAgentMark(await readList(file), id), 'utf8'),
       `chore(workspace): park ${id}`, 'The mark is gone')
       .catch((error: unknown) => `${path} could not be written, so an agent can still unpark it: ${messageOf(error)}`);
     return onGitHub ? { parked: true, label: true, note: undone } : { parked: true, label: false, note: undone };

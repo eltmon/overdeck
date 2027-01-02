@@ -41,6 +41,7 @@ import { readPipelineJournal, type PipelineJournalEntry } from './pipeline-journ
 import type { PrFacts } from './pr-facts.js';
 import { tellFlywheelOfRepeatedBlockers } from './repeated-blocker-notice.js';
 import { FAILURE_ANNOUNCE_MAX_AGE_MS, isAnnouncedRunnerFailure } from './verification-failure-patrol.js';
+import { feedbackHead, movedOn, type UndeliveredKind } from './waiting-feedback-cases.js';
 
 /** How long the Flywheel has a case for itself before the operator sees it. */
 export const UNDELIVERED_RAISE_AFTER_MS = 10 * 60_000;
@@ -49,8 +50,6 @@ export const RAISED_PR_READ_INTERVAL_MS = 5 * 60_000;
 
 const ROUTINE = 'watchUndeliveredFeedback';
 const CALLER = `deacon-lite:${ROUTINE}`;
-
-export type UndeliveredKind = 'review' | 'uat' | 'coderabbit' | 'ci' | 'verification' | 'conflict';
 
 /** What reached nobody, and whether the noun takes "have". */
 const KIND_TEXT: Readonly<Record<UndeliveredKind, { readonly noun: string; readonly plural?: true }>> = {
@@ -104,11 +103,6 @@ function text(entry: PipelineJournalEntry, key: string): string | null {
   return typeof value === 'string' && value !== '' ? value : null;
 }
 
-function headOf(entry: PipelineJournalEntry): string | null {
-  const head = text(entry, 'headSha') ?? text(entry, 'head') ?? text(entry, 'anchor');
-  return head !== null && /^[0-9a-f]{7,40}$/i.test(head) ? head.toLowerCase() : null;
-}
-
 function kindOf(entry: PipelineJournalEntry): UndeliveredKind | null {
   if (isAnnouncedRunnerFailure(entry)) {
     // A stuck failure's notice is held for the operator and has its own row.
@@ -119,35 +113,6 @@ function kindOf(entry: PipelineJournalEntry): UndeliveredKind | null {
   if (entry.data?.['stage'] === 'approved' || entry.data?.['ownRow'] === true || text(entry, 'reason')?.startsWith(REVIEW_NOT_CONVERGING_PREFIX)) return null;
   const kind = entry.data?.['kind'];
   return FEEDBACK_KINDS.has(kind) ? kind as UndeliveredKind : null;
-}
-
-const VERDICT_TYPE: Partial<Record<UndeliveredKind, PipelineJournalEntry['type']>> = { review: 'review.verdict', uat: 'uat.verdict' };
-
-/** Whether a later journal entry shows that the case is over. */
-export function movedOn(entry: PipelineJournalEntry, kind: UndeliveredKind): boolean {
-  switch (entry.type) {
-    case 'review.requested':
-    case 'verification.started':
-    case 'merge.completed':
-      return true;
-    case 'review.verdict':
-      // Only its own kind: a review of the same head can still end while red CI has reached nobody.
-      return kind === 'review';
-    case 'uat.verdict':
-      return kind === 'uat';
-    case 'feedback.delivered':
-    case 'feedback.waiting': // PAN-8472: the same feedback is on its way again.
-      return entry.data?.['kind'] === kind;
-    default:
-      return false;
-  }
-}
-
-/** The commit the feedback of `entries[index]` is about: its own, else its verdict's, else the last one before it. */
-export function feedbackHead(entries: readonly PipelineJournalEntry[], index: number, kind: UndeliveredKind): string | null {
-  const before = entries.slice(0, index);
-  const verdict = VERDICT_TYPE[kind] ? before.findLast((earlier) => earlier.type === VERDICT_TYPE[kind]) : undefined;
-  return headOf(entries[index]!) ?? (verdict ? headOf(verdict) : before.map(headOf).findLast((head) => head !== null) ?? null);
 }
 
 export interface JournalCases {

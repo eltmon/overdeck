@@ -246,6 +246,9 @@ export function isHousekeepingEntry(entry: Pick<PipelineJournalEntry, 'type'>): 
   return entry.type.startsWith('stack.');
 }
 
+/** Feedback that can arrive while a review of the same head still runs. */
+const BESIDE_THE_STEP_KINDS: ReadonlySet<unknown> = new Set(['ci', 'uat', 'verification', 'conflict']);
+
 /**
  * PAN-6144: a pipeline step, as the last-step readers mean it. `stack.*`
  * housekeeping, `planning.finalized` (a planner fact written at finalize),
@@ -261,9 +264,6 @@ export function isHousekeepingEntry(entry: Pick<PipelineJournalEntry, 'type'>): 
  * Nor does the note that all review remarks are settled (PAN-7517): it comes after the merge.
  * Nor does the request for the next part of a ticket (PAN-8466): the merge before it stays the last step.
  */
-/** Feedback that can arrive while a review of the same head still runs. */
-const BESIDE_THE_STEP_KINDS: ReadonlySet<unknown> = new Set(['ci', 'uat', 'verification', 'conflict']);
-
 export function isPipelineStepEntry(entry: Pick<PipelineJournalEntry, 'type' | 'data'>): boolean {
   return !isHousekeepingEntry(entry)
     && entry.type !== 'planning.finalized'

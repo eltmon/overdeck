@@ -7,13 +7,16 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import type { GitHubIssueWrite } from '../../tracker/github-issue-write.js';
 
-const project = vi.hoisted(() => ({ path: null as string | null, commits: true }));
+const project = vi.hoisted(() => ({ path: null as string | null, commits: true, onConfig: null as (() => void) | null }));
 const write = vi.hoisted(() => vi.fn());
 const resolve = vi.hoisted(() => vi.fn());
 const runGh = vi.hoisted(() => vi.fn());
 vi.mock('../../issue-project-path.js', () => ({
   issueProjectPath: () => project.path,
-  issueProjectConfig: () => ({ name: 'Test', path: project.path, commit_project_artifacts: project.commits }),
+  issueProjectConfig: () => {
+    project.onConfig?.();
+    return { name: 'Test', path: project.path, commit_project_artifacts: project.commits };
+  },
 }));
 vi.mock('../../tracker/github-issue-write.js', () => ({
   githubIssueWrite: write,
@@ -53,6 +56,7 @@ beforeEach(() => {
   file = join(root, '.pan', 'parked.md');
   project.path = root;
   project.commits = true;
+  project.onConfig = null;
   write.mockReset().mockResolvedValue({ may: true });
   resolve.mockReset().mockReturnValue({ isGitHub: true, owner: 'eltmon', repo: 'overdeck', prefix: 'PAN', number: 1 });
   runGh.mockReset().mockResolvedValue({ stdout: '' });
@@ -230,6 +234,20 @@ it('a person’s park takes the mark away, so the hold is theirs', async () => {
   expect(parkedByAgent(text(), 'PAN-1')).toBeNull();
   expect(text()).toBe(`${TEXT}- PAN-1: the operator picks one format\n`);
   expect(git('status', '--porcelain')).toBe('');
+});
+
+it('keeps a line that somebody adds while a person takes over an agent’s hold', async () => {
+  await parkIssue('PAN-1', AGENT);
+  // The project is asked about between the read of the list and its write.
+  project.onConfig = () => {
+    project.onConfig = null;
+    writeFileSync(file, `${text()}- PAN-9: added meanwhile\n`);
+  };
+
+  await parkIssue('PAN-1', PERSON);
+
+  expect(parkedByAgent(text(), 'PAN-1')).toBeNull();
+  expect([...parkedIssuesIn(text())]).toContain('PAN-9');
 });
 
 it('says that the issue counts as a person’s when the agent’s line cannot be written', async () => {

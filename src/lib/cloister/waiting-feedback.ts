@@ -29,36 +29,17 @@ import type { DeaconTickContext } from './deacon-tick-context.js';
 import { recordFeedbackDelivered, recordFeedbackUndelivered, type VerdictFeedbackKind } from './feedback-delivery-record.js';
 import { resolveIssueFeedbackTarget, type IssueFeedbackTarget } from './feedback-target.js';
 import { appendPipelineEntry, readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
-import { feedbackHead, hasOneRepository, movedOn, readPrLocally, settledByPr } from './undelivered-feedback-patrol.js';
+import { hasOneRepository, readPrLocally, settledByPr } from './undelivered-feedback-patrol.js';
 import { VERIFICATION_STUCK_PAUSE_PREFIX } from './verification-escalation.js';
+import { MESSAGE_SOURCE, waitingCases, type WaitingCase } from './waiting-feedback-cases.js';
+
+export { waitingCases, type WaitingCase } from './waiting-feedback-cases.js';
 
 const ROUTINE = 'deliverWaitingFeedback';
 
-/** The sender a message of each kind goes out as, as its relay sends it. */
-const MESSAGE_SOURCE: Readonly<Record<VerdictFeedbackKind, string>> = {
-  review: 'review-verdict',
-  coderabbit: 'coderabbit-feedback',
-  uat: 'internal',
-  ci: 'internal',
-  verification: 'internal',
-  conflict: 'conflict-repair',
-};
-
-export interface WaitingCase {
-  readonly issueId: string;
-  readonly workspacePath: string;
-  readonly kind: VerdictFeedbackKind;
-  readonly at: string;
-  readonly message: string;
-  readonly dedupKey: string;
-  readonly source: string;
-  /** The commit the feedback is about, possibly abbreviated. */
-  readonly head: string | null;
-  /** What the relay journals with a delivery of this kind. */
-  readonly details: Record<string, unknown>;
-}
-
 type PrRead = NonNullable<Awaited<ReturnType<typeof readPrLocally>>>;
+
+const textOf = (value: unknown): string | null => typeof value === 'string' && value !== '' ? value : null;
 
 export interface WaitingFeedbackDeps {
   listWorkspaces: () => ReadonlyArray<{ issueId?: string | null; path: string }>;
@@ -85,36 +66,6 @@ const reportedWaits = new Set<string>();
 
 export function __resetWaitingFeedbackForTests(): void {
   reportedWaits.clear();
-}
-
-const textOf = (value: unknown): string | null => typeof value === 'string' && value !== '' ? value : null;
-
-function endsWait(later: PipelineJournalEntry, kind: VerdictFeedbackKind): boolean {
-  if (kind === 'conflict' && (later.type === 'conflict.repair-requested' || later.type === 'conflict.repair-escalated')) return true;
-  return movedOn(later, kind) || (later.type === 'feedback.undelivered' && later.data?.['kind'] === kind);
-}
-
-/** The newest waiting entry of each kind in one journal that nothing in it has ended. */
-export function waitingCases(issueId: string, workspacePath: string, entries: readonly PipelineJournalEntry[]): WaitingCase[] {
-  const cases: WaitingCase[] = [];
-  const seen = new Set<string>();
-  for (let index = entries.length - 1; index >= 0; index -= 1) {
-    const entry = entries[index]!;
-    if (entry.type !== 'feedback.waiting') continue;
-    const { kind: rawKind, dedupKey: rawKey, message: rawMessage, reason: _reason, ...details } = entry.data ?? {};
-    const kind = textOf(rawKind) as VerdictFeedbackKind | null;
-    const dedupKey = textOf(rawKey);
-    const message = textOf(rawMessage);
-    if (!kind || !(kind in MESSAGE_SOURCE) || seen.has(kind)) continue;
-    seen.add(kind);
-    if (!dedupKey || !message || entries.slice(index + 1).some((later) => endsWait(later, kind))) continue;
-    cases.push({
-      issueId, workspacePath, kind, at: entry.at, message, dedupKey, details,
-      source: entry.source ?? ROUTINE,
-      head: feedbackHead(entries, index, kind),
-    });
-  }
-  return cases;
 }
 
 /** Whether the pull request has overtaken the feedback. An unreadable one has not. */
@@ -149,7 +100,8 @@ async function attempt(waiting: WaitingCase, deps: WaitingFeedbackDeps): Promise
     if ('waitsForMemory' in target) return null;
     if ('needsYou' in target) return fail(target.reason);
     const outcome = await deps.deliver(target.agentId, waiting.message, dedupKey, MESSAGE_SOURCE[kind]);
-    if (!outcome.delivered) return fail(`Feedback delivery to ${target.agentId} failed: ${outcome.reason ?? 'delivery was not accepted'}`);
+    // A conflict message in the agent's mail counts as sent, as on the other two conflict paths.
+    if (!outcome.delivered && !(kind === 'conflict' && outcome.queuedToMail)) return fail(`Feedback delivery to ${target.agentId} failed: ${outcome.reason ?? 'delivery was not accepted'}`);
     // The conflict patrol counts its own entry type, so a conflict message is journaled as that.
     if (kind === 'conflict') {
       appendPipelineEntry(workspacePath, { type: 'conflict.repair-requested', issueId, source, data: { ...details, agentId: target.agentId } });
