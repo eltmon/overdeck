@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8474",
   "created": "2027-01-02T06:05:36.217Z",
-  "updated": "2027-01-02T06:39:10.800Z",
+  "updated": "2027-01-02T06:39:11.364Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -135,6 +135,11 @@
     "merge-train-new-installs.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T06:39:10.800Z"
+    },
+    "five-keys-gone": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8474",
+      "claimedAt": "2027-01-02T06:39:11.363Z"
     }
   }
 }
