@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8473",
   "created": "2027-01-02T04:16:29.847Z",
-  "updated": "2027-01-02T04:19:30.417Z",
+  "updated": "2027-01-02T04:19:31.005Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "planning-finished.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T04:19:30.417Z"
+    },
+    "whiteboard-retry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8473",
+      "claimedAt": "2027-01-02T04:19:31.005Z"
     }
   }
 }
