@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8481",
   "created": "2027-01-02T02:44:39.559Z",
-  "updated": "2027-01-02T02:59:04.797Z",
+  "updated": "2027-01-02T02:59:05.886Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "quiet-places.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T02:59:04.796Z"
+    },
+    "quiet-trackers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8481",
+      "claimedAt": "2027-01-02T02:59:05.885Z"
     }
   }
 }
