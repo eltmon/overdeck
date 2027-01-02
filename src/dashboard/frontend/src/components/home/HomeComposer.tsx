@@ -106,10 +106,10 @@ export function HomeComposer({ shownProject, plain }: {
   /** PAN-8034: the one project that Home shows. The box starts there until the person picks another project in it. */
   shownProject?: string;
   /**
-   * PAN-8315: the box of the first screen. `label` names it; `onText` returns true when it took the text, which is then
+   * PAN-8315: the box of the first screen. `label` names it, `placeholder` stands in it; `onText` returns true when it took the text, which is then
    * not sent. PAN-8316: with `onSent` the conversation does not open.
    */
-  plain?: { label: string; onText?: (text: string) => boolean; onSent?: (message: SentMessage) => void };
+  plain?: { label: string; placeholder?: string; onText?: (text: string) => boolean; onSent?: (message: SentMessage) => void };
 }) {
   const editorRef = useRef<LexicalEditor | null>(null);
   // PAN-6034: the draft's attachment slice; a fresh id after each successful send.
@@ -392,7 +392,7 @@ export function HomeComposer({ shownProject, plain }: {
             conversationName: HOME_DRAFT_KEY,
             slashCommandsEnabled: false,
             fileRootId: null,
-            placeholder: 'Say it in your own words',
+            placeholder: plain.placeholder ?? 'Say it in your own words',
             aria: { label: plain.label },
             disabled: busy,
             locked: waitingForUploads,

@@ -1,8 +1,8 @@
-/** PAN-8315: the first screen, its box, and the way to the full Overdeck. The prompt editor is a textarea here. */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+/** PAN-8315, PAN-8320: the first screen, its box, the list of what was made, and the way to the full Overdeck. The prompt editor is a textarea here. */
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ConversationStartWait, HomeViewState, StartAccountReport, WaitingStart } from '@overdeck/contracts';
+import type { ConversationStartWait, HomeViewState, MadeThing, MadeThings, StartAccountReport, WaitingStart } from '@overdeck/contracts';
 
 import { applyDefaultConversationModel } from '../../../chat/defaultConversationModel';
 import type { ComposerPromptEditorProps } from '../../../chat/ComposerPromptEditor';
@@ -63,8 +63,12 @@ const posts = () => vi.mocked(fetch).mock.calls
   .filter(([url]) => String(url) === '/api/conversations')
   .map(([, init]) => JSON.parse(String(init!.body)) as Record<string, unknown>);
 
-function show(ui = <SimpleHome />): QueryClient {
+const NOTHING: MadeThings = { things: [], here: true };
+
+/** `known`: the list is there at once, so the page does not wait for it. */
+function show(ui = <SimpleHome />, known: MadeThings | null = NOTHING): QueryClient {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  if (known) client.setQueryData(['made-things'], known);
   render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
   return client;
 }
@@ -96,6 +100,7 @@ beforeEach(() => {
     '/api/conversations/pending-input': () => Response.json([]),
     '/api/home-view': () => Response.json(EVERYTHING),
     '/api/waiting-start': () => Response.json({ waiting: null }),
+    '/api/things': () => Response.json(NOTHING),
   };
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const answer = answers[String(input)];
@@ -158,6 +163,97 @@ describe('SimpleHome', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show everything' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/^That did not work\. Try again\.$/);
     expect(client.getQueryData(HOME_VIEW_QUERY_KEY)).toBeUndefined();
+  });
+});
+
+describe('once something was made', () => {
+  const GAME: MadeThing = {
+    conversation: 'conv-9', name: 'Space game', kind: 'game', startedAt: new Date().toISOString(),
+    hasPage: true, working: false, needsTerminal: false, picture: null, pictureComes: false,
+  };
+  const MADE: MadeThings = { things: [GAME], here: true };
+  const heading = () => screen.queryByRole('heading', { level: 1 })?.textContent;
+  /** The list, when the test lets it come. */
+  const held = () => {
+    let reply!: (response: Response) => void;
+    answers['/api/things'] = () => new Promise<Response>((resolve) => { reply = resolve; });
+    return (response: Response) => act(async () => { reply(response); });
+  };
+
+  it('welcomes the person, with the same box, the list and where it is kept', async () => {
+    answers['/api/things'] = () => Response.json(MADE);
+    show(<SimpleHome />, null);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Welcome back.' })).toBeVisible();
+    expect(box()).toHaveAttribute('placeholder', 'What would you like to make?');
+    expect(screen.getByRole('link', { name: 'Space game Made today Play' })).toHaveAttribute('href', '/conv/conv-9');
+    expect(screen.getByText('Kept on this computer')).toBeVisible();
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Show everything', 'Send']);
+    expect(screen.queryByText(/account/)).toBeNull();
+  });
+
+  it.each([['something', MADE, 'Welcome back.'], ['nothing', NOTHING, 'What would you like to make?']])(
+    'shows no heading before it knows that %s was made', async (_what, list, title) => {
+      const answer = held();
+      show(<SimpleHome />, null);
+      await act(async () => {});
+      expect(heading()).toBeUndefined();
+      expect(screen.queryByRole('textbox')).toBeNull();
+      await answer(Response.json(list));
+      await waitFor(() => expect(heading()).toBe(title));
+    });
+
+  it('asks the question of the first day when the list cannot be read', async () => {
+    answers['/api/things'] = () => Response.json({ error: 'EACCES' }, { status: 500 });
+    show(<SimpleHome />, null);
+    await waitFor(() => expect(heading()).toBe('What would you like to make?'));
+    expect(screen.queryByText(/EACCES/)).toBeNull();
+  });
+
+  it('waits 3 seconds at most, and a list that comes then keeps the box and its text', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const answer = held();
+      show(<SimpleHome />, null);
+      await act(() => vi.advanceTimersByTimeAsync(2_500));
+      expect(heading()).toBeUndefined();
+      await act(() => vi.advanceTimersByTimeAsync(600));
+      expect(heading()).toBe('What would you like to make?');
+      const before = box();
+      type('A quiz');
+      editor.focus.mockClear();
+      await answer(Response.json(MADE));
+      await waitFor(() => expect(heading()).toBe('Welcome back.'));
+      expect(box()).toBe(before);
+      expect(box()).toHaveValue('A quiz');
+      expect(editor.focus).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('still answers a call for help, and shows a message that waits instead of the list', async () => {
+    answers['/api/things'] = () => Response.json(MADE);
+    show(<SimpleHome />, MADE);
+    type('help');
+    press('Enter');
+    expect(heading()).toBe('Yes. I am already doing it.');
+    expect(screen.queryByText('Made so far')).toBeNull();
+    cleanup();
+    window.history.replaceState(null, '');
+    answers['/api/waiting-start'] = () => Response.json({ waiting: WAITING });
+    show(<SimpleHome />, MADE);
+    expect(await screen.findByRole('heading', { name: 'Which account do you have?' })).toBeVisible();
+    expect(screen.queryByText('Made so far')).toBeNull();
+  });
+
+  it('counts only the questions that no tile shows', async () => {
+    answers['/api/things'] = () => Response.json(MADE);
+    answers['/api/conversations/pending-input'] = () => Response.json(['conv-9', 'conv-other'].map((name) => ({
+      name, pendingAskUserQuestion: { toolUseId: `t-${name}`, questions: [{ question: 'Which color?', header: 'Color', options: [] }], askedAt: '2027-01-01T09:00:00.000Z' },
+    })));
+    show(<SimpleHome />, MADE);
+    expect(await screen.findByRole('link', { name: 'Space game It has a question for you Answer' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '1 question waits for you' })).toBeVisible();
   });
 });
 
@@ -330,9 +426,9 @@ describe('the plain box', () => {
   });
 
   it('asks its question again after the full view, not the last answer', () => {
-    const { unmount } = render(<QueryClientProvider client={new QueryClient()}><SimpleHome /></QueryClientProvider>);
+    show();
     fireEvent.click(screen.getByRole('button', { name: 'I need help' }));
-    unmount();
+    cleanup();
     show();
     expect(box()).toBeVisible();
   });
