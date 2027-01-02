@@ -111,6 +111,8 @@ test('the whole first day, and nothing of the person changes', async ({ browser 
   await page.goto(`${own.baseUrl}/`, { waitUntil: 'domcontentloaded' });
   const { requests } = await startNeighbour();
   expect(await stateOf(page)).toBe('none');
+  // The own Overdeck makes the folder of agy when it first looks for its sign-in, so that comes before the hashes.
+  expect(await installedIn(own.baseUrl)).toEqual(expect.arrayContaining(['claude', 'codex', 'agy']));
   const before = filesOfThePerson();
 
   let trial = await openTrial(page, 'Try the first day');
@@ -120,7 +122,6 @@ test('the whole first day, and nothing of the person changes', async ({ browser 
   await expectTheFirstScreen(trial);
 
   // The computer has every program and sign-in, and the trial has none of them.
-  expect(await installedIn(own.baseUrl)).toEqual(expect.arrayContaining(['claude', 'codex', 'agy']));
   expect(await installedIn(trialUrl)).toEqual([]);
   await say(trial, WISH);
   await expect(trial.getByRole('heading', { level: 1, name: 'Which account do you have?' })).toBeVisible({ timeout: 60_000 });
