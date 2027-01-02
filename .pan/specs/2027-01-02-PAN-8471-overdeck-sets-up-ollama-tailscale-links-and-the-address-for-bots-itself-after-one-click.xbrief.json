@@ -1,0 +1,870 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T03:48:14Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8471",
+    "updated": "2027-01-02T03:48:15.805Z"
+  },
+  "plan": {
+    "id": "pan-8471",
+    "title": "Overdeck sets up Ollama, Tailscale links and the address for bots itself, after one click",
+    "status": "proposed",
+    "uid": "c677b6c4-38c3-43e5-ae0b-15a5114dccbb",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-02T03:48:14Z",
+    "updated": "2027-01-02T03:48:15.805Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8471",
+        "label": "PAN-8471",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "setup",
+      "tailscale",
+      "ollama",
+      "anywhere"
+    ],
+    "narratives": {
+      "Problem": "Overdeck still hands users commands for Ollama, the file-watcher limit and the public address of bots and triggers, and a computer found on Tailscale cannot be linked from where it is shown.",
+      "Proposal": "Overdeck does each of these itself after one click: a checked download, the system's password dialog, a confirmed open and close of the Tailscale address, and a Link button.",
+      "NonGoals": "- No AMD ROCm add-on for the managed Ollama; the docs say that AMD cards are not used.\n- No choice of an arbitrary Ollama model in Settings, and no removal of Ollama or of models.\n- No change of the context length or the systemd unit of an Ollama that the user installed.\n- No resume of a download that stopped; it starts again from the beginning.\n- No automatic install of Tailscale, and no change to the Tailscale operator step of the existing setup dialog.\n- No change of pan doctor for file watchers: in a terminal it still prints its command.\n- No linking without the yes of the other computer, and no new pairing protocol.\n- No change to the Bots page, the overdeck.ai relay, or who may call PUT /api/mcp/public.\n- No role runs a real tailscale or pkexec command, or the 1.8 GB Ollama download, on this host; checks in a browser use mocked routes and an isolated browser profile.\n- No feature flag or setting that turns any of this on."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Ollama is a managed download without a password; the password step of the issue is the file-watcher limit",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Ollama is pinned to 0.40.26, and the user's own copy from 0.14.0 on is used",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "No start of the dashboard and no pan sync downloads Ollama",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "An embedding never installs Ollama; its error names the Settings place",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Settings also downloads the models that the settings name",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "The password dialog is pkexec, and a terminal window is the way without a desktop or from another device",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "One module owns port 8443 for bots and triggers",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "Only a root session opens or closes the address",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "Open and Close replace the Public MCP switch on the page",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "Closing keeps mcp.public.enabled on while the overdeck.ai relay uses it",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "Link opens the existing dialog for the computer; the other computer still has to agree",
+        "rationale": "PRD D-11"
+      },
+      {
+        "summary": "The command fields in the answers of the API and the CLI stay for scripts",
+        "rationale": "PRD D-12"
+      },
+      {
+        "summary": "One plan with six items instead of sibling issues",
+        "rationale": "PRD D-13"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "eb-1",
+          "expected": "pan install and a button in Settings install Ollama, as Overdeck does with its other tools.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`pan install` and the settings page set it up, as they do with the other tools"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ollama-tool",
+            "criterion": "ollama-tool.ac1"
+          }
+        },
+        {
+          "id": "eb-2",
+          "expected": "A step that needs the computer's password says so and opens the system's own password dialog.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A step that needs the computer's password says so and uses the system's own dialog."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "file-watchers",
+            "criterion": "file-watchers.ac1"
+          }
+        },
+        {
+          "id": "eb-3",
+          "expected": "One button opens the address for hosted bots, or for triggers, and says first what becomes reachable.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one button with a clear sentence of what becomes reachable, a confirmation, and a button to close it again"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "funnel-buttons",
+            "criterion": "funnel-buttons.ac1"
+          }
+        },
+        {
+          "id": "eb-4",
+          "expected": "Overdeck runs the Tailscale command, and the page shows no command to copy.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Overdeck runs the command, as `pan` does elsewhere already."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "funnel-buttons",
+            "criterion": "funnel-buttons.ac2"
+          }
+        },
+        {
+          "id": "eb-5",
+          "expected": "Overdeck never publishes the address without that click; none of its routes lets an agent publish it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It is never opened without that click."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "funnel-server",
+            "criterion": "funnel-server.ac2"
+          }
+        },
+        {
+          "id": "eb-6",
+          "expected": "Another computer on the tailnet that runs Overdeck has a Link button.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "get a \"Link\" button"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "link-button",
+            "criterion": "link-button.ac1"
+          }
+        },
+        {
+          "id": "eb-7",
+          "expected": "When the person says no, nothing is installed, changed, opened or linked.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Tests for each, also for \"the person says no\" and \"the command fails\"."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ollama-tool",
+            "criterion": "ollama-tool.ac2"
+          }
+        },
+        {
+          "id": "eb-8",
+          "expected": "When a command fails, the page or the terminal says what failed, and nothing stays half done.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Tests for each, also for \"the person says no\" and \"the command fails\"."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "funnel-server",
+            "criterion": "funnel-server.ac3"
+          }
+        },
+        {
+          "id": "eb-9",
+          "expected": "The docs, a changelog entry and the pull request describe the new behavior and the decisions.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Docs and a changelog entry. Decide details yourself and write them in the pull request."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "funnel-buttons",
+            "criterion": "funnel-buttons.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "The operator asked for one issue and one pull request (PRD D-13). The plan has six items that can each be reverted alone; they meet only in no-loss-matrix.ts, settings-places.ts and prereqs.ts. About half of the files are tests and docs.",
+      "integrationChecks": [
+        {
+          "interface": "GET and POST /api/tailscale/funnel",
+          "owner": "funnel-buttons",
+          "check": "FunnelControl renders each FunnelStatus and each 409 reason of the server types, and a yes sends { surface, open: true } once"
+        },
+        {
+          "interface": "managed tool ollama",
+          "owner": "ollama-settings",
+          "check": "The ollama target runs ensureManagedTool with a fake download, and the job detail shows the received and the total size"
+        }
+      ],
+      "canonicalFilename": "2027-01-02-PAN-8471-overdeck-sets-up-ollama-tailscale-links-and-the-address-for-bots-itself-after-one-click.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "ollama-tool",
+        "title": "pan install offers Ollama as a managed tool",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T03:48:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8471",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/managed-tools/pins.ts",
+            "src/lib/managed-tools/download.ts",
+            "src/lib/managed-tools/install.ts",
+            "src/lib/managed-tools/path.ts",
+            "src/lib/trial/identity.ts",
+            "src/cli/commands/install-ollama.ts",
+            "src/cli/commands/doctor-ollama.ts",
+            "src/cli/commands/install.ts",
+            "tests/unit/lib/managed-tools/pins.test.ts",
+            "tests/unit/lib/managed-tools/download.test.ts",
+            "tests/unit/lib/managed-tools/install.test.ts",
+            "src/cli/commands/__tests__/install-ollama.test.ts",
+            "src/cli/commands/__tests__/doctor-ollama.test.ts",
+            "docs/MANAGED-TOOLS.md",
+            "sync-sources/skills/pan-install/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/managed-tools/pins.test.ts tests/unit/lib/managed-tools/download.test.ts tests/unit/lib/managed-tools/install.test.ts src/cli/commands/__tests__/install-ollama.test.ts src/cli/commands/__tests__/doctor-ollama.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The five named test files pass",
+            "The type check ends without errors",
+            "lint:docs ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "ollama-settings"
+          ],
+          "owns": [
+            "install the Ollama program"
+          ],
+          "interfaces": [
+            {
+              "name": "managed tool ollama",
+              "expects": "ensureManagedTool(\"ollama\", { onProgress }) installs or finds Ollama and calls onProgress(receivedBytes, totalBytes) at most once for each whole percent"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8471.md: add Ollama to the pinned tools, unpack tar.zst with progress, and let pan install ask for it."
+        },
+        "items": [
+          {
+            "id": "ollama-tool.ac1",
+            "title": "Given a computer without Ollama and a yes to the question, when pan install runs, then it downloads the pinned archive, rejects it unless its size and sha256 match, and links ollama in <OVERDECK_HOME>/tools/bin without sudo, Homebrew or curl",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ollama-tool.ac2",
+            "title": "Given the answer no, or no terminal, when pan install runs, then nothing is downloaded, and the output names Settings → Providers → Ollama and no command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ollama-tool.ac3",
+            "title": "Given a download that fails, when pan install runs, then it prints what failed, leaves no version folder behind, and goes on with the next step of the install",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ollama-tool.ac4",
+            "title": "Given the user's own Ollama of 0.14.0 or later, when Overdeck looks for Ollama, then it uses that one and downloads nothing; with an older one it downloads the pinned version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ollama-tool.ac5",
+            "title": "Given a reader who wants to know what Overdeck downloads, when they open docs/MANAGED-TOOLS.md, then it shows the version, size and license of Ollama, says that no start of the dashboard downloads it and that AMD cards are not used; the pan-install skill says that pan install asks and installs it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ollama-settings",
+        "title": "Settings installs Ollama and downloads its models",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T03:48:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8471",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/setup-installer.ts",
+            "src/lib/ollama.ts",
+            "src/lib/agents/ollama-launch-env.ts",
+            "packages/contracts/src/settings-places.ts",
+            "src/dashboard/server/routes/prereqs.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/frontend/src/components/home/useSetupInstalls.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/OllamaPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ProviderManagementSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/OllamaPanel.test.tsx",
+            "src/lib/__tests__/setup-installer.test.ts",
+            "src/lib/__tests__/ollama.test.ts",
+            "src/lib/conversations/embeddings/index.ts",
+            "src/lib/conversations/enrichment/index.ts",
+            "src/dashboard/server/services/dashboard-db-task.ts",
+            "src/dashboard/server/services/dashboard-db-worker.ts",
+            "src/cli/commands/conversations/embed.ts",
+            "src/lib/conversations/__tests__/embeddings.test.ts",
+            "src/lib/agents/__tests__/ollama-launch-env.test.ts",
+            "src/lib/trial/__tests__/identity.test.ts",
+            "src/dashboard/server/routes/__tests__/prereqs-installs.test.ts",
+            "configuration/local-models.mdx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/setup-installer.test.ts src/lib/__tests__/ollama.test.ts src/lib/conversations/__tests__/embeddings.test.ts src/lib/agents/__tests__/ollama-launch-env.test.ts src/lib/trial/__tests__/identity.test.ts src/dashboard/server/routes/__tests__/prereqs-installs.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/sections/__tests__/OllamaPanel.test.tsx src/components/Settings/__tests__/settingsPlaces.test.tsx",
+            "npm run lint:settings-paths",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The named test files pass",
+            "lint:settings-paths and lint:docs end without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "owns": [
+            "download Ollama models from Settings"
+          ],
+          "excludes": [
+            "install the Ollama program"
+          ],
+          "interfaces": [
+            {
+              "name": "managed tool ollama",
+              "expects": "ensureManagedTool(\"ollama\", { onProgress }) installs or finds Ollama and calls onProgress(receivedBytes, totalBytes) at most once for each whole percent"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8471.md: add the two setup targets, the status route and the Ollama panel under Providers."
+        },
+        "items": [
+          {
+            "id": "ollama-settings.ac1",
+            "title": "Given Ollama is missing, when Settings → Providers → Ollama opens, then it shows the download size, says that no password is needed, and sends no install request before the button is pressed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ollama-settings.ac2",
+            "title": "Given a click on Install, when the job runs, then the row shows how much has arrived of the total; when the job fails, the row shows the reason and Try again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ollama-settings.ac3",
+            "title": "Given Ollama is installed, when the person presses the button of a model, then the server downloads only the missing models that the settings name, or gemma4:12b when they name none, and takes no model name from the request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ollama-settings.ac4",
+            "title": "Given a start of the dashboard with no Ollama, when its own install jobs run, then no Ollama download starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ollama-settings.ac5",
+            "title": "Given embeddings through Ollama and no Ollama, when an embedding starts, then nothing is installed and the error names Settings → Providers → Ollama",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "file-watchers",
+        "title": "The file-watcher banner raises the limit itself",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T03:48:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8471",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/system-health/watch-limit.ts",
+            "src/lib/system-health/__tests__/watch-limit.test.ts",
+            "src/cli/commands/doctor-inotify.ts",
+            "src/cli/commands/__tests__/doctor-inotify.test.ts",
+            "src/dashboard/server/routes/prereqs.ts",
+            "src/dashboard/server/routes/trial-guard.ts",
+            "src/dashboard/server/services/setup-terminals.ts",
+            "src/dashboard/server/routes/__tests__/prereqs-installs.test.ts",
+            "src/dashboard/server/routes/__tests__/trial-guard.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/frontend/src/components/InotifyPressureBanner.tsx",
+            "src/dashboard/frontend/src/components/__tests__/InotifyPressureBanner.test.tsx",
+            "src/dashboard/frontend/src/App/AppChromeStrips.test.tsx",
+            "src/dashboard/frontend/src/components/home/useSetupTerminals.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/system-health/__tests__/watch-limit.test.ts src/cli/commands/__tests__/doctor-inotify.test.ts src/dashboard/server/routes/__tests__/prereqs-installs.test.ts src/dashboard/server/routes/__tests__/trial-guard.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/__tests__/InotifyPressureBanner.test.tsx src/App/AppChromeStrips.test.tsx"
+          ],
+          "expected_outputs": [
+            "The named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8471.md: raise and keep the limit through the system's password dialog, or in a terminal window."
+        },
+        "items": [
+          {
+            "id": "file-watchers.ac1",
+            "title": "Given a browser on this Linux computer with a desktop, when the person presses Raise the limit, then the system's own password dialog opens, and the button's title said before that the computer asks for the password",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-watchers.ac2",
+            "title": "Given the person cancels the dialog, when the call ends, then the banner says that nothing was changed, and no file was written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-watchers.ac3",
+            "title": "Given the password was right, when the call ends, then the banner reports the new limit only after the server read it back from the system, and says so when another file resets it at the next restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-watchers.ac4",
+            "title": "Given a browser on another device, a computer without a desktop, or a caller with an internal token, when the route is called, then pkexec does not run and the answer is terminal; the banner then opens the terminal window that asks for the password",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-watchers.ac5",
+            "title": "Given the script fails, when the call ends, then the banner shows the last line of its error; no state of the banner shows a command to copy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "funnel-server",
+        "title": "The server opens and closes the Funnel address",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T03:48:14Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8471",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/tailscale/funnel.ts",
+            "src/dashboard/server/routes/mcp-public.ts",
+            "src/dashboard/server/__tests__/mcp-public-route.test.ts",
+            "src/lib/mcp/public-mcp.ts",
+            "src/lib/triggers/setup.ts",
+            "src/dashboard/server/routes/tailscale.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "tests/unit/lib/tailscale/funnel.test.ts",
+            "src/dashboard/server/__tests__/tailscale-routes.test.ts",
+            "docs/DASHBOARD-AUTH.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tailscale/funnel.test.ts src/dashboard/server/__tests__/tailscale-routes.test.ts src/dashboard/server/__tests__/mcp-public-route.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "The type check and lint:docs end without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "funnel-buttons"
+          ],
+          "readinessReason": "The blocks edges put it after the items that change the same registry file; no other item changes port 8443.",
+          "owns": [
+            "change the handlers of port 8443"
+          ],
+          "interfaces": [
+            {
+              "name": "GET and POST /api/tailscale/funnel",
+              "expects": "GET answers FunnelStatus; POST takes { surface: \"bots\" | \"triggers\", open: boolean } and answers 200 with FunnelResult, 403 for any credential but a root session, and 409 with { ok: false, reason, message, adminUrl? }"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8471.md: one module reads, opens and closes the mounts of port 8443, behind a route for root sessions only."
+        },
+        "items": [
+          {
+            "id": "funnel-server.ac1",
+            "title": "Given a root session and a ready Tailscale, when POST /api/tailscale/funnel opens bots or triggers, then exactly the mounts of that surface are published on port 8443, a read afterwards confirms them, and a second open changes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "funnel-server.ac2",
+            "title": "Given an internal token, an agent token, a device or a scoped token, when it calls POST /api/tailscale/funnel, then it gets 403 and no Tailscale command runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "funnel-server.ac3",
+            "title": "Given one command or the save of the switch fails, when opening ends, then the mounts that this call added are removed, mcp.public.enabled has its earlier value, and the answer is 409 with the reason and, when Tailscale printed one, its link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "funnel-server.ac4",
+            "title": "Given port 8443 holds a handler that is not ours, when somebody opens an address, then the call is refused with the name of that handler, and no command runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "funnel-server.ac5",
+            "title": "Given bots and triggers are open, when one is closed, then the other stays published; closing bots turns mcp.public.enabled off first, except while the overdeck.ai relay uses it; PUT /api/mcp/public with false also removes the mounts of bots",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "funnel-buttons",
+        "title": "Bots and triggers get one button to open and one to close",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T03:48:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8471",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/FunnelControl.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/PublicMcpPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/TriggersPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/tailscaleApi.ts",
+            "packages/contracts/src/settings-places.ts",
+            "src/cli/commands/triggers.ts",
+            "src/lib/mcp/public-mcp.ts",
+            "src/lib/triggers/setup.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/FunnelControl.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/PublicMcpPanel.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/PublicMcpSharedCache.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/TriggersPanel.test.tsx",
+            "tests/unit/cli/triggers.test.ts",
+            "configuration/mcp.mdx",
+            "configuration/triggers.mdx",
+            "configuration/tailscale.mdx",
+            "cli/triggers.mdx",
+            "changelog.d/pan-8471.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/FunnelControl.test.tsx src/components/Settings/anywhere/__tests__/PublicMcpPanel.test.tsx src/components/Settings/anywhere/__tests__/PublicMcpSharedCache.test.tsx src/components/Settings/anywhere/__tests__/TriggersPanel.test.tsx src/components/Settings/__tests__/settingsPlaces.test.tsx",
+            "npx vitest run tests/unit/cli/triggers.test.ts",
+            "npm run lint:settings-paths",
+            "npm run lint:anywhere-commands",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The named test files pass",
+            "The three narrow lints end without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ],
+          "owns": [
+            "confirm before the address opens"
+          ],
+          "excludes": [
+            "change the handlers of port 8443"
+          ],
+          "interfaces": [
+            {
+              "name": "GET and POST /api/tailscale/funnel",
+              "expects": "GET answers FunnelStatus; POST takes { surface: \"bots\" | \"triggers\", open: boolean } and answers 200 with FunnelResult, 403 for any credential but a root session, and 409 with { ok: false, reason, message, adminUrl? }"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8471.md: one FunnelControl in both panels replaces the commands; correct the CLI text and the docs, and add the changelog entry of all items."
+        },
+        "items": [
+          {
+            "id": "funnel-buttons.ac1",
+            "title": "Given a closed address, when the person presses Open to the internet, then a confirmation names the address and what anyone on the internet can then reach; Cancel sends no request, and a yes sends exactly one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "funnel-buttons.ac2",
+            "title": "Given an open address, when the panel renders, then it shows the address and Close, and Close ends the publication of that surface only; neither panel and no output of pan triggers add shows a tailscale command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "funnel-buttons.ac3",
+            "title": "Given the server refuses or a command fails, when the answer arrives, then the panel shows its message, a link when there is one, and Set up Tailscale when Tailscale is not ready",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "funnel-buttons.ac4",
+            "title": "Given a viewer that is no root session, when the panel renders, then it shows the state without buttons and says where the address can be opened or closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "funnel-buttons.ac5",
+            "title": "Given the finished pull request, when a reader opens it, then changelog.d/pan-8471.md contains entries for the Ollama install, the file-watcher button, the address buttons and the Link button; configuration/mcp.mdx, triggers.mdx and tailscale.mdx name the buttons and no command; the description of the pull request lists the decisions D-1 to D-13 and what was not proved live",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "link-button",
+        "title": "Computers found on Tailscale get a Link button",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T03:48:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8471",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/TailscalePeersPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/LinkMachineDialog.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/anywhereDialogStore.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/AnywhereDialogHost.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/TailscalePeersPanel.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/LinkMachineDialog.test.tsx",
+            "configuration/linked-machines.mdx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/TailscalePeersPanel.test.tsx src/components/Settings/anywhere/__tests__/LinkMachineDialog.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The two named test files pass",
+            "lint:docs ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8471.md: Link opens the dialog Link a machine for that computer, and Linked shows an existing link."
+        },
+        "items": [
+          {
+            "id": "link-button.ac1",
+            "title": "Given a found computer that runs Overdeck and has no link to this one, when the panel renders, then it shows a Link button; one whose environment ID has a link shows Linked and no button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-button.ac2",
+            "title": "Given a click on Link, when the dialog opens, then it names that computer and has a link to the page on it where the pairing link is made; no command is shown for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-button.ac3",
+            "title": "Given the person presses Cancel, when the dialog closes, then no request was sent, and the next dialog opened from elsewhere names no computer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-button.ac4",
+            "title": "Given the other computer refuses the pairing link, when the answer arrives, then the dialog stays open with the server's reason, and the computer still shows Link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-button.ac5",
+            "title": "Given an isolated browser profile with mocked routes, when Settings → Anywhere opens with one linked and one unlinked computer, then it renders Linked for the first and Link for the second",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "ollama-tool",
+        "to": "ollama-settings",
+        "type": "blocks"
+      },
+      {
+        "from": "ollama-settings",
+        "to": "file-watchers",
+        "type": "blocks"
+      },
+      {
+        "from": "file-watchers",
+        "to": "funnel-server",
+        "type": "blocks"
+      },
+      {
+        "from": "funnel-server",
+        "to": "funnel-buttons",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
