@@ -126,7 +126,8 @@ async function readPartPullRequest(issueId: string, branch: string): Promise<Par
   const listed = choosePrForBranch(rows, branch);
   if (listed) return { ...listed, mergedAt: rows.find(({ number }) => number === listed.number)?.mergedAt };
   const older = await readMergedPullRequestForBranch(projectPath, branch);
-  return older ? { ...prFromGhRow(older), mergedAt: older.mergedAt } : null;
+  const pr = older ? prFromGhRow(older) : null;
+  return pr ? { ...pr, mergedAt: older?.mergedAt } : null;
 }
 
 async function readPartPullRequestBody(issueId: string, prNumber: number): Promise<string | null> {
