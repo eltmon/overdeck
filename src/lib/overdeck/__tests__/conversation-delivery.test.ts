@@ -15,6 +15,7 @@ vi.mock('../../config-yaml.js', () => ({
 }));
 
 let conversationHarness: string = 'codex';
+let conversationModel: string | undefined;
 
 vi.mock('../conversations.js', () => ({
   getConversationById: vi.fn(() => null),
@@ -23,6 +24,7 @@ vi.mock('../conversations.js', () => ({
     name: 'conv-test',
     tmuxSession: 'conv-test',
     harness: conversationHarness,
+    model: conversationModel,
   })),
   setConversationEffort: vi.fn(),
   updateConversationDeliveryMethod: vi.fn(),
@@ -103,6 +105,7 @@ import { request as httpRequest } from 'node:http';
 import { setConversationEffort } from '../conversations.js';
 import { detectAwaitingInputForAgent } from '../../agent-input-detection.js';
 import { sendRawKeystroke } from '../../tmux.js';
+import { writeConversationControlCommand } from '../../runtimes/conversation-control.js';
 import { codexApprovalCaller, codexConversationPendingInput, deliverPlanActionToSession, handleConversationCodexApproval, handleConversationPlanAction, handleConversationThinkingLevel, isCodexHooksReviewToolUseId } from '../conversation-delivery.js';
 import { operatorAnsweredBetween, resetOperatorAnswers } from '../../push/operator-answers.js';
 
@@ -123,6 +126,7 @@ describe('conversation codex approvals', () => {
     process.env.OVERDECK_HOME = tmpHome;
     transport = 'app-server';
     conversationHarness = 'codex';
+    conversationModel = undefined;
     nextResponses = [];
     httpBodies.length = 0;
     vi.clearAllMocks();
@@ -190,6 +194,36 @@ describe('conversation codex approvals', () => {
     expect(response.status).toBe(200);
     expect(httpBodies).toHaveLength(0);
     expect(setConversationEffort).toHaveBeenCalledWith('conv-test', 'low');
+  });
+
+  it.each([
+    ['pi', 'grok-5-beta', 'high'],
+    ['pi', 'grok-4.7', 'xhigh'],
+    ['ohmypi', 'grok-4.7', 'xhigh'],
+  ])('lowers max in a running %s conversation with %s to %s, and says so (PAN-8570)', async (harness, model, lowered) => {
+    conversationHarness = harness;
+    conversationModel = model;
+
+    const response = await handleConversationThinkingLevel('conv-test', { level: 'max' });
+
+    expect(response.status).toBe(200);
+    expect(vi.mocked(writeConversationControlCommand)).toHaveBeenCalledWith('conv-test', expect.objectContaining({ type: 'set_thinking_level', level: lowered }));
+    expect(setConversationEffort).toHaveBeenCalledWith('conv-test', lowered);
+    const body = response.body as { body: Uint8Array };
+    expect(JSON.parse(new TextDecoder().decode(body.body))).toMatchObject({ effort: lowered, warning: expect.stringContaining(`using '${lowered}'`) });
+  });
+
+  it('sends off to a Pi conversation with a Grok model as it is, and refuses a wrong level (PAN-8570)', async () => {
+    conversationHarness = 'pi';
+    conversationModel = 'grok-5-beta';
+
+    expect((await handleConversationThinkingLevel('conv-test', { level: 'off' })).status).toBe(200);
+    expect(vi.mocked(writeConversationControlCommand)).toHaveBeenCalledWith('conv-test', expect.objectContaining({ level: 'off' }));
+    expect(setConversationEffort).toHaveBeenCalledWith('conv-test', 'low');
+
+    vi.mocked(setConversationEffort).mockClear();
+    expect((await handleConversationThinkingLevel('conv-test', { level: 'bogus' })).status).toBe(400);
+    expect(setConversationEffort).not.toHaveBeenCalled();
   });
 
   it('sources app-server pending approval input from status without pane capture', async () => {

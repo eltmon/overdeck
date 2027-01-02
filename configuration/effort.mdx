@@ -108,6 +108,10 @@ so `max` clamps to `xhigh` for them even though their CLIs parse `max`. Kimi K3 
 launch (`medium`→`high`, `xhigh`→`max`). See
 [How each harness receives effort](/configuration/harnesses#how-each-harness-receives-effort).
 
+A change of the level in a running Pi or Oh My Pi conversation is lowered the
+same way as at a start, and is not refused: `max` runs as `xhigh`, and as `high`
+for a model without `xhigh`, such as Grok 5.
+
 **Config validation rejects; a resolved flag clamps.** An unsupported level
 in `roles.<role>.effort` or `roles.<role>.sub.<name>.effort` fails config load
 with `effortConfigErrors()`'s `is not supported by <model>` message, and you

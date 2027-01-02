@@ -510,9 +510,14 @@ export async function handleConversationThinkingLevel(
     return jsonResponse({ error: 'Session has ended — start a new run to interact' }, { status: 422 });
   }
 
-  const level = harness === 'codex' || hostTransport !== null
-    ? (isEffortLevel(body['level']) ? body['level'] : null)
-    : parseThinkingLevel(body['level']);
+  const isPiFamily = harness !== 'codex' && hostTransport === null;
+  // PAN-8570: Pi and Oh My Pi take no level above xhigh, so a higher one is lowered as a start does, never refused.
+  const resolved = isPiFamily && isEffortLevel(body['level'])
+    ? resolveEffort({ explicit: body['level'], model: conv.model ?? undefined, harness })
+    : null;
+  const level = isPiFamily
+    ? parseThinkingLevel(resolved?.effort ?? body['level'])
+    : (isEffortLevel(body['level']) ? body['level'] : null);
   if (!level) return jsonResponse({ error: 'Invalid thinking level' }, { status: 400 });
 
   if (hostTransport !== null) {
@@ -528,7 +533,7 @@ export async function handleConversationThinkingLevel(
   }
   setConversationEffort(name, canonicalConversationEffort(level));
   const updated = getConversationByName(name) ?? conv;
-  return jsonResponse({ ok: true, effort: updated.effort ?? level });
+  return jsonResponse({ ok: true, effort: updated.effort ?? level, ...(resolved?.warning ? { warning: resolved.warning } : {}) });
 }
 
 export async function handleConversationCompact(name: string): Promise<ReturnType<typeof jsonResponse>> {
