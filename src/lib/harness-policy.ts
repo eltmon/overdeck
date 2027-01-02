@@ -30,6 +30,8 @@
  *      serves it (PAN-7431). This rule runs first, so every harness returns the
  *      same text. The launch preflight (harness-binary.ts) applies it again
  *      through googleHarnessRefusal(), for relaunches on a stored harness.
+ *      The rule follows the model's family too: a Gemini model that the Grok CLI
+ *      offers under its own provider is refused the same way (PAN-8580).
  *
  *   7. kimi-code and acp do not run Kimi K3.2 Flash: the installed Kimi CLI does
  *      not list it (PAN-8044, CP-1 in docs/MODEL-CONTEXT-AUDIT.md).
@@ -208,12 +210,19 @@ function codexModelFloorDecision(
   }
 }
 
+/** PAN-8580: a Gemini model that the Grok CLI offers under the `grok` provider. */
+export function isGrokCliGeminiModel(model: string): boolean {
+  return model.startsWith('grok/') && model.includes('gemini')
+}
+
 /**
- * PAN-7431: why `harness` cannot run a Google model, or null when it can and
- * for every other model. Needs no auth mode. An unknown id returns null,
+ * PAN-7431: why `harness` cannot run a Google model or a Grok CLI Gemini model
+ * (PAN-8580), or null when it can and for every other model. Needs no auth mode. An unknown id returns null,
  * because getProviderForModel throws for it and the caller reports that.
  */
 export function googleHarnessRefusal(harness: RuntimeName, model: string): string | null {
+  // Antigravity does not serve a grok/* id, so there the text must not ask for the selected harness.
+  if (isGrokCliGeminiModel(model)) return harness === 'antigravity' ? geminiNotServedReason(model) : GEMINI_ANTIGRAVITY_ONLY_REASON
   let providerName: string
   try {
     providerName = getProviderForModel(model).name

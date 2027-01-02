@@ -11,6 +11,7 @@ import { NO_GATEWAYS, type NormalizedGateways } from './config-yaml/gateways.js'
 import { gatewayPickerRows, readyGatewayRows, startGatewayDiscoveries, type GatewayPickerRow } from './fleet/gateway-catalog.js';
 import { discoverOpenCodeModels } from './opencode-models.js';
 import { discoverGrokCliModels, readGrokCliVersion } from './grok-cli-models.js';
+import { googleHarnessRefusal } from './harness-policy.js';
 import { resolveHarnessBinary } from './harness-binary.js';
 import { readGrokSignIn } from './grok-sign-in.js';
 import { readAntigravityAuthStatus } from './antigravity-auth.js';
@@ -157,7 +158,9 @@ async function availableGrokModels(): Promise<AvailableModel[]> {
   });
   // PAN-8565: a model the CLI offers and Overdeck does not know is selectable under the CLI's own name.
   const unknown = (await discoverGrokCliModels(binary))
-    .filter((model) => !(GROK_BUILD_MODELS as readonly string[]).includes(`grok/${model.id}`));
+    .filter((model) => !(GROK_BUILD_MODELS as readonly string[]).includes(`grok/${model.id}`))
+    // PAN-8580: the policy says which of the CLI's models Grok Build may run; Gemini is not one.
+    .filter((model) => !googleHarnessRefusal('grok', `grok/${model.id}`));
   return [...known, ...unknown.map((model): AvailableModel => ({
     id: `grok/${model.id}` as ModelId,
     // A 2.x CLI also offers other vendors' models. The suffix keeps them apart from that vendor's own rows.
