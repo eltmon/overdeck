@@ -58,6 +58,8 @@ A third test has no list, because it allows nothing:
 
 Its message names the page and the rule, for example `tab-health: heading-order`. A new path in `TAB_PATHS` is tested without a change here.
 
+A page can load a part late, and with it the heading. So `withLookPage` (`fixtures/theme-pages.ts`), which opens the pages of this test, of the axe test and of the audit, first waits for a level 1 heading in the main area. It waits 15 seconds at most and then reads the page as it is. A page whose main area gets no such heading says so with `noMainHeading`, so that it costs no time. A spec that reads a whole page opens it with `withLookPage` and adds no wait of its own.
+
 What axe does not see: whether the keyboard gets everywhere, where the focus goes, whether a message is spoken, whether a name makes sense, and every page that is not in the table. The review in `docs/audits/` covers these.
 
 ### When the test fails
