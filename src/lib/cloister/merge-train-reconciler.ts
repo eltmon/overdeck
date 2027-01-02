@@ -11,7 +11,7 @@
  *
  * The orchestration here is pure and dependency-injected so it is unit-testable
  * without touching git, the DB, or spawning agents. The real wiring + the
- * default-off `merge_train` flag live at the call site (the post-merge path).
+ * `merge_train` flag live at the call site (the post-merge path).
  */
 
 export type SiblingOutcome =

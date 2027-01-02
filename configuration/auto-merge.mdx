@@ -27,7 +27,7 @@ not appropriate for team workflows.
 
 Auto-merge is gated by the global `require_uat_before_merge` setting in the
 dashboard's `app_settings` store. Set it to `false` to turn auto-merge on.
-The merge train switch (`merge_train_enabled`) decides how ready PRs merge,
+The merge train switch (`merge_train_enabled`, on in a new installation) decides how ready PRs merge,
 not whether they do (PAN-4753): with the train off, every ready PR merges on
 its own through auto-merge; with it on, normal-priority PRs wait and merge
 together in batches, and only high-priority PRs are auto-merged one at a time
@@ -172,7 +172,9 @@ out of the train. It shows the change at once the same way.
 **Auto-merge vs. batches (PAN-4970, PAN-4753).** This toggle controls *per-issue*
 scheduled auto-merge: Overdeck merging one eligible PR at a time without a
 human click. The **Merge train** switch on the Flywheel header
-(`merge_train_enabled`) turns on [batches](/features/merge-batches). Each ready
+(`merge_train_enabled`) turns on [batches](/features/merge-batches). It is on in a
+new installation; one from before that change keeps its value, which is off if
+you never set it. Each ready
 feature has exactly one of these two merge paths: a feature auto-merge will
 merge never also joins a batch.
 
