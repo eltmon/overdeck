@@ -321,7 +321,7 @@ Every table of the hosted services and the blocks that describe it. A new table 
 
 ## What changed since 0.104.1
 
-Each change of `v0.104.1..ac841cc7a9e`, and whether the page needs words for it (PAN-8402, PAN-8572). PAN-8565 is part of release 0.105.0 and has its row too.
+Each change of `v0.104.1..136125900e4`, and whether the page needs words for it (PAN-8402, PAN-8572).
 
 | Change | New words? | Blocks | Proof |
 | --- | --- | --- | --- |
@@ -380,7 +380,7 @@ Each change of `v0.104.1..ac841cc7a9e`, and whether the page needs words for it 
 | PAN-8540 "Making your game…" ends | no: it changes how Overdeck sees that a turn ended | none | `src/lib/overdeck/conversation-working.ts` `readConversationWork` |
 | PAN-8535 Lapsed ChatGPT sign-in, own sign-ins | no: Pi, Oh My Pi and Prime Agent use their own ChatGPT sign-in, so OpenAI is still the receiver | P9 | `src/lib/openai-route.ts` `openAiRoute` |
 | PAN-8476 Why a coding agent did not start | no: the last output of the program is kept and shown on your computer, without secrets | P7, P97 | `src/lib/overdeck/start-failure.ts` `readLaunchOutput` |
-| PAN-8565 ([#8569](https://github.com/eltmon/overdeck/pull/8569), open) Grok 5 | no: xAI is asked for its list of models with your own key, as the start of Grok and the Test button do already, and no words of yours go with it | P9 | `src/lib/provider-health.ts` `xaiUnavailableModels`; also asks the installed Grok program for its models, with no session and no prompt |
+| PAN-8565 Grok 5 | no: xAI is asked for its list of models with your own key, as the start of Grok and the Test button do already, and no words of yours go with it. Grok Build 2.x also offers models of other vendors on your Grok Build sign-in; you choose one, and the row says "Grok Build" | P9 | `src/lib/provider-health.ts` `xaiUnavailableModels`, `src/lib/grok-cli-models.ts` `queryGrokInitialize`, `src/lib/settings-model-catalog.ts` `availableGrokModels` |
 | PAN-8567 Models in the phone app | no: a paired phone of yours reads the lists of models and starts a hand-off on your own computer, and the model provider is the one you chose | P9, P28 | `src/dashboard/server/phone-browser-access.ts` `PHONE_MODEL_ROUTES` |
 | PAN-8472 Agents and closing | no: GitHub gets "Closes" or "Part of" in the text of a pull request, and a park reason is code on your branch | P9, P69 | `src/lib/pull-request-text.ts` `closingLine` |
 | PAN-8466 The next part of a ticket | no: it reads the pull request from GitHub and starts a planner with your model provider | P9 | `src/lib/overdeck/next-part-door.ts` `requestNextPart` |
