@@ -720,6 +720,25 @@ describe('ProjectHome', () => {
       expect(review()).toHaveTextContent('1')
     })
 
+    it('a row that the project list lacks is filled from the live states, else from the memory (PAN-8573)', () => {
+      const LAST = { title: 'Last title', word: 'In review' }
+      writePlaces('project:overdeck', [{ group: 'building', rows: [{ key: 'PAN-1', ...LAST }, { key: 'PAN-8', ...LAST }, { key: 'PAN-9', ...LAST }, { key: 'PAN-10' }] }], window.innerWidth)
+      const states = useDashboardStore.getState().derivedIssueStateByIssueId
+      useDashboardStore.setState({
+        derivedIssueStateByIssueId: { ...states, 'PAN-8': { issueId: 'PAN-8', state: 'working', agentLive: true } },
+        issuesRaw: [{ id: 'PAN-8', identifier: 'PAN-8', title: 'Live title', status: 'Todo' }],
+      } as unknown as Parameters<typeof useDashboardStore.setState>[0])
+      live(false)
+      render(page())
+      const rows = [...document.querySelectorAll<HTMLElement>('[data-lane="building"]')].map((row) => [row.dataset.issueId, row.dataset.kept, ...['title', 'status'].map((cell) => row.querySelector(`[data-cell="${cell}"]`)!.textContent!.split(':')[0])])
+      expect(rows[0]!.slice(0, 2)).toEqual(['PAN-1', undefined])
+      expect(rows.slice(1)).toEqual([
+        ['PAN-8', undefined, 'Live title', 'Building'], ['PAN-9', 'true', 'Last title', 'In review'], ['PAN-10', 'true', 'Reading…', '–'],
+      ])
+      expect(document.querySelector('[data-phase-group="building"]')!.firstElementChild).toHaveTextContent('Building · 2')
+      useDashboardStore.setState({ issuesRaw: [] } as unknown as Parameters<typeof useDashboardStore.setState>[0])
+    })
+
     it('a Needs you panel with another number of rows is a change, and comes with the step', async () => {
       remember([{ key: 'needs:1', height: 90 }], { building: ['PAN-1'], review: ['PAN-2'] })
       live(false)

@@ -932,6 +932,15 @@ list with groups uses the same module.**
   that were drawn are kept, and what is known later joins only below all other rows. The browser keeps the places of the
   8 lists it used last in `localStorage['overdeck.list-places']`, and writes them when everything is read. Rows that
   wrap have their height there too, for a window of the same width within 20 px.
+- **No row is empty (PAN-8573).** A place also remembers the title of its issue and the headline of its state, never
+  more of the status and no time, because the list would be written again on every draw. A held row takes its title from
+  its entry, else from the ranking, else from the live issue states, else from the memory; a title that is only the ID
+  counts as none. Its word comes from the entry, else from the derived state (`issueStateWords`), else from the memory.
+  Without any title the row says its ID and "Reading…". A memory from before PAN-8573 has the places alone.
+- **A kept row** has neither an entry nor a derived state, so nothing live says yet what the issue is. It is dimmed
+  (`data-kept`, with `--muted-foreground` and not with `opacity`, for the contrast), its tooltip is "As this browser last
+  showed it", and it offers nothing but to open its issue: no button, no ⋯ and no row menu. A derived state of the
+  browser's snapshot cache is enough for a full row.
 - **The step.** The true groups show in one step, when everything is read and nobody is about to click: no mouse moved
   over the list in the last 60 s, and no element in it has the focus of the keyboard. A source that is silent for 10 s
   is not waited for. What the person asks for (the button, a filter, a sort, a press on a count) ends the hold at once.
@@ -940,8 +949,10 @@ list with groups uses the same module.**
   and drawn nowhere; after that, also each row that is not in its own group. At 0 it is not there.
 - **What a held row says.** Its true word, never that of the group it stands in, and no button of that group. An issue
   that runs already has no **Start** in the backlog, and Home offers only **Open**.
-- **The counts** come from what is drawn, so no issue counts twice. "–" means that a group has only empty places: rows
-  stood there, and nobody knows yet whether they still do.
+- **The counts** come from what is drawn, so no issue counts twice, and leave kept rows out, so no number comes from the
+  memory. "–" means that a group has only kept rows: they stood there, and nobody knows yet whether they still do. A
+  kept row that is in no group when everything is read was visible, so it is one of the "changes"; a place that said
+  only "Reading…" is not.
 - **A known question is never hidden.** As soon as what needs the person is read, "Needs you" of Home says its true
   number, in the section and in the status line, and the other groups leave out those issues. What has no place yet is
   one line in the empty room, or over the subtitle when there is none: "2 questions wait for you · Show"
@@ -954,7 +965,8 @@ list with groups uses the same module.**
   tickets that are being read, and a stored column sort whose values arrive.
 
 `tests/pan-8285-home-rows-stay.spec.ts` and `tests/pan-8285-backlog-rows-stay.spec.ts` let each answer come last and
-compare the tops of all rows, at most 0.5 px. Pictures: `docs/screenshots/pan-8285/`.
+compare the tops of all rows, at most 0.5 px. `tests/pan-8573-rows-filled.spec.ts` reads what the rows say before the
+answers come. Pictures: `docs/screenshots/pan-8285/` and `docs/screenshots/pan-8573/`.
 
 ## Backlog: one head, three parts (PAN-8038)
 

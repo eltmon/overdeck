@@ -116,7 +116,7 @@ const ROWS = '[data-testid="pipeline-row"], [data-testid="backlog-row"]';
 const row = (page: Page, id: string) => page.locator(`:is(${ROWS})[data-issue-id="${id}"]`);
 const lane = (page: Page, key: string) => page.locator(`[data-phase-group="${key}"]`);
 const tops = (page: Page) => topsOf(page, ROWS, 'data-issue-id');
-/** The lanes stand before the sequence brings the ID of the project, and so the words of their rows. */
+/** The lanes, also those whose rows are above or below the screen. */
 const laneTops = (page: Page) => topsOf(page, '[data-phase-group]', 'data-phase-group');
 const changes = (page: Page) => page.getByTestId('list-changes');
 
@@ -137,8 +137,9 @@ for (const [last, width] of [['conversations', 1440], ['conversations', 390], ['
     const after = await tops(page);
     await held.load(address(), [last]);
     if (last !== 'sequence') await expect(page.getByTestId('backlog-row').first()).toBeVisible({ timeout: 30_000 });
-    // All that is known is drawn: only the sequence brings the rows of the backlog, and the ID of the project.
-    if (last !== 'sequence') for (const { id } of ALL) await expect(row(page, id)).toHaveCount(1);
+    // All that is known is drawn: only the sequence brings the rows of the backlog. The lanes do not wait for it (PAN-8573).
+    for (const { id } of last === 'sequence' ? RUNNING : ALL) await expect(row(page, id)).toHaveCount(1, { timeout: 30_000 });
+    if (last === 'sequence') for (const { id, title } of RUNNING) await expect(row(page, id)).toContainText(title);
     await page.evaluate(() => document.fonts.ready);
     if (last === 'sequence' && !process.env.PAN8285_NUMBERS) await expect(page.locator('[data-phase-group]')).toHaveCount(4);
     const before = await tops(page);

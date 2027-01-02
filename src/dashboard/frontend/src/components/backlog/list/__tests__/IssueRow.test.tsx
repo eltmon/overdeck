@@ -110,6 +110,17 @@ describe('IssueRow', () => {
     expect(props.onOpen).not.toHaveBeenCalled();
   });
 
+  it('has no ⋯ and no row menu without onContextMenuOpen, and still opens (PAN-8573)', () => {
+    const { props, row } = renderRow({ onContextMenuOpen: undefined });
+    const onMenu = vi.fn();
+    row.parentElement!.addEventListener('contextmenu', onMenu);
+    expect(screen.queryByTestId('row-menu-button')).toBeNull();
+    // The browser's own menu opens.
+    expect(fireEvent.contextMenu(row)).toBe(true);
+    fireEvent.click(row);
+    expect(props.onOpen).toHaveBeenCalledExactlyOnceWith('PAN-42');
+  });
+
   it('the action button calls onAction and not onOpen', () => {
     const { props } = renderRow();
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));

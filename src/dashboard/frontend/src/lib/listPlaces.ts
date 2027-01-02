@@ -2,7 +2,11 @@
  * PAN-8285 — the places of the rows in a list with groups. While a page reads, its rows stand where this browser
  * last showed them, so that no answer moves a row under the pointer. `useListHold.ts` says how long.
  */
-export interface Place { key: string; height?: number }
+/**
+ * `title`, `word` (of its state) and `issueId` are what the row said, so that it can say it again before an answer is
+ * here (PAN-8573). A memory from before that has none of them.
+ */
+export interface Place { key: string; height?: number; title?: string; word?: string; issueId?: string }
 /** A line of the list that is no row, for example "Nothing needs you": it has a place, but never counts as a change. */
 export const isLine = (key: string): boolean => key.startsWith(':');
 /** `more`: a "Show more" line stood under the rows, and further rows are behind it. */
@@ -47,8 +51,10 @@ const SAME_WIDTH_PX = 20;
 
 interface Memory { name: string; width?: number; groups: readonly GroupPlaces[] }
 
+const isPlace = (row: Partial<Place> | null): boolean =>
+  typeof row?.key === 'string' && [row.title, row.word, row.issueId].every((text) => text === undefined || typeof text === 'string');
 const isGroup = (value: Partial<GroupPlaces> | null): boolean =>
-  typeof value?.group === 'string' && Array.isArray(value.rows) && value.rows.every((row: Partial<Place> | null) => typeof row?.key === 'string');
+  typeof value?.group === 'string' && Array.isArray(value.rows) && value.rows.every(isPlace);
 const isMemory = (value: Partial<Memory> | null): value is Memory =>
   typeof value?.name === 'string' && Array.isArray(value.groups) && value.groups.every(isGroup);
 

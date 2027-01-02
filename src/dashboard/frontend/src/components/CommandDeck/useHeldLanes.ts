@@ -2,17 +2,23 @@
  * PAN-8285 — the lanes of the shared issue table with the hold of `lib/useListHold.ts`. While the page reads, an issue
  * stands in the lane where this browser last showed it, with its true words. Every count of a page comes from
  * these groups, so no issue is counted in two of them.
+ *
+ * PAN-8573 — before anything live says what an issue is, its row is "kept": it says the title and the word that this
+ * browser last showed, and no count has it.
  */
 import { useEffect, useRef } from 'react';
-import { writePlaces, type GroupPlaces, type KnownGroup } from '../../lib/listPlaces';
+import { writePlaces, type GroupPlaces, type KnownGroup, type Place } from '../../lib/listPlaces';
+import { derivedForIssue } from '../../lib/pipeline-state';
+import { issueByIdentifier } from '../../lib/selectors/issueIndex';
+import { useDashboardStore } from '../../lib/store';
 import { useKeptPlaces, useListHold, type ListHold } from '../../lib/useListHold';
-import { groupPipelineEntries, LANE_TITLES, type BucketedFeature, type LaneOptions, type PipelineGroup, type PipelineLaneKey } from './pipeline-helpers';
+import { groupPipelineEntries, LANE_TITLES, pipelineRowStatus, type BucketedFeature, type LaneOptions, type PipelineGroup, type PipelineLaneKey } from './pipeline-helpers';
 
-/** One place in a lane. Without an entry only its title is known, and without a title it stays blank. */
-export interface HeldRow { id: string; entry?: BucketedFeature; title?: string }
+/** One place in a lane. Without a title nobody has said one yet. `kept`: no live state says what it is, `word` is the last known one. */
+export interface HeldRow { id: string; entry?: BucketedFeature; title?: string; word?: string; kept?: boolean }
 export interface HeldGroup extends PipelineGroup {
   rows: HeldRow[];
-  /** The rows that are drawn; "–" while the lane has only blank places. */
+  /** The rows whose state is known; "–" while the lane has only kept ones. */
   count: number | '–';
 }
 
@@ -38,7 +44,7 @@ export interface HeldLanesInput {
   reading: boolean;
   /** The backlog stands below the lanes. */
   closed: boolean;
-  /** The title of an issue that has no entry, by its upper-cased id. */
+  /** The live title of an issue whose entry has none, by its upper-cased id. */
   titleOf: (id: string) => string | undefined;
   /**
    * What stands above the table and is known now; `first`: what has its room on a first visit before it is known. The
@@ -53,11 +59,15 @@ const ABOVE = 'above';
 const BELOW = 'below';
 const LANES = Object.keys(LANE_TITLES) as PipelineLaneKey[];
 const idOf = (entry: BucketedFeature) => entry.feature.issueId.toUpperCase();
+/** An entry from the live states alone can have its ID for a title (`withRunningIssues`). */
+const titleIn = ({ feature }: BucketedFeature) => (feature.title.toUpperCase() === feature.issueId.toUpperCase() ? undefined : feature.title || undefined);
 const NOTHING: NonNullable<HeldLanesInput['above']> = { keys: [] };
 const NO_KEYS: readonly string[] = [];
 
 export function useHeldLanes({ name, entries, options, reading, closed, titleOf, above = NOTHING, below = NO_KEYS }: HeldLanesInput): HeldLanes {
   const hold = useListHold(name, reading);
+  const derivedById = useDashboardStore((state) => state.derivedIssueStateByIssueId);
+  const issuesRaw = useDashboardStore((state) => state.issuesRaw);
   const lanes = groupPipelineEntries(entries, options);
   const known: KnownGroup[] = [
     { group: ABOVE, keys: above.keys },
@@ -72,8 +82,15 @@ export function useHeldLanes({ name, entries, options, reading, closed, titleOf,
   useEffect(() => {
     if (hold.held || reading) return;
     const heightOf = (key: string) => list.current?.querySelector(`[data-place="${CSS.escape(key)}"]`)?.getBoundingClientRect().height;
-    const now = known.filter(({ keys }) => keys.length > 0)
-      .map(({ group, keys }): GroupPlaces => ({ group, rows: keys.map((key) => (group === ABOVE || group === BELOW ? { key, height: heightOf(key) } : { key })) }));
+    // Only the headline: a time in it would write on every draw.
+    const rowOf = (entry: BucketedFeature) => ({
+      key: idOf(entry),
+      title: titleIn(entry) ?? titleOf(idOf(entry)),
+      word: pipelineRowStatus(entry, false, options, { issue: issueByIdentifier(issuesRaw, entry.feature.issueId), now: Date.now() }).headline,
+    });
+    const now = known.filter(({ keys }) => keys.length > 0).map(({ group, keys }): GroupPlaces => ({
+      group, rows: lanes.find((lane) => lane.key === group)?.entries.map(rowOf) ?? keys.map((key) => ({ key, height: heightOf(key) })),
+    }));
     const memory = JSON.stringify([name, above.width, now]);
     if (memory === written.current) return;
     written.current = memory;
@@ -86,10 +103,14 @@ export function useHeldLanes({ name, entries, options, reading, closed, titleOf,
   const groups = shown.flatMap((place): HeldGroup[] => {
     const key = LANES.find((lane) => lane === place.group);
     if (!key) return [];
-    const ids = 'rows' in place ? place.rows.map((row) => row.key) : place.keys;
-    const rows = ids.map((id): HeldRow => ({ id, entry: entryOf.get(id), title: entryOf.has(id) ? undefined : titleOf(id) }));
-    const drawn = rows.filter((row) => row.entry || row.title).length;
-    return [{ key, title: LANE_TITLES[key], rows, entries: rows.flatMap(({ entry }) => entry ?? []), count: drawn === 0 && rows.length > 0 ? '–' : drawn }];
+    const remembered: readonly Place[] = 'rows' in place ? place.rows : place.keys.map((id) => ({ key: id }));
+    const rows = remembered.map(({ key: id, title, word }): HeldRow => {
+      const entry = entryOf.get(id);
+      const live = entry !== undefined || derivedForIssue(derivedById, { identifier: id }) !== undefined;
+      return { id, entry, title: (entry && titleIn(entry)) ?? titleOf(id) ?? title, ...(live ? {} : { kept: true, word }) };
+    });
+    const counted = rows.filter((row) => !row.kept).length;
+    return [{ key, title: LANE_TITLES[key], rows, entries: rows.flatMap(({ entry }) => entry ?? []), count: counted === 0 && rows.length > 0 ? '–' : counted }];
   });
   const ids = new Set(groups.flatMap((group) => group.rows.map(({ id }) => id)));
   const partsOf = (part: string, keys: readonly string[]) => new Map(places ? places.groups.find(({ group }) => group === part)?.rows.map(({ key, height }) => [key, height] as const)
@@ -107,7 +128,7 @@ export function useHeldLanes({ name, entries, options, reading, closed, titleOf,
       const drawn = new Set([...ids, ...aboveNow.keys(), ...belowNow.keys(), ...backlog.map(({ issueId }) => issueId.toUpperCase())]);
       return known.flatMap(({ keys }) => keys).filter((key) => !drawn.has(key)).length;
     }
-    // Also an issue that has left the lanes stands in a group that is not its own.
+    // Also an issue that has left the lanes stands in a group that is not its own. "Reading…" alone said nothing of it.
     const left = groups.flatMap((group) => group.rows).filter(({ id, entry, title }) => (entry || title) && !inLanes.has(id));
     return places.changes + left.length;
   };

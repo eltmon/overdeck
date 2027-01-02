@@ -34,7 +34,8 @@ export interface IssueRowProps {
   opened?: Opened;
   onOpen: (issueId: string) => void;
   onAction?: (action: RowAction) => void;
-  onContextMenuOpen: (issueId: string) => void;
+  /** Without it the row has no menu, for an issue whose state is not known yet (PAN-8573). */
+  onContextMenuOpen?: (issueId: string) => void;
   /** The hover card on the number and the title, in place of the row's tooltip there (PAN-8072). */
   peek?: boolean;
 }
@@ -112,7 +113,7 @@ export function IssueRow({
       {...dataAttrs}
       onClick={() => onOpen(issueId)}
       onKeyDown={onKeyDown}
-      onContextMenu={() => onContextMenuOpen(issueId)}
+      onContextMenu={onContextMenuOpen ? () => onContextMenuOpen(issueId) : keepBrowserMenu}
     >
       <span className={`${styles.num} ${styles.rankCell}`} data-cell="rank">{rank ?? '–'}</span>
       {peek ? <IssuePeek issueId={issueId}>{names}</IssuePeek> : names}
@@ -133,15 +134,17 @@ export function IssueRow({
       </span>
       <span className={`${styles.num} ${styles.right} ${styles.sizeCell}`} data-cell="size">{size ?? '–'}</span>
       <span className={`${styles.num} ${styles.right} ${styles.ageCell}`} data-cell="age" id={`${timesId}-open`}><IssueOpenTime issueId={issueId} opened={opened} /></span>
-      <button
-        type="button"
-        aria-label={`Actions for ${issueId}`}
-        data-testid="row-menu-button"
-        className={styles.dots}
-        onClick={openMenuFromButton}
-      >
-        <MoreHorizontal aria-hidden className="h-[14px] w-[14px]" />
-      </button>
+      {onContextMenuOpen && (
+        <button
+          type="button"
+          aria-label={`Actions for ${issueId}`}
+          data-testid="row-menu-button"
+          className={styles.dots}
+          onClick={openMenuFromButton}
+        >
+          <MoreHorizontal aria-hidden className="h-[14px] w-[14px]" />
+        </button>
+      )}
     </div>
   );
 }

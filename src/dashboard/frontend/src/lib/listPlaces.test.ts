@@ -58,6 +58,18 @@ describe('the memory', () => {
     expect(readPlaces('home:other')).toBeNull();
   });
 
+  it('keeps what a row said, and a place of an older version that has none of it (PAN-8573)', () => {
+    const groups = [{ group: 'needs', rows: [{ key: 'decision:1', height: 61.5, title: 'Release today?', word: 'Needs you', issueId: 'A-1' }, { key: 'A-2' }] }];
+    writePlaces('home:*', groups);
+    expect(readPlaces('home:*')).toEqual(groups);
+    expect(placeRows(readPlaces('home:*'), known({ needs: ['A-2'] }), true)).toEqual({ groups, changes: 0 });
+  });
+
+  it.each(['title', 'word', 'issueId'])('is none when the %s of a place is no text', (field) => {
+    localStorage.setItem('overdeck.list-places', JSON.stringify([{ name: 'a', groups: [{ group: 'g', rows: [{ key: 'A', [field]: 7 }] }] }]));
+    expect(readPlaces('a')).toBeNull();
+  });
+
   it('counts as none when the list is more than 20 px wider or narrower', () => {
     writePlaces('home:*', [group('needs', 'A')], 900);
     expect(readPlaces('home:*', 920)).toEqual([group('needs', 'A')]);

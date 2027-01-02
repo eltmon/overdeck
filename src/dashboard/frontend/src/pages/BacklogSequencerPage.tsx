@@ -118,6 +118,8 @@ export function BacklogSequencerPage() {
   const homes = useIssueHomes(registered);
   const isElsewhere = (issueId: string) => project !== null && isHomedElsewhere(issueId, project, homes);
   const nodeTitle = new Map(nodes.map((node) => [node.issueId.toUpperCase(), node.title] as const));
+  // The ranking has no title before its answer, and none for an issue that it lacks (PAN-8573).
+  const knownTitle = (issueId: string) => nodeTitle.get(issueId.toUpperCase()) || issueByIdentifier(issuesRaw, issueId)?.title;
   // The feature list is empty while the server warms up after a restart, so the live issue states add what it lacks.
   const entries: BucketedFeature[] = withRunningIssues(features.map((feature) => {
     const derived = derivedById[feature.issueId] ?? derivedById[feature.issueId.toUpperCase()];
@@ -125,7 +127,7 @@ export function BacklogSequencerPage() {
   }), {
     derivedById,
     belongs: (issueId) => ownPrefixes.has(issuePrefixOf(issueId)) && !isElsewhere(issueId),
-    titleOf: (issueId) => nodeTitle.get(issueId.toUpperCase()),
+    titleOf: knownTitle,
     projectName: project ?? '',
   }).map((entry) => ({ ...entry, builder: builders[entry.feature.issueId.toUpperCase()] }));
   const agentsPending = !sessionTreesLoaded || !buildersLoaded || features.length === 0;
@@ -144,7 +146,7 @@ export function BacklogSequencerPage() {
     name: `backlog:${projectParam ?? '*'}`,
     entries, options: laneOptions, reading,
     closed: factsReady,
-    titleOf: (id) => nodeTitle.get(id),
+    titleOf: knownTitle,
     above: { keys: factsReady ? ['facts'] : [], first: ['facts'] },
   });
   const inLane = lanes.ids;
@@ -178,7 +180,7 @@ export function BacklogSequencerPage() {
   const laneStatus = new Map(entries.filter(({ feature }) => inLane.has(feature.issueId.toUpperCase()) || lanes.unplaced.has(feature.issueId.toUpperCase()))
     .map((entry) => [entry.feature.issueId, pipelineRowStatus(entry, false, laneOptions, { issue: issueByIdentifier(issuesRaw, entry.feature.issueId), now })] as const));
   const featureTitle = new Map(entries.map(({ feature }) => [feature.issueId, feature.title] as const));
-  const titleOf = (issueId: string) => rowById.get(issueId)?.title ?? index.node(issueId)?.title ?? featureTitle.get(issueId) ?? issueId;
+  const titleOf = (issueId: string) => rowById.get(issueId)?.title ?? knownTitle(issueId) ?? featureTitle.get(issueId) ?? issueId;
   const statusOf = (issueId: string): RowStatus => laneStatus.get(issueId) ?? rowById.get(issueId)?.status ?? UNKNOWN_STATUS;
   const slots = data?.slots ?? null;
   const conditionOf = (issueId: string): Condition => {
@@ -316,6 +318,8 @@ export function BacklogSequencerPage() {
             onChange={(key) => { setProjectParam(key); leaveMap(); setChip('all'); setCondition(''); }}
           />
           {data && <span className={styles.meta}>{nodes.length} open {nodes.length === 1 ? 'issue' : 'issues'}</span>}
+          {/* On a narrow page it is a line of its own, which must not push the lanes down. */}
+          {sequence.isPending && <span aria-hidden className={styles.meta}>&nbsp;</span>}
           <div className={styles.headActions}>
             {ranked && (
               <button

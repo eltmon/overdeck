@@ -1,7 +1,8 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DerivedIssueState } from '../../types';
-import { readPlaces, writePlaces } from '../../lib/listPlaces';
+import { readPlaces, writePlaces, type Place } from '../../lib/listPlaces';
+import { useDashboardStore } from '../../lib/store';
 import type { BucketedFeature, PipelineBucketPhase } from './pipeline-helpers';
 import { useHeldLanes, type HeldLanesInput } from './useHeldLanes';
 
@@ -20,7 +21,11 @@ const remember = (lanes: Record<string, string[]>) => writePlaces('backlog:demo'
 const shown = ({ groups }: ReturnType<typeof useHeldLanes>) => groups.map(({ key, count, rows }) => `${key} ${count}: ${rows.map(({ id, entry: known, title }) => (known || title ? id : `(${id})`)).join(' ')}`);
 const step = () => act(() => { vi.advanceTimersByTime(0); });
 
-beforeEach(() => { vi.useFakeTimers(); localStorage.clear(); });
+const live = (...states: Partial<DerivedIssueState>[]) => useDashboardStore.setState({
+  derivedIssueStateByIssueId: Object.fromEntries(states.map((state) => [state.issueId, state])), issuesRaw: [],
+} as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+
+beforeEach(() => { vi.useFakeTimers(); localStorage.clear(); live(); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('useHeldLanes', () => {
@@ -40,10 +45,62 @@ describe('useHeldLanes', () => {
     expect(result.current.changes([])).toBe(0);
   });
 
-  it('counts a title alone as a row, because it is drawn', () => {
-    remember({ building: ['A-1', 'A-2'] });
-    const { result } = mount({ titleOf: (id) => (id === 'A-2' ? 'Title' : undefined) });
-    expect(shown(result.current)).toEqual(['building 1: (A-1) A-2']);
+  describe('a row without an entry (PAN-8573)', () => {
+    const rememberRows = (...rows: Place[]) => writePlaces('backlog:demo', [{ group: 'building', rows }]);
+    const LAST = { key: 'A-1', title: 'Last title', word: 'In review' };
+
+    it('takes its title from the live state, else from the memory, and nobody invents one', () => {
+      rememberRows(LAST, { ...LAST, key: 'A-2' }, { key: 'A-3' });
+      const { result } = mount({ titleOf: (id) => (id === 'A-1' ? 'Live title' : undefined) });
+      expect(result.current.groups[0]!.rows).toEqual([
+        { id: 'A-1', title: 'Live title', kept: true, word: 'In review' },
+        { id: 'A-2', title: 'Last title', kept: true, word: 'In review' },
+        { id: 'A-3', title: undefined, kept: true, word: undefined },
+      ]);
+    });
+
+    it('is not kept once a live state says what it is, and only then counts', () => {
+      rememberRows(LAST, { ...LAST, key: 'A-2' });
+      const { result, rerender } = mount({});
+      expect(result.current.groups[0]!.count).toBe('–');
+      act(() => live({ issueId: 'A-2', state: 'working' }));
+      rerender({});
+      expect(result.current.groups[0]!.count).toBe(1);
+      expect(result.current.groups[0]!.rows.map(({ id, kept, word }) => [id, kept, word])).toEqual([['A-1', true, 'In review'], ['A-2', undefined, undefined]]);
+    });
+
+    it('an entry keeps its own title, unless that is only its ID', () => {
+      rememberRows(LAST, { ...LAST, key: 'A-2' });
+      const named = building('A-1');
+      const unnamed = building('A-2');
+      const { result } = mount({ entries: [named, { ...unnamed, feature: { ...unnamed.feature, title: 'A-2' } }] });
+      expect(result.current.groups[0]!.rows.map(({ title, kept }) => [title, kept])).toEqual([['Title A-1', undefined], ['Last title', undefined]]);
+    });
+
+    it('that is in no lane when all is read is a change, unless it said only that it is being read', () => {
+      rememberRows(LAST, { key: 'A-3' });
+      const { result, rerender } = mount({});
+      expect(result.current.changes([])).toBe(0);
+      rerender({ reading: false });
+      expect(result.current.changes([])).toBe(1);
+      step();
+      expect(result.current.groups.flatMap(({ rows }) => rows)).toEqual([]);
+    });
+
+    it('is remembered with its title and word, without its ID for a title and without a time', () => {
+      const unnamed = review('A-2');
+      const entries = [building('A-1'), { ...unnamed, feature: { ...unnamed.feature, title: 'A-2' } }];
+      const { rerender } = mount({ entries, reading: false });
+      expect(readPlaces('backlog:demo')).toEqual([
+        { group: 'building', rows: [{ key: 'A-1', title: 'Title A-1', word: expect.stringMatching(/\S/) as string }] },
+        { group: 'review', rows: [{ key: 'A-2', word: 'In review' }] },
+      ]);
+      // Three hours later there is nothing new to write.
+      localStorage.clear();
+      vi.setSystemTime(Date.now() + 3 * 60 * 60_000);
+      rerender({ entries: [...entries], reading: false });
+      expect(readPlaces('backlog:demo')).toBeNull();
+    });
   });
 
   it('while it reads, counts only an issue that is drawn nowhere', () => {

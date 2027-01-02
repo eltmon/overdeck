@@ -11,7 +11,7 @@ import { LIVE_DERIVED } from '../../components/backlog/page/__tests__/liveShapes
 import type { SequenceResponse } from '../../components/backlog/sequence';
 import { PLAN_AND_START } from '../../lib/issueStateWords';
 import { useConnectionState } from '../../lib/connectionState';
-import { writePlaces } from '../../lib/listPlaces';
+import { writePlaces, type Place } from '../../lib/listPlaces';
 import { registerDrawerHost } from '../../lib/openIssue';
 import { usePlanDialog } from '../../lib/planDialogStore';
 import { useDashboardStore } from '../../lib/store';
@@ -272,6 +272,7 @@ describe('Backlog page: the rows stay while the page reads (PAN-8285)', () => {
 
   it('counts each issue once, in the group where it stands, and then in its own', async () => {
     lastVisit();
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'A-1': LIVE_DERIVED['A-1'], 'A-5': { issueId: 'A-5', state: 'planned' } } } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
     useConnectionState.setState({ liveSnapshot: false });
     mount();
     await waitFor(() => expect(issues('backlog-row')).toContain('A-2'));
@@ -299,6 +300,42 @@ describe('Backlog page: the rows stay while the page reads (PAN-8285)', () => {
     fireEvent.change(screen.getByLabelText('Filter issues by id or title'), { target: { value: 'title a' } });
     expect(issues('pipeline-row')).toEqual(['A-1']);
     expect(screen.queryByTestId('list-changes')).toBeNull();
+  });
+});
+
+describe('Backlog page: the rows are filled before the sequence answers (PAN-8573)', () => {
+  const cells = (id: string) => ['id', 'title', 'status'].map((cell) => row(id).querySelector(`[data-cell="${cell}"]`)!.textContent);
+  /** The sequence, and so the name of the project, never comes. */
+  const mountWithoutSequence = (store: object) => {
+    const other = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => (String(input).startsWith('/api/backlog/sequence') ? new Promise<Response>(() => {}) : other(input, init)));
+    useDashboardStore.setState(store as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    useConnectionState.setState({ liveSnapshot: false });
+    mount();
+  };
+  const remember = (...rows: Place[]) => writePlaces('backlog:*', [{ group: 'building', rows }]);
+
+  it('from the live states', () => {
+    remember({ key: 'A-1', title: 'Last title', word: 'In review' });
+    mountWithoutSequence({ issuesRaw: [{ id: 'A-1', identifier: 'A-1', title: 'Live title', status: 'Todo' }] });
+    expect(cells('A-1')).toEqual(['A-1', 'Live title', 'Building']);
+    expect(row('A-1')).not.toHaveAttribute('data-kept');
+    expect(screen.getByRole('region', { name: 'Building lane' }).firstElementChild).toHaveTextContent('Building · 1');
+  });
+
+  it('from the memory while nothing live is here, dimmed, in no count, and with nothing but its issue to open', () => {
+    remember({ key: 'A-1', title: 'Last title', word: 'In review' }, { key: 'A-2' });
+    mountWithoutSequence({ derivedIssueStateByIssueId: {}, bootstrapComplete: false });
+    expect(cells('A-1')).toEqual(['A-1', 'Last title', 'In review']);
+    expect(cells('A-2')).toEqual(['A-2', 'Reading…', '–']);
+    for (const id of ['A-1', 'A-2']) {
+      expect(row(id)).toHaveAttribute('data-kept', 'true');
+      expect(row(id)).toHaveAttribute('title', 'As this browser last showed it');
+      expect(within(row(id)).queryByRole('button')).toBeNull();
+    }
+    expect(screen.getByRole('region', { name: 'Building lane' }).firstElementChild).toHaveTextContent('Building · –');
+    fireEvent.click(row('A-1'));
+    expect(drawer().issueId).toBe('A-1');
   });
 });
 

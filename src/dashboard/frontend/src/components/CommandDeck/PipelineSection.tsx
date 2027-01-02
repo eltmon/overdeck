@@ -10,8 +10,9 @@
  * no row reads stalled or no agent (FR-15). One context menu serves every
  * lane row: the shared issue menu, without the backlog Pickup section.
  *
- * PAN-8285: with `held`, the lanes and the rows are those of `useHeldLanes`: a
- * place whose issue is not known yet is an empty row of the same height.
+ * PAN-8285, PAN-8573: with `held`, the lanes and the rows are those of
+ * `useHeldLanes`. A kept row is dimmed, says what this browser last showed, and
+ * offers only to open its issue.
  */
 import { useState, type Ref } from 'react';
 import { BacklogRowContextMenu } from '../backlog/BacklogRowContextMenu';
@@ -82,9 +83,10 @@ export interface PipelineSectionProps {
 
 interface LaneRow {
   id: string;
-  /** Neither the entry nor the title is known. */
-  blank: boolean;
+  /** Only the memory of this browser knows it. */
+  kept: boolean;
   issueId: string;
+  /** Empty while nobody has said it. */
   title: string;
   entry?: BucketedFeature;
   needsYou: boolean;
@@ -124,7 +126,7 @@ export function PipelineSection({
   const text = filter.trim();
   const options = { agentsPending };
 
-  const rowOf = ({ id, entry, title }: HeldRow): LaneRow => {
+  const rowOf = ({ id, entry, title = '', word, kept = false }: HeldRow): LaneRow => {
     const issueId = entry?.feature.issueId ?? id;
     const node = nodeById.get(id);
     const needsYou = needsYouIssueIds.has(id);
@@ -132,12 +134,12 @@ export function PipelineSection({
     const derived = entry ? entry.derived : derivedForIssue(derivedById, { identifier: issueId });
     const status = entry ? pipelineRowStatus(entry, needsYou, options, { issue, now })
       : derived ? { ...UNKNOWN_STATUS, headline: issueStateWords({ derived, issue, standing: null, now }).text }
-        : UNKNOWN_STATUS;
+        : { ...UNKNOWN_STATUS, headline: word ?? '–' };
     return {
       id,
-      blank: !entry && !title,
+      kept,
       issueId,
-      title: entry?.feature.title ?? title ?? '',
+      title,
       entry,
       needsYou,
       status,
@@ -149,10 +151,10 @@ export function PipelineSection({
     };
   };
   const allGroups: { key: string; title: string; rows: HeldRow[]; count?: number | '–' }[] = held?.held ? held.groups
-    : groupPipelineEntries(entries, options).map(({ key, title, entries: own }) => ({ key, title, rows: own.map((entry) => ({ id: entry.feature.issueId.toUpperCase(), entry })) }));
+    : groupPipelineEntries(entries, options).map(({ key, title, entries: own }) => ({ key, title, rows: own.map((entry) => ({ id: entry.feature.issueId.toUpperCase(), entry, title: entry.feature.title })) }));
   const groups = allGroups
     .map((group, laneIndex) => {
-      const rows = group.rows.map(rowOf).filter((row) => row.blank || matchesFilter(row.issueId, row.title, text));
+      const rows = group.rows.map(rowOf).filter((row) => matchesFilter(row.issueId, row.title, text));
       if (!isPickupOrder(sort)) {
         const sortable = (row: LaneRow) => ({
           number: issueNumberOf(row.issueId),
@@ -164,7 +166,7 @@ export function PipelineSection({
           moments: row.moments,
           score: row.score,
         });
-        rows.sort((a, b) => Number(a.blank) - Number(b.blank) || compareSortable(sortable(a), sortable(b), sort));
+        rows.sort((a, b) => compareSortable(sortable(a), sortable(b), sort));
       }
       return { key: group.key, title: group.title, rows, count: group.count ?? rows.length };
     })
@@ -220,9 +222,8 @@ export function PipelineSection({
               <div className={styles.lane}>
                 <b>{group.title}</b> · {group.count}
               </div>
-              {group.rows.map(({ id, blank, issueId, title, entry, needsYou, status, rank, size }) => {
-                if (blank) return <div key={id} aria-hidden className={`${styles.row} pointer-events-none`} />;
-                let tooltip: string | undefined;
+              {group.rows.map(({ id, kept, issueId, title, entry, needsYou, status, rank, size }) => {
+                let tooltip = kept ? 'As this browser last showed it' : undefined;
                 if (entry) {
                   const cost = issueCosts[issueId];
                   const last = lastActivityAt(entry);
@@ -233,7 +234,7 @@ export function PipelineSection({
                   <IssueRow
                     key={id}
                     issueId={issueId}
-                    title={title || issueId}
+                    title={title || (held?.held ? 'Reading…' : issueId)}
                     rank={rank}
                     size={size}
                     status={status}
@@ -245,11 +246,12 @@ export function PipelineSection({
                       'data-issue-id': issueId,
                       'data-lane': group.key,
                       ...(entry ? { 'data-phase': entry.phase } : {}),
+                      ...(kept ? { 'data-kept': 'true' } : {}),
                       'data-needs-you': String(needsYou),
                       'data-menu-open': String(menuOpen && menuIssueId === issueId),
                     }}
                     onOpen={onOpenIssue}
-                    onContextMenuOpen={setMenuIssueId}
+                    onContextMenuOpen={kept ? undefined : setMenuIssueId}
                     peek={peek}
                   />
                 );

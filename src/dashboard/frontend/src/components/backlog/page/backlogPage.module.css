@@ -542,6 +542,11 @@
     font-size: 16px;
   }
 
+  /* Always two lines, so that no longer caption moves the lanes. */
+  .factSub {
+    min-height: 2.7em;
+  }
+
   .wideOnly {
     display: none;
   }
