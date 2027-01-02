@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { AgentRuntimeSnapshot, SessionNode as SessionNodeType } from '@overdeck/contracts';
 import type { SessionOutcome } from '../../lib/sessionOutcome';
 import { AgentStepRow } from './AgentStepRow';
@@ -505,6 +505,47 @@ describe('AgentStepRow', () => {
 });
 
 // PAN-6057 limited-marks.ac3
+describe('AgentStepRow controls (PAN-8429)', () => {
+  beforeEach(() => {
+    runtimeById = {};
+    agentCosts = {};
+    sessionOutcome = null;
+  });
+
+  function renderControls(density: 'rail' | 'cockpit', over: Partial<SessionNodeType> = {}) {
+    const onClick = vi.fn();
+    const onToggleExpand = vi.fn();
+    const { container } = render(
+      <AgentStepRow session={makeSession(over)} issueId="PAN-821" density={density} expandable onClick={onClick} onToggleExpand={onToggleExpand} onAction={() => {}} />,
+    );
+    return { container, onClick, onToggleExpand };
+  }
+
+  it.each(['rail', 'cockpit'] as const)('%s: a row that unfolds and waits for an answer holds no button in a button', (density) => {
+    const { container } = renderControls(density, { awaitingInput: true, pendingInputKinds: ['askUserQuestion'] });
+    expect(container.querySelectorAll('button button, button [role="button"], [role="button"] button, [role="button"] [role="button"]')).toHaveLength(0);
+  });
+
+  it.each(['rail', 'cockpit'] as const)('%s: the caret is a button that unfolds and does not open', (density) => {
+    const { onClick, onToggleExpand } = renderControls(density);
+    const caret = screen.getByRole('button', { name: 'Details of Work' });
+    expect(caret).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(caret);
+    expect(onToggleExpand).toHaveBeenCalledTimes(1);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('a press on the label, which the second line describes, or on a free part of the row opens once', () => {
+    const { container, onClick } = renderControls('rail');
+    const label = screen.getByRole('button', { name: 'Work' });
+    expect(label.getAttribute('aria-describedby')).toBe(container.querySelector('.sessionSecondLine')!.id);
+    fireEvent.click(label);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    fireEvent.click(container.querySelector('.sessionNode')!);
+    expect(onClick).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('AgentStepRow usage-limit mark', () => {
   it('marks a held agent in its rail row and leaves an unheld one alone', () => {
     publishUsageLimitHold({

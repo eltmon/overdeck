@@ -260,7 +260,7 @@ describe('SessionNode', () => {
 
     // PAN-7454: a live row says what the session does, beside the blue icon tile.
     expect(screen.getByText('working')).toHaveAttribute('title', expect.stringContaining('Current tool: Bash.'));
-    expect(screen.getByText('Work').closest('button')?.querySelector('.sessionIconRunning')).toBeTruthy();
+    expect(screen.getByText('Work').closest('.sessionNode')?.querySelector('.sessionIconRunning')).toBeTruthy();
   });
 
   it('renders ended sessions with stale working activity as dead, not live (PAN-1739)', () => {
@@ -281,7 +281,7 @@ describe('SessionNode', () => {
       />,
     );
 
-    const row = screen.getByText('Planning').closest('button');
+    const row = screen.getByText('Planning').closest('.sessionNode');
     expect(row?.querySelector('.sessionIconRunning')).toBeNull();
     expect(row?.querySelector('[data-status="active"]')).toBeNull();
     expect(screen.queryByText('22m')).toBeNull();
@@ -370,8 +370,8 @@ describe('SessionNode', () => {
       </div>,
     );
 
-    const workRow = screen.getByText('Work').closest('button');
-    const reviewRow = screen.getByText('Review').closest('button');
+    const workRow = screen.getByText('Work').closest('.sessionNode');
+    const reviewRow = screen.getByText('Review').closest('.sessionNode');
 
     expect(workRow?.children[1]).toHaveClass('sessionDotSlot');
     expect(reviewRow?.children[1]).toHaveClass('sessionDotSlot');

@@ -12,7 +12,7 @@
 .header .n { color: var(--foreground); }
 .presence { margin-left: auto; font-size: 10px; text-transform: none; letter-spacing: 0; color: var(--foreground); }
 
-.rowWrap { min-width: 0; }
+.rowWrap { min-width: 0; position: relative; }
 .row {
   display: flex; gap: 8px; align-items: flex-start; width: 100%;
   text-align: left; padding: 7px 7px; border-radius: 10px;
@@ -24,7 +24,8 @@
 .row.child { margin-left: 16px; }
 
 .caret { width: 10px; flex: none; margin-top: 3px; color: var(--muted-foreground); display: grid; place-items: center; }
-.caretBtn { background: none; border: none; padding: 0; cursor: pointer; color: inherit; display: grid; place-items: center; }
+/* PAN-8429: the caret is a button of its own, over the place that the row keeps free for it (border and padding in). */
+.caretBtn { position: absolute; left: 8px; top: 8px; background: none; border: none; padding: 0; cursor: pointer; }
 .dotSlot { width: 10px; flex: none; margin-top: 5px; display: grid; place-items: center; }
 .syntheticDot { width: 8px; height: 8px; flex: none; margin: 5px 1px 0; border-radius: 50%; }
 .dot-info { background: var(--info); }

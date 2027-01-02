@@ -177,18 +177,21 @@ async function openSettings(page: Page): Promise<void> {
   await expect(column(page).getByTestId('tts-voice-card-voice-design')).toBeVisible({ timeout: 30_000 });
 }
 
+/** The summaries of the closed crews: their "× remove" stands beside the details (PAN-8429). */
+const CLOSED_CREWS = 'details:has(~ button[aria-label^="Remove crew"]) > summary';
+
 /** Opens every `<details>` and every collapsed button, also those that an opened one brings. */
 async function openFolds(page: Page): Promise<void> {
   // The crews are an accordion, so only the one with a model mix is opened.
   const closed = column(page).locator(
-    'details:not([open]) > summary:not(:has(button[aria-label^="Remove crew"])), button[aria-expanded="false"]:not([aria-haspopup])',
+    'details:not([open]):not(:has(~ button[aria-label^="Remove crew"])) > summary, button[aria-expanded="false"]:not([aria-haspopup])',
   );
   for (let round = 0; round < 4 && (await closed.count()) > 0; round += 1) {
     // Last first: an opened fold leaves the list, so the earlier positions stay.
     for (let index = (await closed.count()) - 1; index >= 0; index -= 1) await closed.nth(index).click();
   }
   await expect(closed).toHaveCount(0);
-  await column(page).locator('summary', { has: page.getByRole('button', { name: /^Remove crew .*model mix/ }) }).click({ position: { x: 8, y: 8 } });
+  await column(page).locator('details:has(~ button[aria-label^="Remove crew"][aria-label$="model mix"]) > summary').click({ position: { x: 8, y: 8 } });
   await expect(column(page).getByLabel('Weight 2')).toBeVisible();
 }
 
@@ -401,14 +404,16 @@ test('the OpenRouter switch keeps its size and its knob in a narrow column', asy
 
 test('a crew keeps what it handles, its price and its remove button on one line', async ({ page }) => {
   await openSettings(page);
-  const summaries = column(page).locator('summary', { has: page.getByRole('button', { name: /^Remove crew / }) });
+  const summaries = column(page).locator(CLOSED_CREWS);
   await expect(summaries).toHaveCount(3);
   for (const width of [1656, 976, 480]) {
     await setPageWidth(page, width);
     const apart = await summaries.evaluateAll((list) => list.flatMap((summary) => {
-      const remove = summary.querySelector('button')!;
-      const price = remove.previousElementSibling ?? remove.parentElement!.previousElementSibling!;
+      const remove = summary.parentElement!.nextElementSibling!;
+      // The summary keeps room for the button after its price.
+      const price = summary.lastElementChild!.lastElementChild!.previousElementSibling!;
       const handles = price.previousElementSibling!;
+      if (remove.getBoundingClientRect().left < price.getBoundingClientRect().right - 1) return [`${summary.textContent}: the button covers the price`];
       const middles = [handles, price, remove].map((el) => {
         const box = el.getBoundingClientRect();
         return box.top + box.height / 2;

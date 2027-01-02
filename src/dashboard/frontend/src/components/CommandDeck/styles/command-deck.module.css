@@ -910,6 +910,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
   cursor: pointer;
 }
 
@@ -933,6 +936,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* PAN-8429: the label of an agent's row is a button without the look of one. The label clips, so its ring goes inside. */
+button.sessionLabel {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline-offset: -2px;
 }
 
 .sessionStatus {
