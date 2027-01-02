@@ -4,17 +4,17 @@
     "created": "2027-01-02T04:20:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8473: Nine gaps that a comment had turned into a rule",
-    "updated": "2027-01-02T04:15:53.933Z"
+    "updated": "2027-01-02T04:16:20.525Z"
   },
   "plan": {
     "id": "pan-8473",
     "title": "Nine gaps that a comment had turned into a rule: whiteboard, editor button, phone, planning window and more",
-    "status": "proposed",
+    "status": "running",
     "uid": "6858886e-2d3e-4578-9aa6-40fc17c8d38f",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-02T04:20:00Z",
-    "updated": "2027-01-02T04:15:53.933Z",
+    "updated": "2027-01-02T04:16:20.525Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8473",
@@ -640,5 +640,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
