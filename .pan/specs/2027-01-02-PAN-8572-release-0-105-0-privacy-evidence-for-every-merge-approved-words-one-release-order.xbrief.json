@@ -1,0 +1,169 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T14:40:00Z",
+    "updated": "2027-01-02T14:37:45.952Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8572"
+  },
+  "plan": {
+    "id": "pan-8572",
+    "title": "Release 0.105.0: privacy evidence for every merge, approved words, one release order",
+    "status": "running",
+    "uid": "eba2d5eb-61a0-4cf4-8c2f-f2036670b4d0",
+    "created": "2027-01-02T14:40:00Z",
+    "updated": "2027-01-02T14:37:45.952Z",
+    "narratives": {
+      "Problem": "docs/legal/EVIDENCE.md lacks rows for about 48 merges since v0.104.1, some privacy blocks are untrue since PAN-8465 and other merges, approved words are still marked unapproved, docs/CONNECT-SERVICE.md names two release orders and an old answer, and configuration/to-approve.mdx is wrong about removing the app from one Google Chat space.",
+      "Proposal": "Docs and legal texts only. Write each row from the diff. Changed words that the operator has not approved go into privacy.md marked as a proposal in EVIDENCE.md, and the Flywheel gets old and new text once. Risk: a row that says no although a receiver changed; mitigated by reading the diffs of every merge that touches code.",
+      "NonGoals": "No product code, no publishing, no deploy, no tag, billing stays off."
+    },
+    "edges": [
+      {
+        "from": "evidence-rows",
+        "to": "untrue-blocks",
+        "type": "blocks"
+      }
+    ],
+    "items": [
+      {
+        "id": "evidence-rows",
+        "title": "A row for every merge since 0.104.1, approved words and the date",
+        "status": "pending",
+        "narrative": {
+          "Action": "In docs/legal/EVIDENCE.md 'What changed since 0.104.1' add a row for each missing merge, written from its diff. Mark the rows of PAN-7696, 7697, 8485 and 8481 approved (answer q-ba8189a6). Set the date of P1 in docs/legal/privacy.md to the day of the release."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8572",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/legal/EVIDENCE.md",
+            "docs/legal/privacy.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "evidence-rows.ac1",
+            "title": "Running git log v0.104.1..origin/main shows that every merge touching src, services, packages, apps or scripts is listed in a row of the table in docs/legal/EVIDENCE.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "evidence-rows.ac2",
+            "title": "docs/legal/EVIDENCE.md shows no 'not approved' for PAN-7696, 7697, 8485 and 8481, and docs/legal/privacy.md displays the day of the release in block P1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "untrue-blocks",
+        "title": "Correct the blocks that are no longer true",
+        "status": "pending",
+        "narrative": {
+          "Action": "Check each block of docs/legal/privacy.md against the code. Write the smallest change, put old and new text in a list for the Flywheel, and record each as a proposal in docs/legal/EVIDENCE.md."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8572",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "untrue-blocks.ac1",
+            "title": "Every block of docs/legal/privacy.md that a merge made untrue displays a new text, and its row in docs/legal/EVIDENCE.md says that the operator has not approved it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "untrue-blocks.ac2",
+            "title": "The command pan tell conv-flywheel sends the path of a file that lists old and new text of each changed block",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-docs",
+        "title": "One release order and the Google Chat sentence",
+        "status": "pending",
+        "narrative": {
+          "Action": "In docs/CONNECT-SERVICE.md make the two release lists name one order with the new answer and words, and say that the migration list is read from a checkout of the release commit. Correct the single-space sentence in configuration/to-approve.mdx."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8572",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md",
+            "configuration/to-approve.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "release-docs.ac1",
+            "title": "docs/CONNECT-SERVICE.md shows the order Slack right, page online, migration, Worker, release in both release lists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-docs.ac2",
+            "title": "configuration/to-approve.mdx displays that the permission to ask for work stays when the app is removed from one Google Chat space",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2027-01-02-PAN-8572-release-0-105-0-privacy-evidence-for-every-merge-approved-words-one-release-order.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}
