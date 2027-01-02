@@ -234,6 +234,8 @@ export const ChatMessage = Schema.Struct({
   kind: Schema.optional(Schema.Literals(['typed', 'agent', 'system', 'handoff'])),
   /** PAN-7204: the recorded sender of an `agent` row; absent when nobody recorded it. */
   senderName: Schema.optional(Schema.String),
+  /** PAN-8481: an assistant row that the agent wrote to its operator alone in the middle of a turn. Never its answer. */
+  aside: Schema.optional(Schema.Boolean),
 })
 export type ChatMessage = typeof ChatMessage.Type
 

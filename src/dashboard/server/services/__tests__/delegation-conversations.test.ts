@@ -3,15 +3,16 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { create } = vi.hoisted(() => ({ create: vi.fn() }));
+const { create, messagesRead } = vi.hoisted(() => ({ create: vi.fn(), messagesRead: vi.fn() }));
 vi.mock('../../../../lib/overdeck/conversation-runtime.js', () => ({ handleConversationCreate: create }));
 vi.mock('../../../../lib/overdeck/scheduled-message-delivery.js', () => ({ decodeDoorResponse: (response: unknown) => response }));
-vi.mock('../../../../lib/overdeck/conversation-reads.js', () => ({ generateAiTitle: vi.fn() }));
+vi.mock('../../../../lib/overdeck/conversation-reads.js', () => ({ generateAiTitle: vi.fn(), getConversationMessagesRead: messagesRead }));
 vi.mock('../../routes/conversations.js', () => ({ conversationReadDependencies: {} }));
 
 import {
   ANSWER_TIMEOUT_MS,
   defaultCreateConversation,
+  defaultRecentMessages,
   readTurn,
   type RelayMessage,
   type TurnReaders,
@@ -49,6 +50,15 @@ describe('readTurn', () => {
     expect(await read(ENDED, [{ role: 'assistant', text: 'the previous answer', createdAt: at(-60_000) }])).toEqual({ kind: 'no_answer' });
   });
 
+  it('gives neither a question to the operator nor an earlier text of its turn (PAN-8481)', async () => {
+    const narration: RelayMessage = { role: 'assistant', text: 'I check the branch first.', createdAt: at(10_000) };
+    const question: RelayMessage = { role: 'assistant', text: 'Red or blue?', createdAt: at(20_000), aside: true };
+    expect(await read(ENDED, [narration, question])).toEqual({ kind: 'asked' });
+    expect(await read(ENDED, [narration, question, ...ANSWERED])).toEqual({ kind: 'answered', text: 'A test failed.' });
+    // One from before the send says nothing about this turn.
+    expect(await read(ENDED, [{ ...question, createdAt: at(-60_000) }])).toEqual({ kind: 'no_answer' });
+  });
+
   it('reports a missing conversation as ended and a turn older than 30 minutes as timed out', async () => {
     expect(await read({ kind: 'missing' })).toEqual({ kind: 'ended' });
     expect(await read(ENDED, ANSWERED, ANSWER_TIMEOUT_MS)).toMatchObject({ kind: 'answered' });
@@ -58,6 +68,13 @@ describe('readTurn', () => {
   it('names the step that could not be read', async () => {
     expect(await read(ENDED, ANSWERED, 60_000, { activity: refuse })).toEqual({ kind: 'unreadable', step: 'activity' });
     expect(await read(ENDED, ANSWERED, 60_000, { recentMessages: refuse })).toEqual({ kind: 'unreadable', step: 'messages' });
+  });
+});
+
+describe('defaultRecentMessages', () => {
+  it('keeps the mark of a message to the operator alone (PAN-8481)', async () => {
+    messagesRead.mockResolvedValue({ body: { messages: [{ id: 'm1', ...ANSWERED[0] }, { id: 'm2', role: 'assistant', text: 'Red or blue?', createdAt: at(1), aside: true }] } });
+    expect(await defaultRecentMessages('brave-otter')).toStrictEqual([ANSWERED[0], { role: 'assistant', text: 'Red or blue?', createdAt: at(1), aside: true }]);
   });
 });
 

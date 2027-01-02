@@ -28,6 +28,7 @@ import { handledWithoutPerson } from '../../../lib/cloister/merge-refusal.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
+import { showsQuestionsInSharedPlaces } from '../../../lib/integrations/outgoing-settings.js';
 import { getEventStore, type EventStore, type StoredEvent } from '../event-store.js';
 import { isTransient } from './factory-linearStart.js';
 import { gaveNoAnswer } from './linear-command-run.js';
@@ -65,6 +66,8 @@ export interface LinearMirrorDeps {
   readonly enabled?: () => Promise<boolean>;
   readonly derivedState?: (issueId: string) => DerivedIssueState | null;
   readonly readPlan?: (issueId: string) => LinearPlanStep[] | null;
+  /** The owner wants questions in the session too (PAN-8481). Default: the setting. */
+  readonly showsQuestions?: () => boolean;
   readonly now?: () => number;
   readonly log?: (line: string) => void;
 }
@@ -361,7 +364,7 @@ export function startLinearMirror(deps: LinearMirrorDeps): LinearMirror {
       derived: derivedState(issueId),
       plan: tick ? readPlan(issueId) : null,
       questions: questionsOf(issueId),
-      showQuestions: (await deps.sessions.runOf(issueId))?.startedByOwner === true,
+      showQuestions: (deps.showsQuestions ?? showsQuestionsInSharedPlaces)() && (await deps.sessions.runOf(issueId))?.startedByOwner === true,
       errors: pendingErrors.get(issueId) ?? [],
       activity: lastActivity.get(issueId) ?? null,
       mergeCompleted: mergeCompleted.has(issueId),

@@ -119,6 +119,7 @@ import { machinesFleetRouteLayer } from './routes/machines-fleet.js'
 import { machinesPeerRouteLayer } from './routes/machines-peer.js'
 import { phonesRouteLayer } from './routes/phones.js'
 import { connectorsRouteLayer } from './routes/connectors.js'
+import { peerOwnersRouteLayer } from './routes/peer-owners.js'
 import { connectorAccessRequestsRouteLayer } from './routes/connector-access-requests.js'
 import { canAdmitConnectorRequest } from './connector-access-requests.js'
 import { machinesWorkRouteLayer } from './routes/machines-work.js'
@@ -157,6 +158,7 @@ import { projectTeamRouteLayer } from './routes/project-team.js'
 import { teamMemberRouteLayer } from './routes/team-member.js'
 import { teamQueueRouteLayer } from './routes/team-queue.js'
 import { teamDoorLayer } from './routes/team-door-layer.js'
+import { peerDoorLayer } from './routes/peer-door-layer.js'
 import { teamSocialRouteLayer } from './routes/team-social.js'
 import { directoryApprovalRouteLayer } from './routes/directory-approval.js'
 import { pushRouteLayer } from './routes/push.js'
@@ -730,6 +732,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   phonesRouteLayer,
   connectorsRouteLayer,
   connectorAccessRequestsRouteLayer,
+  peerOwnersRouteLayer,
   machinesWorkRouteLayer,
   machinesWorkLanesRouteLayer,
   fleetWorkRouteLayer,
@@ -764,6 +767,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   teamMemberRouteLayer,
   teamQueueRouteLayer,
   teamDoorLayer, // PAN-7885
+  peerDoorLayer, // PAN-7886
   teamSocialRouteLayer,
   directoryApprovalRouteLayer,
   pushRouteLayer,

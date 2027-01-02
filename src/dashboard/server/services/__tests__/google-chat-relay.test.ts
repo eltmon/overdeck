@@ -214,9 +214,9 @@ describe('a conversation that waits for a person', () => {
     answerText = 'Which confidential database?';
     waiting = [QUESTION];
     await passes(4);
-    // The card in the direct messages, and one line in the thread.
-    expect(sent.map(({ space, thread }) => `${space}@${thread ?? '-'}`)).toEqual(['DDDD@-', 'AAAA@t1']);
-    expect(texts()).toEqual(['Your conversation has a question', GOOGLE_CHAT_TEXT.asked]);
+    // The card in the direct messages, and nothing in the thread (PAN-8481).
+    expect(sent.map(({ space, thread }) => `${space}@${thread ?? '-'}`)).toEqual(['DDDD@-']);
+    expect(texts()).toEqual(['Your conversation has a question']);
     expect((await record()).conversation?.turn).not.toBeNull();
   });
 

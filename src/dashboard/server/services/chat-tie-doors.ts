@@ -10,8 +10,8 @@ import { readConversationUsageLimit } from '../../../lib/overdeck/conversation-u
 import { getConversationByName, isAgentConversationName, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { paneHasBlockingChoiceMenu } from '../../../lib/pane-choice-menu.js';
 import { resolveAgentPaneIo } from '../../../lib/terminal-backends/agent-pane-io.js';
-import { createChatAskSources } from './chat-ask-sources.js';
 import { endsInterrupted, readAnswerTo, type TieAnswer } from './chat-tie-answer.js';
+import { hasOpenQuestion, pendingAsksOf } from './conversation-waits.js';
 import type { DoorAnswer } from './delegation-conversations.js';
 import { readConversationActivity, type ConversationActivity } from './linear-conversation-activity.js';
 
@@ -25,8 +25,10 @@ export interface TieDoors {
   /** Its harness runs. */
   alive(conversation: TieConversation): Promise<boolean>;
   activity(name: string): Promise<ConversationActivity>;
-  /** How many questions and permission requests wait for the operator. */
+  /** How many questions and permission requests hold its turn until the operator answers, also when its session ended at one. */
   pendingAsks(name: string): Promise<number>;
+  /** A question that it asked without stopping is open, or its answer is on its way (PAN-8481). */
+  openQuestion(name: string): Promise<boolean>;
   menuOpen(conversation: TieConversation): Promise<boolean>;
   /** Its last turn ended on a usage limit that holds `now`, or that is `over`; else null. */
   usageLimit(conversation: TieConversation): Promise<'now' | 'over' | null>;
@@ -41,7 +43,6 @@ export interface TieDoors {
 const MENU_LINES = 90;
 
 export function defaultTieDoors(): TieDoors {
-  const asks = createChatAskSources('a connected chat');
   return {
     resolve: (name) => resolveTiedConversation(name),
     conversation: getConversationByName,
@@ -52,7 +53,8 @@ export function defaultTieDoors(): TieDoors {
       if (activity.kind !== 'read' || activity.turnEnded || activity.isWorking) return activity;
       return (await endsInterrupted(name)) ? { ...activity, turnEnded: true } : activity;
     },
-    pendingAsks: async (name) => (await asks.read({ kind: 'conversation', name, issueId: null }, [])).length,
+    pendingAsks: (name) => pendingAsksOf(name),
+    openQuestion: async (name) => hasOpenQuestion(name),
     async menuOpen({ tmuxSession }) {
       const pane = await (await resolveAgentPaneIo(tmuxSession)).read(MENU_LINES);
       // tmux answers a missing pane with an empty screen, which a live session never shows.

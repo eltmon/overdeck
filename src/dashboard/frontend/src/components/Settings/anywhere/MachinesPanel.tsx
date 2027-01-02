@@ -40,6 +40,7 @@ import {
   type SshLinkInfo,
   unlinkMachine,
 } from './machinesApi';
+import { PeerOwnerControl } from './PeerOwnerControl';
 import { RemoveSshMachineDialog } from './RemoveSshMachineDialog';
 import { SharingSwitches } from './SharingSwitches';
 import { CompareSettingsDialog } from './CompareSettingsDialog';
@@ -241,6 +242,7 @@ function MachineLinkRow({ link, onChanged, thisLabel }: { link: MachineLinkView;
         {link.stateDetail && <p>{link.stateDetail}</p>}
         {incident && <p>{incident}</p>}
       </div>
+      {link.state !== 'revoked' && <PeerOwnerControl peer={`machine:${link.environmentId}`} name={link.label} />}
 
       {routesOpen && (
         <div className="mt-3 space-y-2" data-testid={`machine-routes-${link.id}`}>
@@ -319,6 +321,7 @@ function InboundRow({ inbound, onChanged }: { inbound: InboundMachineView; onCha
           {' · '}{ACCESS_LABEL[inbound.access]}
           {' · '}last used {inbound.lastUsedAt ? formatRelativeTime(inbound.lastUsedAt) : '—'}
         </p>
+        <PeerOwnerControl peer={`machine:${inbound.environmentId}`} name={inbound.label} />
       </div>
       <button type="button" disabled={busy} onClick={() => void handleRemove()} className={destructiveButtonClass}>
         Remove

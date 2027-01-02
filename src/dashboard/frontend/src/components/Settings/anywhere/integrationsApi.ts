@@ -42,6 +42,8 @@ export interface IntegrationsResponse {
   readonly requests: readonly IntegrationRequestRow[];
   /** `slack` is absent only in the answer of a server older than PAN-6603, `googleChat` in one older than PAN-7720. */
   readonly delegation: { readonly linear: boolean; readonly slack?: boolean; readonly googleChat?: boolean };
+  /** Questions of agents show in the chats and issues that their work came from; absent in the answer of a server older than PAN-8481. */
+  readonly questionsInSharedPlaces?: boolean;
   /** The ids of the Slack workspaces that were connected without the right to react; absent in the answer of a server older than PAN-8485. */
   readonly slackWithoutReactions?: readonly string[];
   /** Whether overdeck.ai offers the Jira sign-in; `unknown` while signed out or not yet checked. */
@@ -166,6 +168,11 @@ export function deletionDay(install: Pick<IntegrationInstallRow, 'status' | 'del
 /** Install or reconnect: a single-use URL that opens the provider's approval page. */
 export function startInstall(provider: 'linear' | 'slack' | 'jira' | 'google-chat'): Promise<ApiResult<IntegrationInstallUrlResponse>> {
   return send('POST', '/api/anywhere/integrations/install', { provider });
+}
+
+/** Whether questions of agents show in shared chats and issues. */
+export function saveQuestionPlaces(inSharedPlaces: boolean): Promise<ApiResult<{ readonly questionsInSharedPlaces: boolean }>> {
+  return send('POST', '/api/anywhere/integrations/questions', { inSharedPlaces });
 }
 
 export function uninstallIntegration(provider: string, workspaceId: string): Promise<ApiResult<IntegrationInstallsResponse>> {

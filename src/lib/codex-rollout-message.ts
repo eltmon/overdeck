@@ -40,6 +40,10 @@
  * own TUI, exactly as the legacy `agent_message` stream did — callers that care
  * whether a turn ended decide that from trailing tool activity (PAN-3770), not
  * from the phase.
+ *
+ * `delivery: 'async'` marks what the model wrote to its operator alone while it goes on working: a question
+ * (`request_user_input_async`) or a note (`send_message_to_user_async`). It says `final_answer` too, but it
+ * neither ends the turn nor answers it (PAN-8481).
  */
 
 /** PAN-5359: the Codex host's per-turn memory wrapper; this reader strips it. */
@@ -70,6 +74,8 @@ export interface CodexRolloutMessage {
    * undefined for user turns and for every legacy-format message.
    */
   phase?: string;
+  /** Written to the operator alone in the middle of a turn: never the answer of it. */
+  aside?: true;
 }
 
 interface RolloutEntryLike {
@@ -87,6 +93,7 @@ interface ItemLike {
   type?: unknown;
   content?: unknown;
   phase?: unknown;
+  delivery?: unknown;
 }
 
 /** Join the text parts of a current-format message item, case-insensitively. */
@@ -133,5 +140,6 @@ export function readCodexRolloutMessage(entry: unknown): CodexRolloutMessage | u
     role: itemLike.type === 'UserMessage' ? 'user' : 'assistant',
     text,
     ...(typeof itemLike.phase === 'string' ? { phase: itemLike.phase } : {}),
+    ...(itemLike.type === 'AgentMessage' && itemLike.delivery === 'async' ? { aside: true } : {}),
   };
 }

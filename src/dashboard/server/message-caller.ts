@@ -11,8 +11,9 @@
  * - An agent or conversation token speaks as that agent or conversation, with the identity a
  *   forwarded `pan tell` has (`selfJobEnv`), so both doors get the same answer. A token whose agent
  *   is gone is refused.
- * - A linked machine's operator speaks as the operator. Its agents get a `machine:` id: a remote
- *   agent id is never looked up here, because a local agent may have the same name.
+ * - A linked machine's operator speaks as the operator, and so does a token with `admin`. When the
+ *   owner said that the machine or app is somebody else's, it has its own id (PAN-7886). The agents
+ *   of a linked machine get a `machine:` id: a remote agent id is never looked up here, because a local agent may have the same name.
  * - A connector, an OAuth client, a scoped token and a teammate get an id of their own. The guard
  *   takes those as "not the operator".
  *
@@ -32,6 +33,7 @@ import { getAgentState } from '../../lib/agents/agent-state-read.js';
 import { getConversationByName } from '../../lib/overdeck/conversations.js';
 import { jsonResponse } from './http-helpers.js';
 import { type DashboardCredential, resolveRequestCredential } from './routes/dashboard-auth.js';
+import { foreignPeerOf } from './services/peer-owners.js';
 import { selfCallerFromCredential, type SelfCallerDeps, type SelfCallerResult } from './self-caller.js';
 
 export interface MessageCaller {
@@ -54,6 +56,12 @@ function named(id: string): MessageCallerResult {
   return { ok: true, caller: { sender: { id }, closesDecision: false } };
 }
 
+/** The operator of a linked machine or an `admin` token, as long as the owner did not say that it is somebody else's. */
+function ownPeer(credential: DashboardCredential): MessageCallerResult {
+  const foreign = foreignPeerOf(credential);
+  return foreign === null ? operator(false) : named(foreign);
+}
+
 /** A teammate, also when the owner approved the message later (PAN-7885). */
 export function memberMessageCaller(login: string): MessageCaller {
   return { sender: { id: `member:${login}` }, closesDecision: false };
@@ -72,7 +80,7 @@ export function messageCallerFromCredential(
       return operator(true);
     case 'machine':
       return credential.actor === 'operator'
-        ? operator(false)
+        ? ownPeer(credential)
         : named(`machine:${credential.environmentId}/${credential.actor.agentId}`);
     case 'connector':
       return named(`connector:${credential.clientId}`);
@@ -83,7 +91,7 @@ export function messageCallerFromCredential(
   }
   if (credential.agentId === undefined) {
     if (credential.oauthClientId !== undefined) return named(`oauth:${credential.oauthClientId}`);
-    return scopeSatisfies(credential.scopes, 'admin') ? operator(false) : named(`token:${credential.tokenId}`);
+    return scopeSatisfies(credential.scopes, 'admin') ? ownPeer(credential) : named(`token:${credential.tokenId}`);
   }
   const self = selfCallerFromCredential(credential, deps);
   if (!self.ok) return self;

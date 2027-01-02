@@ -8,6 +8,7 @@ import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import { currentGitHubEvent } from '../../../../lib/github-quota/event.js';
 import { GitHubIssueApiError } from '../../../../lib/github-issue-comments.js';
 import { GitHubDelegationStore, type GitHubDelegationRecord } from '../github-delegations.js';
+import { QUESTION_OVERDUE_MS, WAITS_FOR_OPERATOR } from '../question-places.js';
 import { startGitHubMirror, TICK_MS, type GitHubMirror, type GitHubMirrorDeps } from '../github-mirror-service.js';
 import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
 import { networkCall } from '../../../../lib/network/network-call.js';
@@ -25,6 +26,7 @@ let mirror: GitHubMirror;
 let state: DerivedIssueState['state'];
 let questions: PendingQuestion[];
 let repositories: string[];
+let showsQuestions: boolean;
 const comments = new Map<number, string>();
 const create = vi.fn(async (_owner: string, _repo: string, _number: number, body: string) => {
   const id = comments.size + 1;
@@ -39,7 +41,7 @@ function start(dashboardUrl = 'https://overdeck.localhost') {
   return startGitHubMirror({
     store, dashboardUrl, create, edit, find, repositories: async () => repositories,
     botLogin: async () => 'overdeck-agent[bot]', runningAgent: async () => 'agent-web-42',
-    pendingQuestions: async () => questions, derivedState: () => ({ issueId, state, pr }), log: vi.fn(),
+    pendingQuestions: async () => questions, showsQuestions: () => showsQuestions, derivedState: () => ({ issueId, state, pr }), log: vi.fn(),
     startInFlight: () => false, workStartNotice: () => null,
   });
 }
@@ -58,6 +60,7 @@ beforeEach(async () => {
   state = 'working';
   repositories = ['acme/web'];
   questions = [];
+  showsQuestions = true;
   comments.clear();
   mirror = start();
 });
@@ -183,10 +186,11 @@ describe('GitHub mirror', () => {
   });
 
   it.each([['operator-decision:x', 1], ['deft-menu:y', 1], ['q1', 2]] as const)('keeps %s with %i prompts in Overdeck', async (toolId, count) => {
-    questions = [{ toolId, timestamp: '', questions: Array(count).fill(question) }];
+    questions = [{ toolId, timestamp: new Date().toISOString(), questions: Array(count).fill(question) }];
+    await vi.advanceTimersByTimeAsync(QUESTION_OVERDUE_MS);
     await mirror.reconcileNow();
     expect(comments.size).toBe(1);
-    expect(comments.get(1)).toContain('A decision is waiting in Overdeck.');
+    expect(comments.get(1)).toContain(WAITS_FOR_OPERATOR);
   });
 
   it('posts a redacted question once and remembers the answer target', async () => {
@@ -206,17 +210,47 @@ describe('GitHub mirror', () => {
     expect(comments.get(1)).toContain(`\n${lines.map((line) => `> ${line}`).join('\n')}\n`);
   });
 
-  it('shows a writer\'s run only that a decision waits', async () => {
+  it('shows a writer\'s run only that a decision waits, also with the setting on', async () => {
     await store.update(key, (run) => ({ ...run!, startedByOwner: false, gateLines: [{ writer: 'alice', text: 'The owner declined your message.', at: 1 }] }), Date.now());
-    questions = [{ toolId: 'q1', timestamp: '', questions: [question] }];
+    questions = [{ toolId: 'q1', timestamp: new Date().toISOString(), questions: [question] }];
+    await vi.advanceTimersByTimeAsync(QUESTION_OVERDUE_MS);
     await mirror.reconcileNow();
     expect(comments.size).toBe(1);
     const status = comments.get(1)!;
-    expect(status).toContain('- A decision is waiting in Overdeck.');
+    expect(status).toContain(`- ${WAITS_FOR_OPERATOR}`);
     expect(status).not.toContain('Waiting for an answer');
     expect(status).toContain('\n- alice: The owner declined your message.');
     expect(status).not.toContain('Last request');
     expect((await store.get(key))!.question).toBeNull();
+  });
+
+  it('says nothing of a question for 4 hours, then one sentence until it is answered (PAN-8481)', async () => {
+    showsQuestions = false;
+    questions = [{ toolId: 'q1', timestamp: new Date().toISOString(), questions: [question] }];
+    await mirror.reconcileNow();
+    const quiet = comments.get(1)!;
+    await vi.advanceTimersByTimeAsync(QUESTION_OVERDUE_MS - 60_000);
+    await mirror.reconcileNow();
+    expect(comments.get(1)).toBe(quiet);
+    expect(quiet).not.toMatch(/SQLite|answer|waits/);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await mirror.reconcileNow();
+    expect(comments.get(1)!.split('\n').filter((line) => !quiet.split('\n').includes(line))).toEqual([`- ${WAITS_FOR_OPERATOR}`]);
+    questions = [];
+    await mirror.reconcileNow();
+    expect(comments.get(1)).toBe(quiet);
+    expect([comments.size, (await store.get(key))!.question]).toEqual([1, null]);
+  });
+
+  it('keeps a question from before the update open for a reply (PAN-8481)', async () => {
+    questions = [{ toolId: 'q1', timestamp: new Date().toISOString(), questions: [question] }];
+    await mirror.reconcileNow();
+    showsQuestions = false;
+    await vi.advanceTimersByTimeAsync(QUESTION_OVERDUE_MS);
+    await mirror.reconcileNow();
+    expect(comments.get(2)).toContain('- Waiting for an answer to the question below.');
+    expect(comments.get(2)).not.toContain(WAITS_FOR_OPERATOR);
+    expect((await store.get(key))!.question).toMatchObject({ toolId: 'q1' });
   });
 
   it.each([

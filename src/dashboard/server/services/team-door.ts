@@ -63,7 +63,7 @@ export interface TeamMessage {
   readonly status: string;
 }
 
-interface DoorAnswer { readonly status: number; readonly body: unknown }
+export interface DoorAnswer { readonly status: number; readonly body: unknown }
 
 export interface TeamDoorDeps {
   accessDeps(): TeamAccessDeps;
@@ -83,6 +83,10 @@ export const startText = (issueId: string): string => `Start ${issueId}.`;
 export const answerText = ({ questions, answers }: Pick<TeamAnswer, 'questions' | 'answers'>): string =>
   answers.length === 1 ? answers[0] ?? '' : answers.map((answer, index) => `Q: ${questions[index]?.question ?? ''}\nA: ${answer}`).join('\n\n');
 
+/** What the owner reads above the answer. */
+export const questionsOf = ({ questions }: Pick<TeamAnswer, 'questions'>): string =>
+  questions.map(({ question, context }) => (context ? `${question}\n${context}` : question)).join('\n\n');
+
 /** An answer that came too late is taken and changes nothing. */
 const NOT_USED: Readonly<Record<string, string>> = {
   'decision-closed': 'The question was already answered or withdrawn, so this answer was not used.',
@@ -92,7 +96,7 @@ const NOT_USED: Readonly<Record<string, string>> = {
 const resourceOf = ({ projectKey, issueId, agentId }: TeamRequest): TeamResource =>
   agentId === null ? { kind: 'issue', projectKey, issueId } : { kind: 'agent', projectKey, agentId };
 
-function errorOf({ status, body }: DoorAnswer): string {
+export function errorOf({ status, body }: DoorAnswer): string {
   const error = (body as { error?: unknown } | null)?.error;
   return typeof error === 'string' && error !== '' ? error : `Overdeck answered with status ${status}.`;
 }
@@ -136,12 +140,16 @@ function answeredBy(login: string, writer: ApprovedMessage['writer']): string {
     : `Teammate ${safeWriterName(login) ?? writer.id}, approved by the owner of this Overdeck,`;
 }
 
-async function giveAnswer(request: TeamAnswer, as: ApprovedMessage, deps: TeamDoorDeps): Promise<RunResult> {
-  const several = request.answers.length > 1;
+/** Gives the answers that the owner approved, to a question of any other person's door (PAN-7886 too). */
+export async function giveApproved(
+  asked: Pick<TeamAnswer, 'questions' | 'answers'>,
+  text: string,
+  give: (answers: readonly string[]) => Promise<DoorAnswer>,
+): Promise<RunResult> {
+  const several = asked.answers.length > 1;
   // One edited text cannot be split into its answers safely.
-  if (several && as.text !== answerText(request)) return { ok: false, reason: 'Several answers cannot be edited here. Approve them unchanged, or decline them.' };
-  if (as.text.trim().startsWith('/')) return { ok: false, reason: 'An answer of a teammate cannot start with /.' };
-  const answer = await deps.answer(request, several ? request.answers : [as.text], answeredBy(request.member.login, as.writer));
+  if (several && text !== answerText(asked)) return { ok: false, reason: 'Several answers cannot be edited here. Approve them unchanged, or decline them.' };
+  const answer = await give(several ? asked.answers : [text]);
   if (answer.status < 400) return { ok: true };
   const notUsed = NOT_USED[String((answer.body as { code?: unknown } | null)?.code)];
   return notUsed === undefined ? { ok: false, reason: errorOf(answer) } : { ok: true, nothingStarted: notUsed };
@@ -175,15 +183,12 @@ export function teamDoor(deps: TeamDoorDeps): GateDoor<TeamRequest> {
           if (as.text.trim().startsWith('/')) return { ok: false, reason: 'A message of a teammate cannot start with /.' };
           return audited(request, 'team.message', deps, () => deps.message(request.agentId, textFor(as), memberMessageCaller(member.login)));
         case 'answer':
-          return giveAnswer(request, as, deps);
+          if (as.text.trim().startsWith('/')) return { ok: false, reason: 'An answer of a teammate cannot start with /.' };
+          return giveApproved(request, as.text, (answers) => deps.answer(request, answers, answeredBy(member.login, as.writer)));
       }
     },
   };
 }
-
-/** What the owner reads above the answer. */
-const questionsOf = ({ questions }: TeamAnswer): string =>
-  questions.map(({ question, context }) => (context ? `${question}\n${context}` : question)).join('\n\n');
 
 /** Keeps a request of a member for the owner. It was checked already, and nothing has happened yet. */
 export async function admitTeamRequest(request: TeamRequest, text: string, ownerName: string | null, gate: Pick<ApprovalGate, 'admit'> = approvalGate): Promise<TeamAdmission> {

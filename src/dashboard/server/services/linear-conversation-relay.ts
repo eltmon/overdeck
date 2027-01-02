@@ -15,7 +15,9 @@
  * 4. The turn is answered when it ended, nothing works, and the newest message id differs from the
  *    baseline. Then the last assistant message written since the send (5 s of slack for timestamp
  *    rounding) is posted as the session's `response`, cut to 10 000 characters; with none,
- *    `NO_ANSWER_RESPONSE`.
+ *    `NO_ANSWER_RESPONSE`. A question or note to the operator alone is no answer, so the turn goes on waiting
+ *    (PAN-8481). While a question or a permission request holds the conversation, its last message is that question or
+ *    what came before it, so the turn goes on waiting too, also when its session ended there.
  *    When the owner approved the message and wants to see the answer first, `holdAnswer` keeps the answer in
  *    "To approve" and nothing is posted here (PAN-7892). The fixed texts are never held.
  * 5. A posted answer or a permanent failure clears the marker. A transient failure keeps it and
@@ -28,6 +30,7 @@
  */
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { type ApprovalGate, approvalGate } from './approval-gate.js';
+import { pendingAsksOf } from './conversation-waits.js';
 import {
   ANSWER_CLOCK_SLACK_MS,
   ANSWER_POST_MAX_CHARS,
@@ -67,6 +70,8 @@ export interface LinearConversationRelayDeps {
   readonly activity?: (name: string) => Promise<ConversationActivity>;
   /** The conversation's newest messages, oldest first. */
   readonly recentMessages?: (name: string) => Promise<readonly RelayMessage[]>;
+  /** How many questions and permission requests hold the conversation's turn now. */
+  readonly pendingAsks?: (name: string) => Promise<number>;
   readonly now?: () => number;
   readonly log?: (line: string) => void;
 }
@@ -82,6 +87,7 @@ export function startLinearConversationRelay(deps: LinearConversationRelayDeps):
   const holdAnswer = deps.holdAnswer ?? approvalGate.holdAnswer;
   const activity = deps.activity ?? readConversationActivity;
   const recentMessages = deps.recentMessages ?? defaultRecentMessages;
+  const pendingAsks = deps.pendingAsks ?? ((name: string) => pendingAsksOf(name));
   const now = deps.now ?? Date.now;
   const log = deps.log ?? ((line: string) => console.log(line));
   const api = deps.tokens === null ? null : (deps.api ?? ((tokens) => createLinearAgentApi({ tokens })))(deps.tokens);
@@ -127,8 +133,11 @@ export function startLinearConversationRelay(deps: LinearConversationRelayDeps):
       return;
     }
     const reading = await readTurn(name, turn, now(), { activity, recentMessages });
+    // Asked after the read above, so a question that this reading took for the answer is seen here.
+    if ((reading.kind === 'answered' || reading.kind === 'no_answer') && (await pendingAsks(name)) > 0) return;
     switch (reading.kind) {
       case 'waiting':
+      case 'asked':
         return;
       case 'unreadable':
         note(record.sessionId, `${reading.step}_unreadable`);

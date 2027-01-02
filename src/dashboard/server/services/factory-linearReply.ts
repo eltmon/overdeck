@@ -50,6 +50,7 @@ import {
   type MessageAgent,
 } from './delegation-agents.js';
 import type { DoorAnswer } from './delegation-conversations.js';
+import { ASK_OPERATOR_PRIVATELY } from './chat-request.js';
 import type { IntegrationHandlerOutcome } from './integration-handlers.js';
 import { type LinearActivity, passing } from './linear-agent-api.js';
 import {
@@ -398,7 +399,7 @@ export function mentionConversationPrompt(id: string, url: string | null, text: 
     ? `\n${buildTrackerTextEnvelope({ source: 'linear', kind: 'issue-context', text: context.slice(0, MENTION_CONTEXT_MAX_CHARS) })}`
     : '';
   return [
-    `${writer} mentioned Overdeck on the Linear issue ${id}. Answer their comment in this conversation. The last message of your turn is posted back to the Linear issue as Overdeck's reply, so write it for them, in plain text or Markdown, in no more than about 400 words.`,
+    `${writer} mentioned Overdeck on the Linear issue ${id}. Answer their comment in this conversation. The last message of your turn is posted back to the Linear issue as Overdeck's reply, so write it for them, in plain text or Markdown, in no more than about 400 words. ${ASK_OPERATOR_PRIVATELY}`,
     '',
     `This is a conversation, not a work request. Do not run pan start, pan plan or any command that starts or changes the issue's pipeline, do not edit files, and do not open pull requests. If they ask for implementation work, tell them they can delegate ${id} to Overdeck in Linear to run it.`,
     '',

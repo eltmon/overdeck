@@ -11,7 +11,9 @@
  * `google_chat.space_projects` is the same for a Google Chat space, by the id in `spaces/<id>` (PAN-7718).
  *
  * `outgoing.show_first` is not about one provider: with true, messages of Overdeck to a chat wait in "To approve"
- * before they go out (PAN-8465). Absent or false, they go out at once.
+ * before they go out (PAN-8465). Absent or false, they go out at once. `outgoing.questions_in_shared_places`: with true,
+ * questions for the operator also show in the chat or the issue that their work came from, where others can read them
+ * (PAN-8481). Absent or false, they go to the operator alone.
  */
 export interface YamlIntegrationsConfig {
   linear?: { delegation?: boolean };
@@ -23,8 +25,8 @@ export interface YamlIntegrationsConfig {
   slack?: { delegation?: boolean; channel_projects?: Record<string, string> };
   /** PAN-7718: requests from Google Chat; `space_projects` maps a bare space id to a project key. */
   google_chat?: { delegation?: boolean; space_projects?: Record<string, string> };
-  /** PAN-8465: `show_first` holds messages of Overdeck in "To approve" before they go out. */
-  outgoing?: { show_first?: boolean };
+  /** PAN-8465: `show_first` holds messages of Overdeck in "To approve" before they go out. PAN-8481: questions in shared places. */
+  outgoing?: { show_first?: boolean; questions_in_shared_places?: boolean };
 }
 
 export interface NormalizedIntegrationsConfig {
@@ -37,7 +39,7 @@ export interface NormalizedIntegrationsConfig {
   slack: { delegation: boolean; channelProjects: Readonly<Record<string, string>> };
   /** `spaceProjects` maps a bare Google Chat space id to a project key, which may name no registered project. */
   googleChat: { delegation: boolean; spaceProjects: Readonly<Record<string, string>> };
-  outgoing: { showFirst: boolean };
+  outgoing: { showFirst: boolean; questionsInSharedPlaces: boolean };
 }
 
 export const DEFAULT_NORMALIZED_INTEGRATIONS: NormalizedIntegrationsConfig = {
@@ -46,7 +48,7 @@ export const DEFAULT_NORMALIZED_INTEGRATIONS: NormalizedIntegrationsConfig = {
   rally: { delegation: false, allowedUsers: [] },
   slack: { delegation: false, channelProjects: {} },
   googleChat: { delegation: false, spaceProjects: {} },
-  outgoing: { showFirst: false },
+  outgoing: { showFirst: false, questionsInSharedPlaces: false },
 };
 
 /** A copy of `config` that shares no array or map with it (defaults and merges must not alias the default ones). */
@@ -219,11 +221,17 @@ function outgoingOf(
   current: NormalizedIntegrationsConfig['outgoing'],
 ): NormalizedIntegrationsConfig['outgoing'] {
   const outgoing = blockOf(raw, 'integrations.outgoing');
-  if (outgoing === null || outgoing.show_first === undefined) return current;
-  if (typeof outgoing.show_first !== 'boolean') {
-    throw new Error(`config.yaml: integrations.outgoing.show_first must be true or false (got: ${String(outgoing.show_first)})`);
-  }
-  return { showFirst: outgoing.show_first };
+  if (outgoing === null) return current;
+  const valueOf = (key: 'show_first' | 'questions_in_shared_places', before: boolean): boolean => {
+    const value: unknown = outgoing[key];
+    if (value === undefined) return before;
+    if (typeof value !== 'boolean') throw new Error(`config.yaml: integrations.outgoing.${key} must be true or false (got: ${String(value)})`);
+    return value;
+  };
+  return {
+    showFirst: valueOf('show_first', current.showFirst),
+    questionsInSharedPlaces: valueOf('questions_in_shared_places', current.questionsInSharedPlaces),
+  };
 }
 
 /** Fold one layer, each provider on its own; a block or value of the wrong shape throws at load, like `computer_use`. */

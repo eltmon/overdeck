@@ -274,7 +274,8 @@ export function createCodexConversationAccumulator(sessionFile: string, options:
         // PAN-3770: a completed-looking assistant message does NOT mean the
         // turn ended — Codex narrates mid-turn, so only a message with no tool
         // activity after it does. The tool branches below clear this.
-        trailingAgentMessageAt = isUser ? undefined : createdAt;
+        // PAN-8481: an aside is written in the middle of a turn.
+        trailingAgentMessageAt = isUser || rolloutMessage.aside ? undefined : createdAt;
         if (!isUser) healSignInRows();
         addMessage({
           id,
@@ -284,6 +285,7 @@ export function createCodexConversationAccumulator(sessionFile: string, options:
           completedAt: createdAt,
           streaming: false,
           sequence: rowSequence,
+          ...(rolloutMessage.aside ? { aside: true } : {}),
         });
         options.onRowCreated?.(legacyId, id);
       } else if (ptype === 'token_count') {
@@ -478,6 +480,8 @@ export interface CodexActivitySnapshot {
   /** `codex-user-@<offset>` / `codex-agent-@<offset>` — the same id the chat parser gives that record. */
   readonly lastMessageId: string | null;
   readonly lastMessageRole: 'user' | 'assistant' | null;
+  /** The last message is an aside, so it did not end the turn (PAN-8481). */
+  readonly lastMessageAside: boolean;
   readonly lastMessageCreatedAt?: string;
   readonly lastMessageSequence?: number;
   /** Same meaning as ParseResult.lastTurnCompletedAt for the full parser. */
@@ -527,6 +531,7 @@ function scanCodexActivityWindow(window: Buffer, from: number, size: number, mti
   let messageCount = 0;
   let lastMessageId: string | null = null;
   let lastMessageRole: 'user' | 'assistant' | null = null;
+  let lastMessageAside = false;
   let lastMessageCreatedAt: string | undefined;
   let lastMessageSequence: number | undefined;
   let lastTurnCompletedAt: string | undefined;
@@ -564,9 +569,10 @@ function scanCodexActivityWindow(window: Buffer, from: number, size: number, mti
         messageCount += 1;
         lastMessageId = `codex-${isUser ? 'user' : 'agent'}-@${offset}`;
         lastMessageRole = message.role;
+        lastMessageAside = message.aside === true;
         lastMessageCreatedAt = createdAt;
         lastMessageSequence = offset;
-        lastTurnCompletedAt = isUser ? undefined : createdAt;
+        lastTurnCompletedAt = isUser || message.aside ? undefined : createdAt;
       } else if (ptype === 'task_complete' || ptype === 'turn_aborted') {
         recognized += 1;
         lastTurnCompletedAt = createdAt;
@@ -617,7 +623,7 @@ function scanCodexActivityWindow(window: Buffer, from: number, size: number, mti
   return {
     recognized,
     snapshot: {
-      mtimeMs, size, messageCount, lastMessageId, lastMessageRole, lastMessageCreatedAt,
+      mtimeMs, size, messageCount, lastMessageId, lastMessageRole, lastMessageAside, lastMessageCreatedAt,
       lastMessageSequence, lastTurnCompletedAt, lastWorkCreatedAt, lastWorkSequence, currentTool,
     },
   };

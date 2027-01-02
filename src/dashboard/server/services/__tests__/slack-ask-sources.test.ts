@@ -9,9 +9,11 @@ import type { AgentSnapshot, ChannelPermissionRequestSnapshot } from '@overdeck/
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { parsePermissionPrompt } from '../../../../lib/agents/permission-prompt.js';
+import type { AgentQuestionRecord } from '../../../../lib/overdeck/agent-question-records.js';
 import type { PendingPermission } from '../../../../lib/overdeck/conversation-permission.js';
 import type { LegacyConversation } from '../../../../lib/overdeck/conversations.js';
 import { noteGivenAnswer, resetGivenAnswers } from '../../../../lib/given-answers.js';
+import { holdsTurn } from '../chat-ask-sources.js';
 import { createSlackAskSources, type AskAnswer, type PendingAsk, type SlackAskSourceDeps, type SlackAskSources } from '../slack-ask-sources.js';
 
 const fixture = (name: string, version = '2.1.280'): string =>
@@ -55,6 +57,9 @@ beforeEach(() => {
     waitFacts: vi.fn(async () => ({ agents, permissions })),
     agentHarness: vi.fn(async () => harness),
     agentQuestions: vi.fn(async () => []),
+    openAgentQuestions: vi.fn(async () => []),
+    agentQuestion: vi.fn(async () => null),
+    answerAgentQuestion: vi.fn(async () => ({ status: 200, body: { id: 'q-1', status: 'received' } })),
     agentTranscript: vi.fn(async () => transcript),
     agentPrompt: vi.fn(async () => null),
     agentLiveTranscript: vi.fn(async () => transcript),
@@ -398,5 +403,61 @@ describe('the answer that was given somewhere else (PAN-7905)', () => {
 
   it('is unknown without a note', async () => {
     expect(await given(AGENT, questions('alpha or beta?'))).toBeNull();
+  });
+});
+
+describe('a question that was asked without stopping (PAN-8481)', () => {
+  const row = (more: Partial<AgentQuestionRecord> = {}): AgentQuestionRecord => ({
+    id: 'q-1', askerKind: 'conversation', askerId: 'otter-1', issueId: null, title: 'Which color?', context: 'Both are ready.',
+    choices: [{ label: 'Blue', effect: '' }, { label: 'Green', effect: 'Takes a day longer' }], recommended: 0, careful: false, link: null,
+    allowFreeAnswer: true, createdAtMs: 1_000, source: 'codex', status: 'open', answer: null, answeredAtMs: null, endedAtMs: null, lastError: null, receipt: null, ...more,
+  });
+  const ASK: PendingAsk = {
+    kind: 'question', ref: 'agent-question:q-1',
+    questions: [{ question: 'Which color?', context: 'Both are ready.', header: '', multiSelect: false, options: [{ label: 'Blue', description: 'Recommended' }, { label: 'Green', description: 'Takes a day longer' }] }],
+  };
+
+  it('is an ask with its options, of an agent and of a conversation, and holds no turn', async () => {
+    deps.openAgentQuestions.mockResolvedValue([row()]);
+    expect(await one(AGENT)).toEqual(ASK);
+    expect(await one(CONVERSATION)).toEqual(ASK);
+    expect([holdsTurn(ASK.ref), holdsTurn('toolu_1'), holdsTurn('operator-decision:7')]).toEqual([false, true, true]);
+  });
+
+  it('is read of a conversation whose session has ended, and of no stopped agent', async () => {
+    deps.openAgentQuestions.mockResolvedValue([row()]);
+    alive = false;
+    expect(await sources.read(CONVERSATION, [])).toEqual([ASK]);
+    agents = [{ id: 'agent-pan-1', status: 'stopped' } as AgentSnapshot];
+    expect(await sources.read(AGENT, [])).toEqual([]);
+  });
+
+  it('needs no transcript', async () => {
+    deps.openAgentQuestions.mockResolvedValue([row()]);
+    transcript = null;
+    expect(await sources.read(AGENT, [ASK.ref])).toEqual([ASK]);
+    expect(await sources.read(CONVERSATION, [ASK.ref])).toEqual([ASK]);
+    await expect(sources.read(CONVERSATION, [ASK.ref, 'toolu_1'])).rejects.toThrow('transcript');
+  });
+
+  it.each([
+    ['taken', { status: 200, body: { status: 'sent' } }, 'delivered'],
+    ['answered before', { status: 409, body: { code: 'already-answered' } }, 'gone'],
+    ['unknown', { status: 404, body: { code: 'unknown-question' } }, 'gone'],
+    ['refused', { status: 409, body: { code: 'comment-not-confirmed' } }, 'failed'],
+    ['not delivered', { status: 502, body: { code: 'delivery-failed' } }, 'failed'],
+  ])('its answer goes to its own door, not as a message: %s', async (_label, door, kind) => {
+    deps.answerAgentQuestion.mockResolvedValue(door);
+    expect(await sources.answer(CONVERSATION, ASK, { answers: ['Green'] })).toEqual({ kind });
+    expect(deps.answerAgentQuestion).toHaveBeenCalledWith('q-1', 'Green');
+    expect(deps.messageConversation).not.toHaveBeenCalled();
+  });
+
+  it('knows the answer that was given in Overdeck since it was sent', async () => {
+    deps.agentQuestion.mockResolvedValue(row({ status: 'received', answer: 'Blue', answeredAtMs: 5_000 }));
+    expect(await sources.given(CONVERSATION, ASK, 5_000)).toEqual({ answers: ['Blue'] });
+    expect(await sources.given(CONVERSATION, ASK, 5_001)).toBeNull();
+    deps.agentQuestion.mockResolvedValue(row({ status: 'dismissed' }));
+    expect(await sources.given(CONVERSATION, ASK, 0)).toBeNull();
   });
 });

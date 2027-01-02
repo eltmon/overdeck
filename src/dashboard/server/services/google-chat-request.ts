@@ -30,8 +30,6 @@ export const GOOGLE_CHAT_TEXT = {
   /** Below the question on the project card. */
   chooseInSpace: 'Click one, or mention Overdeck with its name.',
   chooseInDirect: 'Click one, or answer with its name.',
-  asked: 'Overdeck asked the person who started this. Only they can see it.',
-  askedOwner: (owner: string) => `Overdeck asked ${owner}. Only they can see it.`,
   askNotAllowed: 'You are not on the Overdeck allowlist of this connection any more.',
   askEmpty: 'The text field is empty. Write your answer in it, then click Send my answer.',
   askAgain: 'The card shows another question now. Look at it and answer again.',
