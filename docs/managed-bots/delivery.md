@@ -86,7 +86,8 @@ This runs the product with your own sign-in of Claude Code and changes nothing i
 
 1. Run `npm run build`. Make a folder outside the repository, such as `~/.overdeck-trial`, with `home/` and `user/` in it. Write down the checksums of `~/.overdeck/config.yaml`,
    `~/.overdeck/projects.yaml` and `~/.claude/settings.json`, to compare them afterwards.
-2. In `home/config.yaml`, set `terminal.backend: tmux` and the small model for `models.default_conversation_model` and the three `workhorses`. In `home/projects.yaml`, add a made-up project. Plant facts
+2. In `home/config.yaml`, set `terminal.backend: tmux` and the small model for `models.default_conversation_model` and the three `workhorses`. Set `harnesses.auto_update: false` there too, and write `auto_start = false`
+   under `[startup]` in `home/cloister.toml`. Without these two, the trial can update the agent programs of this computer and start cleaners that work on all of it. In `home/projects.yaml`, add a made-up project. Plant facts
    in it that an answer has to name, and write them down before the first turn.
 3. Copy the access token of Claude Code into `user/.claude/.credentials.json`, mode 600, **without the refresh token**. With it, the trial could renew the sign-in and sign your own sessions out. The
    access token ends after some hours, so copy it again each minute. Never copy anything back.
