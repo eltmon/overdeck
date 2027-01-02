@@ -157,6 +157,24 @@ describe('document exits', () => {
     expect((await run(offOrigin(stale), [stale])).fulfill).toHaveBeenCalledWith({ status: 204, body: '' });
   });
 
+  it('keeps a page that stays after a click, also from its blob: page, and lets only a host pass out (PAN-8319)', async () => {
+    const stays = await mintDocumentGrant(join(dir, 'site', 'index.html'), { stays: true });
+    const tab = fakeTab('tab-1', { activatedAt: NOW - 100 });
+    const messages: string[] = [];
+    const stop = onDocumentNotice((_tab, message) => messages.push(message));
+    for (const frameUrl of [documentUrlOf(stays), `blob:https://${stays.id}.doc.overdeck.invalid/8db414bc-0000-4000-8000-000000000000`]) {
+      const kept = await run(offOrigin(tab, { frameUrl }), [tab]);
+      expect(kept.fulfill).toHaveBeenCalledWith({ status: 204, body: '' });
+      expect(kept.fallback).not.toHaveBeenCalled();
+    }
+    stop();
+    expect(messages).toEqual(Array(2).fill('The page tried to open http://127.0.0.1:9. This page cannot leave its folder.'));
+    grantDocumentExit(tab, NOW);
+    expect((await run(offOrigin(tab, { frameUrl: documentUrlOf(stays) }), [tab])).fallback).toHaveBeenCalled();
+    // The same click still lets a document without the mark leave.
+    expect((await run(offOrigin(tab), [tab])).fallback).toHaveBeenCalled();
+  });
+
   it('blocks an exit from a same-origin blob: page of a document (review finding)', async () => {
     const tab = fakeTab('tab-1');
     const blobPage = `blob:https://${grant.id}.doc.overdeck.invalid/8db414bc-0000-4000-8000-000000000000`;

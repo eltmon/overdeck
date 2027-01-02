@@ -154,7 +154,17 @@ order:
    agent gets the answer. A second question is read and answered through the agent
    route.
 6. Stop ends the agent and keeps the picture. Resume continues the same transcript.
-7. No tool opened a window. The route behind **Show the files** lists the folder
+7. The view goes back to simple, and a wish for a small game starts a second
+   conversation in `Overdeck\A small game with a spaceship` (PAN-8319). While the
+   game is being made there is no result. Then the result has the title of the page.
+   The browser of Overdeck shows the page. Here its download began at the second start
+   of the app, because Home showed everything by then. The trial with Codex below shows
+   the order of the first hour.
+   Enter, sent through `/ws/browser`, starts the game. A change gives a new version
+   in the same tab. The route behind **Open** answers 204, and a browser of
+   Windows starts with the page. `Jörg Test` has no desktop, so there the
+   request is only taken.
+8. No tool opened a window. The route behind **Show the files** lists the folder
    of the conversation, and its second route opens it. The user of the runner gets
    a window of Explorer at that folder, and the script closes it. `Jörg Test` has
    no desktop of its own and gets no window: there the request is only taken.
@@ -162,10 +172,10 @@ order:
    it. The registry has no key of Git for Windows, and `PATH` is as before. No
    page and no log says that something is missing, no log names a path below
    `/proc`, and the dashboard knows the free memory.
-8. The app ends. Herdr and the agent live on. The script closes every open
+9. The app ends. Herdr and the agent live on. The script closes every open
    dialog of the app and asks the window to close.
 
-In step 3 and step 8 the app has 10 s to end after the close request. A later end
+In step 3 and step 9 the app has 10 s to end after the close request. A later end
 fails the trial, and no close step kills the app.
 
 All steps passed for both users in
@@ -192,6 +202,14 @@ The folder of the conversation, its two files and **Show the files** passed in
 2027-01-01. Explorer showed a window for the user of the runner and none for
 `Jörg Test`.
 
+The wish from the first screen, its game and the change passed for both users in
+[run 53249260846](https://github.com/eltmon/overdeck/actions/runs/53249260846) of
+2027-01-02 (PAN-8319). For the user of the runner **Open** started Edge with the page.
+The route gives Explorer the `file:///` address, and Explorer gives Edge the plain path
+of the file. For `Jörg Test` the request was only taken. Earlier runs found two faults:
+the sync that the app runs by itself downloaded the browser in the first hour, and a
+browser that was still being unpacked was started and failed.
+
 Before attachments were repaired (#8238), the upload of the first message failed
 for both users with `500 {"error":"Invalid attachment path"}`, in
 [run 52868979587](https://github.com/eltmon/overdeck/actions/runs/52868979587) of
@@ -215,7 +233,8 @@ in `C:\ProgramData\OpenAI\Codex\config.toml`, which Codex reads too. The steps:
    Herdr by itself.
 2. One install request brings `codex.exe`, and `codex --version` answers. No Claude
    Code comes with it.
-3. A message without a project is kept, and the conversation asks for the sign-in. It
+3. Overdeck's own `pan sync` has run, and it left the browser of Overdeck out
+   (PAN-8319). A message without a project is kept, and the conversation asks for the sign-in. It
    starts in the new folder `Overdeck\first message` (PAN-8318).
 4. The sign-in route opens a pane that shows an address at `auth.openai.com`. The
    script closes the pane. Then the same login runs without a window, asks nothing,
@@ -235,12 +254,15 @@ in `C:\ProgramData\OpenAI\Codex\config.toml`, which Codex reads too. The steps:
    within 5 s.
 10. Stop leaves no `codex.exe`. Resume continues the same thread with all earlier
    answers, and a third message is answered once.
-11. No tool opened a window, CLIProxy is not on the disk, and the registry is as
+11. Until now the browser of Overdeck is missing, and nothing downloads it. A first
+    message from the first screen goes out and begins the download, and then the
+    browser comes (PAN-8319).
+12. No tool opened a window, CLIProxy is not on the disk, and the registry is as
     before.
-12. The program that hosts Codex is taken away for one start. The card says that a part
+13. The program that hosts Codex is taken away for one start. The card says that a part
     of Overdeck is missing, and after the repair **Try again** brings the answer. Each
     clean-up worked, and nothing asked for `ps`, which Windows does not have.
-13. Herdr and Codex live on after the app ends.
+14. Herdr and Codex live on after the app ends.
 
 [Run 53225430121](https://github.com/eltmon/overdeck/actions/runs/53225430121) of
 2027-01-02 passed all of this with `codex.exe` 0.180.0. Earlier runs found two faults:
@@ -260,6 +282,10 @@ model asks with this tool.
 [Run 53214271170](https://github.com/eltmon/overdeck/actions/runs/53214271170) of
 2027-01-01 passed the same steps with the conversation in
 `Overdeck\first message`.
+
+[Run 53249260846](https://github.com/eltmon/overdeck/actions/runs/53249260846) of
+2027-01-02 passed all steps with the order of the download: nothing before the first
+message from the first screen, and that message began it (PAN-8319).
 
 What is different from macOS and Linux:
 

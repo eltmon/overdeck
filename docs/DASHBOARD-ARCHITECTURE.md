@@ -571,6 +571,18 @@ The server decides it for all pages (`src/lib/overdeck/home-view.ts`, `GET` and 
   `POST …/files/open` (`routes/conversation-files.ts`) take only the name. The folder opens only for a local caller
   of a computer with a screen and a file manager, and never from `/m`. The page is
   `components/chat/ShowFilesDialog.tsx` with the list of `ThingFiles.tsx`.
+- **The conversation** (PAN-8319): while the view is simple, `/conv/<name>` of a local conversation that began there
+  and has a thing folder shows `components/home/simple/SimpleConversation.tsx` in place of the full page, and `App`
+  holds the frame back. `GET /api/conversations/:name/result` decides it: 404 means the full page
+  (`App/useSimpleConversation.ts`). `useSimpleTranscript.ts` reads back to the first row right after the
+  newest window, so no message is missing; until then the first turn there has no line that says it is ready. `conversationPhase.ts` derives the state from the row and the transcript: question,
+  failed, working, ready, answered. Nothing of it is stored. A turn counts as ended only after two answers of that route,
+  2 s apart, said `ended: true`, because Codex writes whole messages in the middle of a turn. What Claude Code writes for
+  a refused request carries `ChatMessage.apiError`, so it is never taken for an answer. The result is the `index.html`
+  at the top of the folder (`src/lib/overdeck/thing-result.ts`), and its kind (game, page, unknown) comes from the words
+  of the folder and the title. `POST …/result/tab` gives the tab of the viewer, which `BrowserStreamView` shows
+  (BROWSER-ARCHITECTURE.md, "Documents (P16)"), and `POST …/result/open` opens the file in the browser of a person who
+  sits at this computer. What the AI is told about such a folder is one section of `renderManagedLaunchContext`.
 - **The first paint:** the server writes `data-home-view="simple"` on `<html>` of `index.html`, so no frame
   flashes. Later changes come with the page status `homeView`. `useHomeView()` (`lib/homeView.ts`) reads the
   pushed answer, then the attribute, else `everything`.

@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { EngineInstallRecord } from '../engine-installer.js';
-import { ensureBrowserEngineStep, type EngineStepDeps } from '../engine-install-step.js';
+import { ENGINE_SYNC_WAITS, ensureBrowserEngineStep, type EngineStepDeps } from '../engine-install-step.js';
 import type { BrowserEngineResolution } from '../engine.js';
 import type { RootPlan } from '../setup-root-steps.js';
 import type { BrowserSetupResult } from '../setup.js';
@@ -54,6 +54,22 @@ function deps(options: {
 const texts = (fn: ReturnType<typeof vi.fn>) => fn.mock.calls.map((call) => String(call[0]));
 
 describe('ensureBrowserEngineStep (PAN-6336)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('downloads nothing in the sync of the first hour, but still in an install (PAN-8319)', async () => {
+    vi.stubEnv(ENGINE_SYNC_WAITS, '1');
+    const s = spinner();
+    const d = deps({ resolutions: [MISSING] });
+    await ensureBrowserEngineStep('sync', s, d.value);
+    expect(texts(s.info)).toEqual(['The browser engine comes after the first conversation.']);
+    expect(d.runSetup).not.toHaveBeenCalled();
+    expect(d.records).toEqual([]);
+
+    const second = deps({ resolutions: [MISSING, BUNDLED] });
+    await ensureBrowserEngineStep('install', spinner(), second.value);
+    expect(second.runSetup).toHaveBeenCalledOnce();
+  });
+
   it('skips setup for a ready external engine in both modes and for a ready engine off Linux', async () => {
     for (const [mode, resolution, platform] of [
       ['sync', EXTERNAL, 'linux'],

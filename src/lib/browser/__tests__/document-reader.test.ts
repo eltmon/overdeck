@@ -76,6 +76,6 @@ describe('helpers', () => {
 
   it('has the D-12 CSP', () => {
     expect(DOCUMENT_CONTENT_SECURITY_POLICY).toContain("connect-src 'self'");
-    expect(DOCUMENT_CONTENT_SECURITY_POLICY).toContain('sandbox allow-scripts allow-same-origin allow-modals');
+    expect(DOCUMENT_CONTENT_SECURITY_POLICY).toContain('sandbox allow-scripts allow-same-origin allow-modals allow-forms');
   });
 });

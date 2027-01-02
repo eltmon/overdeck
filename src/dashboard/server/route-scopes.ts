@@ -569,6 +569,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-8318: the files of a thing. Opening its folder is a person's act; both agent fences refuse it.
   { method: 'GET', path: '/api/conversations/:name/files', scope: 'read:conversations' },
   { method: 'POST', path: '/api/conversations/:name/files/open', scope: 'operate' },
+  // PAN-8319: the page of a simple thing. Its tab and the person's own browser are a person's act, as above.
+  { method: 'GET', path: '/api/conversations/:name/result', scope: 'read:conversations' },
+  { method: 'POST', path: '/api/conversations/:name/result/tab', scope: 'operate' },
+  { method: 'POST', path: '/api/conversations/:name/result/open', scope: 'operate' },
   { method: 'POST', path: '/api/plan-usage/refresh', scope: 'operate' },
   // PAN-6058: the tightest limit, for /m and the desktop tray (passive: records no interest).
   { method: 'GET', path: '/api/plan-usage/tightest', scope: 'read:state' },

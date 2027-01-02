@@ -48,6 +48,9 @@ export interface EngineStepDeps {
   readonly log: (line: string) => void;
 }
 
+/** Set to `1` by the dashboard's own `pan sync` in the first hour, when the first answer needs the connection (PAN-8319). */
+export const ENGINE_SYNC_WAITS = 'OVERDECK_BROWSER_SYNC_WAITS';
+
 const INSTALLING = 'Installing the browser engine (Chromium)...';
 
 function defaultRunSudo(command: string, args: readonly string[]): Promise<number> {
@@ -138,6 +141,11 @@ export async function ensureBrowserEngineStep(
     }
     if (!before.ok && before.reason !== 'engine_not_installed') {
       spinner.warn(`Browser engine: ${before.message}`);
+      return;
+    }
+
+    if (!before.ok && mode === 'sync' && process.env[ENGINE_SYNC_WAITS] === '1') {
+      spinner.info('The browser engine comes after the first conversation.');
       return;
     }
 

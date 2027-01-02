@@ -1,0 +1,224 @@
+{
+  "version": "1",
+  "issueId": "PAN-8319",
+  "created": "2027-01-02T02:04:57.814Z",
+  "updated": "2027-01-02T06:06:33.835Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2027-01-02T05:28Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2027-01-02T05:28:42.441Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2027-01-02T05:50Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2027-01-02T05:50:39.629Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2027-01-02T06:06Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2027-01-02T06:06:33.835Z"
+    }
+  ],
+  "items": {
+    "result-server": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8319",
+      "claimedAt": "2027-01-02T02:04:57.814Z",
+      "doneAt": "2027-01-02T02:13:47.395Z"
+    },
+    "result-server.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:13:47.395Z"
+    },
+    "result-server.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:13:47.395Z"
+    },
+    "result-server.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:13:47.395Z"
+    },
+    "result-server.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:13:47.395Z"
+    },
+    "result-server.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:13:47.395Z"
+    },
+    "ai-instruction": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8319",
+      "claimedAt": "2027-01-02T02:13:48.673Z",
+      "doneAt": "2027-01-02T02:14:59.154Z"
+    },
+    "ai-instruction.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:14:59.154Z"
+    },
+    "ai-instruction.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:14:59.154Z"
+    },
+    "viewer-download": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8319",
+      "claimedAt": "2027-01-02T02:14:59.642Z",
+      "doneAt": "2027-01-02T02:15:38.416Z"
+    },
+    "viewer-download.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:15:38.416Z"
+    },
+    "viewer-download.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:15:38.416Z"
+    },
+    "viewer-download.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:15:38.416Z"
+    },
+    "viewer-download.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:15:38.416Z"
+    },
+    "simple-page": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8319",
+      "claimedAt": "2027-01-02T02:15:39.033Z",
+      "doneAt": "2027-01-02T02:23:19.460Z"
+    },
+    "simple-page.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:23:19.460Z"
+    },
+    "simple-page.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:23:19.460Z"
+    },
+    "simple-page.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:23:19.460Z"
+    },
+    "simple-page.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:23:19.460Z"
+    },
+    "simple-page.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:23:19.460Z"
+    },
+    "questions-failures": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8319",
+      "claimedAt": "2027-01-02T02:23:19.903Z",
+      "doneAt": "2027-01-02T02:26:38.873Z"
+    },
+    "questions-failures.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:26:38.873Z"
+    },
+    "questions-failures.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:26:38.873Z"
+    },
+    "questions-failures.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:26:38.873Z"
+    },
+    "questions-failures.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T02:26:38.873Z"
+    },
+    "journeys": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8319",
+      "claimedAt": "2027-01-02T02:26:39.331Z",
+      "doneAt": "2027-01-02T03:02:42.431Z"
+    },
+    "journeys.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:02:42.431Z"
+    },
+    "journeys.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:02:42.431Z"
+    },
+    "journeys.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:02:42.431Z"
+    },
+    "journeys.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:02:42.431Z"
+    },
+    "windows-trial": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8319",
+      "claimedAt": "2027-01-02T03:02:42.899Z",
+      "doneAt": "2027-01-02T05:08:14.018Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8319",
+      "claimedAt": "2027-01-02T03:40:31.645Z",
+      "doneAt": "2027-01-02T03:40:32.464Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:40:32.464Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:40:32.464Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:40:32.464Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T03:40:32.464Z"
+    },
+    "windows-trial.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T05:08:14.018Z"
+    },
+    "windows-trial.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T05:08:14.018Z"
+    },
+    "windows-trial.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T05:08:14.018Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2027-01-02T05:28:42Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8319\n\n# Review — PAN-8319\n## Verdict: CHANGES REQUESTED — the simple conversation silently drops older messages after a reload, against \"No message is lost in either\"\n## Context\n- Run ID: agent-pan-8319-review-912fe485\n- Manifest: .pan/review/agent-pan-8319-review-912fe485/context.json\n- Branch / workspace: feature/pan-8319, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8319 (PR #8519)\n- HEAD reviewed: 912fe4857c8c2346f780130060025af94bf51c6d\n- Base / prior cycle SHA: 51c86ed78d29f21f7d68effa86b2ebc26a6a269d / none (first cycle)\n- CodeRabbit: no findings in the manifest. Semgrep: absent. Author replies: none.\n\n## Blocking Findings\n### [requirements/correctness] Older messages vanish from the simple conversation, and nothing loads them — `src/dashboard/frontend/src/components/home/simple/useSimpleTranscript.ts:31`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope. Issue #8319, \"What to do\": \"No message is lost in either.\" PRD expected behavior `nothing-lost (explicit)`, and D-15: \"Each message of the person as a bubble and the last answer of each turn\".\n- Trigger and changed-code connection: the person reloads or reopens `/conv/<name>` in the simple view when the transcript has more than 75 timeline rows.\n  1. Every cold read is windowed to the newest 75 rows (`CONVERSATION_WINDOW_MAX_ROWS`, `packages/contracts/src/conversation-window.ts:9`) by `selectInitialWindow`, on both paths: the stream (`claude-transcript-stream.ts:73,131`, `transcript-delta.ts:30`) and HTTP (`conversation-reads.ts:575`).\n  2. The full conversation pages older rows in with `useOlderHistory`. `useSimpleTranscript` does not use it. It reads `data.history.hasOlder` only for the first-message record and drops it.\n  3. `SimpleConversation` therefore renders the window as if it were the whole conversation. There is no control, no line and no scroll load.\n- Expected / observed / impact: every message of the person stays visible or can be reached. Observed, with the real `selectInitialWindow` and the real `simpleTurns`:\n\n  | Transcript | Turns shown | First thing shown |\n  |---|---|---|\n  | 10 turns, 2 steps each | 10 of 10 | the person's wish (correct) |\n  | 15 turns, 2 steps each | 13 | `said: null`, \"answer 2\" |\n  | 20 turns, 2 steps each | 13 | `said: null`, \"answer 7\" |\n  | 30 turns, 1 step each | 19 | `said: null`, \"answer 11\" |\n  | 1 turn, 40 steps | 1 | `said: null`; the person's sentence is gone |\n\n  This view is made for repeated small changes, so about 14 changes is ordinary use. The same cause has two more effects:\n  - **Wrong line.** `SimpleConversation.tsx` picks the ready line by `index === 0`. After the cut, the oldest visible change can read \"Your game is ready.\" in place of \"Done.\".\n  - **\"Try again\" can do nothing.** When one long turn fills the window, `textToSendAgain` returns null (last row of the table). `SimpleFailure` then calls only `wake()`, which returns at once for a live session and, for an ended one, resumes without sending. The page says \"Your message is saved\", but the button does not send it (FR-7, D-16).\n- Evidence: probe run on this HEAD (command under Verification), plus the static trace above. Limit: it uses synthetic transcripts and the pure functions, not a browser. Messages that arrive while the page stays open are kept; the loss begins with a cold read. No test covers `hasOlder: true` in the simple view.\n- Fix: page the older rows in, as the full conversation does. Use `useOlderHistory` with the page path of the conversation, either until `hasOlder` is false or through a plain \"Show earlier messages\" control or scroll load. While `hasOlder` is true, do not treat index 0 as the first turn, and make sure the last message of the person is loaded before \"Try again\" decides that there is none. Add tests with `window.hasOlder: true` for the messages, the ready line and \"Try again\".\n\n## Non-blocking Findings\n- **~ [correctness] The marker check also covers the person's own Chromium — `src/lib/browser/engine.ts:871`.** `accessEngine` is used for `browser.executable` too (`resolveEngine`, external branch). Its regex matches any path with a folder `chromium-<digits>`. An executable at `…/chromium-131/chrome` without Playwright's marker is now refused (probe: `refused ENOENT`) and reported as `executable_not_found`, although it worked before. Check the marker only for the bundled path. Non-blocking, because few paths have this shape.\n- **~ [correctness] The redirect for `startWait` is wider than what Home shows — `src/dashboard/frontend/src/App/useSimpleConversation.ts:29`.** In the simple view, any local conversation that waits for its start goes to `/`. `newestWaitingName` in `waiting-start.ts` lists only conversations that began in the simple view, and only the newest. A waiting conversation from the full view, opened by address, lands on a Home that does not show it. This follows the text of D-20, whose premise does not hold there (specification gap). FR-1 says such a conversation looks as today.\n- **? [requirements] A page that opens Overdeck's own address loses its picture.** AC 3 says that the tab keeps the page. For Overdeck's address the engine's block list acts first, and the tab shows a failed load until the next version or a reload. The request is refused and nothing leaks. The author disclosed it, and docs and a test state it.\n- **? [UX] Two states without a line.** A conversation opened when it is already finished shows no status for the 2 s or more of the double check. This is intended and commented.\n- **? [process] The Windows run is older than HEAD.** Run 53249260846 is green on d98ddc1385b. Since then, the browser library, the result route, the tab service and the simple page differ only in `ThingResult.tsx`, which that trial does not exercise.\n- **Deviation accepted:** `SimpleQuestion.tsx` has its own permission form in place of `PermissionAnswer` (D-17), which answers only channel-bridge requests. The request stands in full above the buttons.\n- **Stub UI findings of the manifest: false positives.** Each of the nine `useState(false)` has a writer that a person or the transcript reaches (open files, sending, sent, failed, trying, refused, saw work, result shown, asks change).\n\n## Coverage\nFour dimensions:\n- **Correctness:** traced the message path, the phases, the tab queue, the result route, \"Try again\", the download order and the single read with `providerError`. One blocker.\n- **Security:** no finding. The routes take no path, and answers carry none. Links out of the folder are refused by real path. Writes use `rejectUnsafeDashboardMutationRequest`, and both agent fences refuse them. `stays` is set in the only function that mints, by origin, so `blob:` pages keep it. `form-action 'self'` bounds `allow-forms`. The tab is incognito.\n- **Performance:** no finding. At most 500 files and 64 KiB are read for a result. Polls are 3 s (row), 2 s (until ended) and 5 s (while the viewer is downloaded). Hidden tabs count against `browser.max_tabs` (32), appear under \"Open tabs…\", and the limit has its own state.\n- **Requirements/UX:** see the blocker and the table below.\n\nChanged files (137, all covered):\n\n| Files | Result |\n|---|---|\n| `packages/contracts/src/*` (5) | reviewed |\n| `src/dashboard/server/**` (source and tests) | reviewed; tests run |\n| `src/lib/browser/**` | reviewed; `engine.ts` advisory; tests run |\n| `src/lib/context-layers/**`, `src/lib/overdeck/**` | reviewed; tests run |\n| `src/dashboard/frontend/src/**` | reviewed; blocker in `useSimpleTranscript.ts`; new tests run |\n| `src/dashboard/frontend/tests/pan-8319-result.spec.ts` and fixtures | read, not run |\n| `pan-8316`, `pan-8317`, `pan-8318-*`, `pan-8447`, `pan-8467`, `pan-8319-pictures` specs | changed regions skimmed, not run |\n| `scripts/windows/*`, `.github/workflows/windows-conversation.yml` | diff read; CI run result checked |\n| `tests/unit/**` (2) | `stand-in-api.test.ts` run; matrix rows match the routes |\n| `*.mdx`, `docs/*.md`, `changelog.d/pan-8319.md` | reviewed against the code |\n| `docs/design/pan-8158/step-5/*` (README and 27 pictures) | README read in part; `1440-05` and `390-05` looked at; other pictures not opened |\n| `.pan/drafts`, `.pan/specs`, `.pan/continues` | PRD read; the others are planning data, not applicable |\n\nAcceptance criteria (order of the manifest):\n\n| AC | Result | Evidence |\n|---|---|---|\n| 1, 2 result route | met | `conversation-result.test.ts`, `thing-result.test.ts` |\n| 3 stays | met except for Overdeck's own address | `document-route.test.ts`; advisory above |\n| 4 one tab | met | `thing-result-tab.test.ts` |\n| 5 open refused | met | `conversation-result.test.ts`, `origin-validation.test.ts` |\n| 6, 7 AI section | met | `simple-thing.test.ts` |\n| 8–11 download | met | `viewer-download.test.ts`, `kept-start-driver.test.ts`, Windows Codex run |\n| 12–14, 16 page states | met within the loaded window | `SimpleConversation.test.tsx` |\n| 15 Show everything | met for the full page | `useSimpleConversation.test.tsx`, journey spec (read) |\n| 17, 18 questions | met | `SimpleQuestion.test.tsx` |\n| 19 failure | met | `SimpleFailure.test.tsx`, `conversationPhase.test.ts` |\n| 20 Try again | **unmet** when the person's message is outside the window | blocker |\n| 21–23 Linux journeys | unverified here | spec read; e2e shards pending on CI |\n| 24, 31 pictures | partly checked | files present; two looked at |\n| 25–27 Windows | met, on an earlier commit | run 53249260846, all jobs green |\n| 28–30 docs | met | docs diff |\n| Issue: \"No message is lost in either\" | **unmet** in the simple view | blocker |\n\n## Verification\n- `npx vitest run` on named files, in three runs: 9 files / 151 tests, 9 files / 119 tests, and 5 frontend files / 53 tests. All passed.\n- `npx tsx /home/eltmon/.overdeck/tmp/claude-1000/s/854553436433/scratchpad/window-probe.ts`: the table in the blocker.\n- `npx tsx /home/eltmon/.overdeck/tmp/claude-1000/s/854553436433/scratchpad/access-probe.mts`: `refused ENOENT`.\n- ESLint on `components/home/simple` and `conversation-result.ts`: no output.\n- CI of PR #8519 at this HEAD: no failed check when looked at. `overdeck/test`, `dist` and `integrations` passed. Unit, frontend, e2e and lint jobs were pending, so they are unverified.\n- `lint:effect-diagnostics`: not run; CI `lint-group (effect)` was pending, so unverified.\n- Playwright journeys and `engine-connections.slow.test.ts`: not run here.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8319/.pan/review/agent-pan-8319-review-912fe485/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8319 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2027-01-02T05:50:39Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8319\n\nPull request: https://github.com/eltmon/overdeck/pull/8519 (head `717b4eff`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164921645022/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/53255017953/job/164921645022  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/foreign-peer-fence.test.ts\u001b[2m > \u001b[22mforeignPeerDecision\u001b[2m > \u001b[22mac4: knows every route that is not a read\u001b[2m (initial run, 1st retry)\u001b[22m\n\u001b[31m\u001b[1mAssertionError\u001b[22m: list these rows here as open, held or refused: expected [ …(2) ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"POST /api/conversations/:name/result/tab\",\u001b[39m\n\u001b[31m+   \"POST /api/conversations/:name/result/open\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/__tests__/foreign-peer-fence.test.ts:\u001b[2m183:103\u001b[22m\u001b[39m\n    \u001b[90m181|\u001b[39m   \u001b[34mit\u001b[39m(\u001b[32m'ac4: knows every route that is not a read'\u001b[39m\u001b[33m,\u001b[39m () \u001b[33m=>\u001b[39m {\n    \u001b[90m182|\u001b[39m     const rows = ROUTE_SCOPES.filter(({ method, scope }) => method !==…\n    \u001b[90m183|\u001b[39m     expect(rows.filter((row) => !expected.has(row)), 'list these rows …\n    \u001b[90m   |\u001b[39m                                                                                                       \u001b[31m^\u001b[39m\n    \u001b[90m184|\u001b[39m     expect([...expected.keys()].filter((row) => !rows.includes(row)), …\n    \u001b[90m185|\u001b[39m   })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1348 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (1350)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2027-01-02T06:06:33Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8319\n\nPull request: https://github.com/eltmon/overdeck/pull/8519 (head `c1de95d4`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164926181011/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/53256485854/job/164926181011  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/cloister/quality-gate-admission.test.ts\u001b[2m > \u001b[22mquality gate admission\u001b[2m > \u001b[22ma failed settings read (PAN-7471)\u001b[2m > \u001b[22muses the repaired file on a later poll as follower whose board only says wait\u001b[2m (initial run, 1st retry)\u001b[22m\n\u001b[31m\u001b[1mTestTimeoutError\u001b[22m: Test timed out in 30000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/lib/cloister/quality-gate-admission.test.ts:\u001b[2m545:62\u001b[22m\u001b[39m\n    \u001b[90m543|\u001b[39m     })\n    \u001b[90m544|\u001b[39m\n    \u001b[90m545|\u001b[39m     it.each(['judge', 'follower whose board only says wait'])('uses th…\n    \u001b[90m   |\u001b[39m                                                              \u001b[31m^\u001b[39m\n    \u001b[90m546|\u001b[39m       const rootDir = home()\n    \u001b[90m547|\u001b[39m       writeConfig('resources: {\\n')\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1349 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (1351)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

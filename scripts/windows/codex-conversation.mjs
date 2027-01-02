@@ -11,6 +11,9 @@
  * Overdeck writes the `config.toml` of a conversation new at each launch. So the workflow names the
  * address of the stand-in in the system's own file, `C:\ProgramData\OpenAI\Codex\config.toml`.
  *
+ * PAN-8319: the app starts once here, and its messages come from outside the first screen. So at the end this trial also
+ * shows that the browser of Overdeck is missing until a first message from that screen has gone out, and comes then.
+ *
  * It does not prove that a real model asks with this tool, or that OpenAI accepts a sign-in.
  */
 import { spawnSync } from 'node:child_process';
@@ -20,7 +23,7 @@ import { dirname, join } from 'node:path';
 
 import {
   app, appLog, closeApp, conversation, DIALOG, followConversation, herdr, home, messages, name, nothingMissing, noToolWindow,
-  ORIGIN, pidsOf, readHerdrPaneText, reply, request, row, say, signInWithoutWindow, startApp, step, toolsArrive, trial,
+  ORIGIN, pidsOf, readHerdrPaneText, reply, request, row, say, signInWithoutWindow, startApp, step, toolsArrive, toolsNamed, trial,
   until, waitsFor, watchWindows, windowsAsBefore, windowsOfApp, withoutPrograms,
 } from './trial-kit.mjs';
 
@@ -48,6 +51,15 @@ const api = await startStandInOpenAi(PORT);
 const answered = (words) => api.requests.filter(({ item }) => item.content?.[0].text === `mock-reply:${words}`).length;
 const answeredOnce = (words) => {
   if (answered(words) !== 1) throw new Error(`"${words}" was answered ${answered(words)} times`);
+};
+/** PAN-8319: whether the browser of Overdeck is there, and what its download does. */
+const viewer = async () => {
+  const { engine, install } = JSON.parse(await request('GET', '/api/browser/status'));
+  return { missing: !engine.ok && engine.reason === 'engine_not_installed', ready: engine.ok, download: install?._tag };
+};
+const noDownloadYet = async () => {
+  const now = await viewer();
+  if (!now.missing || now.download !== 'Idle') throw new Error(JSON.stringify(now));
 };
 /** What waits for the user in this conversation, such as an approval. */
 const waiting = async () => {
@@ -115,7 +127,8 @@ await trial(async () => {
   });
   await step('every visible window is recorded', watchWindows);
   await step('the app starts, and its dashboard is healthy', startApp);
-  await step('the app gets Node.js, Git and Herdr by itself, and names them with their size', toolsArrive);
+  await step('the page names Node.js, Git and Herdr with their size', toolsNamed);
+  await step('the app gets Node.js, Git and Herdr by itself', toolsArrive);
 
   await step('one request installs Codex, and no Claude Code comes', async () => {
     await request('POST', '/api/prereqs/installs/codex');
@@ -131,6 +144,11 @@ await trial(async () => {
     const { claude } = await installs();
     if (claude.job.state !== 'idle' || existsSync(join(homedir(), '.local', 'node_modules', '@anthropic-ai'))) throw new Error(`Claude Code came too: ${JSON.stringify(claude)}`);
     return `${stdout.trim()}, ${found[0]}`;
+  });
+
+  await step('the sync of the app has run, and left the browser of Overdeck out', async () => {
+    await until('the sync', 3 * 60_000, async () => JSON.parse(await request('GET', '/api/sync-status')).autoSync.lastRunAt);
+    return noDownloadYet();
   });
 
   await step('a message without a project is kept, and asks for the sign-in', async () => {
@@ -251,6 +269,27 @@ await trial(async () => {
       if (!all.every((where) => where.includes(`mock-reply:${words}`))) throw new Error(`the answer "${words}" is gone`);
     }
     return thread;
+  });
+
+  const firstConversation = name;
+  await step('until now the browser of Overdeck is missing, and nothing downloads it', noDownloadYet);
+  await step('a first message from the first screen goes out, and begins the download', async () => {
+    await request('PUT', '/api/home-view', { view: 'simple' });
+    followConversation(JSON.parse(await request('POST', '/api/conversations', { message: 'a wish', harness: 'codex', model: MODEL, homeView: 'simple' })));
+    await reply('a wish', 150_000);
+    const now = await viewer();
+    if (!now.ready && now.download !== 'Running') throw new Error(JSON.stringify(now));
+    return JSON.stringify(now);
+  });
+  await step('the browser of Overdeck comes', () => until('the browser', 8 * 60_000, async () => {
+    const now = await viewer();
+    if (now.download === 'Failed') throw new Error(await request('GET', '/api/browser/status'));
+    return now.ready;
+  }));
+  await step('the first conversation is the one to go on with', async () => {
+    await request('POST', conversation('stop'));
+    followConversation({ name: firstConversation });
+    await request('PUT', '/api/home-view', { view: 'everything' });
   });
 
   await step('no tool opened a window', async () => noToolWindow());

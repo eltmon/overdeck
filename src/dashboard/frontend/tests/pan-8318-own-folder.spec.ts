@@ -14,6 +14,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { badTexts } from './fixtures/bad-texts.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { endConversations, makeStandInAccounts, type StandInAccounts } from './fixtures/stand-in-accounts.js';
+import { firstAnswer } from './fixtures/stand-in-things.js';
 import { givePicture } from './fixtures/give-picture.js';
 
 const WISH = 'A small game with a spaceship';
@@ -56,7 +57,7 @@ async function wish(page: Page, text: string): Promise<string> {
   await page.keyboard.type(text);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/conv\/[^/?#]+/, { timeout: 120_000 });
-  await expect(page.locator('[data-conversation-panel]').first().getByText('On it.').first()).toBeVisible({ timeout: 60_000 });
+  await expect(firstAnswer(page)).toBeVisible({ timeout: 60_000 });
   // The address names the conversation by its number, or for a moment by its name.
   return /\/conv\/([^/?#]+)/.exec(page.url())![1]!;
 }
@@ -94,6 +95,8 @@ test('two messages make two folders, and "Show the files" shows and opens the ri
   expect(accounts.messages('claude')).toHaveLength(2);
   const folder = inHome('Overdeck', SECOND);
 
+  // The menu is in the full conversation (PAN-8319).
+  await second.getByRole('button', { name: 'Show everything' }).click();
   await showTheFiles(second);
   await expect.poll(accounts.opened).toEqual([folder]);
 

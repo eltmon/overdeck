@@ -14,18 +14,27 @@
  * only by its SHA-256: a test searches these folders for a code that somebody kept.
  *
  * The file manager is a stand-in too (PAN-8318): it writes down what it was asked to open and opens nothing.
+ *
+ * In the folder of a thing each of them makes what the message asks for (PAN-8319, `stand-in-things.ts`). Claude Code
+ * also waits while the test holds it, asks a question when the message has the word "ask", and fails once on "fail".
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { delimiter, dirname, join } from 'node:path';
+import { homedir } from 'node:os';
+import { delimiter, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { EFFORT_LEVELS } from '../../../../../packages/contracts/src/effort.js';
 import { MANAGED_TOOLS } from '../../../../lib/managed-tools/pins.js';
 import type { IsolatedDashboard } from './isolated-dashboard.js';
+import { makeThingSource } from './stand-in-things.js';
 import { claudeProjectsRoot } from '../../../../lib/runtimes/storage/claude-code.js';
 
 export type StandIn = 'claude' | 'codex' | 'agy';
 export const STAND_INS: readonly StandIn[] = ['claude', 'codex', 'agy'];
+
+/** The built program for the hooks of Claude Code. */
+const HOOK = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../dist/hooks/overdeck-hook.cjs');
 
 /** `overdeckHome`: the OVERDECK_HOME of the dashboard, before it starts. */
 export function prepareHomeForCodex(overdeckHome: string): void {
@@ -167,7 +176,7 @@ const inputLine = (send) => {
   setTimeout(() => process.exit(0), 10 * 60_000);
 };`;
 
-const claude = (home: string): string => `
+const claude = (home: string, hold: string): string => `
 if (args[0] === '--version' || args[0] === '-v') { console.log('2.1.358 (Claude Code)'); process.exit(0); }
 if (args[0] === 'auth' && args[1] === 'login') { signIn(); return; }
 if (args[0] === 'auth') {
@@ -175,19 +184,53 @@ if (args[0] === 'auth') {
   console.log(JSON.stringify({ loggedIn }));
   process.exit(loggedIn ? 0 : 1);
 }
+// Overdeck asks for a better title this way. None comes.
+if (args.includes('-p') || args.includes('--print')) process.exit(1);
 log('starts', args.join(' '));
 const id = args[args.indexOf('--session-id') + 1];
 const file = path.join(${JSON.stringify(claudeProjectsRoot(home))}, process.cwd().replace(/[^a-zA-Z0-9]/g, '-'), id + '.jsonl');
 fs.mkdirSync(path.dirname(file), { recursive: true });
 let count = 0;
-const write = (type, message) => fs.appendFileSync(file, JSON.stringify({
-  type, message, sessionId: id, cwd: process.cwd(), uuid: type + ++count, timestamp: new Date().toISOString(),
+const write = (type, message, more) => fs.appendFileSync(file, JSON.stringify({
+  ...more, type, message, sessionId: id, cwd: process.cwd(), uuid: type + ++count, timestamp: new Date().toISOString(),
 }) + '\\n');
 const PROMPT = '\\u276f';
+const say = (stop_reason, content, more) => write('assistant', { role: 'assistant', id: 'm' + count, model: 'claude-opus-5-6', stop_reason, content }, more);
+/** Like the real one, it tells Overdeck that a turn has ended. Nothing of the shell of the test run goes along. */
+const turnEnds = () => {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CLAUDE|OVERDECK_(SESSION_TYPE|ISSUE_ID|AGENT_STARTED_BY)$)/.test(name)));
+  require('node:child_process').spawn(process.execPath, [${JSON.stringify(HOOK)}, 'Stop'], { env, stdio: ['pipe', 'ignore', 'ignore'] })
+    .stdin.end(JSON.stringify({ hook_event_name: 'Stop', session_id: id, transcript_path: file, cwd: process.cwd() }));
+};
+// No answer of a model comes sooner. Overdeck notes that a turn has begun once the message is confirmed, so a turn that
+// ends before that would count as one that still runs.
+const TURN_MS = 1500;
+let failed = false;
 inputLine((text) => {
+  const began = Date.now();
   log('messages', text);
   write('user', { role: 'user', content: text });
-  write('assistant', { role: 'assistant', id: 'm' + count, model: 'claude-opus-5-6', stop_reason: 'end_turn', content: [{ type: 'text', text: 'On it.' }] });
+  if (/\\bask\\b/i.test(text)) {
+    const options = [{ label: 'Blue', description: 'Like the day' }, { label: 'Black', description: 'Like the night' }];
+    return say('tool_use', [{ type: 'tool_use', id: 'ask' + count, name: 'AskUserQuestion', input: { questions: [{ question: 'Which color has the sky?', header: 'Sky', multiSelect: false, options }] } }]);
+  }
+  if (/\\bfail/i.test(text) && !failed) {
+    failed = true;
+    return setTimeout(() => {
+      say('stop_sequence', [{ type: 'text', text: 'API Error: 500 the stand-in says no' }], { isApiErrorMessage: true });
+      turnEnds();
+    }, TURN_MS);
+  }
+  const call = 'call' + count;
+  say('tool_use', [{ type: 'text', text: 'On it.' }, { type: 'tool_use', id: call, name: 'Write', input: { file_path: path.join(process.cwd(), 'index.html'), content: '' } }]);
+  const end = () => {
+    if (Date.now() - began < TURN_MS || fs.existsSync(${JSON.stringify(hold)})) return setTimeout(end, 100);
+    const answer = makeThing(text, process.cwd());
+    write('user', { role: 'user', content: [{ type: 'tool_result', tool_use_id: call, content: 'Done' }] });
+    say('end_turn', [{ type: 'text', text: answer }]);
+    turnEnds();
+  };
+  end();
 });`;
 
 const codex = (): string => `
@@ -210,8 +253,9 @@ inputLine((text) => {
   }
   write('event_msg', { type: 'task_started', turn_id: 't' + Date.now() });
   write('event_msg', { type: 'user_message', message: text });
-  write('event_msg', { type: 'agent_message', message: 'On it.' });
-  write('event_msg', { type: 'task_complete', last_agent_message: 'On it.' });
+  const answer = makeThing(text, process.cwd());
+  write('event_msg', { type: 'agent_message', message: answer });
+  write('event_msg', { type: 'task_complete', last_agent_message: answer });
 });`;
 
 const agy = (): string => `
@@ -224,17 +268,19 @@ const models = ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen'];
 const chosen = { model: models[0], thought_level: 'high' };
 const option = (id, category, values) => ({ id, name: id, category, type: 'select', currentValue: chosen[id], options: values.map((value) => ({ value, name: value })) });
 const configOptions = () => [option('model', 'model', models), option('thought_level', 'thought_level', ${JSON.stringify(EFFORT_LEVELS)})];
+let folder = '';
 const say = (message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\\n');
 const answers = {
   initialize: () => ({ protocolVersion: 1, agentCapabilities: { loadSession: true }, agentInfo: { name: 'agy', version: '1.4.0' }, authMethods: [{ id: 'oauth-personal', name: 'Google' }] }),
   authenticate: () => ({}),
-  'session/new': () => ({ sessionId: 'stand-in', configOptions: configOptions() }),
-  'session/load': () => ({ configOptions: configOptions() }),
+  'session/new': ({ cwd }) => { folder = cwd; return { sessionId: 'stand-in', configOptions: configOptions() }; },
+  'session/load': ({ cwd }) => { folder = cwd; return { configOptions: configOptions() }; },
   'session/set_config_option': ({ configId, value }) => { chosen[configId] = value; return { configOptions: configOptions() }; },
   'session/prompt': ({ sessionId, prompt }) => {
     // Overdeck puts its rules before the first message, in a block of their own.
-    log('messages', prompt.map((part) => part.text ?? '').join('').replace(/^<overdeck-context>[^]*<\\/overdeck-context>/, '').trim());
-    say({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'On it.' } } } });
+    const message = prompt.map((part) => part.text ?? '').join('').replace(/^<overdeck-context>[^]*<\\/overdeck-context>/, '').trim();
+    log('messages', message);
+    say({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: makeThing(message, folder) } } } });
     return { stopReason: 'end_turn' };
   },
 };
@@ -245,11 +291,11 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   say(answer ? { id, result: answer(params) } : { id, error: { code: -32601, message: 'Method not found' } });
 }).on('close', () => process.exit(0));`;
 
-const BODIES: Record<StandIn, (home: string) => string> = { claude, codex, agy };
+const BODIES: Record<StandIn, (home: string, hold: string) => string> = { claude, codex, agy };
 
 export interface StandInAccounts {
   /** What a dashboard with these programs needs in its environment. */
-  env: Record<'HOME' | 'PATH' | 'DISPLAY' | 'WAYLAND_DISPLAY' | 'NODE_OPTIONS', string>;
+  env: Record<'HOME' | 'PATH' | 'DISPLAY' | 'WAYLAND_DISPLAY' | 'NODE_OPTIONS' | 'PLAYWRIGHT_BROWSERS_PATH', string>;
   /** Lets the `npm install` that runs, or the next one, end: with the program of `leaveOut` in place, or with an error. */
   endInstall: (how: 'works' | 'fails') => void;
   signIn: (program: StandIn) => void;
@@ -265,6 +311,10 @@ export interface StandInAccounts {
   runningSignIns: () => string[];
   /** Whether the providers can be reached, as the dashboard sees it. */
   setOffline: (offline: boolean) => void;
+  /** While it is held, Claude Code is in the middle of making something. */
+  hold: (held: boolean) => void;
+  /** The page that the programs write from now on, in place of their own. */
+  makes: (html: string) => void;
   /** The messages that reached a program, in order. */
   messages: (program: StandIn) => string[];
   /** How often a program was started to work, and not only asked something. */
@@ -298,6 +348,8 @@ export function makeStandInAccounts(root: string, leaveOut?: 'claude' | 'codex',
   })[program];
   const markerText = (program: StandIn) => ({ claude: CLAUDE_SIGN_IN, codex: codexSignIn(), agy: '' })[program];
 
+  const hold = join(root, 'hold');
+  const givenPage = join(root, 'given-page.html');
   const signInWord = (program: StandIn) => join(folder(program), 'word');
 
   const source = (program: StandIn): string => `#!${process.execPath}
@@ -309,7 +361,8 @@ const signedInNow = () => { fs.writeFileSync(MARKER, ${JSON.stringify(markerText
 const log = (name, text) => fs.appendFileSync(path.join(${JSON.stringify(folder(program))}, name + '.log'), JSON.stringify(text) + '\\n');
 ${signInSource(program, signInWord(program))}
 ${INPUT_LINE}
-${BODIES[program](home)}
+${makeThingSource(givenPage)}
+${BODIES[program](home, hold)}
 })();
 `;
   const lines = (program: StandIn, name: string): string[] => {
@@ -355,6 +408,8 @@ ${leaveOut ? `mv '${join(folder(leaveOut), leaveOut)}' '${join(bin, leaveOut)}'`
       DISPLAY: screen ? ':8317' : '',
       WAYLAND_DISPLAY: '',
       NODE_OPTIONS: `--require="${network}"`,
+      // The viewer of this computer. In the empty home folder the first start would download another one (PAN-8319).
+      PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? join(homedir(), process.platform === 'darwin' ? 'Library/Caches/ms-playwright' : '.cache/ms-playwright'),
     },
     endInstall: (how) => writeFileSync(word, how),
     signIn: (program) => writeFileSync(marker(program), markerText(program)),
@@ -367,6 +422,8 @@ ${leaveOut ? `mv '${join(folder(leaveOut), leaveOut)}' '${join(bin, leaveOut)}'`
       .filter((line) => line.includes(root) && signInEnds.some((end) => line.replace(/ --(device-auth|no-browser)$/, '').endsWith(end)))
       .map((line) => line.trim().split(' ')[0]!),
     setOffline: (offline) => (offline ? writeFileSync(offlineFile, '') : rmSync(offlineFile, { force: true })),
+    hold: (held) => (held ? writeFileSync(hold, '') : rmSync(hold, { force: true })),
+    makes: (html) => writeFileSync(givenPage, html),
     messages: (program) => lines(program, 'messages'),
     starts: (program) => lines(program, 'starts').length,
     opened: () => {
