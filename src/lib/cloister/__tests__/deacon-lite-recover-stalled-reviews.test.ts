@@ -28,10 +28,15 @@ const mocks = vi.hoisted(() => ({
   readVerificationWorkerState: vi.fn(),
   isVerificationWorkerActive: vi.fn(),
   earlyHead: vi.fn(),
+  askIssueState: vi.fn<(issueId: string) => Promise<'open' | 'closed' | 'unknown'>>(),
 }));
 
 vi.mock('../../terminal-backends/inventory.js', () => ({ liveAgentInventory: mocks.liveAgentInventory }));
 vi.mock('../../workspaces/resolver.js', () => ({ listWorkspaces: mocks.listWorkspaces }));
+vi.mock('../issue-closed.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../issue-closed.js')>()),
+  askIssueState: mocks.askIssueState,
+}));
 vi.mock('../review-convoy.js', () => ({ recoverMissingConvoyReviewers: mocks.recoverMissingConvoyReviewers }));
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: mocks.notifyPipeline }));
 vi.mock('../review-request-route.js', () => ({ requestReviewThroughRoute: mocks.requestReviewThroughRoute }));
@@ -101,6 +106,7 @@ beforeEach(() => {
   mocks.requestReviewThroughRoute.mockResolvedValue({ requested: true });
   mocks.readVerificationWorkerState.mockReturnValue(null);
   mocks.isVerificationWorkerActive.mockReturnValue(true);
+  mocks.askIssueState.mockResolvedValue('open');
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });

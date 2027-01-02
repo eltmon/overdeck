@@ -5775,6 +5775,18 @@ While the Deacon is frozen (`deacon.globally_paused`), `runDeaconLite()`
 returns before any of the routines run — none of them fires at all
 until it thaws (PAN-4210).
 
+**Closed tickets (PAN-8523).** `recoverUndispatchedReviews` requests no review
+for a closed ticket. It asks `automaticStart` (`automatic-start.ts`) after every
+local gate, so only a review that is about to start costs the question. The
+answer has a fixed order. A **closed** ticket is not started, and a start in
+low-data mode does not list it for the operator. A **held** start (low-data
+mode) is listed, also when the tracker is silent. **Unknown**, which means only
+that the tracker gave no answer, starts nothing and is asked again at the next
+pass. Neither a closed nor an unknown answer starts the cooldown or counts as an
+attempt, so a reopened ticket is served at the next pass. Any other failure of
+the read, such as a Linear project with no key, counts as open, so that the
+review is not lost for good.
+
 `recoverStalledReviews` reads the journal and the issue pause gate
 (`getIssuePause`, see "Manual pause" above), with no GitHub call and no tracker
 call. It skips an issue that is paused, or whose pause state cannot be read,
@@ -5913,7 +5925,8 @@ tail is announced once, as a `warn` activity entry and a deacon.log action
 line, instead of repeating hourly as a console line only. An unreachable
 dashboard is transient and is not announced. Every gate after the age check
 that leaves an aged tail alone (no `data.head`, an active worker, a live
-dispatched reviewer, a pause, review mode `none`, a moved head) logs one
+dispatched reviewer, a pause, review mode `none`, a moved head, a closed
+ticket, a silent tracker) logs one
 `[deacon-lite] <issue>: undispatched review tail from <at> left alone — <why>`
 line per gate per tail (PAN-6062), so a stalled tail is diagnosable from
 deacon.log. Recovery goes through the same guarded route `rerequestHaltedReview` uses

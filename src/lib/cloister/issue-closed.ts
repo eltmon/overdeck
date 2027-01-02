@@ -20,7 +20,7 @@ import { runGh } from '../github-quota/run-gh.js';
 import { withGitHubEvent } from '../github-quota/event.js';
 import { withNetworkLane } from '../network/network-call.js';
 import { trackerGaveNoAnswer } from '../tracker/missing-answer.js';
-import { readIssueStates } from './issue-state-index.js';
+import { readIssueStates, type KnownIssueState } from './issue-state-index.js';
 
 export const TRACKER_CLOSED_CACHE_TTL_MS = 5 * 60 * 1000;
 const trackerClosedCache = new Map<string, { closed: boolean; checkedAt: number }>();
@@ -134,48 +134,57 @@ export async function confirmClosedForRemoval(issueId: string): Promise<string |
 }
 
 /**
- * A failure is "not closed" for the caller, and is remembered as such. That the
- * tracker was not asked or did not answer says nothing about the issue, so it
- * is not remembered (PAN-7396).
+ * PAN-8523: `unknown` means one thing, that the tracker gave no answer. Every
+ * other failure reads as `open`: a tracker that cannot be asked at all would
+ * otherwise hold what waits for the answer for good.
  */
-function notClosedAfter(error: unknown, issueId: string, checkedAt: number): false {
-  if (!trackerGaveNoAnswer(error)) trackerClosedCache.set(issueId, { closed: false, checkedAt });
-  return false;
+function stateAfter(error: unknown): KnownIssueState {
+  return trackerGaveNoAnswer(error) ? 'unknown' : 'open';
 }
 
-export async function isTrackerIssueClosed(issueId: string): Promise<boolean> {
+/**
+ * A failure is remembered as "not closed". That the tracker was not asked or did
+ * not answer says nothing about the issue, so it is not remembered (PAN-7396).
+ */
+function notClosedAfter(error: unknown, issueId: string, checkedAt: number): KnownIssueState {
+  const state = stateAfter(error);
+  if (state === 'open') trackerClosedCache.set(issueId, { closed: false, checkedAt });
+  return state;
+}
+
+/** The tracker's word, cached for an answer. Throws for a failure before any tracker is asked. */
+async function trackerIssueState(issueId: string): Promise<KnownIssueState> {
   const cached = trackerClosedCache.get(issueId);
   const now = Date.now();
-  if (cached && now - cached.checkedAt < TRACKER_CLOSED_CACHE_TTL_MS) return cached.closed;
+  if (cached && now - cached.checkedAt < TRACKER_CLOSED_CACHE_TTL_MS) return cached.closed ? 'closed' : 'open';
+
+  const answered = (closed: boolean): KnownIssueState => {
+    trackerClosedCache.set(issueId, { closed, checkedAt: now });
+    return closed ? 'closed' : 'open';
+  };
 
   const resolved = resolveGitHubIssue(issueId);
   if (!resolved.isGitHub) {
     try {
-      const closed = await isLinearIssueClosed(issueId);
-      trackerClosedCache.set(issueId, { closed, checkedAt: now });
-      return closed;
+      return answered(await isLinearIssueClosed(issueId));
     } catch (error) {
       return notClosedAfter(error, issueId, now);
     }
   }
 
-  // PAN-7304: GitHub #n may be another ticket than this one. A doubt is "not closed", and is not cached.
+  // PAN-7304: GitHub #n may be another ticket than this one. A doubt is not "closed", and is not cached.
   try {
     if (await ticketHolder(issueId) !== 'github') {
-      const closed = await readLiveTrackerIssueState(issueId) === 'closed';
-      trackerClosedCache.set(issueId, { closed, checkedAt: now });
-      return closed;
+      return answered(await readLiveTrackerIssueState(issueId) === 'closed');
     }
-  } catch {
-    return false;
+  } catch (error) {
+    return stateAfter(error);
   }
 
   try {
     if (await appCoversRepo(resolved.owner, resolved.repo)) {
       const issue = await getIssueState(resolved.owner, resolved.repo, resolved.number);
-      const closed = issue.state === 'closed';
-      trackerClosedCache.set(issueId, { closed, checkedAt: now });
-      return closed;
+      return answered(issue.state === 'closed');
     }
 
     // PAN-4264: metered with the caller from context — the reaper's
@@ -190,12 +199,14 @@ export async function isTrackerIssueClosed(issueId: string): Promise<boolean> {
       'state',
     ], { fallbackCaller: 'lifecycle', timeout: 10_000 });
     const parsed = JSON.parse(stdout) as { state?: unknown };
-    const closed = typeof parsed.state === 'string' && parsed.state.toLowerCase() === 'closed';
-    trackerClosedCache.set(issueId, { closed, checkedAt: now });
-    return closed;
+    return answered(typeof parsed.state === 'string' && parsed.state.toLowerCase() === 'closed');
   } catch (error) {
     return notClosedAfter(error, issueId, now);
   }
+}
+
+export async function isTrackerIssueClosed(issueId: string): Promise<boolean> {
+  return await trackerIssueState(issueId) === 'closed';
 }
 
 /**
@@ -238,10 +249,28 @@ export async function isNotedClosed(issueId: string): Promise<boolean> {
     || shadowState?.targetCanonicalState === 'canceled';
 }
 
-/** Asks the tracker only about an issue that neither the notes nor the polled issues know (PAN-7396). */
+/**
+ * PAN-8523: is the issue open, closed, or can the tracker not say now? Asks the
+ * tracker only about an issue that neither the notes nor the polled issues know
+ * (PAN-7396). Never rejects. Whoever starts or resumes something by itself asks
+ * this and waits on `unknown`.
+ */
+export async function askIssueState(issueId: string): Promise<KnownIssueState> {
+  try {
+    if (await isNotedClosed(issueId)) return 'closed';
+    const known = (await readIssueStates([issueId]))?.get(issueId.toUpperCase());
+    return known === 'open' || known === 'closed' ? known : await trackerIssueState(issueId);
+  } catch (error) {
+    const state = stateAfter(error);
+    if (state === 'open') {
+      console.warn(`[issue-closed] could not ask whether ${issueId} is closed, so it counts as open: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    return state;
+  }
+}
+
+/** False also when the tracker gave no answer; {@link askIssueState} tells the two apart. */
 export async function isIssueClosed(issueId: string, closedIssueIds?: Set<string>): Promise<boolean> {
   if (closedIssueIds) return closedIssueIds.has(issueId);
-  if (await isNotedClosed(issueId)) return true;
-  const known = (await readIssueStates([issueId]))?.get(issueId.toUpperCase());
-  return known === 'open' || known === 'closed' ? known === 'closed' : isTrackerIssueClosed(issueId);
+  return await askIssueState(issueId) === 'closed';
 }
