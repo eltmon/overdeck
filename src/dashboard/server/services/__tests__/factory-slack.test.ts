@@ -51,8 +51,6 @@ const LATER = '1700000050.000200';
 const KEY = slackRecordKey(TEAM, 'C1', ROOT)!;
 const SECRET_WORDS = 'the confidential question';
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from('picture')]);
-/** The lines that say work began (PAN-8000). */
-const BEGAN = /^Overdeck works on (it\. The answer comes here\.|[A-Z]+-\d+\. The result is posted here\.)$/;
 const NO_RIGHT = 'Overdeck may not read files in this Slack workspace yet. The person who installed it can press Install Slack again in Settings → Anywhere → Integrations';
 
 const ASKED: PendingAsk = { kind: 'question', ref: 'toolu_1', questions: [{ question: 'Which one?', header: '', multiSelect: false, options: [{ label: 'Blue', description: '' }] }] };
@@ -112,8 +110,6 @@ function envelopeOf(body: string, actorId: string): Record<string, unknown> {
 
 class FakeSlack implements SlackWebApi {
   readonly posts: SlackPost[] = [];
-  /** The lines that say work began, apart from `posts`. */
-  readonly begun: SlackPost[] = [];
   readonly whispers: Array<{ user: string; text: string; threadTs: string | null }> = [];
   readonly reads: Array<{ threadTs: string; before: string }> = [];
   thread: SlackThread | Error = { messages: [], more: false };
@@ -121,7 +117,7 @@ class FakeSlack implements SlackWebApi {
 
   async post(_team: string, message: SlackPost): Promise<void> {
     if (this.postFailure) throw this.postFailure;
-    ('text' in message && BEGAN.test(message.text) ? this.begun : this.posts).push(message);
+    this.posts.push(message);
   }
   readonly filePosts: Array<{ readonly to: { channel: string; threadTs: string | null }; readonly names: readonly string[] }> = [];
   filesFailure: Error | null = null;
@@ -167,17 +163,22 @@ class FakeSlack implements SlackWebApi {
   async updateDirect(_team: string, _at: { channel: string; ts: string }, message: SlackDirectMessage): Promise<void> {
     this.directs.push(message);
   }
-  /** The status lines that were changed, in order. */
-  readonly changes: string[] = [];
+  /** The status lines that were deleted, and how many other posts stood at that time. */
+  readonly deleted: Array<{ readonly text: string; readonly after: number }> = [];
+  deleteFailure: Error | null = null;
   async postLine(_team: string, message: { channel: string; threadTs: string; text: string }): Promise<string | null> {
     if (this.postFailure) throw this.postFailure;
-    return `line-${this.posts.push(message) - 1}`;
+    this.posts.push(message);
+    this.lines.set(`line-${this.lines.size}`, message);
+    return `line-${this.lines.size - 1}`;
   }
-  async updateLine(_team: string, { channel, ts }: { channel: string; ts: string }, text: string): Promise<void> {
-    const at = Number(ts.slice('line-'.length));
-    expect(this.posts[at]).toMatchObject({ channel });
-    this.posts[at] = { ...this.posts[at]!, text } as SlackPost;
-    this.changes.push(text);
+  private readonly lines = new Map<string, SlackPost>();
+  async deleteLine(_team: string, { channel, ts }: { channel: string; ts: string }): Promise<void> {
+    const line = this.lines.get(ts)!;
+    expect(line).toMatchObject({ channel });
+    if (this.deleteFailure) throw this.deleteFailure;
+    this.posts.splice(this.posts.indexOf(line), 1);
+    this.deleted.push({ text: 'text' in line ? line.text : line.markdown, after: this.posts.length });
   }
   texts(): string[] {
     return this.posts.map((post) => ('text' in post ? post.text : post.markdown));
@@ -349,7 +350,7 @@ describe('a mention that names an issue', () => {
     expect(messages.map((message) => message.key)).toEqual([`slack:msg:C1:${ROOT}`, 'slack:msg:C1:1700000111.000100']);
   });
 
-  it('says once that work began, for a start, a resume and a new conversation', async () => {
+  it('posts nothing when work begins: for a start, a resume and a new conversation (PAN-8484)', async () => {
     await say({ text: 'fix PAN-123' });
     agent = null;
     action = 'resume';
@@ -357,15 +358,11 @@ describe('a mention that names an issue', () => {
     await say({ text: 'why is CI red?', channel: 'C1', ts: LATER, thread: null });
     await say({ text: 'and on main?', ts: '1700000200.000100', thread: LATER });
     expect(launches.map((launch) => launch.args[0])).toEqual(['start', 'resume']);
-    expect(slack.begun).toEqual([
-      expect.objectContaining({ channel: 'C1', threadTs: ROOT, text: SLACK_TEXT.worksOn('PAN-123') }),
-      expect.objectContaining({ channel: 'C1', threadTs: ROOT, text: SLACK_TEXT.worksOn('PAN-123') }),
-      expect.objectContaining({ channel: 'C1', threadTs: LATER, text: SLACK_TEXT.works }),
-    ]);
+    expect(created).toHaveLength(1);
     expect(slack.posts).toEqual([]);
   });
 
-  it('says no such line when the launch is refused, the agent already runs, the owner approved it, or work goes on', async () => {
+  it('says only what stopped a start, and nothing when the agent already runs, the owner approved it, or work goes on (PAN-8484)', async () => {
     handler = open({ launch: async () => { throw new Error('spawn failed'); } });
     await say({ text: 'fix PAN-1' });
     handler = open();
@@ -379,16 +376,16 @@ describe('a mention that names an issue', () => {
     await send(messageBody({ text: 'fix PAN-4', channel: 'C4' }), true, passedByApproval('m-1'));
     await send(messageBody({ text: 'why is CI red?', ts: LATER, thread: null }), true, passedByApproval('m-2'));
     expect([launches.map((launch) => launch.args[1]), created.length]).toEqual([['PAN-4'], 1]);
-    expect(slack.begun).toEqual([]);
+    expect(slack.texts()).toEqual([SLACK_TEXT.startFailed('PAN-1'), SLACK_TEXT.blocked('PAN-2')]);
   });
 
-  it('joins an agent that already runs, and says so once per thread', async () => {
+  it('joins an agent that already runs, and says nothing', async () => {
     action = 'running';
     agent = 'agent-pan-123';
     await say({ text: 'fix PAN-123' });
     await say(inThread({ text: 'PAN-123: also update the docs' }));
     expect(launches).toEqual([]);
-    expect(slack.texts()).toEqual([SLACK_TEXT.joined('PAN-123')]);
+    expect(slack.texts()).toEqual([]);
     expect(messages).toHaveLength(2);
     expect((await record()).issue!.startedBy).toBeNull();
   });
@@ -409,11 +406,12 @@ describe('a mention that names an issue', () => {
     handler = open({ launch: async (args, { cwd }) => { launches.push({ args, cwd }); agent = 'agent-pan-123'; return { completion: new Promise<void>((resolve) => { exit = resolve; }) }; } });
     await say({ text: 'fix PAN-123' }, false);
     await say({ text: 'fix PAN-123', channel: 'C2' }, false);
-    await eventually(() => expect(slack.texts()).toEqual([SLACK_TEXT.joined('PAN-123')]));
+    await eventually(() => expect(logs.some((line) => line.endsWith(' attached'))).toBe(true));
     exit();
     await handler.idle();
     expect(launches).toHaveLength(1);
     expect(messages).toHaveLength(2);
+    expect(slack.texts()).toEqual([]);
   });
 
   it('starts nothing for a second issue in a thread that follows one', async () => {
@@ -670,11 +668,11 @@ describe('a reply in the thread', () => {
     await say({ text: 'fix PAN-123' }, false);
     await eventually(() => expect(launches).toHaveLength(1));
     await say({ text: 'fix PAN-123', channel: 'C2', user: BOB }, false);
-    await eventually(() => expect(slack.texts()).toEqual([SLACK_TEXT.joined('PAN-123')]));
+    await eventually(() => expect(logs.some((line) => line.endsWith(' attached'))).toBe(true));
     exit();
     await handler.idle();
     const missed = SLACK_TEXT.startedWithoutMessage('PAN-123');
-    expect(slack.texts()).toEqual([SLACK_TEXT.joined('PAN-123'), missed, missed]);
+    expect(slack.texts()).toEqual([missed, missed]);
     expect(launches).toHaveLength(1);
   });
 
@@ -958,7 +956,7 @@ describe('claims', () => {
     slack.postFailure = new SlackApiError('refused', 'Slack refused the request');
     action = 'running';
     agent = 'agent-pan-123';
-    await say({ text: 'fix PAN-123' });
+    await say({ text: 'fix PAN-123', files: 1 });
     expect(messages).toHaveLength(1);
     expect(logs.some((line) => line.endsWith(' post_permanent'))).toBe(true);
   });
@@ -1097,7 +1095,7 @@ describe("the installer's first mention in a channel (PAN-7895)", () => {
   it('two mentions in a channel and two in a Google Chat space leave one open row for each place', async () => {
     const google = createGoogleChatHandler({
       store: new GoogleChatThreadStore(() => join(dir, 'google.json')),
-      api: { post: async () => undefined, updateText: async () => undefined, file: async () => null },
+      api: { post: async () => undefined, deleteText: async () => undefined, file: async () => null },
       status: new ChatStatusLines({ path: () => join(dir, 'google-status-lines.json'), now: () => clock }),
       asks: { hasOpenCard: async () => false, click: async () => 'closed', idle: async () => undefined },
       config: async () => ({ delegation, spaceProjects: {} }),
@@ -1231,7 +1229,6 @@ describe('through the intake', () => {
     let db: OverdeckTestDb;
     let approval: ReturnType<typeof testGate>;
     const WAITS = "Your message waits for Alice's approval. No model has read it.";
-    const APPROVED = 'Alice approved your message. Overdeck works on it now.';
 
     beforeEach(() => {
       db = setupOverdeckTestDb();
@@ -1267,8 +1264,18 @@ describe('through the intake', () => {
       expect((await approve()).status).toBe(200);
       expect(launches).toEqual([{ args: ['start', 'PAN-123', '--plan', 'auto'], cwd: '/work/overdeck' }]);
       expect(messages[0]!.text).toContain(`The requester is Slack user ${BOB} ("Bob"), approved by the owner of this Overdeck.`);
-      expect(slack.posts).toEqual([{ channel: 'C1', threadTs: ROOT, text: APPROVED }]);
-      expect(slack.changes).toEqual([APPROVED]);
+      expect(slack.posts).toEqual([]);
+      expect(slack.deleted).toEqual([{ text: WAITS, after: 0 }]);
+    });
+
+    it('a line that Slack does not delete stays, without another one (PAN-8484)', async () => {
+      vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      await fromBob({ text: 'fix PAN-123' });
+      slack.message = '<@U0BOT> fix PAN-123';
+      slack.deleteFailure = new SlackApiError('refused', 'Slack refused the request');
+      expect((await approve()).status).toBe(200);
+      expect(launches).toHaveLength(1);
+      expect(slack.texts()).toEqual([WAITS]);
     });
 
     it('tells the rules of the bots only what the gate let through, and runs nothing when that cannot be kept (PAN-8192)', async () => {
@@ -1295,7 +1302,7 @@ describe('through the intake', () => {
       expect(launches).toHaveLength(1);
     });
 
-    it('goes on after the countdown, and says so to the writer and to the agent (PAN-8246)', async () => {
+    it('goes on after the countdown, which the agent hears and the writer does not (PAN-8246, PAN-8484)', async () => {
       slack.message = '<@U0BOT> fix PAN-123';
       await fromBob({ text: 'fix PAN-123' });
       expect((await approval.switchOn()).status).toBe(200);
@@ -1307,8 +1314,16 @@ describe('through the intake', () => {
       expect(messages).toHaveLength(1);
       expect(messages[0]!.text).toContain(`The requester is Slack user ${BOB} ("Bob"), let through automatically by a rule of the owner, who may not have read it.`);
       expect(messages[0]!.text).not.toContain('approved by the owner');
-      expect(slack.texts()).toEqual(['Your message went on automatically. Overdeck works on it now.']);
-      expect(slack.changes).toEqual(['Your message goes on in 30 seconds unless Alice stops it. No model has read it.', 'Your message went on automatically. Overdeck works on it now.']);
+      expect(slack.texts()).toEqual([]);
+
+      // The rule is on, so the next message never waits for anybody.
+      slack.deleted.length = 0;
+      slack.message = '<@U0BOT> is it fixed?';
+      await fromBob({ text: 'is it fixed?', ts: LATER });
+      await approval.pass(30);
+      await handler.idle();
+      expect(await approval.entries()).toEqual([]);
+      expect([slack.texts(), slack.deleted]).toEqual([[], []]);
     });
 
     it('the person who connected Slack starts work at once', async () => {
@@ -1326,7 +1341,7 @@ describe('through the intake', () => {
       expect((await approve({ projectKey: 'krux' })).status).toBe(200);
       expect(created).toEqual([{ projectKey: 'krux', message: expect.stringContaining('why is CI red?') as string }]);
       expect(slack.buttons()).toEqual([]);
-      expect(slack.texts()).toEqual([APPROVED]);
+      expect(slack.texts()).toEqual([]);
       expect((await record()).conversation?.turn).toMatchObject({ entryIds: ['m-1'] });
 
       // The owner writes in the thread before the answer is there: it may still answer the first message.
@@ -1351,7 +1366,7 @@ describe('through the intake', () => {
       await approve({ answerFirst: true });
       expect(approval.gate.holdAnswer(['m-1'], 'turn:1', 'The **build** fails.')).toBe(true);
       await approval.gate.idle();
-      expect(slack.texts()).toEqual([APPROVED, 'The answer waits for Alice.']);
+      expect(slack.texts()).toEqual(["The answer waits for Alice's approval."]);
       expect((await approve({ text: 'The **build** fails since Monday.' })).status).toBe(200);
       expect(slack.posts.at(-1)).toMatchObject({ channel: 'C1', threadTs: ROOT, markdown: 'The **build** fails since Monday.' });
     });
@@ -1435,14 +1450,14 @@ describe('through the intake', () => {
       nothingRan();
       expect((await approve({ withFiles: true })).status).toBe(200);
       expect((await readFile(created[0]!.attachments![0]!)).equals(PNG)).toBe(true);
-      expect(slack.texts()).toEqual([APPROVED]);
+      expect(slack.texts()).toEqual([]);
 
       await fromBob({ ...said, ts: LATER, thread: null });
       expect(await approve()).toMatchObject({ status: 409, body: { code: 'files-not-shown' } });
       expect((await approve()).status).toBe(200);
       expect(created).toHaveLength(2);
       expect(created[1]!.attachments ?? []).toEqual([]);
-      expect(slack.texts().slice(1)).toEqual([APPROVED, 'Not passed on: shot.png (only the text was approved).']);
+      expect(slack.texts()).toEqual(['Not passed on: shot.png (only the text was approved).']);
       expect(await readdir(join(dir, 'chat-files'))).toEqual([]);
     });
 

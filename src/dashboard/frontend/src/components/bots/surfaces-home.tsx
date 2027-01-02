@@ -146,7 +146,7 @@ export function HomeManagedBotSurfaces({ botId }: { botId: string }) {
   const mayManage = directory.data?.mayManage === true;
   const notReady = whyNotReady(bot, directory.isError);
   return (
-    <main data-testid="bot-home" className="mx-auto w-full max-w-3xl px-6 py-6 max-md:px-4">
+    <div data-testid="bot-home" className="mx-auto w-full max-w-3xl px-6 py-6 max-md:px-4">
       <h1 ref={headingRef} tabIndex={-1} className="text-xl font-medium text-foreground">Home</h1>
       {!bot && <p className="mt-2 text-sm text-muted-foreground">{directory.isError ? 'Could not load the bot.' : 'Loading the bot…'}</p>}
       {decisions.length > 0 && (
@@ -167,6 +167,6 @@ export function HomeManagedBotSurfaces({ botId }: { botId: string }) {
       {bot && mayManage && <Spent bot={bot} />}
       {bot && mayManage && <Manage bot={bot} notReady={notReady} />}
       {bot && mayManage && bot.status !== 'archived' && <HabitsOfBot botId={botId} botName={bot.name} />}
-    </main>
+    </div>
   );
 }

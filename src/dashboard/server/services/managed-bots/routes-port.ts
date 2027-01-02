@@ -146,8 +146,8 @@ export interface ManagedBotTrackerPort {
   linearBot(request: LinearBotRequest): Promise<ManagedBotRouteMatch | ManagedBotRouteRefusal | null>;
   /** Ends what the bot does for this person on the issue. The text is for the session. */
   stopLinear(match: ManagedBotRouteMatch): Promise<string>;
-  /** Gives a Linear request to its bot. The text is for the session. */
-  askLinear(match: ManagedBotRouteMatch, request: LinearBotRequest & { readonly eventId: string; readonly entryId: string | null; readonly context: string | null; readonly url: string | null }): Promise<string>;
+  /** Gives a Linear request to its bot. `body` is for the session; `ephemeral` when it only says that the bot works on it. */
+  askLinear(match: ManagedBotRouteMatch, request: LinearBotRequest & { readonly eventId: string; readonly entryId: string | null; readonly context: string | null; readonly url: string | null }): Promise<{ readonly body: string; readonly ephemeral: boolean }>;
 }
 
 let tracker: ManagedBotTrackerPort | null = null;

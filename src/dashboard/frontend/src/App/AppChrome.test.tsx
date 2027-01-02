@@ -106,6 +106,14 @@ describe('AppChrome top bar (PAN-5292)', () => {
     useDashboardStore.setState({ shutdown: null } as Parameters<typeof useDashboardStore.setState>[0]);
   });
 
+  it('stands in one banner with the notices (PAN-8432)', () => {
+    renderChrome();
+    const banner = screen.getByRole('banner');
+    expect(banner).toContainElement(screen.getByTestId('mock-tracker-banner'));
+    for (const id of ['mock-crumb', 'mock-tts-control']) expect(banner).toContainElement(screen.getByTestId(id));
+    expect(within(banner).getByRole('link', { name: 'Version 0.102.0, open the changelog' })).toBeInTheDocument();
+  });
+
   it('leads with the Overdeck brand, which opens Home (PAN-5293 F-D14)', () => {
     const onGoHome = vi.fn();
     renderChrome({ onGoHome });

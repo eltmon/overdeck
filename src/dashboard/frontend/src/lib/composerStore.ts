@@ -33,7 +33,9 @@ import {
 } from './composerSend';
 import { reconcileComposerEchoes, type SendIdentity } from './composerEchoes';
 import { enqueueConversationSend, resetConversationSendQueues } from './composerSendQueue';
+import { heldRowId } from './heldMessages';
 import { create } from 'zustand';
+import { announce } from './announcer';
 import type { ChatMessage, FailedMessage, SubagentSummary } from '../components/chat/chat-types';
 import { ATTACHMENT_ACCEPT, classifyAttachmentKind } from './attachmentTypes';
 import { cancelUpload, deleteUpload, enqueueUploads, resetUploads, type AttachmentPatch, type PendingAttachment } from './composerUploads';
@@ -372,6 +374,10 @@ async function releaseHeldMessages(conversationName: string): Promise<void> {
   }
 }
 
+/** PAN-8432: a screen reader hears that Enter did not send the message yet. */
+const announceHeld = (clientMessageId: string): void =>
+  announce('Message waits until you answer the permission prompt.', `held:${clientMessageId}`);
+
 /** The upload queue reports every change here. */
 function applyUploadPatch(attachment: PendingAttachment, patch: AttachmentPatch): void {
   useComposerStore.getState().updateAttachment(attachment.conversationName, attachment.id, patch);
@@ -514,7 +520,7 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
       })),
     })),
 
-  acknowledgeOptimistic: (conversationName, text, clientMessageId) =>
+  acknowledgeOptimistic: (conversationName, text, clientMessageId) => {
     set((state) => ({
       byConversation: mutateSlice(state.byConversation, conversationName, (s) => {
         let acknowledged = false;
@@ -527,7 +533,11 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
           }),
         };
       }),
-    })),
+    }));
+    // PAN-8432: every successful send ends here. Not in markReceived: the server says "received" before it
+    // delivers, so a message that fails or waits for a permission prompt would be spoken as sent.
+    announce('Message sent.', clientMessageId ? `sent:${clientMessageId}` : undefined);
+  },
 
   clearOptimistic: (conversationName) =>
     set((state) => ({
@@ -604,13 +614,16 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
     }),
   })),
 
-  hold: (conversationName, clientMessageId) => set((state) => ({
-    byConversation: mutateSlice(state.byConversation, conversationName, (s) => ({
-      ...s,
-      optimistic: s.optimistic.map((message) => message.clientMessageId === clientMessageId
-        ? { ...message, deliveryState: 'held' as const, heldAt: Date.now(), cancelState: undefined, received: undefined } : message),
-    })),
-  })),
+  hold: (conversationName, clientMessageId) => {
+    set((state) => ({
+      byConversation: mutateSlice(state.byConversation, conversationName, (s) => ({
+        ...s,
+        optimistic: s.optimistic.map((message) => message.clientMessageId === clientMessageId
+          ? { ...message, deliveryState: 'held' as const, heldAt: Date.now(), cancelState: undefined, received: undefined } : message),
+      })),
+    }));
+    announceHeld(clientMessageId);
+  },
 
   holdBehindHeld: (conversationName, clientMessageId) => {
     const optimistic = get().byConversation[conversationName]?.optimistic ?? [];
@@ -624,6 +637,7 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
           ? { ...message, deliveryState: 'held' as const, heldAt: Date.now() } : message),
       })),
     }));
+    announceHeld(clientMessageId);
     return true;
   },
 
@@ -677,7 +691,13 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
       return null;
     };
     const found = find();
-    if (!found) return;
+    if (!found) {
+      // PAN-8450: a waiting row has the id of the bubble it becomes, and its entry is still in the outbox.
+      const held = Object.values(get().byConversation).flatMap((slice) => slice.failed)
+        .find((entry) => entry.heldOffline && heldRowId(entry) === messageId);
+      if (held) get().cancelHeldOffline(held.id);
+      return;
+    }
     const { name, message } = found;
     const id = message.clientMessageId;
     const held = message.deliveryState === 'held';

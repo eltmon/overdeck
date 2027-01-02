@@ -22,6 +22,8 @@ import {
   readIssueRequest,
   repoInstallationAccess,
   repoPermission,
+  deleteIssueComment,
+  deleteReviewComment,
   updateIssueComment,
 } from '../github-issue-comments.js';
 import { GitHubQuotaPausedError, GitHubRateLimitedError } from '../github-quota/pause-gate.js';
@@ -57,6 +59,15 @@ describe('issue comments', () => {
     mocks.githubApi.mockResolvedValue({ id: 91 });
     await updateIssueComment('acme', 'web', 91, 'changed');
     expect(mocks.githubApi).toHaveBeenCalledWith('/repos/acme/web/issues/comments/91', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{"body":"changed"}' });
+  });
+
+  it('deletes a comment of each kind by id (PAN-8484)', async () => {
+    mocks.githubApi.mockResolvedValue(undefined);
+    await deleteIssueComment('acme', 'web', 91);
+    await deleteReviewComment('acme', 'web', 92);
+    expect(mocks.githubApi.mock.calls).toEqual([
+      ['/repos/acme/web/issues/comments/91', { method: 'DELETE' }], ['/repos/acme/web/pulls/comments/92', { method: 'DELETE' }],
+    ]);
   });
 
   it('finds the App’s marker comment past the first page, and only one the App wrote', async () => {

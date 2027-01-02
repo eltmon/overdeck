@@ -283,7 +283,7 @@ export function SendManagedBotWork({ target }: { target: string }) {
   const known = isRefused ? undefined : choices.data;
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4" data-testid="send-bot-work">
+    <div className="mx-auto w-full max-w-3xl px-6 py-8 max-md:px-4" data-testid="send-bot-work">
       <h1 ref={heading} tabIndex={-1} className="text-xl font-medium text-foreground">Send to bot</h1>
       {target === '' && <AddressForm />}
       {target !== '' && choices.isPending && <p className={`mt-2 ${HINT}`}>Looking for bots that can take it…</p>}
@@ -299,6 +299,6 @@ export function SendManagedBotWork({ target }: { target: string }) {
       {known && <p className="mt-1 break-words text-sm text-foreground">{known.target.kind === 'issue' ? 'The issue' : 'The pull request'} <WorkTargetLink target={known.target} issueId={known.issueId} /></p>}
       {signIns.isError && known && !(signIns.error instanceof AccessTokensForbiddenError) && <p role="alert" className="mt-2 text-sm text-destructive">Could not load the connected clients. {signIns.error.message}</p>}
       {known && (sent ? <SentNotice sent={sent} /> : <SendForm address={target} choices={known} clients={clients} onSent={setSent} />)}
-    </main>
+    </div>
   );
 }

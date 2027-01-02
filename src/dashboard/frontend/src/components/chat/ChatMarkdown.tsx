@@ -424,7 +424,7 @@ function scrollToHeading(slug: string) {
 }
 
 // Created once at module scope (PAN-6566) so component identity is stable across renders.
-const DOC_HEADINGS = {
+const HEADINGS = {
   h1: headingRenderer(1),
   h2: headingRenderer(2),
   h3: headingRenderer(3),
@@ -555,9 +555,9 @@ function makeComponents(
       ? {
           img: (props: React.JSX.IntrinsicElements['img'] & ExtraProps) => <MarkdownDocImage {...props} docLocation={docLocation} />,
           source: (props: React.JSX.IntrinsicElements['source'] & ExtraProps) => <MarkdownDocSource {...props} docLocation={docLocation} />,
-          ...DOC_HEADINGS,
         }
       : {}),
+    ...HEADINGS,
   };
 }
 

@@ -16,6 +16,7 @@ import { getHarnessBehavior } from '@overdeck/contracts';
 
 import { useComposerStore } from '../../lib/composerStore';
 import { forgetFirstMessageDraft } from '../../lib/firstMessageDraft';
+import { heldToChatMessages } from '../../lib/heldMessages';
 import { inputTargetNotice } from '../../lib/subagentRouting';
 import { ComposerBody } from '../chat/ComposerBody';
 import { ComposerFooter } from '../chat/ComposerFooter';
@@ -25,6 +26,7 @@ import { composerPromptHint } from '../chat/composerTriggers';
 import { ConversationChangesScope } from '../chat/conversationChanges/ConversationChangesScope';
 import { acceptsInput } from '../chat/conversationMachineState';
 import { FailedMessages } from '../chat/FailedMessages';
+import { UserMessageRow } from '../chat/messagesTimeline/messageRows';
 import { isWithinSpawnWindow } from '../chat/sessionStartSignal';
 import { useComposerDeliveryState } from '../chat/useComposerDeliveryState';
 import { useComposerEchoes } from '../chat/useComposerEchoes';
@@ -117,6 +119,8 @@ function SessionBox({ issueId, session, onOpen }: { issueId: string; session: Sh
   const { onSend, contextWindowUsage } = useStableComposerProps({ conversation, data, serverMessages, addOptimistic });
   // It also finds a message that the session accepted and never read.
   useComposerEchoes(conversation.name, serverMessages, data?.subagents ?? NO_SUBAGENTS, data?.streaming ?? false, source);
+  // PAN-8450: a message that waits for the server has the look it has in a conversation.
+  const held = heldToChatMessages(failedMessages);
 
   return (
     <>
@@ -126,7 +130,12 @@ function SessionBox({ issueId, session, onOpen }: { issueId: string; session: Sh
         action={sent ? 'See the conversation' : 'Open conversation'}
         onAction={onOpen}
       />
-      <FailedMessages messages={failedMessages} cwd={conversation.cwd} issueId={issueId} onRetry={handleRetryFailed} onDiscard={handleDiscardFailed} />
+      {held.length > 0 && (
+        <div className={styles.failedOutbox} data-failed-messages="">
+          {held.map((message) => <UserMessageRow key={message.id} message={message} cwd={conversation.cwd} issueId={issueId} />)}
+        </div>
+      )}
+      <FailedMessages messages={failedMessages.filter((entry) => !entry.heldOffline)} cwd={conversation.cwd} issueId={issueId} onRetry={handleRetryFailed} onDiscard={handleDiscardFailed} />
       <ConversationChangesScope conversation={conversation}>
         <ComposerResizeFrame resizable={acceptsInput(conversation)}>
           <ComposerFooter

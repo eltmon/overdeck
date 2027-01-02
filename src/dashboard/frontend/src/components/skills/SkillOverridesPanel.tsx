@@ -358,7 +358,7 @@ export function SkillOverridesPanel({ level, projectKey, issueId, enabled = true
             >
               <div className="list-group-bar px-3 py-2">
                 <div className="flex min-h-7 items-center gap-3">
-                  <h3 className="text-[13px] font-medium text-foreground">Changed for this {level}</h3>
+                  <h2 className="text-[13px] font-medium text-foreground">Changed for this {level}</h2>
                   <span className="ml-auto flex shrink-0 items-center gap-3">
                     <span className="font-mono-ui text-xs tabular-nums text-muted-foreground" data-testid="skills-changed-count">{changedHere.length}</span>
                     {changedHere.length > 0 && (

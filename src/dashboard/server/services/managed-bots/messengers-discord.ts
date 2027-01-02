@@ -32,6 +32,7 @@ import { type ApprovalGate, approvalGate } from '../approval-gate.js';
 import { ChatFileTryLater, type ChatFiles, chatFiles } from '../chat-files.js';
 import { registerChatRooms } from '../chat-rooms.js';
 import { tellManagedBotRules } from '../chat-rule-events.js';
+import { chatStatusLines } from '../chat-status-line.js';
 import type { ManagedBotIncomingEvent } from './automation-event-port.js';
 import { type ManagedBotMessengers, MESSENGER_TEXT, messengerReceivers, type MessengerReceiving } from './messengers-adapter.js';
 import { createDiscordApi, type DiscordApi, type DiscordChannel, discordId, type DiscordInbound, discordLine, type DiscordObject, isDiscordObject, readDiscordMessage } from './messengers-discord-api.js';
@@ -55,6 +56,7 @@ const CHANNEL_TYPES: readonly unknown[] = [0, 5];
 export interface DiscordMessengerDeps {
   readonly api: DiscordApi;
   readonly gate: Pick<ApprovalGate, 'admit' | 'register'>;
+  readonly status: MessengerDoorDeps['status'];
   readonly store: MessengerDoorDeps['store'];
   readonly files: Pick<ChatFiles, 'load' | 'read' | 'forget'>;
   readonly routes: MessengerDoorDeps['routes'];
@@ -65,7 +67,7 @@ export interface DiscordMessengerDeps {
 }
 
 const defaultDeps = (): DiscordMessengerDeps => ({
-  api: createDiscordApi(), gate: approvalGate, store: new MessengerThreadStore('discord'), files: chatFiles, routes: currentManagedBotRoutes,
+  api: createDiscordApi(), gate: approvalGate, status: chatStatusLines, store: new MessengerThreadStore('discord'), files: chatFiles, routes: currentManagedBotRoutes,
   connect: (url) => new WebSocket(url, { maxPayload: 32 * 1024 * 1024, handshakeTimeout: 15_000 }), noteEvent: tellManagedBotRules, now: Date.now, log: (line) => console.info(line),
 });
 
@@ -116,12 +118,13 @@ export function discordManagedBotMessengers(given: Partial<DiscordMessengerDeps>
   }
 
   const door = messengerDoor({
-    provider: 'discord', name: { source: 'discord', label: 'Discord', place: 'channel' }, store: deps.store, files: deps.files, gate: deps.gate, routes: deps.routes, noteEvent: deps.noteEvent, now, log: deps.log,
+    provider: 'discord', name: { source: 'discord', label: 'Discord', place: 'channel' }, store: deps.store, files: deps.files, gate: deps.gate, status: deps.status, routes: deps.routes, noteEvent: deps.noteEvent, now, log: deps.log,
     mayWrite: async (message) => checked.delete(message.eventId) || mayAsk(message),
     api: {
       split: splitDiscordText, safe: safeDiscordText, isResting: api.isResting,
       send: (ref, to, part) => withToken(ref, (token) => api.send(token, to, part)),
       sendFile: (ref, to, file, signal) => withToken(ref, (token) => api.sendFile(token, to, file, signal)),
+      remove: (ref, to, id) => withToken(ref, (token) => api.deleteMessage(token, to, id)),
       async loadFile(_ref, { ref: url }) {
         try {
           return await api.file(url!);

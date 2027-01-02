@@ -268,7 +268,7 @@ describe('linearStart', () => {
     await expect(handler.handle(effect('start', 'sess-1'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
     expect(launches.map((launch) => [launch.args, launch.cwd])).toEqual([[['start', 'ENG-42', '--plan', 'auto'], '/projects/myn']]);
     expect(linear.bodies()).toEqual([startingThought('ENG-42', 'Mind Your Now')]);
-    expect(linear.posts[0]?.activity.type).toBe('thought');
+    expect(linear.posts[0]?.activity).toMatchObject({ type: 'thought', ephemeral: true });
     expect(await sessions.get('sess-1')).toMatchObject({
       installationId: 'ws-1',
       issueId: 'ENG-42',
@@ -319,7 +319,7 @@ describe('linearStart', () => {
     linear.delegations.push({ issueUuid: 'uuid-ENG-45', delegatedToApp: false });
     await expect(handler.handle(effect('start', 'sess-6', 'ENG-45', '@Overdeck what blocks this?'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
     expect(creates).toEqual([{ projectKey: 'myn', issueId: 'ENG-45' }]);
-    expect(linear.posts.at(-1)?.activity).toEqual({ type: 'thought', body: lookingThought('ENG-45', 'Mind Your Now') });
+    expect(linear.posts.at(-1)?.activity).toEqual({ type: 'thought', body: lookingThought('ENG-45', 'Mind Your Now'), ephemeral: true });
     expect(await sessions.get('sess-6')).toMatchObject({ state: 'conversation', conversationName: 'brave-otter' });
     expect(launches).toHaveLength(2);
 
@@ -555,7 +555,7 @@ describe('linearStart', () => {
       expect(messages).toHaveLength(1);
       expect(messages[0]?.[0]).toBe('agent-eng-42');
       expect(messages[0]?.[2]).toEqual({ dedupKey: 'linear:prompted:act-1' });
-      expect(linear.posts.at(-1)?.activity).toEqual({ type: 'thought', body: replySentThought('ENG-42') });
+      expect(linear.posts.at(-1)?.activity).toEqual({ type: 'thought', body: replySentThought('ENG-42'), ephemeral: true });
       expect(launches).toHaveLength(1);
       expect(binds).toEqual([]);
     });
@@ -565,7 +565,6 @@ describe('linearStart', () => {
     let db: OverdeckTestDb;
     let approval: ReturnType<typeof testGate>;
     const WAITS = "Your message waits for Installer's approval. No model has read it.";
-    const APPROVED = 'Installer approved your message. Overdeck works on it now.';
     const MENTION = { issueUuid: 'uuid-1', delegatedToApp: false };
 
     beforeEach(() => {
@@ -606,7 +605,9 @@ describe('linearStart', () => {
       linear.prompt = '@Overdeck what blocks this?';
       expect((await approve()).status).toBe(200);
       expect(creates).toEqual([{ projectKey: 'myn', issueId: 'ENG-42' }]);
-      expect(linear.bodies()).toEqual([WAITS, lookingThought('ENG-42', 'Mind Your Now'), APPROVED]);
+      expect(linear.posts.map(({ activity }) => activity)).toEqual([
+        { type: 'thought', body: WAITS }, { type: 'thought', body: lookingThought('ENG-42', 'Mind Your Now'), ephemeral: true },
+      ]);
       expect(await sessions.get('sess-1')).toMatchObject({ state: 'conversation', pendingTurn: { entryIds: ['m-1'] } });
     });
 
@@ -749,12 +750,12 @@ describe('linearStart PAN-6149 wiring', () => {
       kind: 'done',
     });
     await handler.idle();
-    expect(linear.posts[0]?.activity).toEqual({ type: 'thought', body: alreadyRunningThought('ENG-42', 'Mind Your Now') });
+    expect(linear.posts[0]?.activity).toEqual({ type: 'thought', body: alreadyRunningThought('ENG-42', 'Mind Your Now'), ephemeral: true });
     expect(messages).toHaveLength(1);
     expect(messages[0]?.[0]).toBe('agent-eng-42');
     expect(messages[0]?.[1]).toContain('please also cover the empty case');
     expect(messages[0]?.[2]).toEqual({ dedupKey: 'linear:created:sess-d' });
-    expect(linear.posts.at(-1)?.activity).toEqual({ type: 'thought', body: replySentThought('ENG-42') });
+    expect(linear.posts.at(-1)?.activity).toEqual({ type: 'thought', body: replySentThought('ENG-42'), ephemeral: true });
     expect(launches).toHaveLength(0);
   });
 

@@ -120,7 +120,7 @@ describe('GitHub mirror', () => {
       '',
       '- Mention `@overdeck-agent` in a new comment to try again. The Overdeck dashboard shows why it did not start.',
     ]);
-    expect(comments.get(1)).toContain('- Last request (alice): sent to the agent.');
+    expect(comments.get(1)).not.toContain('Last request');
     expect(comments.get(1)).not.toContain('working');
     expect(workStartNotice).toHaveBeenCalledWith(issueId);
 
@@ -207,15 +207,27 @@ describe('GitHub mirror', () => {
   });
 
   it('shows a writer\'s run only that a decision waits', async () => {
-    await store.update(key, (run) => ({ ...run!, startedByOwner: false, gateLines: [{ writer: 'alice', text: 'The owner approved your message.', at: 1 }] }), Date.now());
+    await store.update(key, (run) => ({ ...run!, startedByOwner: false, gateLines: [{ writer: 'alice', text: 'The owner declined your message.', at: 1 }] }), Date.now());
     questions = [{ toolId: 'q1', timestamp: '', questions: [question] }];
     await mirror.reconcileNow();
     expect(comments.size).toBe(1);
     const status = comments.get(1)!;
     expect(status).toContain('- A decision is waiting in Overdeck.');
     expect(status).not.toContain('Waiting for an answer');
-    expect(status).toContain('- Last request (alice): sent to the agent.\n- alice: The owner approved your message.');
+    expect(status).toContain('\n- alice: The owner declined your message.');
+    expect(status).not.toContain('Last request');
     expect((await store.get(key))!.question).toBeNull();
+  });
+
+  it.each([
+    ['starting', null], ['resuming', null], ['already_running', null], ['message_sent', null], ['answer_sent', null],
+    ['message_saved', '- Last request (alice): the agent could not take the message now, so it is saved in the Overdeck dashboard.'],
+    ['message_failed', '- Last request (alice): the message did not reach the agent. Open the Overdeck dashboard.'],
+  ] as const)('shows the last request only when somebody has to know it: %s (PAN-8484)', async (note, line) => {
+    await store.update(key, (run) => ({ ...run!, note, statusDirty: true }), Date.now());
+    await mirror.reconcileNow();
+    expect(comments.get(1)).toContain('**Overdeck** is working on WEB-42');
+    expect(comments.get(1)!.split('\n').find((text) => text.includes('Last request')) ?? null).toBe(line);
   });
 
   it('shows the lines of the approval gate, and not the note of somebody who has one', async () => {

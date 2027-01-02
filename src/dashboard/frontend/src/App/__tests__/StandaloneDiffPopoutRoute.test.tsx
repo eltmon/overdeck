@@ -1,7 +1,7 @@
 // PAN-5338 WI-7: the pop-out diff window gets the explorer root from the
 // `root` URL param and shows the same Diff/Preview switch as the inline panel.
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -103,6 +103,14 @@ describe('StandaloneDiffPopoutRoute bad diff source (PAN-6704)', () => {
       return url.pathname === '/api/conversations/conv-x/diffs';
     }).length;
   }
+
+  it.each(['?prefix=%2Fapi%2Fconversations%2Fconv-x%2Fdiffs', '', '?diffTurnId=compare'])('has one main area and one main heading at %s (PAN-8432)', (search) => {
+    globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ summaries: [] }) }) as unknown as Response);
+    window.history.pushState({}, '', `/popout/diff${search}`);
+    renderRoute();
+    expect(within(screen.getByRole('main')).getByRole('heading', { level: 1, name: 'Changes' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
 
   it('stops polling and shows the server reason on a 404', async () => {
     const fetchMock = vi.fn(async () => ({

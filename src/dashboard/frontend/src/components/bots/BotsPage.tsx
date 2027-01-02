@@ -133,7 +133,7 @@ function BotsPageOfAddress() {
   if (view === 'rules') return <HistoryManagedBotAutomation />;
   if (view === 'accounts') return <ConnectionsManagedBotRoutes />;
   // The desktop has the steps below the bots. A phone that opens a step shows the steps.
-  if (view === 'approvals' && isPhonePage()) return <main className="px-4 pb-6"><ReviewManagedBotAuthority takeFocus step={step} /></main>;
+  if (view === 'approvals' && isPhonePage()) return <div className="px-4 pb-6"><ReviewManagedBotAuthority takeFocus step={step} /></div>;
   if (view === 'library' || view === 'import') return <GalleryManagedBotLibrary />;
   return bot === null ? <ManageBots view={view} /> : <DetailManagedBotSurfaces botId={bot}>{pageOfBot(bot, view, chat)}</DetailManagedBotSurfaces>;
 }
@@ -262,7 +262,7 @@ function ManageBots({ view }: { view: string | null }) {
     void cancel(platform, { otherActive: otherRowActive(flows, platform), signInsActive: (signIns.data?.length ?? 0) > 0 });
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-6 py-8" data-testid="bots-page">
+    <div className="mx-auto w-full max-w-3xl px-6 py-8" data-testid="bots-page">
       <h1 className="text-xl font-medium text-foreground">Bots</h1>
       <CreateManagedBotIdentity key={view === 'create' ? 'create' : 'list'} startOpen={view === 'create'} onConnect={forbidden ? null : () => showHeading(connectHeadingRef.current)} />
       <SendManagedBotWorkEntry />
@@ -361,6 +361,6 @@ function ManageBots({ view }: { view: string | null }) {
       </div>
 
       <BotConnectDialog facts={facts} account={account.data ?? null} ready={ready && facts.publicMcp !== null && facts.relay !== null} />
-    </main>
+    </div>
   );
 }

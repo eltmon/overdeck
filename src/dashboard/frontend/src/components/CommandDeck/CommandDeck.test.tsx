@@ -612,6 +612,18 @@ describe('CommandDeck — project-scoped deck (PAN-1561)', () => {
     );
   });
 
+  it.each([
+    [undefined, 'Projects'],
+    ['test-key', 'Project test-project'],
+    ['missing-project', 'Project missing-project'],
+    ['__all-projects__', 'All projects'],
+    ['__no-project__', 'No project'],
+  ])('has one main heading that names the project %s (PAN-8432)', async (selectedProject, name) => {
+    renderCommandDeck({ selectedProject });
+    expect(await screen.findByRole('heading', { level: 1, name })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+
   it('renders an unknown-project state instead of a deck for an unregistered slug', async () => {
     renderCommandDeck({ selectedProject: 'missing-project' });
 

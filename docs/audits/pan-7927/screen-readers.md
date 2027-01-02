@@ -4,6 +4,10 @@ Measured on 2027-01-01 with Orca 46.1 and Chromium 161 (Playwright's Chrome for 
 example data. `npm run build && bash scripts/a11y-orca.sh` repeats it: on a virtual screen, without a sound. The
 quotes are `SPEECH OUTPUT` lines of Orca's own log. `…` marks a part that is left out here.
 
+**Measured again on 2027-01-01 after the repair in [PAN-8432](https://github.com/eltmon/overdeck/issues/8432).** The
+section [After PAN-8432](#after-pan-8432) has the new quotes. Everything between here and there is the first
+measurement.
+
 ## Results in short
 
 | Message | Result |
@@ -148,6 +152,59 @@ SPEECH OUTPUT: 'Cycle terminal theme: auto, light, or dark push button.'
   the eye only, and the mode of xterm.js for screen readers is off.
 - In one run the arrow key left the terminal (Orca's reading mode); in the other it stayed in it and was silent
   (Orca's focus mode). Which mode is on depends on how the person arrived.
+
+## After PAN-8432
+
+The same journeys with the same versions of Orca and Chromium. The spec now fails when one of these messages is not
+spoken.
+
+| Message | Before | Now |
+| --- | --- | --- |
+| A message was sent | no event | **spoken** |
+| A new answer in a conversation | no event | **spoken** |
+| A permission prompt | spoken without its command | **spoken** with the command and the reason |
+| The text of the terminal | never spoken | **read** row by row with the Down key |
+
+A conversation by heading, then a message and its answer. The focus stayed in the message box:
+
+```text
+SPEECH OUTPUT: 'No project heading level 1.'
+SPEECH OUTPUT: 'Orca listens here heading level 2.'
+SPEECH OUTPUT: 'You heading level 3.'
+
+SPEECH OUTPUT: 'Message sent.'
+SPEECH OUTPUT: 'Answer: The tea is beside the kettle.'
+```
+
+The permission prompt, as it arrived:
+
+```text
+SPEECH OUTPUT: 'Permission needed'
+SPEECH OUTPUT: 'Orca listens here · Main agent · Bash: rm old-list.txt · The command removes a file.'
+SPEECH OUTPUT: 'Answer'
+```
+
+Project home starts with a heading of level 1, and the top bar is an area:
+
+```text
+SPEECH OUTPUT: 'banner'
+SPEECH OUTPUT: 'Project overdeck heading level 1.'
+SPEECH OUTPUT: 'overdeck heading level 2.'
+```
+
+The terminal. From the button after the view switch, six presses of the Down key:
+
+```text
+SPEECH OUTPUT: 'Terminal text panel.'
+SPEECH OUTPUT: 'npm test.'
+SPEECH OUTPUT: 'All tests passed.'
+```
+
+In the terminal itself Shift+Tab still goes to the program, and the focus stays there.
+
+- **Not changed:** the focus does not move to the card of a permission prompt. Shift+Tab from the message box reaches it.
+- **Good to know:** Orca may read a whole page aloud after it has loaded. What the dashboard announces in that time can be
+  lost. The Control key stops the reading.
 
 ## VoiceOver
 

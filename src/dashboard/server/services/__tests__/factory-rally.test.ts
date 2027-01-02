@@ -147,7 +147,7 @@ function harness(dir: string, files: { store?: string; ledger?: string } = {}): 
   const rally = new FakeRally();
   const store = new RallyDelegationStore(() => files.store ?? join(dir, 'rally-delegations.json'));
   const ledger = new IntegrationLedgerStore(() => files.ledger ?? join(dir, 'delegation-ledger.json'));
-  const project: ResolvedRallyProject = { projectKey: 'web', projectName: 'Web <App>', projectPath: '/projects/web', rallyProject: `/project/${BOUND_PROJECT}` };
+  const project: ResolvedRallyProject = { projectKey: 'web', projectPath: '/projects/web', rallyProject: `/project/${BOUND_PROJECT}` };
   let ids = 0;
   const h: Harness = {
     rally,
@@ -214,7 +214,7 @@ describe('parseRallyCommand (PAN-6509 D-4)', () => {
 
   it('is null for every reply text Overdeck posts', () => {
     const cases: RallyReplyCase[] = [
-      'started', 'resumed', 'attached', 'unsupported', 'not_allowed', 'identity_unproven', 'no_project', 'no_home',
+      'unsupported', 'not_allowed', 'identity_unproven', 'no_project', 'no_home',
       'wrong_project', 'pipeline_unavailable', 'agent_blocked', 'launch_failed', 'start_failed',
     ];
     for (const kind of cases) {
@@ -224,9 +224,9 @@ describe('parseRallyCommand (PAN-6509 D-4)', () => {
     }
   });
 
-  it('escapes the project name and the link in a reply', () => {
-    expect(rallyReplyText('started', 'US100', `${DASHBOARD}/issues/US100?a=1&b="2"`, 'Web <App>')).toBe(
-      `Overdeck started US100 in Web &lt;App&gt;. Updates appear here. <a href="${DASHBOARD}/issues/US100?a=1&amp;b=&quot;2&quot;">Open US100 in Overdeck</a>`,
+  it('escapes the detail and the link in a reply', () => {
+    expect(rallyReplyText('no_home', 'US100', `${DASHBOARD}/issues/US100?a=1&b="2"`, 'Choose a <home>.')).toBe(
+      `Overdeck did not start US100. Choose a &lt;home&gt;. <a href="${DASHBOARD}/issues/US100?a=1&amp;b=&quot;2&quot;">Open US100 in Overdeck</a>`,
     );
   });
 });
@@ -235,10 +235,7 @@ describe('the replies documented in configuration/issue-trackers.mdx (PAN-6509 W
   const docsUrl = 'https://overdeck.localhost/issues/US100';
   const docsLink = `<a href="${docsUrl}">Open US100 in Overdeck</a>`;
 
-  it('match the worked example and the refusal examples', () => {
-    expect(rallyReplyText('started', 'US100', docsUrl, 'Enterprise Application')).toBe(
-      `Overdeck started US100 in Enterprise Application. Updates appear here. ${docsLink}`,
-    );
+  it('match the refusal examples', () => {
     expect(rallyReplyText('identity_unproven', 'US100', docsUrl)).toBe(
       `Overdeck did not start US100, because Rally does not confirm who wrote this post. Start it from the dashboard. ${docsLink}`,
     );
@@ -277,14 +274,13 @@ describe('delegateRally (PAN-6509 WI-6)', () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  it('starts an artifact in the bound project once and returns the run and the discussion target', async () => {
+  it('starts an artifact in the bound project once and returns the run', async () => {
     const result = await delegateRally(request(US100), h.deps);
     expect(result).toEqual({
       ok: true,
       outcome: 'started',
       runRef: { issueId: 'US100', runId: '900', projectKey: 'web' },
-      projectName: 'Web <App>',
-      discussion: { artifactRef: '/hierarchicalrequirement/123', objectId: '123' },
+     
     });
     expect(h.launches.map((launch) => [launch.args, launch.cwd])).toEqual([[['start', 'US100', '--plan', 'auto'], '/projects/web']]);
     expect(await h.store.run('US100')).toMatchObject({ runId: '900', state: 'active', requestedBy: '501', workspaceId: WORKSPACE });
@@ -298,9 +294,9 @@ describe('delegateRally (PAN-6509 WI-6)', () => {
 
   it.each([
     ['no_project', (x: Harness) => x.projects.set('US100', null)],
-    ['no_project', (x: Harness) => x.projects.set('US100', { projectKey: 'web', projectName: 'Web', projectPath: '/p', rallyProject: null })],
+    ['no_project', (x: Harness) => x.projects.set('US100', { projectKey: 'web', projectPath: '/p', rallyProject: null })],
     ['no_project', (x: Harness) => { x.deps = { ...x.deps, trackerOf: () => 'github' }; }],
-    ['wrong_project', (x: Harness) => x.projects.set('US100', { projectKey: 'web', projectName: 'Web', projectPath: '/p', rallyProject: '/project/11111' })],
+    ['wrong_project', (x: Harness) => x.projects.set('US100', { projectKey: 'web', projectPath: '/p', rallyProject: '/project/11111' })],
     ['pipeline_unavailable', (x: Harness) => { x.ready = false; }],
     ['agent_blocked', (x: Harness) => x.actions.set('US100', 'blocked')],
   ] as const)('refuses with %s, launches nothing and stores no run', async (reason, arrange) => {
@@ -414,7 +410,7 @@ describe('receiveRallyPost (PAN-6509 WI-7)', () => {
   });
 
   it('rally applies the configured behavior', async () => {
-    // (a) US100 and DE100 share the number 100: two issues, two runs, each reply on its own artifact.
+    // (a) US100 and DE100 share the number 100: two issues and two runs. A start that goes through gets no reply (PAN-8484).
     expect(await receiveRallyPost(post('900', US100), CONTEXT, h.deps)).toBe('handled');
     expect(await receiveRallyPost(post('901', DE100), CONTEXT, h.deps)).toBe('handled');
     expect(h.launches.map((launch) => launch.args)).toEqual([
@@ -425,11 +421,7 @@ describe('receiveRallyPost (PAN-6509 WI-7)', () => {
     const de = await h.store.run('DE100');
     expect(us).toMatchObject({ runId: '900', objectId: '123', artifactRef: '/hierarchicalrequirement/123' });
     expect(de).toMatchObject({ runId: '901', objectId: '456', artifactRef: '/defect/456' });
-    expect(h.rally.posts.map(({ artifactRef, html }) => ({ artifactRef, html }))).toEqual([
-      { artifactRef: '/hierarchicalrequirement/123', html: rallyReplyText('started', 'US100', url('US100'), 'Web <App>') },
-      { artifactRef: '/defect/456', html: rallyReplyText('started', 'DE100', url('DE100'), 'Web <App>') },
-    ]);
-    expect(h.rally.posts[0]!.html).toContain('Web &lt;App&gt;');
+    expect(h.rally.posts).toEqual([]);
 
     // (b) The same post again, also through a new ledger and store on the same files: nothing happens.
     h.rally.calls.length = 0;
@@ -441,7 +433,7 @@ describe('receiveRallyPost (PAN-6509 WI-7)', () => {
     expect(restarted.rally.calls).toEqual([]);
     expect(h.launches).toHaveLength(2);
     expect(restarted.launches).toEqual([]);
-    expect(h.rally.posts).toHaveLength(2);
+    expect(h.rally.posts).toEqual([]);
 
     // (c) Access revoked: the author leaves allowed_users. A new post starts nothing and is answered once.
     h.allowed = [];
@@ -450,7 +442,7 @@ describe('receiveRallyPost (PAN-6509 WI-7)', () => {
     expect(h.launches).toHaveLength(2);
     expect(await h.store.run('US100')).toEqual(us);
     expect(await h.store.run('DE100')).toEqual(de);
-    expect(h.rally.posts.slice(2).map(({ artifactRef, html }) => ({ artifactRef, html }))).toEqual([
+    expect(h.rally.posts.map(({ artifactRef, html }) => ({ artifactRef, html }))).toEqual([
       { artifactRef: '/hierarchicalrequirement/123', html: rallyReplyText('not_allowed', 'US100', url('US100')) },
     ]);
 
@@ -460,7 +452,7 @@ describe('receiveRallyPost (PAN-6509 WI-7)', () => {
     expect(await receiveRallyPost(post('903', '/hierarchicalrequirement/777'), CONTEXT, h.deps)).toBe('handled');
     expect(await receiveRallyPost(post('904', '/defect/888'), CONTEXT, h.deps)).toBe('handled');
     expect(h.launches).toHaveLength(2);
-    expect(h.rally.posts).toHaveLength(3);
+    expect(h.rally.posts).toHaveLength(1);
     expect((await h.store.activeRuns()).map((run) => run.issueId).sort()).toEqual(['DE100', 'US100']);
     const seen = (await h.ledger.snapshot()).ledger.seen;
     expect(Object.keys(seen).sort()).toEqual([KEY('900'), KEY('901'), KEY('902')]);
@@ -488,7 +480,7 @@ describe('receiveRallyPost (PAN-6509 WI-7)', () => {
     expect((await h.ledger.snapshot()).ledger.seen).toEqual({});
     expect(await receiveRallyPost(post('900', US100), CONTEXT, h.deps)).toBe('handled');
     expect(h.launches).toHaveLength(1);
-    expect(h.rally.posts).toHaveLength(1);
+    expect(h.rally.posts).toEqual([]);
   });
 
   it('answers an unproven author, another verb and a refusal once each, with no launch', async () => {
@@ -525,12 +517,12 @@ describe('receiveRallyPost (PAN-6509 WI-7)', () => {
   });
 
   it('logs a reply that fails to post and does not retry it', async () => {
+    const stop = post('900', US100, { text: '@overdeck stop' });
     h.rally.failNext.addPost = new RallyPortError('unavailable');
-    expect(await receiveRallyPost(post('900', US100), CONTEXT, h.deps)).toBe('handled');
-    expect(h.launches).toHaveLength(1);
+    expect(await receiveRallyPost(stop, CONTEXT, h.deps)).toBe('handled');
     expect(h.rally.posts).toEqual([]);
     expect(h.logs).toContain('[rally-delegation] 900 reply_failed');
-    expect(await receiveRallyPost(post('900', US100), CONTEXT, h.deps)).toBe('ignored');
+    expect(await receiveRallyPost(stop, CONTEXT, h.deps)).toBe('ignored');
   });
 });
 
@@ -606,18 +598,16 @@ describe('Rally delegation end to end (PAN-6509 WI-10)', () => {
     await svc.tick();
     await svc.tick();
     expect(h.launches.map((launch) => launch.args)).toEqual([['start', 'US100', '--plan', 'auto']]);
-    expect(h.rally.posts.map(({ artifactRef, html }) => ({ artifactRef, html }))).toEqual([
-      { artifactRef: US100.ref, html: rallyReplyText('started', 'US100', url('US100'), 'Web <App>') },
-    ]);
+    expect(h.rally.posts).toEqual([]);
 
-    // (d) Overdeck's own posts, read back, cause nothing; one even begins like a command.
-    const own = h.rally.posts[0]!;
-    h.rally.feed.push({ id: own.id, text: own.html.replace(/<[^>]*>/g, ''), createdAt: h.now - 500, userId: '501', artifactRef: US100.ref });
+    // (d) A post of Overdeck itself, read back, causes nothing, also when it begins like a command.
+    const own = { id: '990' };
+    await h.store.addOwnPost(own.id);
     h.rally.feed.push({ id: own.id, text: '@overdeck start', createdAt: h.now - 400, userId: '501', artifactRef: US100.ref });
     h.now += 60_000;
     await svc.tick();
     expect(h.launches).toHaveLength(1);
-    expect(h.rally.posts).toHaveLength(1);
+    expect(h.rally.posts).toEqual([]);
 
     // (f) Once US100 is merged, exactly one result goes to its artifact ref over three ticks.
     const pr = { url: 'https://github.com/acme/web/pull/12', number: 12, reviewState: 'approved', checks: 'green', mergeable: true } as const;

@@ -31,6 +31,7 @@ import {
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronDown, Search, X } from 'lucide-react';
 import { ChatMarkdownSettingsProvider } from '../ChatMarkdown';
+import { ConversationHeadingLevel, MarkdownHeadingBase } from '../headingLevels';
 import { FailedMessages } from '../FailedMessages';
 import {
   deriveTimelineEntries,
@@ -39,6 +40,7 @@ import {
   estimateMessagesTimelineRowHeight,
   type MessagesTimelineRow,
 } from '../MessagesTimeline.logic';
+import { heldToChatMessages } from '../../../lib/heldMessages';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 import type { MessagesTimelineProps, RoundMarker } from './types';
 import { RoundDivider } from './dividers';
@@ -46,6 +48,7 @@ import { TimelineRowRenderer } from './TimelineRowRenderer';
 import { forkAnchorsFor } from './forkAnchors';
 import { useTimelineJump } from './useTimelineJump';
 import { useTranscriptReturn } from './useTranscriptReturn';
+import { useHeldHandover } from './heldHandover';
 import { createVisibleRange, measureVisibleRange } from '../messageBars/visibleRange';
 import { MessageBars } from '../messageBars/MessageBars';
 import { useBarJump } from '../messageBars/useBarJump';
@@ -150,7 +153,12 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const [flash, setFlash] = useState<{ rowId: string; durationMs: number } | null>(null);
   const flashRowId = flash?.rowId ?? null;
 
-  const timelineEntries = useMemo(() => deriveTimelineEntries(messages, workLog), [messages, workLog]);
+  // PAN-8450: held messages follow every sorted entry, in the order they were written. Sorting them by time
+  // would swap two of them while the first goes out, because a sent message gets a new time.
+  const timelineEntries = useMemo(() => [
+    ...deriveTimelineEntries(messages, workLog),
+    ...heldToChatMessages(failedMessages ?? []).map((message) => ({ id: message.id, kind: 'message' as const, createdAt: message.createdAt, message })),
+  ], [messages, workLog, failedMessages]);
   // PAN-4558 FR-14: a boundary older than the oldest loaded row would render
   // at the top of a partial history, so show it only once its rows are loaded.
   const visibleCompactBoundaries = useMemo(() => {
@@ -296,6 +304,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     return () => ro.disconnect();
   }, []);
 
+  // PAN-8450: a held message that goes out keeps its place.
+  const handover = useHeldHandover(scrollContainerRef, isPinnedToBottomRef, failedMessages, messages, workLog);
+
   // Auto-scroll when inner content grows (e.g. AI streaming text into existing row)
   // This fires on every height change, complementing the row-count-based effect below.
   useLayoutEffect(() => {
@@ -305,15 +316,16 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     // PAN-6670: also watch the scroll container. A taller composer shrinks it without
     // changing the content height or firing a scroll event.
     const ro = new ResizeObserver(() => {
-      if (isPinnedToBottomRef.current && scrollContainerRef.current) {
+      if (isPinnedToBottomRef.current && scrollContainerRef.current && !handover.isHolding()) {
         scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
       }
+      handover.settle(scrollContainerRef.current, isPinnedToBottomRef.current);
       visibleRange.refresh();
     });
     ro.observe(inner);
     if (container) ro.observe(container);
     return () => ro.disconnect();
-  }, [visibleRange]);
+  }, [visibleRange, handover]);
 
   // PAN-4558: keep the visible content still when older rows are prepended.
   // The anchor records the first row and the scroll geometry after every
@@ -336,9 +348,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // Auto-scroll to bottom when row count changes (new message added)
   useEffect(() => {
     const el = scrollContainerRef.current;
-    if (!el || !isPinnedToBottomRef.current) return;
+    if (!el || !isPinnedToBottomRef.current || handover.isHolding()) return;
     el.scrollTop = el.scrollHeight;
-  }, [rows.length, streaming]);
+  }, [rows.length, streaming, handover]);
 
   // Reset scroll pinning when switching conversations. The component is reused
   // across reviewer switches (parent does not remount it), so without this the
@@ -392,6 +404,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     const el = scrollContainerRef.current;
     if (!el) return;
     visibleRange.refresh();
+    // While it holds, only the reader's own scroll moves the place to keep.
+    if (!handover.isHolding() || userScrollIntentRef.current) handover.settle(el, false);
     if (prependAnchorRef.current) {
       prependAnchorRef.current.scrollTop = el.scrollTop;
       prependAnchorRef.current.scrollHeight = el.scrollHeight;
@@ -412,7 +426,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       isPinnedToBottomRef.current = false;
       setShowScrollToBottom(true);
     }
-  }, [history?.hasOlder, history?.loadingOlder, onLoadOlder, visibleRange]);
+  }, [history?.hasOlder, history?.loadingOlder, onLoadOlder, visibleRange, handover]);
 
   const searchMatches = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase();
@@ -610,6 +624,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [searchOpen]);
 
+  const titleLevel = useContext(ConversationHeadingLevel);
   const dedupedVirtualItems = (() => {
     const seen = new Set<number>();
     return virtualItems.filter((item) => {
@@ -621,6 +636,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
 
   return (
     <ChatMarkdownSettingsProvider>
+    {/* PAN-8432: a plan or a summary between the messages stands below the title too; each message sets its own. */}
+    <MarkdownHeadingBase.Provider value={titleLevel}>
     <CitationTargetContext.Provider value={citationsEnabled && conversationName ? conversationName : null}>
       <div style={{ position: 'relative', flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       <div
@@ -856,7 +873,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       </div>
     )}
 
-    <FailedMessages messages={failedMessages ?? []} cwd={cwd} issueId={issueId} onRetry={onRetryFailed} onDiscard={onDiscardFailed} />
+    <FailedMessages messages={(failedMessages ?? []).filter((entry) => !entry.heldOffline)} cwd={cwd} issueId={issueId} onRetry={onRetryFailed} onDiscard={onDiscardFailed} />
 
     {/* Scroll-to-bottom button — appears when user has scrolled up */}
     {showScrollToBottom && (
@@ -889,6 +906,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     )}
       </div>
     </CitationTargetContext.Provider>
+    </MarkdownHeadingBase.Provider>
     </ChatMarkdownSettingsProvider>
   );
 });

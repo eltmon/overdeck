@@ -18,6 +18,7 @@ import {
 import { ensureDashboardSession } from '../lib/wsTransport';
 import { DashboardSessionUnauthorizedError } from '../lib/dashboardSessionError';
 import { parseTerminalControlFrame, TERMINAL_CONTROL_PREFIX, TERMINAL_PONG_MESSAGE } from './terminal/terminalControlFrames';
+import { TerminalTextAddon } from './terminal/TerminalTextAddon';
 import { handleTerminalKey, isMac, TERMINAL_EXIT_DESCRIPTION, TERMINAL_EXIT_HINT } from './terminal/terminalKeys';
 import { attachWebLinks } from '../lib/terminalWebLinks';
 import { XTerminalStatusBanner } from './XTerminalStatusBanner';
@@ -450,6 +451,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
       term.loadAddon(fit);
       attachWebLinks(term, sessionName);
       term.open(terminalRef.current);
+      term.loadAddon(new TerminalTextAddon());
       term.textarea?.setAttribute('aria-description', TERMINAL_EXIT_DESCRIPTION);
       // Fit terminal to container immediately so it uses the full width
       try { fit.fit(); } catch { /* element may not be sized yet */ }

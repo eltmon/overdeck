@@ -172,7 +172,7 @@ test('a 4,000-character prompt with a 300-character word wraps inside the bubble
   await row.getByText(last).scrollIntoViewIfNeeded();
   await expect(row.getByText(last)).toBeVisible();
   const widths = await row.evaluate((el) => {
-    const bubble = el.firstElementChild as HTMLElement;
+    const bubble = el.querySelector<HTMLElement>('[class*="userMessageBubble"]')!;
     return { scroll: bubble.scrollWidth, client: bubble.clientWidth };
   });
   expect(widths.scroll).toBeLessThanOrEqual(widths.client);

@@ -33,6 +33,7 @@ import { type ApprovalGate, approvalGate } from '../approval-gate.js';
 import { ChatFileTryLater, type ChatFiles, chatFiles } from '../chat-files.js';
 import { registerChatRooms } from '../chat-rooms.js';
 import { tellManagedBotRules } from '../chat-rule-events.js';
+import { chatStatusLines } from '../chat-status-line.js';
 import type { ManagedBotIncomingEvent } from './automation-event-port.js';
 import { createLarkApi, type LarkApi, type LarkMessage, LARK_REGIONS, type LarkRegion, readLarkEvent } from './localchat-lark-api.js';
 import { larkConnection, type LarkSocket } from './localchat-lark-socket.js';
@@ -50,6 +51,7 @@ const GROUP_PAGES_MAX = 5;
 export interface LarkLocalchatDeps {
   readonly api: LarkApi;
   readonly gate: Pick<ApprovalGate, 'admit' | 'register'>;
+  readonly status: MessengerDoorDeps['status'];
   readonly store: MessengerDoorDeps['store'];
   readonly files: Pick<ChatFiles, 'load' | 'read' | 'forget'>;
   readonly routes: MessengerDoorDeps['routes'];
@@ -62,7 +64,7 @@ export interface LarkLocalchatDeps {
 }
 
 const defaultDeps = (region: LarkRegion): LarkLocalchatDeps => ({
-  api: createLarkApi(region), gate: approvalGate, store: new MessengerThreadStore(region), files: chatFiles, routes: currentManagedBotRoutes,
+  api: createLarkApi(region), gate: approvalGate, status: chatStatusLines, store: new MessengerThreadStore(region), files: chatFiles, routes: currentManagedBotRoutes,
   connect: (url) => new WebSocket(url, { maxPayload: 32 * 1024 * 1024, handshakeTimeout: 15_000 }), selfId: async () => (await ensureEnvironmentIdentity()).environmentId,
   noteEvent: tellManagedBotRules, now: Date.now, log: (line) => console.info(line),
 });
@@ -83,12 +85,13 @@ export function larkManagedBotLocalchat(region: LarkRegion, given: Partial<LarkL
   }
 
   const door = messengerDoor({
-    provider: region, name: { source: region, label, place: 'group' }, store: deps.store, files: deps.files, gate: deps.gate, routes: deps.routes, noteEvent: deps.noteEvent, now, log: deps.log,
+    provider: region, name: { source: region, label, place: 'group' }, store: deps.store, files: deps.files, gate: deps.gate, status: deps.status, routes: deps.routes, noteEvent: deps.noteEvent, now, log: deps.log,
     mayWrite: async ({ installationId, person }) => isOnMessengerList({ provider: region, installationId }, person.id),
     api: {
       split: splitLarkText, safe: safeLarkText, isResting: api.isResting,
       send: (ref, to, part) => withToken(ref, (token) => api.send(token, to, part)),
       sendFile: (ref, to, file, signal) => withToken(ref, (token) => api.sendFile(token, to, file, signal)),
+      remove: (ref, _to, id) => withToken(ref, (token) => api.deleteMessage(token, id)),
       async loadFile(ref, { ref: id }) {
         try {
           return await withToken(ref, (token) => api.file(token, id!));

@@ -16,7 +16,7 @@
  * rejects. Invalid records are dropped on read. Each write drops records that are not `started` and
  * are older than 30 days, then keeps at most 1000, `started` ones first and then the newest.
  *
- * `gateLines` is what the approval gate tells people (PAN-7892), beside the note: the gate tells "approved"
+ * `gateLines` is what the approval gate tells people (PAN-7892), beside the note: the gate can tell something
  * after the run has written its note (`gate-lines.ts`).
  *
  * The file holds ids, names, states, times and gate lines only: never a title, a comment, a question or a

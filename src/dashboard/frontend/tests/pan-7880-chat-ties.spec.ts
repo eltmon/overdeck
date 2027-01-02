@@ -91,7 +91,7 @@ async function answersBackend(home: string): Promise<{ tieId: string; posts: Spa
   const posts: SpacePost[] = [];
   const ties = new ChatTies({ store: new ChatTieStore(() => join(home, 'pan-7990-ties.json')), installs: { get: async () => null }, files: { forget: async () => undefined }, queued: () => undefined, now: Date.now, newId: randomUUID });
   const runner = new ChatTieRunner({ ties, doors: {} as never, files: {} as never, fileDoors: {} as never, answerFiles: {} as never, status: {} as never, now: Date.now, log: () => undefined, holdAnswer: () => false, keepAnswer: () => false, keepPrepared: () => 'off', forgetPlace: () => undefined, refused: () => undefined });
-  const google = { isOnline: () => true, file: async () => null, updateText: async () => undefined, post: async (_id: string, { space, thread }: { space: string; thread: string | null }, post: object) => void posts.push({ to: { place: space, thread }, post }) };
+  const google = { isOnline: () => true, file: async () => null, deleteText: async () => undefined, post: async (_id: string, { space, thread }: { space: string; thread: string | null }, post: object) => void posts.push({ to: { place: space, thread }, post }) };
   runner.register('google-chat', { ...googleChatTiePort(google), enabled: async () => true });
   setChatTies(runner);
   const { tie } = await ties.connect({ ...TEAM, conversation: NAME });

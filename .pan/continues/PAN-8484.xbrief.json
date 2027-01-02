@@ -1,0 +1,171 @@
+{
+  "version": "1",
+  "issueId": "PAN-8484",
+  "created": "2027-01-01T23:57:31.115Z",
+  "updated": "2027-01-02T00:29:54.609Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "silent-course": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8484",
+      "claimedAt": "2027-01-01T23:57:31.115Z",
+      "doneAt": "2027-01-02T00:05:30.216Z"
+    },
+    "silent-course.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:05:30.216Z"
+    },
+    "silent-course.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:05:30.216Z"
+    },
+    "silent-course.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:05:30.216Z"
+    },
+    "silent-course.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:05:30.216Z"
+    },
+    "silent-course.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:05:30.216Z"
+    },
+    "google-chat-delete": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8484",
+      "claimedAt": "2027-01-02T00:05:33.946Z",
+      "doneAt": "2027-01-02T00:07:35.602Z"
+    },
+    "google-chat-delete.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:07:35.602Z"
+    },
+    "google-chat-delete.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:07:35.602Z"
+    },
+    "google-chat-delete.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:07:35.602Z"
+    },
+    "google-chat-delete.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:07:35.602Z"
+    },
+    "messengers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8484",
+      "claimedAt": "2027-01-02T00:07:36.179Z",
+      "doneAt": "2027-01-02T00:11:05.227Z"
+    },
+    "messengers.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:11:05.227Z"
+    },
+    "messengers.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:11:05.227Z"
+    },
+    "messengers.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:11:05.227Z"
+    },
+    "messengers.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:11:05.227Z"
+    },
+    "trackers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8484",
+      "claimedAt": "2027-01-02T00:11:05.848Z",
+      "doneAt": "2027-01-02T00:12:58.573Z"
+    },
+    "trackers.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:12:58.573Z"
+    },
+    "trackers.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:12:58.573Z"
+    },
+    "trackers.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:12:58.573Z"
+    },
+    "trackers.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:12:58.573Z"
+    },
+    "no-works-on-it": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8484",
+      "claimedAt": "2027-01-02T00:12:59.230Z",
+      "doneAt": "2027-01-02T00:14:19.417Z"
+    },
+    "no-works-on-it.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:14:19.417Z"
+    },
+    "no-works-on-it.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:14:19.417Z"
+    },
+    "no-works-on-it.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:14:19.417Z"
+    },
+    "linear": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8484",
+      "claimedAt": "2027-01-02T00:14:20.068Z",
+      "doneAt": "2027-01-02T00:15:35.752Z"
+    },
+    "linear.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:15:35.752Z"
+    },
+    "linear.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:15:35.752Z"
+    },
+    "linear.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:15:35.752Z"
+    },
+    "linear.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:15:35.752Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8484",
+      "claimedAt": "2027-01-02T00:15:36.671Z",
+      "doneAt": "2027-01-02T00:29:54.609Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:29:54.609Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:29:54.609Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:29:54.609Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:29:54.609Z"
+    },
+    "docs.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:29:54.609Z"
+    }
+  }
+}

@@ -289,7 +289,7 @@ function liveResolveProject(issueId: string): ResolvedRallyProject | null {
   const resolved = resolveProjectFromIssueSync(issueId);
   if (resolved === null) return null;
   const rallyProject = getProjectSync(resolved.projectKey)?.rally_project ?? null;
-  return { projectKey: resolved.projectKey, projectName: resolved.projectName, projectPath: resolved.projectPath, rallyProject };
+  return { projectKey: resolved.projectKey, projectPath: resolved.projectPath, rallyProject };
 }
 
 /** `<base>/issues/<id>`: the public dashboard URL inside the server, else the loopback API. */

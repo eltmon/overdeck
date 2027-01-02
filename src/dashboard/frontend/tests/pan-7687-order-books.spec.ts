@@ -153,7 +153,7 @@ test.afterEach(async ({ page }) => {
  * shows the list, the book and Add issues side by side, and 1440 one between 900 and 1279 px.
  */
 const WIDTHS = [1700, 1440, 1100, 390] as const;
-const pageWidth = (page: Page) => page.getByRole('main', { name: 'Order books page' }).evaluate((element) => element.clientWidth);
+const pageWidth = (page: Page) => page.getByRole('region', { name: 'Order books page' }).evaluate((element) => element.clientWidth);
 
 for (const theme of ['light', 'dark'] as const) {
   test(`a finished draft stands under Finished, ${theme} (PAN-7734)`, async ({ page }, testInfo) => {
@@ -165,8 +165,8 @@ for (const theme of ['light', 'dark'] as const) {
     const file = `order-books-${theme}.png`;
     const folder = process.env.PAN7734_SCREENSHOT_DIR;
     await page.screenshot({ path: folder ? path.join(folder, file) : testInfo.outputPath(file), animations: 'disabled' });
-    await expect(list.getByRole('heading', { level: 3 })).toHaveText(['Active', 'Drafts', 'Finished', '▸ Archived (1)']);
-    await expect(list.locator('h3:text-is("Finished") + [data-book]')).toContainText('Finished · all 6 landed');
+    await expect(list.getByRole('heading', { level: 2 })).toHaveText(['Active', 'Drafts', 'Finished', '▸ Archived (1)']);
+    await expect(list.locator('h2:text-is("Finished") + [data-book]')).toContainText('Finished · all 6 landed');
     expect(await page.evaluate(pageProblems)).toEqual([]);
   });
 
