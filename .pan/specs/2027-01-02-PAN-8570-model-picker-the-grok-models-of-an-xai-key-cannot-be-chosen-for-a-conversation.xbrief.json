@@ -1,0 +1,465 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T15:42:01Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8570: Model picker: the Grok models of an xAI key cannot be chosen for a conversation",
+    "updated": "2027-01-02T15:46:49.871Z"
+  },
+  "plan": {
+    "id": "pan-8570",
+    "title": "Model picker: the Grok models of an xAI key cannot be chosen for a conversation",
+    "status": "proposed",
+    "uid": "fce758be-7e6e-491b-961a-d20668378ce9",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-02T15:42:01Z",
+    "updated": "2027-01-02T15:46:49.871Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8570",
+        "label": "PAN-8570",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "model-picker",
+      "xai",
+      "conversations",
+      "phone"
+    ],
+    "narratives": {
+      "Problem": "The model list of the server has no xAI group, so no picker offers the Grok models of an xAI key for a conversation.",
+      "Proposal": "Add the xAI models to the list with pi as their harness, label them apart from Grok Build, and show a model the key cannot use as disabled with its reason.",
+      "NonGoals": "- No check for a saved key before the group shows: no other key-only provider has one.\n- No change to the harness policy: a user who then picks another harness for an xAI model by hand still can.\n- The effort ceiling of Pi and Oh My Pi stays at xhigh: nothing sends `max` to either.\n- No effortLevels for grok-4.7 and grok-4.3 in the capability list, because a config with effort max on them would stop loading.\n- No change to the Grok Build group, its models or its sign-in.\n- No picker waits for the access check, and the available-models and harness-policy answers do not carry its result.\n- No higher request ceiling in pan-7440-first-paint.spec.ts.\n- No merge of the provider label tables, and no renamed provider other than xAI.\n- No Settings key field for Groq, Cerebras or Mistral.\n- A stored default model that the key cannot use is not replaced: the start refuses it with the reason, as today.\n- No scope change in ROUTE_SCOPES: model-access stays admin there."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The \"xAI API (Grok)\" group always shows, also without a key.",
+        "rationale": "PRD D-1: the issue says \"when a key is set, as the other key-only providers do. Check what they do, and do the same\", and the others show always."
+      },
+      {
+        "summary": "The pickers offer max for Grok 5, but Pi runs it, and the conversation then shows it, as high.",
+        "rationale": "PRD D-5: the docs reserve raising the Pi ceiling as a separate decision."
+      },
+      {
+        "summary": "Picking an xAI model always moves the conversation to pi.",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "The reason is read when a picker opens, so for a moment the model can be picked and the start refuses it.",
+        "rationale": "PRD D-3 and D-4."
+      },
+      {
+        "summary": "Settings role models, workhorses and the agent restart menu show the disabled state too.",
+        "rationale": "They read the same list and would otherwise newly offer a model the key cannot use."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "xai-group",
+          "expected": "Every model picker lists the xAI API models in a group \"xAI API (Grok)\", apart from \"Grok Build\".",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the pickers show the group \"xAI API (Grok)\", clearly apart from \"Grok Build\""
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "xai-in-pickers",
+            "criterion": "xai-in-pickers.ac2"
+          }
+        },
+        {
+          "id": "as-other-key-providers",
+          "expected": "The group is visible under the same condition as the other key-only providers.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check what they do, and do the same."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "xai-in-pickers",
+            "criterion": "xai-in-pickers.ac1"
+          }
+        },
+        {
+          "id": "unavailable-with-reason",
+          "expected": "A model that the key cannot use is listed, says why, and cannot be picked.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "is shown as not available with its reason, not hidden and not selectable"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "unavailable-models",
+            "criterion": "unavailable-models.ac1"
+          }
+        },
+        {
+          "id": "starts-on-pi",
+          "expected": "A conversation with an xAI model starts on pi with the key, with or without a project, from the computer and from the phone.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "starts on pi with the key, in a project and without one, on a computer and on the phone"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "xai-in-pickers",
+            "criterion": "xai-in-pickers.ac3"
+          }
+        },
+        {
+          "id": "effort-per-model",
+          "expected": "Grok 5 offers max and no xhigh; Grok 4.x offers xhigh and no max.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Grok 5 has `max` and no `xhigh`, 4.x has `xhigh` and no `max`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "xai-in-pickers",
+            "criterion": "xai-in-pickers.ac4"
+          }
+        },
+        {
+          "id": "no-other-gap",
+          "expected": "A test fails when Settings offers a key for a provider that no picker shows, unless the exception has a written reason.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Add a test that compares both lists, with a written reason for each exception."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "xai-in-pickers",
+            "criterion": "xai-in-pickers.ac5"
+          }
+        },
+        {
+          "id": "pictures",
+          "expected": "The change has before and after pictures in both widths.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Before and after pictures at 1440 and 390 px."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "unavailable-models",
+            "criterion": "unavailable-models.ac5"
+          }
+        },
+        {
+          "id": "docs",
+          "expected": "The harness page and the changelog tell the user about it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Docs: `configuration/harnesses.mdx`, and a changelog entry."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "xai-in-pickers",
+            "criterion": "xai-in-pickers.ac6"
+          }
+        }
+      ],
+      "sizeJustification": "About 480 changed lines. Of the 39 files, 20 are tests and 6 are docs, a changelog entry or pictures. The code files are the lists that read one server answer: adding the xAI group changes all of them at once, and shipping it without the disabled state would offer a model the key cannot use.",
+      "canonicalFilename": "2027-01-02-PAN-8570-model-picker-the-grok-models-of-an-xai-key-cannot-be-chosen-for-a-conversation.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "xai-in-pickers",
+        "title": "List the xAI API models in every picker, on pi, with the right effort levels",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T15:42:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8570",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/settings-model-catalog.ts",
+            "src/dashboard/frontend/src/components/shared/branding/index.tsx",
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/usePlanningModels.ts",
+            "src/dashboard/frontend/src/components/Settings/WorkhorsePanel.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/harnessRows.ts",
+            "src/lib/__tests__/settings-model-catalog.test.ts",
+            "src/lib/__tests__/provider-pickers.test.ts",
+            "src/lib/overdeck/__tests__/conversation-runtime-launch.test.ts",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/__tests__/harnessRows.test.ts",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/ModelPicker.test.tsx",
+            "src/dashboard/frontend/src/components/__tests__/usePlanningModels.test.tsx",
+            "src/dashboard/frontend/src/components/newConversation/__tests__/harnessModelPairing.test.ts",
+            "src/dashboard/frontend/src/components/mobile/__tests__/phoneModels.test.ts",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneContinueWith.test.tsx",
+            "src/dashboard/frontend/tests/pan-8570-xai-models.spec.ts",
+            "docs/screenshots/pan-8570/*.png",
+            "configuration/harnesses.mdx",
+            "changelog.d/pan-8570.md",
+            "src/lib/overdeck/__tests__/xai-conversation-create.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/settings-model-catalog.test.ts src/lib/__tests__/provider-pickers.test.ts src/lib/overdeck/__tests__/conversation-runtime-launch.test.ts src/lib/overdeck/__tests__/xai-conversation-create.test.ts tests/lib/settings-api.test.ts src/lib/__tests__/model-catalog-refresh-pan-4825.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/shared/ModelPicker/__tests__/harnessRows.test.ts src/components/shared/ModelPicker/ModelPicker.test.ts src/components/chat/__tests__/ModelPicker.test.tsx src/components/__tests__/usePlanningModels.test.tsx src/components/newConversation/__tests__/harnessModelPairing.test.ts src/components/mobile/__tests__/phoneModels.test.ts src/components/mobile/__tests__/PhoneContinueWith.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the named test files pass",
+            "lint:docs reports no error",
+            "four before-*.png files in docs/screenshots/pan-8570 from unchanged code"
+          ],
+          "readiness": "ready",
+          "acJustification": "Six criteria: the server list, the labels, the harness, the effort levels, the comparison test and the docs each fail on their own, and the item cannot be split because one added group causes all of them.",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8570.md: take the before pictures on unchanged code, then add the xai models, labels, effort levels, the comparison test, docs and changelog entry. The before run is not in verify_commands: it must never run again after the change, because it would overwrite the before pictures."
+        },
+        "items": [
+          {
+            "id": "xai-in-pickers.ac1",
+            "title": "GET /api/settings/available-models returns `xai` with exactly grok-5-beta, grok-4.7, grok-4.6, grok-4.5 and grok-4.3, each with harness `pi`, whether or not an xAI key is saved; grok-build-0.1 is absent and the lists of the other providers are unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xai-in-pickers.ac2",
+            "title": "Each picker (chat picker, New conversation dialog, plan window, phone model list) renders a group \"xAI API (Grok)\" that is separate from \"Grok Build\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xai-in-pickers.ac3",
+            "title": "Given Claude Code is selected, when the user picks an xAI model in the chat picker of the Home composer, in the New conversation dialog or on the phone, then the request applies harness `pi`; a create request with an xAI model and no harness persists and starts harness `pi`, with a project and without one, and its launcher config has the model and the key export.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xai-in-pickers.ac4",
+            "title": "The effort picker renders low, medium, high and max for grok-5-beta, and low, medium, high and xhigh for grok-4.7, grok-4.6, grok-4.5 and grok-4.3.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xai-in-pickers.ac5",
+            "title": "provider-pickers.test.ts rejects a configurable provider that has no picker row and no exception with a written reason, rejects an exception that is not needed, and names `xai` when it gets a list without it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xai-in-pickers.ac6",
+            "title": "configuration/harnesses.mdx states that the pickers list \"xAI API (Grok)\" also without a key, that these conversations run on pi, that a model the key cannot use shows its reason and cannot be picked, and that max runs and shows as high on pi; changelog.d/pan-8570.md produces a Fixed entry that npm run lint:docs accepts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "unavailable-models",
+        "title": "Show a model the xAI key cannot use with its reason, not selectable",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T15:42:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8570",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/useModelAccess.ts",
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/mobile/PhoneModelList.tsx",
+            "src/dashboard/frontend/src/components/Settings/RolesPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/WorkhorsePanel.tsx",
+            "src/dashboard/frontend/src/components/issue-view/AgentStepRow.tsx",
+            "src/dashboard/server/phone-browser-access.ts",
+            "src/dashboard/server/__tests__/phone-browser-access.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/ModelPicker.test.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.render.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneModelView.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/__tests__/RolesPanel.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/__tests__/WorkhorsePanel.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/AgentStepRow.test.tsx",
+            "src/dashboard/frontend/tests/pan-8570-xai-models.spec.ts",
+            "src/dashboard/frontend/tests/pan-8567-phone-model.spec.ts",
+            "docs/screenshots/pan-8570/*.png",
+            "docs/DASHBOARD-AUTH.md",
+            "configuration/phone-app.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/phone-browser-access.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/ModelPicker.test.tsx src/components/shared/ModelPicker/ModelPicker.render.test.tsx src/components/mobile/__tests__/PhoneModelView.test.tsx src/components/Settings/__tests__/RolesPanel.test.tsx src/components/Settings/__tests__/WorkhorsePanel.test.tsx src/components/issue-view/AgentStepRow.test.tsx",
+            "cd src/dashboard/frontend && PAN_8570_BASE_URL=http://127.0.0.1:3957 PAN_8570_STAGE=after npx playwright test tests/pan-8570-xai-models.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8567-phone-model.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the named test files pass",
+            "both Playwright specs pass in an isolated browser; the picture spec needs npx vite --port 3957 --strictPort running in src/dashboard/frontend",
+            "four after-*.png files in docs/screenshots/pan-8570"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8570.md: use useUnavailableModels in every list that now has grok-5-beta, open the read to the phone, and take the after pictures."
+        },
+        "items": [
+          {
+            "id": "unavailable-models.ac1",
+            "title": "Given model-access names grok-5-beta, the chat picker, the New conversation dialog and the phone model list render its row with the reason as visible text, and a click or tap on it returns no pick and sends no request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unavailable-models.ac2",
+            "title": "Given the same answer, Settings role models, the workhorse selects and the agent restart menu render grok-5-beta as disabled with the reason; a stored grok-5-beta stays the shown value of its select.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unavailable-models.ac3",
+            "title": "A closed picker sends no request to /api/settings/model-access, and while the answer is missing or failed every list renders all its models at once and keeps them selectable.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unavailable-models.ac4",
+            "title": "The server accepts GET /api/settings/model-access from a paired phone with `operate`, and rejects it with 403 from a connector, a machine link or an agent token with `operate`. The table in docs/DASHBOARD-AUTH.md lists the route with its reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unavailable-models.ac5",
+            "title": "In an isolated browser with stubbed answers, the picture spec produces before and after pictures of the open chat picker and the New conversation dialog at 1440 and 390 px in docs/screenshots/pan-8570; the after pictures render the \"xAI API (Grok)\" group with Grok 5 not available and its reason readable, and the PR shows them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-effort-clamp",
+        "title": "Lower an effort level Pi or Oh My Pi does not take in a running conversation instead of refusing it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T15:42:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8570",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-delivery.ts",
+            "src/lib/overdeck/__tests__/conversation-delivery.test.ts",
+            "configuration/effort.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-delivery.test.ts src/dashboard/server/routes/__tests__/conversations.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8570.md: clamp the level in the Pi branch of handleConversationThinkingLevel with resolveEffort."
+        },
+        "items": [
+          {
+            "id": "live-effort-clamp.ac1",
+            "title": "Given a running Pi conversation with grok-5-beta, when the user picks `max`, then the server sends and persists `high` and returns 200 with effort `high` and a warning.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-effort-clamp.ac2",
+            "title": "Given a running conversation with grok-4.7 on Pi or on Oh My Pi, when the user picks `max`, then the server sends and persists `xhigh`; configuration/effort.mdx states that a change in a running conversation is lowered like a start.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-effort-clamp.ac3",
+            "title": "On a Pi conversation `off` is still sent as `off` and persists as `low`, and an unknown level returns 400 and persists nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "xai-in-pickers",
+        "to": "unavailable-models",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
