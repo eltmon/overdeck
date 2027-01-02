@@ -17,7 +17,11 @@ const newGate = (): Gate => {
 };
 
 export interface HeldPage<Name extends string> {
-  /** Loads the address with the answers held back, all but `free`. */
+  /**
+   * Loads the address with the answers in `held` held back. After a load that held none, it first waits until that visit
+   * has written the places of its rows: they are drawn from the cache before everything is read, and a page that is left
+   * then remembers nothing, so the next visit would be a first one again.
+   */
   load: (address: string, held: readonly Name[]) => Promise<void>;
   /** Lets one answer go, and returns when the page has it and has painted. */
   release: (name: Name) => Promise<void>;
@@ -35,6 +39,7 @@ export async function holdAnswers<Name extends string>(page: Page, answers: Reco
   const gates = new Map<Name, Gate>();
   let sent = new Map<Name, Gate>();
   let events: ((event: object) => void) | null = null;
+  let finishes = false;
 
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.onMessage(async (raw) => {
     for (const frame of [JSON.parse(raw.toString()) as { _tag: string; id?: string; tag?: string }].flat()) {
@@ -64,6 +69,8 @@ export async function holdAnswers<Name extends string>(page: Page, answers: Reco
 
   return {
     load: async (address, held) => {
+      if (finishes) await expect.poll(() => page.evaluate(() => localStorage.getItem('overdeck.list-places')), 'the visit before has written its places').not.toBeNull();
+      finishes = held.length === 0;
       for (const name of names) {
         gates.set(name, newGate());
         if (!held.includes(name)) gates.get(name)!.lift();
