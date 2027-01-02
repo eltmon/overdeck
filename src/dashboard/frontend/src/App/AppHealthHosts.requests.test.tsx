@@ -45,8 +45,13 @@ const ANSWERS: Record<string, unknown> = {
   '/api/conversations/conv-a/scheduled-messages': { supported: true, limit: null, messages: [] },
 };
 let down = new Set<string>();
-const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
-  down.has(String(input)) ? new Response('down', { status: 503 }) : new Response(JSON.stringify(ANSWERS[String(input)] ?? {})));
+/** Routes the server answers with a refusal. */
+const refused = new Map<string, { status: number; body: object }>();
+const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+  const refusal = refused.get(String(input));
+  if (refusal) return Response.json(refusal.body, { status: refusal.status });
+  return down.has(String(input)) ? new Response('down', { status: 503 }) : new Response(JSON.stringify(ANSWERS[String(input)] ?? {}));
+});
 
 function Tab() {
   useNotificationPauseSync();
@@ -70,6 +75,7 @@ describe('requests of an idle tab (PAN-7177)', () => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', fetchMock);
     down = new Set();
+    refused.clear();
     useConnectionState.setState({ serverReachable: true, restarting: false, streamLive: true });
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: DEFAULT_QUERY_CLIENT_OPTIONS })}><Tab /></QueryClientProvider>);
     await wait(100);
@@ -122,6 +128,22 @@ describe('requests of an idle tab (PAN-7177)', () => {
     down.clear();
     await wait(5_100);
     expect(useConnectionState.getState().serverReachable).toBe(true);
+  });
+
+  it('never calls a server unreachable that refuses a teammate the version (PAN-8446)', async () => {
+    refused.set('/api/version', { status: 403, body: { code: 'team-route-not-shared' } });
+    const seen: boolean[] = [];
+    const unsubscribe = useConnectionState.subscribe((state) => { seen.push(state.serverReachable); });
+    await wait(62_000);
+    unsubscribe();
+    expect(seen).not.toContain(false);
+    expect(useConnectionState.getState().serverReachable).toBe(true);
+  });
+
+  it('calls a server unreachable that answers every version poll with another 403 (PAN-8446)', async () => {
+    refused.set('/api/version', { status: 403, body: { code: 'host-not-allowed' } });
+    await wait(62_000);
+    expect(useConnectionState.getState().serverReachable).toBe(false);
   });
 
   it('recovers within 5 s when a probe calls the server unreachable while the stream is live', async () => {

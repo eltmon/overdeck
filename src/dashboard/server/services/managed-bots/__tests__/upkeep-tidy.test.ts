@@ -152,6 +152,14 @@ describe('tidy.ac1', () => {
     expect(spend.managedBotSpendSince(OPS, 0, 0)).toHaveLength(1);
   });
 
+  it('tells the model which field each part of a change goes into, because an answer in another field is dropped (PAN-8445)', async () => {
+    await add('The shop closes at 18:00 on Fridays.');
+    await add('On Fridays the shop closes at 18:00.');
+    await tidy();
+    const { items } = (asked[0]!.schema as any).properties.changes;
+    for (const field of Object.keys(items.properties).filter((name) => name !== 'action' && name !== 'why')) expect(asked[0]!.system, field).toMatch(new RegExp(` in ${field}\\b`));
+  });
+
   it('saves what the operator accepts, shows what it changed, and brings the old text back', async () => {
     const friday = await add('We release every Friday');
     const fact = await add('Releases go out on Friday');

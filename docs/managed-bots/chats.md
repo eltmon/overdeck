@@ -20,7 +20,7 @@ rule of their own: they ask `managedBotChatFor`, which asks `authority-admission
   Overdeck cannot hold it to the boundary of a bot.
 - The driver passes the last words of a turn to the broker as one `reply`. Besides answering, a bot can read its skills and use the
   connected tools the operator allowed ([Managed bot memory, skills and tools](memory.md)).
-- The boundary of the file tools is tested on the generated settings, not in a live Claude Code. No live linked computer
+- A [live trial](../../.pan/uat/pan-8445/claude-code.md) on Linux (2027-01-01) held the boundary of the file tools for one file of the Overdeck home. It also kept two chats of one bot apart, before and after a restart. No live linked computer
   and no real person of a team took part in a test.
 - Letting people in and out has routes and no page. A teammate cannot read the bot directory, so the inbox page is for
   the operator.

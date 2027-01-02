@@ -215,6 +215,8 @@ test('after a click on the text of the issue window the arrow keys scroll it', a
 
 test('no Tab stop on the board is invisible', async ({ browser }) => {
   await onPage(browser, 'work-board', async (page) => {
+    // The seed closes the restart offer. Its toast can still take Tab while it fades out, so the walk starts after it left.
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 });
     const invisible: string[] = [];
     for (let press = 0; press < 90; press += 1) {
       await page.keyboard.press('Tab');

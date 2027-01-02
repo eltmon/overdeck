@@ -17,7 +17,7 @@ import type { SignInView } from '../../../../src/lib/mcp/oauth-service.js';
 import type { DashboardCredential } from '../../../../src/dashboard/server/routes/dashboard-auth.js';
 import recorded from '../delivery-evidence.json' with { type: 'json' };
 import { type LiveEvidence, managedBotMatrixPage, type ManagedBotEvidence, type ManagedBotMatrixInput, type ManagedBotProduct, matrixManagedBotDelivery } from '../delivery-matrix.js';
-import { type CapabilityHost, LIVE_CHECKS, MANAGED_BOT_CAPABILITIES, MANAGED_BOT_ISSUES, type ManagedBotCapability, REFERENCE, REFERENCE_TEMPLATES } from '../delivery-matrix-rows.js';
+import { type CapabilityHost, JOB_ACCOUNTS, LIVE_CHECKS, MANAGED_BOT_CAPABILITIES, MANAGED_BOT_ISSUES, type ManagedBotCapability, REFERENCE, REFERENCE_TEMPLATES } from '../delivery-matrix-rows.js';
 
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-8185-matrix-'));
 vi.stubEnv('OVERDECK_HOME', TEST_HOME);
@@ -114,6 +114,7 @@ const without = (key: string): ManagedBotCapability[] => MANAGED_BOT_CAPABILITIE
 const withChange = (key: string, change: Partial<ManagedBotCapability>): ManagedBotCapability[] => MANAGED_BOT_CAPABILITIES.map((capability) => (capability.key === key ? { ...capability, ...change } : capability));
 const withCatalog = (catalog: keyof ManagedBotProduct['catalogs'], change: (ids: readonly string[]) => readonly string[]): ManagedBotProduct =>
   ({ ...product, catalogs: { ...product.catalogs, [catalog]: change(product.catalogs[catalog]) } });
+const NOTHING_TRIED: Partial<ManagedBotMatrixInput> = { evidence: { ...evidence, live: [] } };
 const problemsOf = (changes: Partial<ManagedBotMatrixInput>): string[] => matrix(changes).problems.map(({ code, about }) => `${code} ${about}`);
 const rowOf = (key: string, changes: Partial<ManagedBotMatrixInput> = {}) => matrix(changes).rows.find((row) => row.key === key)!;
 
@@ -134,7 +135,14 @@ describe('matrix.ac1', () => {
   it('knows the 24 templates of the reference and the five specialists', () => {
     expect([REFERENCE.version, Object.keys(REFERENCE_TEMPLATES).length, new Set(Object.values(REFERENCE_TEMPLATES)).size]).toEqual(['1.4.328', 24, 24]);
     expect(product.catalogs.specialists).toEqual([...MANAGED_BOT_SPECIALISTS]);
-    for (const id of [...product.catalogs.jobs.map((job) => `job.${job}`), ...MANAGED_BOT_SPECIALISTS.map((job) => `specialist.${job}`)]) expect(rowOf(id).standing, id).toBe('fixture-only');
+    for (const id of [...product.catalogs.jobs.map((job) => `job.${job}`), ...MANAGED_BOT_SPECIALISTS.map((job) => `specialist.${job}`)]) expect(rowOf(id, NOTHING_TRIED).standing, id).toBe('fixture-only');
+  });
+
+  it('asks for the account that a job requires', () => {
+    const accounts = STARTER_JOBS.flatMap(({ id, sources }) => sources.flatMap(({ kind, required }) => (required && kind === 'google' ? [[id, 'google']] : required && kind === 'vendor' ? [[id, 'mcp-vendor']] : [])));
+    expect(Object.fromEntries(accounts)).toEqual(JOB_ACCOUNTS);
+    expect(accounts).toHaveLength(Object.keys(JOB_ACCOUNTS).length);
+    for (const { id } of STARTER_JOBS) expect(rowOf(`job.${id}`).live, id).toEqual(['claude-code', ...(JOB_ACCOUNTS[id] ? [JOB_ACCOUNTS[id]] : [])]);
   });
 
   it('is published as a page', async () => {
@@ -170,7 +178,7 @@ describe('matrix.ac1', () => {
 
   it('fails when a test is gone, failed or was not run, and blocks what needs it', () => {
     const [proof] = MANAGED_BOT_CAPABILITIES.find(({ key }) => key === 'upkeep.limits')!.proofs as [string];
-    const blocked = { 'upkeep.limits': 'unproved', 'upkeep.look': 'blocked', 'upkeep.tidy': 'blocked', 'rooms.posts': 'blocked', 'chats.home': 'fixture-only' };
+    const blocked = { 'upkeep.limits': 'unproved', 'upkeep.look': 'blocked', 'upkeep.tidy': 'blocked', 'rooms.posts': 'blocked', 'channel.slack': 'fixture-only' };
     const failed = { ...evidence, fixtures: { ...evidence.fixtures, [proof]: { passed: 10, failed: 1 } } };
     const notRun = { ...evidence, fixtures: Object.fromEntries(Object.entries(evidence.fixtures).filter(([path]) => path !== proof)) };
     for (const changes of [{ evidence: failed }, { evidence: notRun }, { hasProof: (path: string) => path !== proof }]) {
@@ -187,10 +195,10 @@ describe('matrix.ac1', () => {
 });
 
 describe('matrix.ac2', () => {
-  const SLACK: LiveEvidence = { check: 'slack', host: 'Linux 7.0', at: '2027-01-02T10:00:00.000Z', operations: ['asked in a thread', 'got the answer there'], evidence: 'docs/managed-bots/evidence/slack.png' };
+  const SLACK: LiveEvidence = { check: 'slack', capabilities: ['channel.slack'], result: 'passed', host: 'Linux 7.0', at: '2027-01-02T10:00:00.000Z', operations: ['asked in a thread', 'got the answer there'], evidence: 'docs/managed-bots/evidence/slack.png' };
 
   it('calls a service that only a stand-in answered unverified, and says what is open', () => {
-    const { rows, open } = matrix({ evidence: { ...evidence, live: [] } });
+    const { rows, open } = matrix(NOTHING_TRIED);
     expect(rows.filter(({ standing }) => standing === 'live-verified')).toEqual([]);
     for (const { key, live, open: own, standing } of rows.filter(({ product: entry }) => entry?.catalog === 'channels' || entry?.catalog === 'apps')) expect([standing, own], key).toEqual(['fixture-only', live]);
     expect(open.map(({ check }) => check)).toEqual(Object.keys(LIVE_CHECKS));
@@ -201,16 +209,47 @@ describe('matrix.ac2', () => {
     expect(rowOf('channel.slack', tried)).toMatchObject({ standing: 'live-verified', open: [], evidence: [SLACK] });
     expect(rowOf('channel.google-chat', tried).standing).toBe('fixture-only');
     // Two checks, and one of them is open.
-    expect(rowOf('chats.home', { evidence: { ...evidence, live: [{ ...SLACK, check: 'claude-code' }] } })).toMatchObject({ standing: 'fixture-only', open: ['linked-computers'] });
+    expect(rowOf('chats.home', { evidence: { ...evidence, live: [{ ...SLACK, check: 'claude-code', capabilities: ['chats.home'] }] } })).toMatchObject({ standing: 'fixture-only', open: ['linked-computers'] });
     // A test that fails is not made good by a person who saw it work.
     const proof = rowOf('channel.slack').proofs[0]!;
     expect(rowOf('channel.slack', { evidence: { ...evidence, fixtures: { ...evidence.fixtures, [proof]: { passed: 0, failed: 1 } }, live: [SLACK] } }).standing).toBe('unproved');
   });
 
+  const CLAUDE: LiveEvidence = { ...SLACK, check: 'claude-code', capabilities: ['memory.shared'], evidence: '.pan/uat/trial.md' };
+  const withLive = (...live: LiveEvidence[]): Partial<ManagedBotMatrixInput> => ({ evidence: { ...evidence, live } });
+
+  it('counts evidence only for the rows it names', () => {
+    expect(rowOf('memory.shared', withLive(CLAUDE))).toMatchObject({ standing: 'live-verified', open: [] });
+    expect(rowOf('rules.time', withLive(CLAUDE))).toMatchObject({ standing: 'fixture-only', open: ['claude-code'], evidence: [] });
+    // A job that needs an account is not verified because its bot answered in a chat.
+    expect(rowOf('job.email-digest', withLive({ ...CLAUDE, capabilities: ['job.email-digest'] }))).toMatchObject({ standing: 'fixture-only', open: ['google'] });
+  });
+
+  it('shows a failed result with its ticket, and the newest one wins', () => {
+    const failed: LiveEvidence = { ...CLAUDE, result: 'failed', ticket: '#8460' };
+    const tried = matrix(withLive(failed));
+    expect(tried.problems).toEqual([]);
+    expect(tried.rows.find(({ key }) => key === 'memory.shared')).toMatchObject({ standing: 'live-failed', open: ['claude-code'] });
+    const page = managedBotMatrixPage(tried, { ...evidence, live: [failed] });
+    expect(page).toContain('| Failed live |');
+    expect(page).toContain('| Failed: [#8460](https://github.com/eltmon/overdeck/issues/8460) |');
+    expect(page).toContain('1 failed when they were tried live');
+    // The order in the file does not matter.
+    const later: LiveEvidence = { ...CLAUDE, at: '2027-01-03T10:00:00.000Z' };
+    for (const live of [[failed, later], [later, failed]]) expect(rowOf('memory.shared', withLive(...live))).toMatchObject({ standing: 'live-verified', evidence: [later] });
+    expect(rowOf('memory.shared', withLive(CLAUDE, { ...failed, at: later.at })).standing).toBe('live-failed');
+  });
+
+  it('says that nothing was tried without an entry', () => {
+    expect(managedBotMatrixPage(matrix(NOTHING_TRIED), { ...evidence, live: [] })).toContain('## What was tried live\n\nNobody has tried anything live yet.');
+  });
+
   it('does not count evidence that says too little or too much', () => {
     const secret = ['xo', 'xb-', '1234567890-abcdefghijklmnop'].join('');
-    for (const bad of [{ host: ' ' }, { operations: [] }, { at: 'yesterday' }, { evidence: '' }, { check: 'pager' }, { operations: ['ada@example.com asked'] }, { evidence: `the token ${secret}` }]) {
-      const tried = matrix({ evidence: { ...evidence, live: [{ ...SLACK, ...bad }] } });
+    for (const bad of [{ host: ' ' }, { operations: [] }, { at: 'yesterday' }, { evidence: '' }, { check: 'pager' }, { operations: ['ada@example.com asked'] }, { evidence: `the token ${secret}` },
+      { capabilities: [] }, { capabilities: undefined }, { capabilities: ['channel.slack', 'channel.pager'] }, { capabilities: ['channel.slack', 'channel.linear'] },
+      { result: undefined }, { result: 'maybe' }, { result: 'failed' }, { result: 'failed', ticket: '8460' }, { result: 'failed', ticket: 'https://example.com/8460' }]) {
+      const tried = matrix({ evidence: { ...evidence, live: [{ ...SLACK, ...bad } as LiveEvidence] } });
       expect(tried.problems.map(({ code }) => code), JSON.stringify(bad)).toEqual(['bad-live-evidence']);
       expect(JSON.stringify(tried.problems)).not.toContain(secret);
       expect(tried.rows.find(({ key }) => key === 'channel.slack')!.standing).toBe('fixture-only');
@@ -218,7 +257,7 @@ describe('matrix.ac2', () => {
   });
 
   it('counts a check on the phone or the Mac of a person only when its owner agreed', () => {
-    const push: LiveEvidence = { ...SLACK, check: 'push' };
+    const push: LiveEvidence = { ...SLACK, check: 'push', capabilities: ['surfaces.notify'] };
     expect(matrix({ evidence: { ...evidence, live: [push] } }).problems.map(({ code, about }) => `${code} ${about}`)).toEqual(['bad-live-evidence push']);
     expect(rowOf('surfaces.notify', { evidence: { ...evidence, live: [push] } }).standing).toBe('fixture-only');
     expect(rowOf('surfaces.notify', { evidence: { ...evidence, live: [{ ...push, ownerAgreed: true }] } }).standing).toBe('live-verified');

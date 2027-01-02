@@ -209,6 +209,8 @@ function readPullRequest(repository: string, projectKey: string, pullRequest: Lo
       const names = failedNames(pullRequest);
       return add('checks', head, `${names.length === 0 ? 'Its checks fail' : `Failed: ${shortManagedBotText(names.slice(0, 5).join(', '), TITLE_MAX)}${names.length > 5 ? ` and ${names.length - 5} more` : ''}`} at commit ${head.slice(0, 7)}.`);
     }
+    // Overdeck reads the checks only where somebody waits or an agent works. Elsewhere nobody knows whether they fail.
+    if (!areChecksKnown) found.isPartial = true;
     if (!areChecksKnown || pullRequest.checks === 'pending') found.unsure.add(`checks:${ref}`);
   }
   if (wanted.has('reviews') && !pullRequest.isDraft) {

@@ -320,7 +320,7 @@ A missing answer asks for nothing while nobody can get one (PAN-7746). When the 
 
 A pulse says which few things need a read of their own. These are REST requests with an ETag where they repeat, one at a time:
 
-- the check rows of a pull request in the **interest set**: on an issue branch (`feature/`, `strike/` or `bypass/` plus an issue id), watched, or waited on. The first read of a commit goes out together with that of up to 9 others, as one GraphQL question (`checks-batch.ts`, PAN-7532), and only an answer that names every row counts. Later reads, and commits that the question did not answer, are read alone;
+- the check rows of a pull request in the **interest set**: on an issue branch (`feature/`, `strike/` or `bypass/` plus an issue id), watched, or waited on, also by an item of a managed bot (PAN-8445). The first read of a commit goes out together with that of up to 9 others, as one GraphQL question (`checks-batch.ts`, PAN-7532), and only an answer that names every row counts. Later reads, and commits that the question did not answer, are read alone;
 - the checks of such a pull request while they are red, because an advisory failure hides a required rerun that passed: every 5 minutes when somebody waits, else ever more rarely, up to an hour apart;
 - a pull request that is no longer open, to learn whether it merged;
 - the list of a repository with more open pull requests than the pulse asks for, up to 1000 of them;

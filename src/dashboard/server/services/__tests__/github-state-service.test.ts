@@ -4,13 +4,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { emitOnly, listWatches, committed, registered } = vi.hoisted(() => ({
+const { emitOnly, listWatches, committed, registered, standingItems } = vi.hoisted(() => ({
+  standingItems: [] as unknown[],
   registered: [] as Array<{ key: string; config: { name: string; path: string; github_repo: string } }>,
   emitOnly: vi.fn(), listWatches: vi.fn(async () => [] as unknown[]), committed: new Map<string, string>(),
 }));
 vi.mock('../../event-store.js', () => ({ getEventStore: () => ({ emitOnly, subscribe: () => () => undefined }) }));
 vi.mock('../system-health-service.js', () => ({ isWebhookRelayRunningInLastSample: () => true }));
 vi.mock('../../../../lib/overdeck/pull-request-watches.js', () => ({ listPullRequestWatches: listWatches }));
+vi.mock('../../../../lib/overdeck/managed-bot-item-records.js', () => ({ listStandingManagedBotItems: () => standingItems }));
 vi.mock('../../../../lib/ci/project-ci-observation.js', () => ({ resolveProjectForRepo: () => ({ projectKey: 'r', repo: 'o/r', branch: 'main' }) }));
 vi.mock('../../../../lib/github-quota/github-rest.js', () => ({
   githubRest: () => { throw new Error('the test injects it'); },
@@ -77,6 +79,7 @@ beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   committed.clear();
   registered.length = 0;
+  standingItems.length = 0;
   resetBreakersForTests(() => 0.5);
   resetNetworkCallsForTests();
   resetCommitRingForTests();
@@ -136,6 +139,17 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     release();
     await vi.advanceTimersByTimeAsync(2 * MINUTE);
     expect(github.count(0, Infinity, 'graphql')).toBe(3);
+  });
+
+  it('reads the checks of a pull request that an item of a bot waits for, whatever its branch is called (PAN-8445)', async () => {
+    github.add('o/r', { prs: [{ number: 7, branch: 'trial/one' }] });
+    await started({ relayRunning: () => false });
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    const isRead = () => gitHubLocalState()!.pullRequest('o/r', 7)!.value.checksRead;
+    expect(isRead()).toBe(false);
+    standingItems.push({ wait: { on: { kind: 'pull-request' } }, pullRequest: { host: 'github.com', repository: 'O/R', number: 7 } });
+    await vi.advanceTimersByTimeAsync(30 * MINUTE);
+    expect(isRead()).toBe(true);
   });
 
   it('names the repositories somebody waits on: a hold here, one of the Deacon, and a wait for a pull request (PAN-7680)', async () => {

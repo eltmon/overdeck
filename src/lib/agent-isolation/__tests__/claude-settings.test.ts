@@ -218,6 +218,12 @@ describe('readOnlyWithinRules (PAN-8188)', () => {
       '/home/op/Projects/other/a', '/home/op/Ärzte/a', '/home/op/.claude/settings.json', '/home/op/.claude/projects/-home-op/x.jsonl', '/r/a',
     ]) expect(denied(path), path).toBe(true);
   });
+
+  it('names no "." or "..", which Claude Code reads as the directory itself: its searches then find nothing (PAN-8445)', () => {
+    const rules = readOnlyWithinRules([...ROOTS, '/home/op/..odd/shop']);
+    expect(rules.filter((rule) => /\/\.{1,2}\)$/.test(rule))).toEqual([]);
+    expect(rules).toContain('Read(//home/op/.o)');
+  });
 });
 
 describe('readOnlyWithinRules with names that are not plain ASCII letters', () => {
