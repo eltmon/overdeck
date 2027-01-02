@@ -9,6 +9,21 @@ const BASIC_AUTH_URL_PATTERN = /(https?:\/\/)[^\s/@:]+:[^\s/@]+@/gi;
 const LABELLED_SECRET_PATTERN = /\b(password|passwd|api[_-]?key|private[_-]?key|secret|token)\s*[:=]\s*[^\s,;]+/gi;
 const SEMGREP_TOKEN_PATTERN = /(?:\bSEMGREP_APP_TOKEN\s*=\s*|["']?semgrep_(?:token|api_key)["']?\s*[:=]\s*["']?|(?:^|\n)[ \t]*api_keys[ \t]*:[ \t]*\r?\n[ \t]+semgrep[ \t]*:[ \t]*["']?)([0-9a-f]{64})(?![0-9A-Za-z])/gm;
 const SENSITIVE_ENV_NAME_PATTERN = /PASSWORD|PASSWD|API_KEY|SECRET|TOKEN/;
+// The forms below name a secret that has no shape of its own (PAN-8476, PAN-8501). They only redact.
+/** `Authorization: <scheme> <value>` and `Bearer <value>`, also inside JSON, where the quotes can have a backslash. */
+const AUTH_HEADER_PATTERN = /\bauthorization[\\"']*\s*[:=]\s*[\\"'`]*(?:(?:bearer|basic|token)\s+)?([^\s"'`,;\\]+)/gi;
+const BEARER_PATTERN = /\bbearer\s+([^\s"'`,;\\]{8,})/gi;
+/** `"api_key": "<value>"`. The value ends at a quote that closes it, or at the next space when the line was cut. */
+const QUOTED_SECRET_PATTERN = /(?:api[_-]?key|private[_-]?key|token|secret|passw(?:or)?d|credential|cookie)[\w-]{0,40}[\\"']+\s*[:=]\s*[\\"']+([^\n]{0,4096}?(?=\\*["'](?:[\s,;:}\])]|$))|\S+)/gim;
+/**
+ * `--api-key <value>`, `--password=<value>`: an option whose name ends in a word for a secret, so not `--token-limit`.
+ * Groups: 1 the equals sign, 2 the opening quote, 3 the value in quotes, 4 the value without a closing quote.
+ */
+const SECRET_OPTION_PATTERN = /(?<![\w-])--?[\w-]{0,40}?(?:api[_-]?key|access[_-]?key|private[_-]?key|secret[_-]key|token|secret|passw(?:or)?d|passphrase|credentials?|cookie)(?![\w-])(?:[ \t]*(=)[ \t]*|[ \t]+(?!--?[A-Za-z]))(?:(\\*["'])((?:(?!\2)(?:\\.|[^\\\n]))*)(?=\2)|\\*["']?([^\s"'\\]+))/gi;
+/** What stands where a value would, and is none: `<key>`, `$TOKEN`, `-`, a shell operator, an earlier `[REDACTED]`. */
+const NO_VALUE_PATTERN = /^(?:-$|[,;:}\])]+$|[[<{|&;>]|\$(?:\(|\{?[A-Za-z_]\w*\}?$)|\.{3}|…|\*+$)/;
+/** An ordinary word, as "authentication" in "bearer authentication". */
+const PLAIN_WORD_PATTERN = /^(?:[A-Za-z][a-z]{0,20}(?:-[a-z]+)*|[A-Z_]{1,20})[.:!?)\]]*$/;
 const MAX_REDACTION_INPUT_CHARS = 64 * 1024;
 const MAX_REDACTION_SCAN_CHARS = 8 * 1024 * 1024;
 const MAX_REDACTION_RANGES = 4_096;
@@ -21,8 +36,9 @@ interface RedactionRange {
 
 function capturedMatchRange(match: RegExpExecArray, captureIndex: number): Pick<RedactionRange, 'start' | 'end'> | null {
   const captured = match[captureIndex];
-  if (captured === undefined) return null;
-  const captureOffset = match[0].indexOf(captured);
+  if (!captured) return null;
+  // A captured value ends its match, and the same letters can stand earlier, as "auth" in "authorization: auth".
+  const captureOffset = match[0].lastIndexOf(captured);
   if (captureOffset < 0) return null;
   const start = match.index + captureOffset;
   return { start, end: start + captured.length };
@@ -45,6 +61,30 @@ function collectRegexRanges(
       if (ranges.length > MAX_REDACTION_RANGES) throw new Error('too many sensitive ranges');
     }
     if (match[0].length === 0) pattern.lastIndex += 1;
+  }
+}
+
+/** The value of a header or a quoted name, unless nothing or a placeholder stands there. */
+function namedValue(match: RegExpExecArray): string | null {
+  return !match[1] || NO_VALUE_PATTERN.test(match[1]) ? null : '[REDACTED]';
+}
+
+/** A token after "Bearer" or in a header is no ordinary word. */
+function machineValue(match: RegExpExecArray): string | null {
+  return PLAIN_WORD_PATTERN.test(match[1] ?? '') ? null : namedValue(match);
+}
+
+function collectSecretOptionRanges(text: string, ranges: RedactionRange[]): void {
+  for (const match of text.matchAll(SECRET_OPTION_PATTERN)) {
+    const [all, equals, , quoted, bare] = match;
+    const value = quoted ?? bare ?? '';
+    if (!value || NO_VALUE_PATTERN.test(value)) continue;
+    const end = match.index + all.length;
+    // `--password hunter` hides the word; "--api-key is required" is a sentence.
+    const sentence = !equals && bare !== undefined && PLAIN_WORD_PATTERN.test(bare) && /^[ \t]+[A-Za-z(]/.test(text.slice(end, end + 8));
+    if (sentence) continue;
+    ranges.push({ start: end - value.length, end, replacement: '[REDACTED]' });
+    if (ranges.length > MAX_REDACTION_RANGES) throw new Error('too many sensitive ranges');
   }
 }
 
@@ -142,6 +182,11 @@ function collectRedactionRanges(text: string): RedactionRange[] {
   collectRegexRanges(text, BASIC_AUTH_URL_PATTERN, ranges, match => `${match[1]}[REDACTED]@`);
   collectRegexRanges(text, LABELLED_SECRET_PATTERN, ranges, match => `${match[1]}=[REDACTED]`);
   collectRegexRanges(text, SEMGREP_TOKEN_PATTERN, ranges, '[REDACTED_SEMGREP_TOKEN]', 1);
+  // Last: where a form above names the same value, its replacement wins.
+  collectRegexRanges(text, AUTH_HEADER_PATTERN, ranges, machineValue, 1);
+  collectRegexRanges(text, BEARER_PATTERN, ranges, machineValue, 1);
+  collectRegexRanges(text, QUOTED_SECRET_PATTERN, ranges, namedValue, 1);
+  collectSecretOptionRanges(text, ranges);
   return ranges.sort((a, b) => a.start - b.start || b.end - a.end);
 }
 

@@ -118,3 +118,69 @@ describe('Semgrep Platform token', () => {
     expect(findSecretMatches(text).filter((match) => match.pattern === 'semgrep-token')).toEqual([]);
   });
 });
+
+describe('a secret that only its name tells (PAN-8501)', () => {
+  // No known shape, and assembled at runtime.
+  const VALUE = ['f3A9kQ7z', 'Lm2XvB8n'].join('');
+  const WORD = ['hun', 'ter'].join('');
+
+  it.each([
+    `--api-key ${VALUE}`,
+    `--api-key=${VALUE}`,
+    `--api-key "${VALUE}"`,
+    `--api-key='${VALUE}'`,
+    `--apiKey ${VALUE}`,
+    `-token ${VALUE}`,
+    `--auth-token ${VALUE} --verbose`,
+    `--client-secret ${VALUE} was refused`,
+    `--secret-access-key ${VALUE}`,
+    `--password ${WORD}`,
+    `--password ${WORD} --host db`,
+    `--password=${WORD} is wrong`,
+    `--password "${WORD} and more" next`,
+    `--passwd \\"${VALUE}\\"`,
+    `--token "${VALUE}\\"${VALUE}"`,
+    `--token "${VALUE}`,
+    `--token --password ${VALUE}`,
+    `Command failed: tool --token ${VALUE}\n    at run`,
+  ])('hides the value in %s', (text) => {
+    const hidden = redactSensitiveText(text);
+    expect(hidden).not.toContain(VALUE);
+    expect(hidden).not.toContain(WORD);
+    expect(hidden).toContain('[REDACTED]');
+    expect(redactSensitiveText(hidden)).toBe(hidden);
+  });
+
+  it('hides only the value', () => {
+    expect(redactSensitiveText(`run --api-key "${VALUE}" --model m`)).toBe('run --api-key "[REDACTED]" --model m');
+  });
+
+  it.each([
+    'error: --api-key',
+    'the --token option is missing',
+    'error: --api-key requires a value',
+    'Use --password to sign in',
+    '--api-key <key>',
+    '--token "$TOKEN" --secret ${SECRET} --password -',
+    '--token --verbose',
+    'Set `--api-key` first',
+    'the token limit is 8000',
+    '--token-limit 8000 --max-tokens 4096 --password-stdin ci',
+    'the re-token step failed',
+    'the server uses bearer authentication',
+    'authorization: required',
+    'headers: { Authorization: `Bearer ${token}` }',
+    '{"token":""}',
+  ])('leaves %s as it is', (text) => {
+    expect(redactSensitiveText(text)).toBe(text);
+  });
+
+  it.each([
+    `Authorization: Bearer ${VALUE}`,
+    `the server refused bearer ${VALUE}.`,
+    `{"api_key":"${VALUE}"}`,
+  ])('is also hidden from chat messages, and blocks no settlement: %s', (text) => {
+    expect(redactSensitiveText(text)).not.toContain(VALUE);
+    expect(findSecretMatches(text)).toEqual([]);
+  });
+});
