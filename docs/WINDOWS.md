@@ -202,6 +202,14 @@ The folder of the conversation, its two files and **Show the files** passed in
 2027-01-01. Explorer showed a window for the user of the runner and none for
 `Jörg Test`.
 
+The wish from the first screen, its game and the change passed for both users in
+[run 53249260846](https://github.com/eltmon/overdeck/actions/runs/53249260846) of
+2027-01-02 (PAN-8319). For the user of the runner **Open** started Edge with the page.
+The route gives Explorer the `file:///` address, and Explorer gives Edge the plain path
+of the file. For `Jörg Test` the request was only taken. Earlier runs found two faults:
+the sync that the app runs by itself downloaded the browser in the first hour, and a
+browser that was still being unpacked was started and failed.
+
 Before attachments were repaired (#8238), the upload of the first message failed
 for both users with `500 {"error":"Invalid attachment path"}`, in
 [run 52868979587](https://github.com/eltmon/overdeck/actions/runs/52868979587) of
@@ -274,6 +282,10 @@ model asks with this tool.
 [Run 53214271170](https://github.com/eltmon/overdeck/actions/runs/53214271170) of
 2027-01-01 passed the same steps with the conversation in
 `Overdeck\first message`.
+
+[Run 53249260846](https://github.com/eltmon/overdeck/actions/runs/53249260846) of
+2027-01-02 passed all steps with the order of the download: nothing before the first
+message from the first screen, and that message began it (PAN-8319).
 
 What is different from macOS and Linux:
 
