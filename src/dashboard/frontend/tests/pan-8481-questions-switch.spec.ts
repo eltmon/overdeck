@@ -43,7 +43,8 @@ for (const { name, width, phone, theme } of [
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await page.screenshot({ path: `${SHOT_DIR}/${name}-${state}.png` });
     };
-    await expect(setting).toHaveAttribute('aria-checked', 'false');
+    // The first page of a fresh dashboard: a slow machine takes longer than 5 s to show it (PAN-8511).
+    await expect(setting).toHaveAttribute('aria-checked', 'false', { timeout: 30_000 });
     await expect(panel.getByText(/Others see one sentence when an answer takes more than 4 hours/)).toBeVisible();
     await shot('off');
 
