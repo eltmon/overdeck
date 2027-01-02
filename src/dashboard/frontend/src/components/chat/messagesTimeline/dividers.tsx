@@ -40,9 +40,9 @@ export function WorkingIndicator({ startedAt, phase }: { startedAt: string | nul
 
 const ROUND_VERDICT_COLOR: Record<RoundVerdict, string> = {
   pending: 'var(--muted-foreground)',
-  passed: 'var(--success)',
-  failed: 'var(--destructive)',
-  running: 'var(--activity)',
+  passed: 'var(--success-foreground)',
+  failed: 'var(--destructive-foreground)',
+  running: 'var(--state-live-foreground)',
 };
 
 const ROUND_VERDICT_LABEL: Record<RoundVerdict, string> = {

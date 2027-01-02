@@ -44,7 +44,7 @@ export function useBackgroundTask(toolUseId: string | null): BackgroundTaskOutpu
 }
 
 const MUTED = 'var(--muted-foreground)';
-const DESTRUCTIVE = 'var(--destructive)';
+const DESTRUCTIVE = 'var(--destructive-foreground)';
 
 const OUTSIDE_SESSION_TEXT = "This output file is outside the session's task directory, so it is not shown.";
 const MISSING_TEXT = 'The output file no longer exists.';

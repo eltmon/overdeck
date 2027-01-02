@@ -1,6 +1,6 @@
 /* PAN-5852: Edit from here dialog. "Revert files too" is a destructive outline action. */
 .revertFiles {
-  color: var(--destructive);
+  color: var(--destructive-foreground);
   border-color: var(--destructive);
 }
 

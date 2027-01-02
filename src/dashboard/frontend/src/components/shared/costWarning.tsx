@@ -49,10 +49,10 @@ interface BadgeProps {
 export function CostWarningBadge({ level, compact = false, costPer1MTokens }: BadgeProps) {
   const { display } = useMoneyFormat();
   const isExtreme = level === 'extreme';
-  const color = isExtreme ? '#ef4444' : '#f59e0b';
+  const color = isExtreme ? 'var(--destructive-foreground)' : 'var(--warning-foreground)';
   const bg = isExtreme
-    ? 'color-mix(in srgb, #ef4444 18%, transparent)'
-    : 'color-mix(in srgb, #f59e0b 18%, transparent)';
+    ? 'color-mix(in srgb, var(--destructive) 8%, transparent)'
+    : 'color-mix(in srgb, var(--warning) 8%, transparent)';
   const border = isExtreme
     ? '1px solid color-mix(in srgb, #ef4444 50%, transparent)'
     : '1px solid color-mix(in srgb, #f59e0b 40%, transparent)';

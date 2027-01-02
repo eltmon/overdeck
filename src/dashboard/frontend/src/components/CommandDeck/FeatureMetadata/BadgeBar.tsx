@@ -252,7 +252,7 @@ export function BadgeBar({ issueId, source, onOpenTasks }: BadgeBarProps) {
           <span
             className={styles.badge}
             style={{
-              color: syncResult.isError ? 'var(--destructive)' : 'var(--success)',
+              color: syncResult.isError ? 'var(--destructive-foreground)' : 'var(--success-foreground)',
               fontSize: '0.7rem',
               opacity: 0.9,
             }}

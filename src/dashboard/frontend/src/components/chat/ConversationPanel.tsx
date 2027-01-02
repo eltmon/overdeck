@@ -800,7 +800,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
         <TranscriptLoadingSkeleton discovering={isDiscovering} />
       ) : !showTimeline && data?.error ? (
         <div className={styles.conversationEmptyState}>
-          <p className={styles.conversationEmptyStateTitle} style={{ color: 'var(--warning)' }}>
+          <p className={styles.conversationEmptyStateTitle} style={{ color: 'var(--warning-foreground)' }}>
             ⚠ Session could not be resolved
           </p>
           <p className={styles.conversationEmptyStateSubtitle}>
@@ -847,7 +847,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
         <div className={styles.conversationEmptyState}>
           {conversation.transcriptMissing ? (
             <>
-              <p className={styles.conversationEmptyStateTitle} style={{ color: 'var(--warning)' }}>
+              <p className={styles.conversationEmptyStateTitle} style={{ color: 'var(--warning-foreground)' }}>
                 ⚠ Transcript missing
               </p>
               <p className={styles.conversationEmptyStateSubtitle}>

@@ -348,9 +348,9 @@ function SimpleWorkEntryRow({ entry, cwd, issueId, subagentByToolUseId, onOpenSu
   const shown = body.entry;
   const toneColor: Record<WorkLogEntry['tone'], string> = {
     thinking: 'var(--muted-foreground)',
-    tool: 'var(--primary)',
-    info: 'var(--success)',
-    error: 'var(--destructive)',
+    tool: 'var(--primary-ink)',
+    info: 'var(--success-foreground)',
+    error: 'var(--destructive-foreground)',
   };
 
   const isTerminal = TERMINAL_TOOLS.has(entry.toolTitle ?? entry.label);

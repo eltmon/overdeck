@@ -53,25 +53,25 @@ interface RoleStyle {
 }
 
 const SESSION_STYLE: Record<SessionNodeType, RoleStyle> = {
-  planning: { Icon: Brain, ring: 'var(--info)', fg: 'var(--info)' },
-  work: { Icon: Hammer, ring: 'var(--activity)', fg: 'var(--activity)' },
-  knowledge: { Icon: BookOpenCheck, ring: 'var(--info)', fg: 'var(--info)' },
-  strike: { Icon: Zap, ring: 'var(--warning)', fg: 'var(--warning)' },
-  lint: { Icon: ListChecks, ring: 'var(--info)', fg: 'var(--info)' },
-  review: { Icon: ShieldCheck, ring: 'var(--signal-review)', fg: 'var(--signal-review)' },
-  reviewer: { Icon: ShieldCheck, ring: 'var(--signal-review)', fg: 'var(--signal-review)' },
-  test: { Icon: CheckCircle2, ring: 'var(--success)', fg: 'var(--success)' },
-  ship: { Icon: Rocket, ring: 'var(--success)', fg: 'var(--success)' },
-  merge: { Icon: GitMerge, ring: 'var(--success)', fg: 'var(--success)' },
+  planning: { Icon: Brain, ring: 'var(--info)', fg: 'var(--info-foreground)' },
+  work: { Icon: Hammer, ring: 'var(--activity)', fg: 'var(--state-live-foreground)' },
+  knowledge: { Icon: BookOpenCheck, ring: 'var(--info)', fg: 'var(--info-foreground)' },
+  strike: { Icon: Zap, ring: 'var(--warning)', fg: 'var(--warning-foreground)' },
+  lint: { Icon: ListChecks, ring: 'var(--info)', fg: 'var(--info-foreground)' },
+  review: { Icon: ShieldCheck, ring: 'var(--signal-review)', fg: 'var(--signal-review-foreground)' },
+  reviewer: { Icon: ShieldCheck, ring: 'var(--signal-review)', fg: 'var(--signal-review-foreground)' },
+  test: { Icon: CheckCircle2, ring: 'var(--success)', fg: 'var(--success-foreground)' },
+  ship: { Icon: Rocket, ring: 'var(--success)', fg: 'var(--success-foreground)' },
+  merge: { Icon: GitMerge, ring: 'var(--success)', fg: 'var(--success-foreground)' },
   legacy: { Icon: HelpCircle, ring: 'var(--muted-foreground)', fg: 'var(--muted-foreground)' },
 };
 
 const REVIEWER_STYLE: Record<ReviewerRole, RoleStyle> = {
-  correctness: { Icon: Bug, ring: 'var(--signal-review)', fg: 'var(--signal-review)' },
-  security: { Icon: Lock, ring: 'var(--destructive)', fg: 'var(--destructive)' },
-  performance: { Icon: Gauge, ring: 'var(--warning)', fg: 'var(--warning)' },
-  requirements: { Icon: ListChecks, ring: 'var(--info)', fg: 'var(--info)' },
-  synthesis: { Icon: Sparkles, ring: 'var(--success)', fg: 'var(--success)' },
+  correctness: { Icon: Bug, ring: 'var(--signal-review)', fg: 'var(--signal-review-foreground)' },
+  security: { Icon: Lock, ring: 'var(--destructive)', fg: 'var(--destructive-foreground)' },
+  performance: { Icon: Gauge, ring: 'var(--warning)', fg: 'var(--warning-foreground)' },
+  requirements: { Icon: ListChecks, ring: 'var(--info)', fg: 'var(--info-foreground)' },
+  synthesis: { Icon: Sparkles, ring: 'var(--success)', fg: 'var(--success-foreground)' },
 };
 
 export function RoleBadge({ role, role_, size = 'sm', className }: RoleBadgeProps) {
@@ -95,7 +95,7 @@ export function RoleBadge({ role, role_, size = 'sm', className }: RoleBadgeProp
         height: dim.box,
         borderRadius: '50%',
         border: `1.5px solid ${style.ring}`,
-        background: `color-mix(in srgb, ${style.fg} 6%, transparent)`,
+        background: `color-mix(in srgb, ${style.ring} 6%, transparent)`,
         color: style.fg,
         flexShrink: 0,
       }}

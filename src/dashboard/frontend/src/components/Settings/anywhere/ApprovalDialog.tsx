@@ -35,7 +35,7 @@ export function ApprovalDialog({ mode, label, sas, fingerprint, busy, error, onC
             disabled={busy}
             onClick={onReject}
             className={formStyles.button}
-            style={{ color: 'var(--destructive)' }}
+            style={{ color: 'var(--destructive-foreground)' }}
           >
             Reject
           </button>

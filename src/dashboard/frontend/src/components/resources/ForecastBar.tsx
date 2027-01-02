@@ -14,7 +14,7 @@ export function ForecastBar({ forecast }: ForecastBarProps) {
   if (stoppedCount === 0) return null;
 
   return (
-    <div className={`border px-4 py-3 text-sm ${fits ? 'border-emerald-500/60 bg-emerald-500/10 text-emerald-700' : 'border-amber-500/60 bg-amber-500/10 text-amber-700'}`}>
+    <div className={`border px-4 py-3 text-sm ${fits ? 'border-emerald-500/60 bg-emerald-500/10 text-success' : 'border-amber-500/60 bg-amber-500/10 text-warning'}`}>
       Starting {stoppedCount} stopped stack{stoppedCount === 1 ? '' : 's'} ≈ +{formatBytes(predictedRam)} RAM, +{Math.round(predictedLoad)} load → {fits ? 'fits' : 'does not fit'} ({formatBytes(freeRam)} free)
     </div>
   );

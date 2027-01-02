@@ -4,22 +4,11 @@
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { runAxe } from './fixtures/axe.js';
+import { onEveryDesktopPage } from './fixtures/desktop-pages.js';
 import type { IsolatedDashboard } from './fixtures/isolated-dashboard.js';
-import { tabPage, TABS } from './fixtures/tab-pages.js';
-import { SIMPLE_PAGES, startLookDashboard, THEME_PAGES, withLookPage, type ThemePage } from './fixtures/theme-pages.js';
+import { startLookDashboard, withLookPage, type ThemePage } from './fixtures/theme-pages.js';
 
 const RULES = ['heading-order', 'landmark-one-main', 'landmark-main-is-top-level', 'landmark-no-duplicate-main', 'landmark-banner-is-top-level'];
-
-const PAGES: ThemePage[] = [
-  // The phone pages have another layout and their own ticket (PAN-8435).
-  ...THEME_PAGES.filter(({ id }) => !id.startsWith('phone')),
-  ...SIMPLE_PAGES,
-  // `/workspace` without an id has no content.
-  ...TABS.filter(({ id }) => id !== 'tab-workspace'),
-  tabPage('bots-items', '/bots?view=items'),
-  tabPage('bots-rooms', '/bots?view=rooms'),
-];
-const AT_ONCE = 6;
 
 /** What is wrong with the structure of `page`, one message for each problem. */
 async function problemsOf(id: string, page: Page): Promise<string[]> {
@@ -46,11 +35,8 @@ async function check(browser: Browser, page: ThemePage): Promise<string[]> {
 
 test('every desktop page has one main area, one main heading and no skipped level', async ({ browser }) => {
   test.setTimeout(90_000);
-  const waiting = [...PAGES];
   const found: string[] = [];
-  await Promise.all(Array.from({ length: AT_ONCE }, async () => {
-    for (let next = waiting.shift(); next; next = waiting.shift()) found.push(...await check(browser, next));
-  }));
+  await onEveryDesktopPage(async (page) => { found.push(...await check(browser, page)); });
   expect(found.join('\n')).toBe('');
 });
 

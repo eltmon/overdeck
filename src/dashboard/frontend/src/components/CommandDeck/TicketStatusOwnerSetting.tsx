@@ -102,7 +102,7 @@ export function TicketStatusOwnerSetting({ projectKey }: { projectKey: string })
                 fontWeight: 600,
                 cursor: 'pointer',
                 background: active ? 'color-mix(in srgb, var(--primary) 16%, transparent)' : 'transparent',
-                color: active ? 'var(--primary)' : 'var(--muted-foreground)',
+                color: active ? 'var(--primary-ink)' : 'var(--muted-foreground)',
               }}
             >
               {o.label}

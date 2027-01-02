@@ -38,10 +38,10 @@ async function fetchActivity(issueId: string): Promise<{ issueId: string; sectio
 }
 
 function statusDotColor(status: string): string {
-  if (status === 'Done' || status === 'Completed' || status === 'Closed') return 'var(--success)';
-  if (status === 'In Progress' || status === 'Started' || status === 'Active') return 'var(--info)';
-  if (status === 'In Review') return 'var(--warning)';
-  if (status === 'Review' || status === 'QA' || status === 'Testing') return 'var(--signal-review)';
+  if (status === 'Done' || status === 'Completed' || status === 'Closed') return 'var(--success-foreground)';
+  if (status === 'In Progress' || status === 'Started' || status === 'Active') return 'var(--info-foreground)';
+  if (status === 'In Review') return 'var(--warning-foreground)';
+  if (status === 'Review' || status === 'QA' || status === 'Testing') return 'var(--signal-review-foreground)';
   return 'var(--muted-foreground)';
 }
 
@@ -172,7 +172,7 @@ function RallyStoriesSection({ feature, issues }: { feature: ProjectFeature; iss
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{
-                  color: 'var(--primary)',
+                  color: 'var(--primary-ink)',
                   textDecoration: 'none',
                   fontFamily: 'var(--font-mono)',
                   fontSize: 11,

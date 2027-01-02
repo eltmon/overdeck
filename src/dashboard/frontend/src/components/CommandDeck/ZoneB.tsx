@@ -283,7 +283,7 @@ export function ZoneB({ session, issueId, onViewTerminal }: ZoneBProps) {
           style={{
             padding: '2px 12px',
             fontSize: 11,
-            color: 'var(--warning)',
+            color: 'var(--warning-foreground)',
             background: 'color-mix(in srgb, var(--warning) 8%, transparent)',
             borderTop: '1px dashed var(--border)',
           }}
@@ -299,7 +299,7 @@ export function ZoneB({ session, issueId, onViewTerminal }: ZoneBProps) {
           style={{
             padding: '2px 12px',
             fontSize: 11,
-            color: 'var(--primary)',
+            color: 'var(--primary-ink)',
             background: 'color-mix(in srgb, var(--primary) 8%, transparent)',
             borderTop: '1px dashed var(--border)',
           }}
@@ -315,7 +315,7 @@ export function ZoneB({ session, issueId, onViewTerminal }: ZoneBProps) {
           style={{
             padding: '2px 12px',
             fontSize: 11,
-            color: 'var(--warning)',
+            color: 'var(--warning-foreground)',
             background: 'color-mix(in srgb, var(--warning) 8%, transparent)',
             borderTop: '1px dashed var(--border)',
           }}

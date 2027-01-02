@@ -71,7 +71,7 @@ describe('ProjectCiChip', () => {
         '102': { status: 'in_progress', conclusion: null },
       },
       label: 'CI 1/2',
-      color: 'var(--info)',
+      color: 'var(--info-foreground)',
     },
     {
       name: 'success',
@@ -89,7 +89,7 @@ describe('ProjectCiChip', () => {
         '102': { status: 'in_progress', conclusion: null },
       },
       label: 'CI ✗',
-      color: 'var(--destructive)',
+      color: 'var(--destructive-foreground)',
     },
   ])('renders the $name state', ({ name, suites, label, color }) => {
     seed(record({ suites }));
@@ -177,7 +177,7 @@ describe('ProjectCiChip', () => {
     expect(chip.style.color).toBe('var(--muted-foreground)');
     act(() => seed(record({ suites: failing })));
     expect(chip).toHaveTextContent(/^CI ✗$/);
-    expect(chip.style.color).toBe('var(--destructive)');
+    expect(chip.style.color).toBe('var(--destructive-foreground)');
   });
 
   it('a green one from before the restart says no more than one of now (PAN-7623)', () => {

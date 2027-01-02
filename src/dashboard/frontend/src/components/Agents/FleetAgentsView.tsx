@@ -79,7 +79,7 @@ function LiveCountLine({ counts }: { counts: LiveCounts }) {
   const part = (key: string, glyph: string, tone: string, count: number, label: string) => (
     <span
       data-meta-part={key}
-      className={cn('inline-flex items-baseline gap-1', count === 0 && 'opacity-50')}
+      className="inline-flex items-baseline gap-1"
     >
       <span aria-hidden="true" className={count === 0 ? undefined : tone} style={{ fontFamily: GLYPH_FONT }}>{glyph}</span>
       <span className="tabular-nums">{count}</span> {label}

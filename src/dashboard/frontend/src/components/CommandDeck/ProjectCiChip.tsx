@@ -8,9 +8,9 @@ import styles from './styles/command-deck.module.css';
 
 const STATE_COLOR: Record<ProjectCiState, string> = {
   queued: 'var(--muted-foreground)',
-  in_progress: 'var(--info)',
+  in_progress: 'var(--info-foreground)',
   success: 'var(--muted-foreground)',
-  failure: 'var(--destructive)',
+  failure: 'var(--destructive-foreground)',
 };
 
 /** A state from before a restart has no signal colour until GitHub confirmed it. A failing one says how old it is (PAN-7623). */

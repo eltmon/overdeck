@@ -9,7 +9,7 @@
   border-radius: 6px;
   border: 1px solid color-mix(in srgb, var(--info) 32%, transparent);
   background: color-mix(in srgb, var(--info) 8%, transparent);
-  color: var(--info);
+  color: var(--info-foreground);
   font-size: 11px;
   line-height: 16px;
   white-space: nowrap;

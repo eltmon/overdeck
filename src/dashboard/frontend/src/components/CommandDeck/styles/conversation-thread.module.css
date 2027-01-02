@@ -62,7 +62,7 @@
 .unread { flex: none; position: relative; width: 6px; height: 6px; border-radius: 2px; background: var(--foreground); }
 .isUnread .title { font-weight: var(--thread-strong-weight, 500); }
 .muted .title { color: var(--muted-foreground); }
-.fav { flex: none; display: flex; color: var(--primary); }
+.fav { flex: none; display: flex; color: var(--primary-ink); }
 
 .meta {
   --meta-lh: 15px;
@@ -199,7 +199,7 @@
   color: var(--body-foreground);
 }
 .acts > button:hover { background: color-mix(in srgb, var(--foreground) 12%, transparent); color: var(--foreground); }
-.acts .on { color: var(--primary); }
+.acts .on { color: var(--primary-ink); }
 @media (hover: none) {
   .acts { opacity: 1; background: none; }
   .acts > .kebab { pointer-events: auto; }
@@ -288,4 +288,4 @@
   align-items: center;
   color: var(--muted-foreground);
 }
-.multi .pick { color: var(--primary); }
+.multi .pick { color: var(--primary-ink); }

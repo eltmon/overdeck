@@ -267,14 +267,14 @@ const PHASE_ICON: Record<WorkingPhase, LucideIcon> = {
 
 const PHASE_COLOR: Record<WorkingPhase, string> = {
   init: 'var(--muted-foreground)',
-  thinking: 'var(--activity)',
-  bash: 'var(--warning)',
-  file: 'var(--success)',
-  search: 'var(--info, #3b82f6)',
-  web: 'var(--info, #3b82f6)',
-  agent: 'var(--signal-review, #8b5cf6)',
+  thinking: 'var(--state-live-foreground)',
+  bash: 'var(--warning-foreground)',
+  file: 'var(--success-foreground)',
+  search: 'var(--info-foreground)',
+  web: 'var(--info-foreground)',
+  agent: 'var(--signal-review-foreground)',
   tool: 'var(--muted-foreground)',
-  processing: 'var(--activity)',
+  processing: 'var(--state-live-foreground)',
 };
 
 function PhaseIcon({ runtime, dotStatus }: { runtime: AgentRuntimeSnapshot | undefined; dotStatus: StatusDotStatus }): JSX.Element {
@@ -285,7 +285,7 @@ function PhaseIcon({ runtime, dotStatus }: { runtime: AgentRuntimeSnapshot | und
         <Loader2
           size={12}
           className="animate-spin"
-          style={{ color: 'var(--activity)', flexShrink: 0 }}
+          style={{ color: 'var(--state-live-foreground)', flexShrink: 0 }}
         />
       );
     }
@@ -306,10 +306,10 @@ function PhaseIcon({ runtime, dotStatus }: { runtime: AgentRuntimeSnapshot | und
 function ReviewerVerdict({ session, dotStatus, runtime }: { session: SessionNodeType; dotStatus: StatusDotStatus; runtime: AgentRuntimeSnapshot | undefined }): JSX.Element | null {
   const { latestStatus, latestReviewResult } = session.roundMetadata ?? {};
   if (latestReviewResult === 'APPROVED') {
-    return <CircleCheck size={10} style={{ color: 'var(--success)', flexShrink: 0 }} />;
+    return <CircleCheck size={10} style={{ color: 'var(--success-foreground)', flexShrink: 0 }} />;
   }
   if (latestReviewResult === 'CHANGES_REQUESTED' || latestStatus === 'failed') {
-    return <CircleX size={10} style={{ color: 'var(--destructive)', flexShrink: 0 }} />;
+    return <CircleX size={10} style={{ color: 'var(--destructive-foreground)', flexShrink: 0 }} />;
   }
   if (session.type !== 'reviewer') return null;
   return <PhaseIcon runtime={runtime} dotStatus={dotStatus} />;
@@ -532,7 +532,7 @@ function RestartModelSubmenu({
         />
         <ContextMenuItem onSelect={() => onRestart()}>
           <span className="flex-1">Default role config</span>
-          <span className="ml-2 shrink-0 text-[10px] opacity-50">uses {defaultLabel}</span>
+          <span className="ml-2 shrink-0 text-[10px]">uses {defaultLabel}</span>
         </ContextMenuItem>
         <ContextMenuSeparator />
         {groups.map((group) => (
@@ -541,7 +541,7 @@ function RestartModelSubmenu({
             {group.models.map((m) => (
               <ContextMenuItem key={m.id} onSelect={() => onRestart(m.id)}>
                 <span className={`flex-1 ${m.id === defaultPick ? 'text-foreground' : ''}`}>{m.label}</span>
-                {m.costDisplay && <span className="ml-2 shrink-0 text-[10px] opacity-50">{m.costDisplay}</span>}
+                {m.costDisplay && <span className="ml-2 shrink-0 text-[10px]">{m.costDisplay}</span>}
               </ContextMenuItem>
             ))}
           </div>
@@ -872,8 +872,8 @@ function LiveLastHeard({ lastActivity, ended }: { lastActivity?: string; ended: 
 }
 
 function stalenessColor(ms: number): string {
-  if (ms < 2 * 60_000) return 'var(--success)';
-  if (ms < 10 * 60_000) return 'var(--warning)';
-  if (ms < 30 * 60_000) return 'var(--orange, #f97316)';
-  return 'var(--destructive)';
+  if (ms < 2 * 60_000) return 'var(--success-foreground)';
+  if (ms < 10 * 60_000) return 'var(--warning-foreground)';
+  if (ms < 30 * 60_000) return 'color-mix(in srgb, var(--warning-foreground), var(--destructive-foreground))';
+  return 'var(--destructive-foreground)';
 }

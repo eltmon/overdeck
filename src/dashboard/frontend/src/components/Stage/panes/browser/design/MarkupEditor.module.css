@@ -46,7 +46,7 @@
   border: 1px solid var(--border-overlay);
   border-radius: var(--radius);
   background: var(--surface-overlay);
-  color: var(--destructive);
+  color: var(--destructive-foreground);
   font-size: 12px;
 }
 

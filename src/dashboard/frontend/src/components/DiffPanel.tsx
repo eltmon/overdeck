@@ -162,10 +162,10 @@ function DiffFilePickerList({ files, onSelectFile, isLoading }: {
               </span>
               <span className="shrink-0 tabular-nums">
                 {file.additions != null && file.additions > 0 && (
-                  <span className="text-green-500">+{file.additions}</span>
+                  <span className="text-success">+{file.additions}</span>
                 )}
                 {file.deletions != null && file.deletions > 0 && (
-                  <span className="ml-1 text-red-400">-{file.deletions}</span>
+                  <span className="ml-1 text-destructive">-{file.deletions}</span>
                 )}
               </span>
             </button>

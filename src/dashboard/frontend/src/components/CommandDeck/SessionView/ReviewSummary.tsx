@@ -14,10 +14,10 @@ import { useMoneyFormat } from '../../../lib/displayCurrency';
 import styles from '../styles/command-deck.module.css';
 
 const ROLE_META: Record<string, { icon: typeof ShieldCheck; label: string; color: string }> = {
-  correctness: { icon: ShieldCheck, label: 'Correctness', color: 'var(--primary)' },
-  security: { icon: Lock, label: 'Security', color: 'var(--destructive)' },
-  performance: { icon: Gauge, label: 'Performance', color: 'var(--warning)' },
-  requirements: { icon: ClipboardList, label: 'Requirements', color: 'var(--success)' },
+  correctness: { icon: ShieldCheck, label: 'Correctness', color: 'var(--primary-ink)' },
+  security: { icon: Lock, label: 'Security', color: 'var(--destructive-foreground)' },
+  performance: { icon: Gauge, label: 'Performance', color: 'var(--warning-foreground)' },
+  requirements: { icon: ClipboardList, label: 'Requirements', color: 'var(--success-foreground)' },
 };
 
 function presenceToStatus(presence: SessionNodeType['presence']): StatusDotStatus {
@@ -43,9 +43,9 @@ function statusLabel(status: string): string {
 
 function statusColor(status: string): string {
   switch (status) {
-    case 'running': return 'var(--activity)';
-    case 'stopped': return 'var(--success)';
-    case 'error': return 'var(--destructive)';
+    case 'running': return 'var(--state-live-foreground)';
+    case 'stopped': return 'var(--success-foreground)';
+    case 'error': return 'var(--destructive-foreground)';
     default: return 'var(--muted-foreground)';
   }
 }
@@ -114,9 +114,9 @@ export function ReviewSummary({ session, reviewers, roundData, cwd }: ReviewSumm
     : overallVerdict === 'issues' ? 'Issues Detected'
     : overallVerdict === 'running' ? 'Review In Progress'
     : 'Pending';
-  const verdictColor = overallVerdict === 'completed' ? 'var(--success)'
-    : overallVerdict === 'issues' ? 'var(--destructive)'
-    : overallVerdict === 'running' ? 'var(--activity)'
+  const verdictColor = overallVerdict === 'completed' ? 'var(--success-foreground)'
+    : overallVerdict === 'issues' ? 'var(--destructive-foreground)'
+    : overallVerdict === 'running' ? 'var(--state-live-foreground)'
     : 'var(--muted-foreground)';
 
   return (
@@ -175,7 +175,7 @@ export function ReviewSummary({ session, reviewers, roundData, cwd }: ReviewSumm
                     <span>{fmtCost(latestRound.cost)}</span>
                   )}
                   {reviewer.status === 'error' && reviewer.roundMetadata?.latestStatus && reviewer.roundMetadata.latestStatus !== 'error' && (
-                    <span style={{ color: 'var(--destructive)', fontFamily: 'var(--font-mono)', fontSize: 10 }}>
+                    <span style={{ color: 'var(--destructive-foreground)', fontFamily: 'var(--font-mono)', fontSize: 10 }}>
                       {reviewer.roundMetadata.latestStatus}
                     </span>
                   )}

@@ -3,8 +3,8 @@
 .header { display: flex; align-items: center; justify-content: space-between; }
 .title { font-size: 13px; font-weight: 600; }
 .badge { font-size: 10px; padding: 2px 8px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.05em; }
-.badge.ok { background: color-mix(in srgb, var(--success, #34d399) 15%, transparent); color: var(--success, #34d399); }
-.badge.bad { background: color-mix(in srgb, var(--destructive, #ef4444) 15%, transparent); color: var(--destructive, #ef4444); }
+.badge.ok { background: color-mix(in srgb, var(--success, #34d399) 15%, transparent); color: var(--success-foreground); }
+.badge.bad { background: color-mix(in srgb, var(--destructive, #ef4444) 15%, transparent); color: var(--destructive-foreground); }
 .badge.run { background: color-mix(in srgb, var(--info-foreground, #3b82f6) 15%, transparent); color: var(--info-foreground, #3b82f6); }
 .badge.idle { background: var(--muted); color: var(--muted-foreground); }
 
@@ -14,8 +14,8 @@
 .stepLabel { font-size: 11px; color: var(--muted-foreground); white-space: nowrap; }
 .stepCurrent { color: var(--foreground); font-weight: 600; }
 .stepBar { width: 22px; height: 1px; background: var(--border); margin: 0 2px; }
-.okIcon { color: var(--success, #34d399); }
-.badIcon { color: var(--destructive, #ef4444); }
+.okIcon { color: var(--success-foreground); }
+.badIcon { color: var(--destructive-foreground); }
 .idleIcon { color: var(--muted-foreground); opacity: 0.5; }
 .spin { color: var(--info-foreground, #3b82f6); animation: shipSpin 1s linear infinite; }
 @keyframes shipSpin { to { transform: rotate(360deg); } }

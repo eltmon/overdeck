@@ -87,7 +87,7 @@
 }
 
 .tone_high .ringInner {
-  color: var(--destructive);
+  color: var(--destructive-foreground);
 }
 
 /* ─── Click popover (replaces t3code's <PopoverPopup> until we have one) ─── */
@@ -141,7 +141,7 @@
   padding: 1px 6px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--primary) 18%, transparent);
-  color: var(--primary);
+  color: var(--primary-ink);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }

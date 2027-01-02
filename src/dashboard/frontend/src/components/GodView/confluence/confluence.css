@@ -119,10 +119,8 @@
   padding: 3px 6px;
   border: 1px solid transparent;
   border-radius: 6px;
-  opacity: .42;
 }
 
-.confluence-hook.wired { opacity: 1; }
 .confluence-hook.hot { border-color: color-mix(in srgb, var(--hook-color) 25%, transparent); background: rgba(255, 255, 255, .03); }
 .confluence-hook .led { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: #22304a; }
 .confluence-hook.wired .led { background: var(--hook-color); opacity: .45; }

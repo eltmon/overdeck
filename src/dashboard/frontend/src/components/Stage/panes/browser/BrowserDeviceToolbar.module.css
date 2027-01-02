@@ -46,7 +46,7 @@
 }
 
 .error {
-  color: var(--destructive);
+  color: var(--destructive-foreground);
   font-size: 12px;
 }
 

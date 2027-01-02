@@ -29,7 +29,7 @@ export function AwaitingInputIndicator({ kinds, size = 14, onClick, className }:
   const icon = (
     <TriangleAlert
       size={size}
-      className={`text-amber-500 animate-pulse ${className ?? ''}`}
+      className={`text-warning animate-pulse ${className ?? ''}`}
       aria-hidden="true"
     />
   );
@@ -47,7 +47,7 @@ export function AwaitingInputIndicator({ kinds, size = 14, onClick, className }:
         }}
         title={reopenLabel}
         aria-label={reopenLabel}
-        className="inline-flex items-center justify-center rounded p-0.5 text-amber-500 transition-colors hover:bg-amber-500/15"
+        className="inline-flex items-center justify-center rounded p-0.5 text-warning transition-colors hover:bg-amber-500/15"
       >
         {icon}
       </button>

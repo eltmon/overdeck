@@ -14,7 +14,7 @@ export function ProjectIdentityChip({ projectKey }: { projectKey: string }) {
       data-testid="project-identity-chip"
       data-identity-mode={project.mode}
       className={styles.projectIdentityChip}
-      style={{ color: project.mode === 'none' ? 'var(--destructive)' : 'var(--muted-foreground)' }}
+      style={{ color: project.mode === 'none' ? 'var(--destructive-foreground)' : 'var(--muted-foreground)' }}
       title={project.detail}
     >
       {`${owner} · ${actor}`}

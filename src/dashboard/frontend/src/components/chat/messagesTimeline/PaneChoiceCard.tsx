@@ -258,7 +258,7 @@ export const PaneChoiceCard = memo(function PaneChoiceCard({
       )}
 
       {phase === 'error' && error && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 16px 0', color: 'var(--destructive)', fontSize: 12.5 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 16px 0', color: 'var(--destructive-foreground)', fontSize: 12.5 }}>
           <AlertTriangle size={13} style={{ flex: 'none' }} />
           <span>{error}</span>
         </div>
@@ -418,7 +418,7 @@ function UsageLimitCard({ choice, usageLimit, busy, error, canAnswer, onPick, on
         </div>
       )}
       {error && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 16px 0', color: 'var(--destructive)', fontSize: 12.5 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 16px 0', color: 'var(--destructive-foreground)', fontSize: 12.5 }}>
           <AlertTriangle size={13} style={{ flex: 'none' }} />
           <span>{error}</span>
         </div>

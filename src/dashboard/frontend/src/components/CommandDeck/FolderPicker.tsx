@@ -122,7 +122,7 @@ export function FolderPicker({ onSelect, initialPath }: FolderPickerProps) {
         </span>
       )}
       {error && (
-        <span data-testid="folder-picker-error" style={{ color: 'var(--destructive)', fontSize: 12 }}>
+        <span data-testid="folder-picker-error" style={{ color: 'var(--destructive-foreground)', fontSize: 12 }}>
           {error}
         </span>
       )}

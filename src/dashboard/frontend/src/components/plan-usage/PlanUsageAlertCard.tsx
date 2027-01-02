@@ -16,7 +16,7 @@ export function PlanUsageAlertCard({ decision }: { decision: { id: string; planU
   const reset = alert.window.resetsAt ? ` · resets ${formatClock(alert.window.resetsAt, nowMs)}` : '';
   return (
     <div className="flex items-center gap-2 rounded-md border border-border px-2.5 py-2 text-[12.5px]" data-testid="plan-usage-alert-card">
-      <Gauge size={13} className="flex-none" style={{ color: 'var(--warning)' }} aria-hidden />
+      <Gauge size={13} className="flex-none" style={{ color: 'var(--warning-foreground)' }} aria-hidden />
       <span className="min-w-0 flex-1 truncate">
         {planUsageAlertTitle(alert)}
         <span className="text-muted-foreground">{reset}</span>

@@ -53,7 +53,7 @@ describe('ProjectDeployChip', () => {
     const chip = screen.getByTestId('project-deploy-chip');
     expect(chip).toHaveAttribute('data-deploy-phase', 'building');
     expect(chip).toHaveTextContent('Deploying 1m 23s');
-    expect(chip.style.color).toBe('var(--info)');
+    expect(chip.style.color).toBe('var(--info-foreground)');
     expect(chip.title).toContain('log: /home/u/.overdeck/logs/composer-reload-1.log');
     expect(chip.title).toContain('Building dashboard from origin/main…');
 
@@ -68,7 +68,7 @@ describe('ProjectDeployChip', () => {
     const chip = screen.getByTestId('project-deploy-chip');
     expect(chip).toHaveTextContent('Deploy: approve restart');
     expect(chip.title).toContain('Waiting for the operator');
-    expect(chip.style.color).toBe('var(--warning)');
+    expect(chip.style.color).toBe('var(--warning-foreground)');
   });
 
   it('surfaces the error on failure', () => {
@@ -78,7 +78,7 @@ describe('ProjectDeployChip', () => {
     const chip = screen.getByTestId('project-deploy-chip');
     expect(chip).toHaveTextContent('Deploy ✗');
     expect(chip.title).toContain('build failed — old dashboard left running');
-    expect(chip.style.color).toBe('var(--destructive)');
+    expect(chip.style.color).toBe('var(--destructive-foreground)');
   });
 
   it('shows only the owning project, and clears when the projection empties', () => {

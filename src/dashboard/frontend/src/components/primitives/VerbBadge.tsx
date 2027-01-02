@@ -57,7 +57,7 @@ const STATIC_VARIANTS = {
     // Bright orange — distinct from WORK RUNNING (blue), REVIEW RUNNING (amber),
     // SHIP RUNNING (purple). Inline because Tailwind theme tokens don't yet have
     // a dedicated "strike" signal slot.
-    className: 'border-[#ff6a00] bg-[#ff6a00]/15 text-[#ff6a00]',
+    className: 'border-[#ff6a00] bg-[#ff6a00]/15 text-warning',
     pulse: true,
   },
   PLANNING: {

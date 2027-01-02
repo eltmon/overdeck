@@ -14,15 +14,6 @@ import { setLook, SIMPLE_PAGES, startLookDashboard, THEME_PAGES, withLookPage, t
 const MODES = ['light', 'dark'] as const;
 const PAGES = [...THEME_PAGES, ...SIMPLE_PAGES];
 
-/**
- * Text below 4.5 to 1 that comes from a literal in the component and fails in Broadsheet too, which
- * a test below checks. A theme token cannot fix these. docs/design/pan-7134/comparison.md lists them.
- */
-const LITERAL_COLORS: ReadonlyArray<{ page: string; selector: string; reason: string }> = [
-  { page: 'conversation', selector: '[class*="messageTimestamp"]', reason: 'Drawn at a literal 30% of the muted color.' },
-  { page: 'conversation', selector: '[class*="messageSeparator"]', reason: 'Drawn at a literal 30% of the muted color.' },
-];
-
 let dashboard: IsolatedDashboard;
 test.setTimeout(120_000);
 test.beforeAll(async () => { dashboard = await startLookDashboard('blueprint'); });
@@ -53,7 +44,7 @@ const painted = (locator: Locator, property: string) => locator.evaluate((el, na
 for (const { id, skip } of PAGES) {
   test(`every text on ${id} reaches 4.5 to 1`, async ({ browser }) => {
     await inBlueprint(browser, id, async (page, mode) => {
-      const failures = await lowContrast(page, 'body', [...LITERAL_COLORS.map(({ selector }) => selector), ...(skip ? [skip] : [])]);
+      const failures = await lowContrast(page, 'body', skip ? [skip] : []);
       expect(failures, `${mode}\n${failures.join('\n')}`).toEqual([]);
     });
   });
@@ -143,7 +134,7 @@ test('menus under the top bar keep the page colors', async ({ browser }) => {
       expect(leaks, `${trigger}: header tokens inside the menu`).toEqual([]);
       const color = await painted(page.locator(menu), 'color');
       expect([await token(page, '--foreground'), await token(page, '--muted-foreground')], `${trigger}: menu text`).toContainEqual(color);
-      const failures = await lowContrast(page, menu, LITERAL_COLORS.map(({ selector }) => selector));
+      const failures = await lowContrast(page, menu);
       expect(failures, `${trigger}, ${mode}\n${failures.join('\n')}`).toEqual([]);
       await page.keyboard.press('Escape');
       if (await page.locator(menu).isVisible()) await page.getByTestId(trigger).click();
@@ -234,17 +225,6 @@ for (const mode of MODES) {
     }, [mode]);
   });
 }
-
-test('the listed literal colors are as faint in Broadsheet, so they are no Blueprint defect', async ({ browser }) => {
-  for (const id of new Set(LITERAL_COLORS.map(({ page }) => page))) {
-    await inBlueprint(browser, id, async (page) => {
-      await setLook(page, 'broadsheet', false);
-      for (const { selector, reason } of LITERAL_COLORS.filter((entry) => entry.page === id)) {
-        expect(await lowContrast(page, selector, []), `${selector} now reaches 4.5 to 1 in Broadsheet: remove it from LITERAL_COLORS (${reason})`).not.toEqual([]);
-      }
-    }, ['light']);
-  }
-});
 
 test('choosing Blueprint in Settings applies at once and survives a reload without a flash', async ({ browser }) => {
   const settings = THEME_PAGES.find(({ id }) => id === 'settings')!;
