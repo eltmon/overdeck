@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8472",
   "created": "2027-01-02T07:33:07.976Z",
-  "updated": "2027-01-02T07:50:28.724Z",
+  "updated": "2027-01-02T07:53:04.629Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -131,6 +131,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-8472",
       "claimedAt": "2027-01-02T07:50:28.724Z"
+    },
+    "min-agents-removal": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8472",
+      "claimedAt": "2027-01-02T07:53:04.629Z"
     }
   }
 }
