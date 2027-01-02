@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8546",
   "created": "2027-01-02T11:36:46.212Z",
-  "updated": "2027-01-02T11:36:46.213Z",
+  "updated": "2027-01-02T11:38:34.011Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,18 @@
   "sessionHistory": [],
   "items": {
     "refusal-leaves-channel": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8546",
-      "claimedAt": "2027-01-02T11:36:46.212Z"
+      "claimedAt": "2027-01-02T11:36:46.212Z",
+      "doneAt": "2027-01-02T11:38:34.011Z"
+    },
+    "refusal-leaves-channel.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T11:38:34.011Z"
+    },
+    "refusal-leaves-channel.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T11:38:34.011Z"
     }
   }
 }
