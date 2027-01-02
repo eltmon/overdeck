@@ -78,6 +78,10 @@ vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: vi.fn() }));
 vi.mock('../../github-pr-lookup.js', () => ({ branchPullRequestsOnce: () => vi.fn() }));
 vi.mock('../../deft/issue-pipeline.js', () => ({ isDeftPipelineIssue: async () => false }));
 vi.mock('../../workspace-manager/external-review-worktree.js', () => ({ recheckExternalReviewWorktree: async () => null }));
+vi.mock('../issue-closed.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../issue-closed.js')>()),
+  askIssueState: async () => 'open' as const,
+}));
 vi.mock('../merge-verification.js', () => ({ shouldSkipDispatchAsMerged: async () => ({ skip: false }) }));
 vi.mock('../review-conflict-check.js', () => ({ conflictDeferral: async () => null }));
 vi.mock('../review-context.js', () => ({ buildReviewContext: async () => ({ changedFiles: [] }), formatTier1Summary: () => 'context' }));

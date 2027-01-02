@@ -52,7 +52,8 @@ import { withExternalReviewCheckouts } from '../workspace-manager/issue-members.
 import { reconcileClosedIssueAgents } from './closed-issue-reaper.js';
 import { checkApiErrorAgents } from './deacon-api-recovery.js';
 import { whenGitHubKnown } from '../github-state/local-state.js';
-import { heldAtStart, heldStartPass } from '../network/start-hold.js';
+import { heldStartPass } from '../network/start-hold.js';
+import { automaticStart } from './automatic-start.js';
 import { appendPipelineEntry, lastPipelineEntry, lastPipelineStep, readPipelineJournal } from './pipeline-journal.js';
 import { checkStuckWorkAgents, __resetStuckWorkAgentCooldownForTests } from './stuck-work-nudge.js';
 import { isRepeatedPipelineFailure, REVIEW_PIPELINE_FAILURE_SOURCE, REVIEW_RETRY_MIN_AGE_MS, REVIEW_RETRY_PAUSE_MS, thenRequestReview } from './review-dispatch-failure.js';
@@ -437,6 +438,19 @@ async function recoverDeadSynthesis(issueId: string, workspacePath: string, runI
   }
 }
 
+/** PAN-8523: may a review that stalled at `tailAt` be started now? Logs a closed or silent ticket once per tail. */
+async function mayStartAgain(issueId: string, tailAt: string, kind: 'review' | 'stack'): Promise<boolean> {
+  const label = kind === 'stack' ? `Rebuild the stack of ${issueId} and verify it` : `Review ${issueId}`;
+  const start = await automaticStart(issueId, { kind, id: issueId, label, issueId }, Date.parse(tailAt));
+  const key = `${start}:${tailAt}`;
+  if ((start === 'closed' || start === 'unknown') && loggedPausedSkip.get(issueId) !== key) {
+    loggedPausedSkip.set(issueId, key);
+    const why = start === 'closed' ? 'the ticket is closed' : 'the tracker does not say whether the ticket is open; the next pass asks again';
+    console.log(`[deacon-lite] ${issueId}: not re-dispatching its stalled review — ${why}`);
+  }
+  return start === 'go';
+}
+
 /**
  * PAN-3911: a `review.halted` tail is a review an issue pause stopped. While
  * the issue stays paused (or its pause cannot be read) it holds. Once the pause
@@ -450,7 +464,7 @@ async function rerequestHaltedReview(issueId: string, haltedAt: string, now: num
   if (getIssuePause(issueId).status !== 'unpaused') return null;
   const lastRedispatch = lastReviewRedispatchAt.get(issueId);
   if (lastRedispatch !== undefined && now - lastRedispatch < STALLED_REVIEW_COOLDOWN_MS) return null;
-  if (heldAtStart({ kind: 'review', id: issueId, label: `Review ${issueId}`, issueId }, Date.parse(haltedAt))) return null;
+  if (!(await mayStartAgain(issueId, haltedAt, 'review'))) return null;
   lastReviewRedispatchAt.set(issueId, now);
 
   const { requestReviewThroughRoute } = await import('./review-request-route.js');
@@ -578,9 +592,7 @@ export async function recoverStalledReviews(now = Date.now(), tick?: DeaconTickC
     if (last.type === 'review.redispatched' && now - at < STALLED_REVIEW_COOLDOWN_MS) continue;
 
     // PAN-7396: a low-data start leaves reviews that stalled before it, and the stack a deferred verification rebuilds, to the operator.
-    if (heldAtStart(deferralTail
-      ? { kind: 'stack', id: issueId, label: `Rebuild the stack of ${issueId} and verify it`, issueId }
-      : { kind: 'review', id: issueId, label: `Review ${issueId}`, issueId }, at)) continue;
+    if (!(await mayStartAgain(issueId, last.at, deferralTail ? 'stack' : 'review'))) continue;
 
     // Cheapest first: relaunching missing lanes against the existing run reuses
     // the parent's own state.json, which survives a server restart, so nothing

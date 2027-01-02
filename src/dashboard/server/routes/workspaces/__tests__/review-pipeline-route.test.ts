@@ -79,6 +79,10 @@ vi.mock('../../dashboard-auth.js', async (importOriginal) => {
   return { ...actual, resolveRequestCredential: (request: never) => routeMocks.resolveRequestCredential(request) ?? actual.resolveRequestCredential(request) };
 });
 
+vi.mock('../../../../../lib/cloister/issue-closed.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../lib/cloister/issue-closed.js')>()),
+  askIssueState: async () => 'open' as const,
+}));
 vi.mock('../../../../../lib/cloister/merge-verification.js', () => ({ shouldSkipDispatchAsMerged: routeMocks.shouldSkipDispatchAsMerged }));
 vi.mock('../../../../../lib/cloister/review-run-head.js', () => ({ deriveReviewRunHead8: routeMocks.deriveReviewRunHead8 }));
 vi.mock('../../../../../lib/cloister/review-budget.js', () => ({ reviewBudgetHold: routeMocks.reviewBudgetHold }));

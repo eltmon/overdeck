@@ -27,6 +27,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: mocks.notifyPipeline }));
 vi.mock('../../activity-logger.js', () => ({ emitActivityEntry: mocks.emitActivityEntry }));
+vi.mock('../issue-closed.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../issue-closed.js')>()),
+  askIssueState: async () => 'open' as const,
+}));
 vi.mock('../../terminal-backends/launch.js', () => ({ closeAgentPaneDetailed: mocks.closeAgentPaneDetailed }));
 vi.mock('../../agents.js', () => ({
   listAgentStates: vi.fn(() => []),

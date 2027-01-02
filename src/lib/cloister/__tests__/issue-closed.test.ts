@@ -63,6 +63,7 @@ vi.mock('../../../lib/shadow-utils.js', () => ({
 }));
 
 import {
+  askIssueState,
   clearIssueClosedCache,
   confirmClosedForRemoval,
   isIssueClosed,
@@ -367,4 +368,49 @@ it('never says that an issue of another dashboard is closed (PAN-7850)', async (
   } finally {
     restore();
   }
+});
+
+describe('the three answers of askIssueState (PAN-8523)', () => {
+  const noAnswer = () => Object.assign(new Error('gh failed'), { stderr: 'error connecting to api.github.com' });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearIssueClosedCache();
+    mocks.getShadowState.mockResolvedValue(null);
+    mocks.resolveTrackerType.mockReturnValue('github');
+    mocks.resolveGitHubIssue.mockReturnValue({ isGitHub: true, owner: 'eltmon', repo: 'overdeck', number: 1613 });
+    mocks.appCoversRepo.mockResolvedValue(false);
+  });
+
+  it.each([['OPEN', 'open'], ['CLOSED', 'closed']] as const)('turns the answer %s of the tracker into %s', async (answer, state) => {
+    mocks.execFileAsync.mockResolvedValue({ stdout: JSON.stringify({ state: answer }), stderr: '' });
+    await expect(askIssueState('PAN-1613')).resolves.toBe(state);
+  });
+
+  it('says unknown for a missing answer, and asks again at the next call', async () => {
+    mocks.execFileAsync.mockRejectedValue(noAnswer());
+    await expect(askIssueState('PAN-1613')).resolves.toBe('unknown');
+    await expect(askIssueState('PAN-1613')).resolves.toBe('unknown');
+    expect(mocks.execFileAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it('says unknown when a silent Linear is asked', async () => {
+    mocks.resolveGitHubIssue.mockReturnValue({ isGitHub: false });
+    mocks.resolveTrackerType.mockReturnValue('linear');
+    mocks.resolveProjectFromIssueSync.mockReturnValue({ projectKey: 'myn', linearTeam: 'MIN' });
+    mocks.createTracker.mockReturnValue({ getIssue: mocks.linearGetIssue });
+    mocks.linearGetIssue.mockReturnValue(Effect.fail(Object.assign(new Error('fetch failed'), { cause: Object.assign(new Error('getaddrinfo'), { code: 'ENOTFOUND' }) })));
+    await expect(askIssueState('MIN-729')).resolves.toBe('unknown');
+  });
+
+  it.each([
+    ['inside the tracker read', () => mocks.execFileAsync.mockRejectedValue(new Error('HTTP 404: Not Found'))],
+    ['outside the tracker read', () => mocks.resolveGitHubIssue.mockImplementation(() => { throw new Error('unreadable config'); })],
+  ])('says open, and does not throw, for another error %s', async (_where, breakIt) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    breakIt();
+    await expect(askIssueState('PAN-1613')).resolves.toBe('open');
+    await expect(isIssueClosed('PAN-1613')).resolves.toBe(false);
+    warn.mockRestore();
+  });
 });

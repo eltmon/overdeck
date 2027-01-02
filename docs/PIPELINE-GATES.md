@@ -1432,11 +1432,16 @@ worker already ran:
   entry or a line that cannot be parsed declines too. For a polyrepo issue the tree check runs in every member repo root
   (`resolveWorkspaceRepoRoots`), never in the wrapper directory, which is not a
   git repository; the manual door's dirty check does the same (PAN-5881). A pass with no marker has no head to compare, so only the tree is
-  checked, as the door did before. If either check fails, nothing is pushed or dispatched, the reason (naming
+  checked, as the door did before. Last, the ticket must be known to be open
+  (`askIssueState`, PAN-8523): the dashboard may have been down while it was
+  closed. A closed ticket and a tracker that gives no answer decline like a
+  dirty tree. If a check fails, nothing is pushed or dispatched, the reason (for the tree, naming
   the dirty or unreadable member path) is journalled as `review.resume-declined` (with the verified primary head8 in
   `data.head`, or the current one when there is no marker), and `recoverUndispatchedReviews` treats that tail like an
   undispatched `verification.passed`: it re-requests the review through the
-  normal door once the entry is 5 minutes old and the head still matches. The
+  normal door once the entry is 5 minutes old and the head still matches. It
+  skips a closed ticket, and while the tracker is silent it waits for the next
+  pass ("Closed tickets" below). The
   marker stays, so that request dispatches without re-running the gates.
 - **Only Overdeck's own requests skip the continue file (PAN-5925).** The
   door's dirty check stays strict for every request an agent or a person makes
@@ -5359,7 +5364,10 @@ running is skipped and logged, never stacked.
    - The `autonomous` resume gate proceeds. A paused, troubled,
      stopped-by-user or failure-backoff agent is never resumed; a
      stopped-by-user agent raises one Needs-you item.
-   - The issue is open and not merged.
+   - The issue is known to be open and is not merged. A closed one is not
+     asked about again for that launch generation. While the tracker gives no
+     answer (PAN-8523) the agent waits for a later tick without spending its
+     attempt, one line says so, and other crashed agents are still resumed.
    - The deacon is not frozen and the boot is not `--no-resume`.
    - The memory governor admits (`assessMemoryPressure()` band `ok`).
 
@@ -5775,10 +5783,24 @@ While the Deacon is frozen (`deacon.globally_paused`), `runDeaconLite()`
 returns before any of the routines run — none of them fires at all
 until it thaws (PAN-4210).
 
+**Closed tickets (PAN-8523).** `recoverUndispatchedReviews` requests no review
+for a closed ticket. It asks `automaticStart` (`automatic-start.ts`) after every
+local gate, so only a review that is about to start costs the question. The
+answer has a fixed order. A **closed** ticket is not started, and a start in
+low-data mode does not list it for the operator. A **held** start (low-data
+mode) is listed, also when the tracker is silent. **Unknown**, which means only
+that the tracker gave no answer, starts nothing and is asked again at the next
+pass. Neither a closed nor an unknown answer starts the cooldown or counts as an
+attempt, so a reopened ticket is served at the next pass. Any other failure of
+the read, such as a Linear project with no key, counts as open, so that the
+review is not lost for good.
+
 `recoverStalledReviews` reads the journal and the issue pause gate
-(`getIssuePause`, see "Manual pause" above), with no GitHub call and no tracker
-call. It skips an issue that is paused, or whose pause state cannot be read,
-and logs the hold once. A `review.halted` last entry (the pause stopped the
+(`getIssuePause`, see "Manual pause" above). It makes no GitHub call for the
+review itself, and asks whether the ticket is open only right before it starts
+one ("Closed tickets" above): a closed ticket or a silent tracker starts nothing
+and is logged once per tail. It skips an issue that is paused, or whose pause
+state cannot be read, and logs the hold once. A `review.halted` last entry (the pause stopped the
 convoy) is never convoy recovery: the pause stopped the synthesis parent, so
 relaunching lanes against it would only strand them. While the issue is
 paused, or its pause state cannot be read, it holds. Once the pause is clear it
@@ -5913,7 +5935,8 @@ tail is announced once, as a `warn` activity entry and a deacon.log action
 line, instead of repeating hourly as a console line only. An unreachable
 dashboard is transient and is not announced. Every gate after the age check
 that leaves an aged tail alone (no `data.head`, an active worker, a live
-dispatched reviewer, a pause, review mode `none`, a moved head) logs one
+dispatched reviewer, a pause, review mode `none`, a moved head, a closed
+ticket, a silent tracker) logs one
 `[deacon-lite] <issue>: undispatched review tail from <at> left alone — <why>`
 line per gate per tail (PAN-6062), so a stalled tail is diagnosable from
 deacon.log. Recovery goes through the same guarded route `rerequestHaltedReview` uses
@@ -5951,6 +5974,8 @@ dispatched since its tail. Convoy lanes had the same hole. The routine reads eac
 - Its run is the current head's run, the issue is unpaused, the reviewer is not
   operator-held (`decideResumeGate`), and the journal has no verdict for the run
   and no `review.aborted` since the stamp.
+- Its ticket is open ("Closed tickets" above). A closed ticket or a silent
+  tracker leaves the reviewer alone, before the stall is journaled or escalated.
 
 The pane rules come from the liveness oracle. An indeterminate answer is never
 acted on. A pane blocked on a prompt (Herdr's `blocked` state) is

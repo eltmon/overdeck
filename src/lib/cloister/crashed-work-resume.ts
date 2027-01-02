@@ -28,8 +28,9 @@
  *    and failure-backoff agents are never resumed. `resumeAgent` itself gates
  *    with the `operator-start` intent, which overrides stopped-by-user, so this
  *    pre-check is the only thing that enforces the autonomous policy.
- * 5. Its issue is open and not merged (`isIssueClosed`,
- *    `isMergedForResume`).
+ * 5. Its issue is known to be open and is not merged (`askIssueState`,
+ *    `isMergedForResume`). A closed one settles the launch generation. While the
+ *    tracker gives no answer (PAN-8523) the agent waits for a later tick.
  * 6. The deacon is not globally paused and the boot is not `--no-resume`
  *    (`OVERDECK_NO_RESUME=1`), both read at fire time.
  * 7. The memory governor admits (`assessMemoryPressure().band === 'ok'`).
@@ -59,6 +60,7 @@ import { isDeaconGloballyPaused } from '../overdeck/control-settings.js';
 import { readRecordedAgentStopAt } from '../overdeck/event-reads.js';
 import { nextPartOfIssue } from '../planning/next-part.js';
 import { heldAtStart } from '../network/start-hold.js';
+import type { KnownIssueState } from './issue-state-index.js';
 
 /**
  * Two dead verdicts this far apart count as two consecutive ticks. Ticks start
@@ -85,7 +87,7 @@ export interface CrashedWorkResumeDeps {
   detectCrashedAgents: (agents: AgentState[]) => Promise<AgentState[]>;
   readAgentState: (agentId: string) => AgentState | null;
   readRecordedStopAt: (agent: AgentState) => number | null;
-  isIssueClosed: (issueId: string) => Promise<boolean>;
+  askIssueState: (issueId: string) => Promise<KnownIssueState>;
   isIssueMerged: (issueId: string) => Promise<{ skip: boolean; reason: string }>;
   /** `admits: false` holds every candidate for a later tick. */
   memoryAdmits: () => Promise<{ admits: boolean; detail: string }>;
@@ -114,7 +116,7 @@ const defaultDeps: CrashedWorkResumeDeps = {
   readAgentState: (agentId) => getAgentState(agentId),
   // No `reports` option: deacon-lite's own death report must not count as a stop.
   readRecordedStopAt: (agent) => readRecordedAgentStopAt(agent),
-  isIssueClosed: async (issueId) => (await import('./issue-closed.js')).isIssueClosed(issueId),
+  askIssueState: async (issueId) => (await import('./issue-closed.js')).askIssueState(issueId),
   isIssueMerged: isMergedForResume,
   memoryAdmits: async () => {
     const { assessMemoryPressure } = await import('./memory-governor.js');
@@ -143,6 +145,8 @@ const attemptedGenerations = new Map<string, Set<string>>();
 const settledGeneration = new Map<string, string>();
 /** The last gate hold reported per agent, so a hold is logged once per change. */
 const reportedGateHold = new Map<string, string>();
+/** PAN-8523: the launch generation whose wait for the tracker was reported, per agent. */
+const reportedSilentTracker = new Map<string, string>();
 let lastAttemptAt: number | null = null;
 let memoryHoldReported = false;
 
@@ -151,6 +155,7 @@ export function __resetCrashedWorkResumeStateForTests(): void {
   attemptedGenerations.clear();
   settledGeneration.clear();
   reportedGateHold.clear();
+  reportedSilentTracker.clear();
   lastAttemptAt = null;
   memoryHoldReported = false;
 }
@@ -217,6 +222,7 @@ async function runOnce(now: number, deps: CrashedWorkResumeDeps, actions: string
   pruneTo(runningIds, attemptedGenerations);
   pruneTo(runningIds, settledGeneration);
   pruneTo(runningIds, reportedGateHold);
+  pruneTo(runningIds, reportedSilentTracker);
 
   const absent = running.filter((agent) => agent.role === 'work' && !liveIds.has(agent.id));
   let crashed: AgentState[] = [];
@@ -310,9 +316,17 @@ async function runOnce(now: number, deps: CrashedWorkResumeDeps, actions: string
       actions.push(`${ROUTINE}: ${agent.id} not resumed: its state names no issue`);
       continue;
     }
-    if (await deps.isIssueClosed(issueId)) {
+    const state = await deps.askIssueState(issueId);
+    if (state === 'closed') {
       settledGeneration.set(agent.id, generation);
       actions.push(`${ROUTINE}: ${agent.id} not resumed: ${issueId} is closed`);
+      continue;
+    }
+    if (state === 'unknown') {
+      if (reportedSilentTracker.get(agent.id) !== generation) {
+        reportedSilentTracker.set(agent.id, generation);
+        actions.push(`${ROUTINE}: ${agent.id} not resumed yet: the tracker does not say whether ${issueId} is open; a later tick asks again`);
+      }
       continue;
     }
     const merged = await deps.isIssueMerged(issueId);

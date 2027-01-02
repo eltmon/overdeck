@@ -82,7 +82,7 @@ function deadHost(agents: AgentState[], overrides: Partial<CrashedWorkResumeDeps
     detectCrashedAgents: vi.fn(async (candidates: AgentState[]) => candidates),
     readAgentState: vi.fn((agentId: string) => states.get(agentId) ?? null),
     readRecordedStopAt: vi.fn((_agent: AgentState): number | null => null),
-    isIssueClosed: vi.fn(async (_issueId: string) => false),
+    askIssueState: vi.fn(async (_issueId: string): Promise<'open' | 'closed' | 'unknown'> => 'open'),
     isIssueMerged: vi.fn(async (_issueId: string) => ({ skip: false, reason: 'not merged' })),
     memoryAdmits: vi.fn(async () => ({ admits: true, detail: 'band ok' })),
     resumeAgent: vi.fn(async (_agentId: string) => ({ success: true })),
@@ -361,7 +361,7 @@ describe('resumeCrashedWorkAgents (PAN-5354)', () => {
     const closed = workAgent('agent-pan-1');
     const merged = workAgent('agent-pan-2');
     const { deps } = deadHost([closed, merged], {
-      isIssueClosed: vi.fn(async (issueId: string) => issueId === 'PAN-1'),
+      askIssueState: vi.fn(async (issueId: string) => (issueId === 'PAN-1' ? 'closed' as const : 'open' as const)),
       isIssueMerged: vi.fn(async (issueId: string) => ({ skip: issueId === 'PAN-2', reason: 'PR #9 merged' })),
     });
 
@@ -369,9 +369,28 @@ describe('resumeCrashedWorkAgents (PAN-5354)', () => {
 
     expect(deps.resumeAgent).not.toHaveBeenCalled();
     // Each issue is asked about once: a settled generation is not re-checked every tick.
-    expect(deps.isIssueClosed.mock.calls.filter((call) => call[0] === 'PAN-1')).toHaveLength(1);
+    expect(deps.askIssueState.mock.calls.filter((call) => call[0] === 'PAN-1')).toHaveLength(1);
     expect(ticks.flat()).toContain('resumeCrashedWorkAgents: agent-pan-1 not resumed: PAN-1 is closed');
     expect(ticks.flat()).toContain('resumeCrashedWorkAgents: agent-pan-2 not resumed: PAN-2 is merged (PR #9 merged)');
+  });
+
+  it('waits while the tracker is silent about an issue, and resumes the others (PAN-8523)', async () => {
+    let silent = true;
+    const { deps } = deadHost([
+      workAgent('agent-pan-1', { lastActivity: '2026-11-15T11:00:00.000Z' }),
+      workAgent('agent-pan-2'),
+    ], {
+      askIssueState: vi.fn(async (issueId: string) => (issueId === 'PAN-1' && silent ? 'unknown' as const : 'open' as const)),
+    });
+
+    const ticks = await runTicks(deps, 5);
+
+    expect(deps.resumeAgent.mock.calls).toEqual([['agent-pan-2']]);
+    expect(ticks.flat().filter((line) => line.includes('agent-pan-1 not resumed yet'))).toHaveLength(1);
+
+    silent = false;
+    await runTicks(deps, 3, T0 + 5 * TICK);
+    expect(deps.resumeAgent.mock.calls.filter((call) => call[0] === 'agent-pan-1')).toHaveLength(1);
   });
 
   it('resumes the agent of a next part, and not one whose merge ended the issue (PAN-8466)', async () => {
