@@ -1139,6 +1139,8 @@ A signed-in 2.x differs from 1.x in three ways:
   models. The pickers list each one that Overdeck does not know as
   `<name> — Grok Build`, and it runs on your Grok Build sign-in. Right after a
   new sign-in the CLI may report `Auto` only, until it has fetched its list.
+  Gemini models are the exception: they are not listed, and a start with one is
+  refused, because Gemini runs only through [Antigravity](#antigravity-cli).
 - **It reports no cost for a turn.** Overdeck computes the cost of a Grok 4.x
   turn from its own price table. It records **no cost** for a model that has no
   price there, which includes every non-Grok model and `Auto`.

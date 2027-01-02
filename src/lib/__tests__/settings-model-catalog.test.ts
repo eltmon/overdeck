@@ -281,6 +281,22 @@ describe('Grok Build picker availability (PAN-5078)', () => {
     expect(grok.at(-2)).toMatchObject({ name: 'Grok Next (beta)', harness: 'grok', costPer1MTokens: null, contextWindow: 576000, effortLevels: ['low', 'high', 'max'] });
   });
 
+  it('lists no Gemini model of the CLI, and keeps its Claude and GPT models (PAN-8580)', async () => {
+    availability.resolveHarnessBinary.mockResolvedValue('/home/test/.grok/bin/grok');
+    availability.readGrokSignIn.mockResolvedValue({ signedIn: true, reason: 'ok' });
+    availability.discoverGrokCliModels.mockResolvedValueOnce([
+      { id: 'claude-opus-5-6', name: 'Claude Opus 5.6' },
+      { id: 'gemini-3.1-pro', name: 'Gemini 3.1 Pro' },
+      { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol' },
+      { id: 'gemini-3-flash', name: 'Gemini 3 Flash' },
+    ]);
+
+    const models = await getAvailableModelsWithOpenCodeApi();
+
+    expect(models.grok.map((model) => model.id).slice(4)).toEqual(['grok/claude-opus-5-6', 'grok/gpt-6.2-sol']);
+    expect(Object.values(models).flat().filter((model) => model.id.startsWith('grok/gemini'))).toEqual([]);
+  });
+
   it('lists none when grok is not installed', async () => {
     availability.resolveHarnessBinary.mockResolvedValue(null);
     availability.readGrokSignIn.mockResolvedValue({ signedIn: true, reason: 'ok' });

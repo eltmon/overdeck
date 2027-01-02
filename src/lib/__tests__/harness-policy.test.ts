@@ -412,6 +412,27 @@ describe('Google models run only on Antigravity (PAN-7431)', () => {
   })
 })
 
+describe('Gemini models of the Grok CLI (PAN-8580)', () => {
+  const WRONG_HARNESS = 'Gemini models run only through Antigravity. Select the Antigravity harness.'
+
+  it.each(POLICY_RUNTIME_NAMES)('refuses a grok/gemini model on %s', (harness) => {
+    for (const authMode of AUTH_MODES) {
+      const decision = canUseHarness(harness, 'grok/gemini-3.1-pro', authMode)
+      expect(decision.allowed).toBe(false)
+      expect(decision.reason).toEqual(harness === 'antigravity'
+        ? expect.stringContaining('Antigravity does not serve grok/gemini-3.1-pro')
+        : WRONG_HARNESS)
+    }
+  })
+
+  it('leaves the other models of the Grok CLI and OpenCode Gemini models as they were', () => {
+    for (const model of ['grok/claude-opus-5-6', 'grok/gpt-6.2-sol', 'grok/grok-4.7', 'grok/auto']) {
+      expect(canUseHarness('grok', model, 'subscription')).toEqual({ allowed: true })
+    }
+    expect(canUseHarness('opencode', 'opencode/gemini-3.1-pro', 'subscription')).toEqual({ allowed: true })
+  })
+})
+
 describe('codex model client-version floor (PAN-4363)', () => {
   it('blocks gpt-6-luna under ChatGPT sign-in below the floor', () => {
     const decision = canUseHarness('codex', 'gpt-6-luna', 'subscription', { codexCliVersion: '0.153.4' })

@@ -1,5 +1,5 @@
 import { resolveCodexPolicyContext } from './codex/policy-context.js';
-import { canUseHarness, canUseModelWithAuth, googleHarnessRefusal } from './harness-policy.js';
+import { canUseHarness, canUseModelWithAuth, googleHarnessRefusal, isGrokCliGeminiModel } from './harness-policy.js';
 import { API_KEY_ONLY_OPENAI_MODELS } from './openai-auth-models.js';
 import {
   configuredHarnessBinaryPath,
@@ -85,6 +85,8 @@ function logBuiltInDefaultNotice(provider: string, harness: RuntimeName): void {
  * resolveHarness would use, so a route can refuse before its first write.
  */
 export function googleStartRefusal(model: string, explicit?: RuntimeName): string | null {
+  // PAN-8580: its id belongs to Grok Build; Google's saved harness says nothing about it.
+  if (isGrokCliGeminiModel(model)) return googleHarnessRefusal(explicit ?? 'grok', model);
   const saved = loadYamlConfig().config.providerHarnesses?.google;
   const refusal = googleHarnessRefusal(explicit ?? saved ?? 'antigravity', model);
   if (!refusal || explicit || !saved || saved === 'antigravity') return refusal;
