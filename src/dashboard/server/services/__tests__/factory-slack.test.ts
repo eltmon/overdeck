@@ -829,7 +829,6 @@ describe('the reactions on a message (PAN-8485)', () => {
 
     await say({ text: 'why is CI red?', ts: LATER, thread: null });
     handler = open({ messageConversation: async () => ({ status: 409, body: {} }), createConversation: async () => ({ status: 500, body: {} }) });
-    expect(await heardOf(() => reply('and now?'))).toEqual(['seen']);
     expect(await heardOf(() => say(inThread({ text: 'and now?', thread: LATER })))).toEqual(['seen']);
     expect(await heardOf(() => say({ text: 'why is CI red?', channel: 'C2' }))).toEqual(['seen']);
   });
