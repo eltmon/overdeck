@@ -50,7 +50,8 @@ export const SEEDS: Record<string, (page: Page) => Promise<void>> = {
 
 /** The page at `path`, with the seed of `tab` if it has one. */
 export const tabPage = (tab: string, path: string): ThemePage => ({
-  id: `tab-${tab}`, viewport: DESKTOP, open: async (page, baseUrl) => {
+  // `/workspace` without an id has no content.
+  id: `tab-${tab}`, viewport: DESKTOP, noMainHeading: tab === 'workspace', open: async (page, baseUrl) => {
     await seedEmptySnapshot(page);
     await page.addInitScript(() => {
       localStorage.setItem('overdeck:ui-mode', 'advanced');
