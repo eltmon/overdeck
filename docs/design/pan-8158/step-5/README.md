@@ -1,0 +1,67 @@
+# Step 5: one line while it is being made, then the result, mockup and running dashboard
+
+Pictures for #8319, the fifth of six steps of #8158. "Running" is the built dashboard on a new, empty home with a
+stand-in program in place of Claude Code. The game and the page in the frame are real files, shown by the real browser of
+Overdeck. No real account was used for the two tables of pictures. "With a real account" below has its own.
+
+To take them again: `npm run build`, then `npx playwright test tests/pan-8319-pictures.spec.ts` in
+`src/dashboard/frontend`.
+
+## What differs from the mockup
+
+- **The sentence under the green line is the answer of the AI.** The mockup has fixed sentences there.
+- **The buttons for a change fit every game**: "Make it easier" and "Make it slower". The mockup's "Make the rocks
+  slower" fits only its own example.
+- **The name of the folder is the message**, here "A small game with a spaceship", as since step 4. The title over the
+  picture is the title of the page.
+- **The list names real files**, here `index.html`. The mockup names the thing, "Space game (game)".
+- **On a phone the picture stands below the conversation and its box**, and a page there has the width of the phone.
+- **States that the mockup lacks** have pictures too: the buttons for a change, an answer without a page, a failure, a
+  computer that cannot show the thing, and a question.
+
+## Words that nobody has approved yet
+
+The mockup gave the lines for a game and a page, the buttons below the picture and "What should be different?". The plan
+added these:
+
+- A thing of another kind: "Making it…" and "It is ready.", with the button "Open".
+- After a change: "Done."
+- While the browser of Overdeck is on its way: "Soon you can see it here too. You can open it in your browser now."
+- Where it cannot run: "You can open it in your browser."
+- From another computer: "You can open it on the computer that Overdeck runs on."
+- The list under "Show details": "Wrote index.html", "Looked at index.html", "Did a step", "Did 3 steps".
+- A failure: "This did not work, and it is not your fault. Your message is saved.", with the button "Try again".
+- A question that only the program's own window can take: "The AI needs an answer that this page cannot show.", with the
+  button "Show everything".
+- The buttons for a change. Game: "Make it easier", "Make it slower". Page: "Make it darker", "Make the words bigger".
+  Another kind: "Make it simpler", "Make it bigger".
+
+## 1440 px
+
+| State | Mockup | Running |
+|---|---|---|
+| The thing is being made | <img src="../pictures/1440-04-working.png" width="430" alt="Mockup: The thing is being made"> | <img src="1440-01-working.png" width="430" alt="Running: The thing is being made"> |
+| The game is ready | <img src="../pictures/1440-05-ready.png" width="430" alt="Mockup: The game is ready"> | <img src="1440-02-ready.png" width="430" alt="Running: The game is ready"> |
+| The game plays | <img src="../pictures/1440-06-playing.png" width="430" alt="Mockup: The game plays"> | <img src="1440-03-playing.png" width="430" alt="Running: The game plays"> |
+| "Change something" | not in the mockup | <img src="1440-04-change.png" width="430" alt="Running: Change something"> |
+| Changed, with the files | <img src="../pictures/1440-07-changed-and-files.png" width="430" alt="Mockup: Changed, with the files"> | <img src="1440-05-changed-files.png" width="430" alt="Running: Changed, with the files"> |
+| A web page | <img src="../pictures/1440-12-web-page.png" width="430" alt="Mockup: A web page"> | <img src="1440-06-web-page.png" width="430" alt="Running: A web page"> |
+| An answer without a page | not in the mockup | <img src="1440-07-no-page.png" width="430" alt="Running: An answer without a page"> |
+| Something went wrong | not in the mockup | <img src="1440-08-failure.png" width="430" alt="Running: Something went wrong"> |
+| Overdeck cannot show it here | not in the mockup | <img src="1440-09-no-viewer.png" width="430" alt="Running: Overdeck cannot show it here"> |
+| The AI asks something | not in the mockup | <img src="1440-10-question.png" width="430" alt="Running: The AI asks something"> |
+
+## 390 px
+
+| State | Mockup | Running |
+|---|---|---|
+| The thing is being made | <img src="../pictures/390-04-working.png" width="220" alt="Mockup: The thing is being made"> | <img src="390-01-working.png" width="220" alt="Running: The thing is being made"> |
+| The game is ready | <img src="../pictures/390-05-ready.png" width="220" alt="Mockup: The game is ready"> | <img src="390-02-ready.png" width="220" alt="Running: The game is ready"> |
+| The game plays | <img src="../pictures/390-06-playing.png" width="220" alt="Mockup: The game plays"> | <img src="390-03-playing.png" width="220" alt="Running: The game plays"> |
+| "Change something" | not in the mockup | <img src="390-04-change.png" width="220" alt="Running: Change something"> |
+| Changed, with the files | <img src="../pictures/390-07-changed-and-files.png" width="220" alt="Mockup: Changed, with the files"> | <img src="390-05-changed-files.png" width="220" alt="Running: Changed, with the files"> |
+| A web page | <img src="../pictures/390-12-web-page.png" width="220" alt="Mockup: A web page"> | <img src="390-06-web-page.png" width="220" alt="Running: A web page"> |
+| An answer without a page | not in the mockup | <img src="390-07-no-page.png" width="220" alt="Running: An answer without a page"> |
+| Something went wrong | not in the mockup | <img src="390-08-failure.png" width="220" alt="Running: Something went wrong"> |
+| Overdeck cannot show it here | not in the mockup | <img src="390-09-no-viewer.png" width="220" alt="Running: Overdeck cannot show it here"> |
+| The AI asks something | not in the mockup | <img src="390-10-question.png" width="220" alt="Running: The AI asks something"> |
