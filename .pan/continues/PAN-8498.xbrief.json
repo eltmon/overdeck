@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8498",
   "created": "2027-01-02T02:11:55.862Z",
-  "updated": "2027-01-02T02:12:17.602Z",
+  "updated": "2027-01-02T02:12:18.437Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
     "part-limit.ac2": {
       "status": "completed",
       "doneAt": "2027-01-02T02:12:17.601Z"
+    },
+    "poll-waits": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8498",
+      "claimedAt": "2027-01-02T02:12:18.437Z"
     }
   }
 }
