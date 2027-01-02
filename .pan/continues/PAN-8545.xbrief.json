@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8545",
+  "created": "2027-01-02T09:57:39.270Z",
+  "updated": "2027-01-02T09:57:39.270Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "peer-answer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8545",
+      "claimedAt": "2027-01-02T09:57:39.270Z"
+    }
+  }
+}
