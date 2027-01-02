@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8485",
   "created": "2027-01-02T00:06:53.364Z",
-  "updated": "2027-01-02T00:22:14.003Z",
+  "updated": "2027-01-02T00:22:14.608Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -156,6 +156,11 @@
     "chat-path.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T00:22:14.003Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8485",
+      "claimedAt": "2027-01-02T00:22:14.608Z"
     }
   }
 }
