@@ -35,6 +35,27 @@ describe("package.json", () => {
     expect(build.mac.protocols).toContainEqual(expect.objectContaining({ schemes: ["overdeck"], role: "Viewer" }));
   });
 
+  it("has no rebuild step whose failure is hidden", () => {
+    const pkg = readPkg() as {
+      scripts: Record<string, string>;
+      devDependencies: Record<string, string>;
+      dependencies: Record<string, string>;
+      build: Record<string, unknown>;
+    };
+    expect(pkg.scripts.postinstall).toBeUndefined();
+    expect(pkg.build.afterPack).toBeUndefined();
+    expect({ ...pkg.dependencies, ...pkg.devDependencies }["@electron/rebuild"]).toBeUndefined();
+  });
+
+  it("names only hook files that exist", () => {
+    const build = readPkg().build as Record<string, unknown>;
+    const hooks = ["beforePack", "afterExtract", "afterPack", "afterSign", "afterAllArtifactBuild"]
+      .map((name) => build[name])
+      .filter((value): value is string => typeof value === "string");
+    expect(hooks.length).toBeGreaterThan(0);
+    for (const hook of hooks) expect(FS.existsSync(Path.join(desktopDir, hook)), hook).toBe(true);
+  });
+
   it("is not marked private (publishable)", () => {
     const pkg = readPkg();
     expect(pkg.private).toBeUndefined();

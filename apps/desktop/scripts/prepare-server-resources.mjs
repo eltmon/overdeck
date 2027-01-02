@@ -334,7 +334,7 @@ console.log(
     .join(", ")}`,
 );
 
-// ─── Install externals; rebuild node-pty for the Electron ABI ─────────────────
+// ─── Install externals ───────────────────────────────────────────────────────
 
 const rootPkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
 if (typeof rootPkg.version !== "string" || !rootPkg.version) {
