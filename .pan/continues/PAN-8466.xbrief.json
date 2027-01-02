@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8466",
   "created": "2027-01-02T04:18:15.250Z",
-  "updated": "2027-01-02T04:33:36.678Z",
+  "updated": "2027-01-02T04:33:37.218Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -86,6 +86,11 @@
     "page-names-part.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T04:33:36.677Z"
+    },
+    "cleanup-spares-part": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8466",
+      "claimedAt": "2027-01-02T04:33:37.217Z"
     }
   }
 }
