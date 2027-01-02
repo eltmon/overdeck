@@ -1142,6 +1142,7 @@ A signed-in 2.x differs from 1.x in three ways:
 - **It reports no cost for a turn.** Overdeck computes the cost of a Grok 4.x
   turn from its own price table. It records **no cost** for a model that has no
   price there, which includes every non-Grok model and `Auto`.
+  A model with no effort setting runs without the level you ask for.
 - **It shows no plan usage in Overdeck.** Overdeck does not send the 2.x token
   to the Grok usage endpoint.
 
@@ -1239,7 +1240,8 @@ selected teams only, and a key without access does not list it. Settings then
 shows it as not available for this key, and a start with it stops with that
 reason. No other model starts in its place. It has 576,000 tokens of context
 (input and output together), reads text and images, and takes the effort levels
-`low`, `medium`, `high` and `max`. During the beta it costs &#36;1 per million
+`low`, `medium`, `high` and `max`. On pi and Oh My Pi Overdeck sends `high`
+for `max` (see the effort table below). During the beta it costs &#36;1 per million
 input tokens, &#36;0.10 cached and &#36;3 output. A request with 256,000 prompt
 tokens or more costs &#36;2, &#36;0.20 and &#36;6, for all its tokens. No
 default, preset or role uses it.
