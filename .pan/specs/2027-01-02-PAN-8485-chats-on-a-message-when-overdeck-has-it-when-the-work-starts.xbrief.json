@@ -4,17 +4,17 @@
     "created": "2027-01-01T23:56:53Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8485: Chats: 👀 on a message when Overdeck has it, 👍 when the work starts",
-    "updated": "2027-01-02T00:04:06.111Z"
+    "updated": "2027-01-02T00:06:44.597Z"
   },
   "plan": {
     "id": "pan-8485",
     "title": "Chats: 👀 on a message when Overdeck has it, 👍 when the work starts",
-    "status": "proposed",
+    "status": "running",
     "uid": "3e7a8fe4-4637-4d6b-a1af-9cb593e2f983",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2027-01-01T23:56:53Z",
-    "updated": "2027-01-02T00:04:06.111Z",
+    "updated": "2027-01-02T00:06:44.597Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8485",
@@ -915,5 +915,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
