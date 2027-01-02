@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8472",
   "created": "2027-01-02T07:33:07.976Z",
-  "updated": "2027-01-02T07:35:15.837Z",
+  "updated": "2027-01-02T07:35:18.732Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "memory-answer.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T07:35:15.837Z"
+    },
+    "feedback-waits": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8472",
+      "claimedAt": "2027-01-02T07:35:18.732Z"
     }
   }
 }
