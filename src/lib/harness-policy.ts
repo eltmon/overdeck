@@ -35,8 +35,10 @@
  *      not list it (PAN-8044, CP-1 in docs/MODEL-CONTEXT-AUDIT.md).
  *   8. A custom gateway's model runs only on a harness whose `customGateway`
  *      capability is true (PAN-8204).
+ *   9. claude-code runs OpenAI models only with a ChatGPT sign-in, never with an
+ *      API key (PAN-8474).
  *
- * Allowed cells (modulo rules 1, 6, 7 and 8):
+ * Allowed cells (modulo rules 1, 6, 7, 8 and 9):
  *   - claude-code + any provider + any authMode -> allowed
  *   - pi/ohmypi + non-Anthropic provider + any authMode -> allowed
  *   - pi/ohmypi + Anthropic provider + api-key -> allowed
@@ -51,6 +53,7 @@ import { getHarnessBehavior } from './runtimes/behavior.js'
 import type { RuntimeName } from './runtimes/types.js'
 import type { AuthMode } from './subscription-types.js'
 import { getProviderForModel } from './providers.js'
+import { API_KEY_ONLY_OPENAI_MODELS, SUBSCRIPTION_ONLY_OPENAI_MODELS } from './openai-auth-models.js'
 import { antigravityModelIds, GEMINI_ANTIGRAVITY_ONLY_REASON, geminiNotServedReason, isAntigravityModel } from './antigravity-models.js'
 
 export type HarnessPolicyDecision = {
@@ -159,23 +162,10 @@ const SUBSCRIPTION_ONLY_MODEL_BLOCK: HarnessPolicyDecision = {
     'Run `codex login` on the host (workspace containers inherit the host sign-in), or pick a different model.',
 }
 
-/** Models that are gated to ChatGPT subscription auth only (no API-key path). */
-const SUBSCRIPTION_ONLY_OPENAI_MODELS = new Set(['gpt-5.5', 'gpt-5.6-luna', 'gpt-5.6-luna[372k]'])
-
-const apiKeyOnly = (name: string, successor: string): HarnessPolicyDecision => ({
-  allowed: false,
-  reason: `OpenAI no longer serves ${name} with a ChatGPT sign-in (since 2026-12-02). Use ${successor}, or an OpenAI API key.`,
-})
-const GPT_56_SOL_BLOCK = apiKeyOnly('GPT-5.6 Sol', 'GPT-6.2 Sol')
-const GPT_56_TERRA_BLOCK = apiKeyOnly('GPT-5.6 Terra', 'GPT-6.1 Terra')
-
-/** Models OpenAI refuses under a ChatGPT sign-in (PAN-8044). */
-const API_KEY_ONLY_OPENAI_MODELS: ReadonlyMap<string, HarnessPolicyDecision> = new Map([
-  ['gpt-5.6-sol', GPT_56_SOL_BLOCK],
-  ['gpt-5.6-sol[372k]', GPT_56_SOL_BLOCK],
-  ['gpt-5.6-terra', GPT_56_TERRA_BLOCK],
-  ['gpt-5.6-terra[372k]', GPT_56_TERRA_BLOCK],
-])
+/** PAN-8474: api.openai.com has no endpoint that Claude Code speaks. */
+export const CLAUDE_CODE_OPENAI_KEY_REASON =
+  'Claude Code runs OpenAI models only with a ChatGPT subscription sign-in. ' +
+  'Sign in under Settings → Providers → OpenAI, or use Codex, Pi, Oh My Pi or Prime Agent with your API key.'
 
 /**
  * Check whether a (model, authMode) pair is allowed, independent of harness.
@@ -189,8 +179,10 @@ export function canUseModelWithAuth(
   if (provider.name === 'openai' && SUBSCRIPTION_ONLY_OPENAI_MODELS.has(model) && authMode === 'api-key') {
     return SUBSCRIPTION_ONLY_MODEL_BLOCK
   }
-  if (authMode === 'subscription') return API_KEY_ONLY_OPENAI_MODELS.get(model) ?? ALLOWED
-  return ALLOWED
+  const keyOnly = authMode === 'subscription' ? API_KEY_ONLY_OPENAI_MODELS.get(model) : undefined
+  return keyOnly
+    ? { allowed: false, reason: `OpenAI no longer serves ${keyOnly.name} with a ChatGPT sign-in (since 2026-12-02). Use ${keyOnly.successor}, or an OpenAI API key.` }
+    : ALLOWED
 }
 
 /** PAN-4363: ChatGPT sign-in refuses some models below a Codex CLI version. */
@@ -303,7 +295,9 @@ export function canUseHarness(
   }
 
   if (harness === 'claude-code') {
-    return ALLOWED
+    return providerName === 'openai' && authMode === 'api-key'
+      ? { allowed: false, reason: CLAUDE_CODE_OPENAI_KEY_REASON }
+      : ALLOWED
   }
 
   if (harness === 'codex') {

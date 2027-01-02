@@ -25,6 +25,7 @@ import { getOverdeckDatabase } from './infra.js';
 import { sharedConversationRows } from './conversation-shared-rows.js';
 import { parseSkillOverridesColumn } from './conversation-launch-context.js';
 import { retireConversationName, vacateConversationName } from './conversation-replace.js';
+import { storedDeliveryMethod } from '../agents/stored-delivery-method.js';
 import { resolveWorkspaceForCwd } from '../workspaces/resolver.js';
 import { getEventStore } from '../../dashboard/server/event-store.js';
 import { ensureDiscoveredSessionsSchema } from './discovered-sessions.js';
@@ -273,7 +274,7 @@ export interface LegacyConversation {
   forkStatus: string | null;
   forkError: string | null;
   harness: RuntimeName | null;
-  deliveryMethod: 'auto' | 'channels' | 'tmux' | null;
+  deliveryMethod: 'auto' | 'tmux' | null;
   spawnError: string | null;
   handoffDocPath: string | null;
   handoffTargetConvId: number | null;
@@ -425,7 +426,7 @@ export function rowToLegacyConversation(row: LegacyConversationRow): LegacyConve
     forkStatus: row.fork_status ?? null,
     forkError: row.fork_error ?? null,
     harness: normalizeHarness(row.harness),
-    deliveryMethod: (row.delivery_method as 'auto' | 'channels' | 'tmux' | null) ?? null,
+    deliveryMethod: storedDeliveryMethod(row.delivery_method as 'auto' | 'channels' | 'tmux' | null),
     spawnError: row.spawn_error ?? null,
     handoffDocPath: row.handoff_doc_path ?? null,
     handoffTargetConvId: legacyRowIdForConversationId(row.handoff_target_conv_id),
@@ -677,7 +678,7 @@ export interface CreateConversationOptions {
   effort?: string;
   forkStatus?: string;
   harness?: RuntimeName;
-  deliveryMethod?: 'auto' | 'channels' | 'tmux';
+  deliveryMethod?: 'auto' | 'tmux';
   /** PAN-1990: explicit workspace id. Falls back to resolveWorkspaceForCwd(cwd) when omitted. */
   workspaceId?: string | null;
   /** Explicit registered-project association; never inferred from cwd at write time. */
@@ -938,7 +939,7 @@ export function setConversationClaudeSessionId(name: string, claudeSessionId: st
   if (changed) notifyConversationSessionChanged(name, claudeSessionId);
 }
 
-export function updateConversationDeliveryMethod(name: string, method: 'auto' | 'channels' | 'tmux' | null): void {
+export function updateConversationDeliveryMethod(name: string, method: 'auto' | 'tmux' | null): void {
   overdeckDb()
     .prepare(`UPDATE conversations SET delivery_method = ? WHERE name = ?`)
     .run(method, name);

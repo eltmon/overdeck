@@ -33,7 +33,7 @@ import {
 import { capturePane } from '../tmux.js';
 import { killConversationRuntimeProcesses } from './conversation-processes.js';
 export { conversationRuntimeRootPids, readProcessTable, type ProcessTableRow } from './conversation-processes.js';
-import { deliverAgentMessage, writeChannelsBridgeMcpConfig, dismissDevChannelsDialog, waitForReadySignal, clearReadySignal } from '../agents.js';
+import { deliverAgentMessage, waitForReadySignal, clearReadySignal } from '../agents.js';
 import { detectionPolicyFor, keepTmuxSessionOpen, launchAgentPane, resolveLaunchBackend } from '../terminal-backends/launch.js';
 import { cpuClassForConversation } from '../terminal-backends/cpu-class.js';
 import type { AgentPaneRef, TerminalBackend, TerminalBackendName } from '../terminal-backends/types.js';
@@ -58,8 +58,7 @@ import {
   getProviderExportsForModel,
   getProviderAuthMode,
 } from '../agents.js';
-import { writeBridgeToken } from '../bridge-token.js';
-import { isClaudeCodeChannelsEnabled, loadConfigSync } from '../config-yaml.js';
+import { loadConfigSync } from '../config-yaml.js';
 import { writePtyToken } from '../pty-token.js';
 import { canUseHarness, googleHarnessRefusal } from '../harness-policy.js';
 import { HarnessResolutionError, resolveHarness } from '../harness-resolve.js';
@@ -72,6 +71,8 @@ import type { ConversationStartOrigin } from './conversation-started-by.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { piFifoPaths } from '../runtimes/pi-fifo.js';
 import { generateLauncherScript } from '../launcher-generator.js';
+import { exportsOpenAiKey } from '../launcher-pi-command.js';
+import { codexApiKey } from '../openai-route.js';
 import { launchWorkspaceEnv } from '../fleet/owner-restrict.js';
 import { waitForClaudeReady } from './claude-readiness.js';
 import { piFamilyNotReadyMessage, waitForPiTuiReady } from './conversation-pi-readiness.js';
@@ -564,12 +565,12 @@ export async function spawnConversationSession(
     providerExportsStr = (await getProviderExportsForModel(model, harness)).trim();
     if (behavior.launchCommandKind === 'ohmypi-rpc') {
       const piProfile = getPiFamilyProfile(harness);
-      if (piProfile.checksOmpCodexAuth && getProviderForModel(model).name === 'openai') {
+      if (piProfile.checksOmpCodexAuth && getProviderForModel(model).name === 'openai' && !exportsOpenAiKey(providerExportsStr)) {
         const auth = await getOhmypiCodexAuthStatus({ refreshIfExpired: true });
         if (auth.status === 'missing' || auth.status === 'expired') {
           throw new Error(
             'ohmypi ChatGPT/Codex login (openai-codex) has expired and could not be refreshed. ' +
-            'Re-authenticate with `pan pi-auth login`, then retry.',
+            'Re-authenticate with `pan ohmypi-auth login`, then retry.',
           );
         }
       }
@@ -607,6 +608,7 @@ export async function spawnConversationSession(
         sandboxMode: codexSandboxMode,
         approvalsReviewer: codexApprovalsReviewer,
         mcpServers: tokenRow ? await prepareCodexOverdeckMcp({ agentId: tokenRow.name, agentKind: 'conversation', role: conversationTokenRole(tokenRow, role, tmuxSession), harness, dir: stateDir, cwd, issueId, skillConversation: tmuxSession }) : undefined,
+        openaiApiKey: await codexApiKey(model),
       });
       const resumeSessionId = resume
         ? await resolveCodexRolloutPath(tmuxSession, { agentsDirOverride: join(getOverdeckHome(), 'agents') })
@@ -652,27 +654,6 @@ export async function spawnConversationSession(
   if (useSupervisor) {
     supervisorScriptPath = resolvePtySupervisorScriptPath();
     await writePtyToken(tmuxSession);
-  }
-  let channelsBridgeMcpConfig: string | undefined;
-  if (
-    !piFields &&
-    !codexFields &&
-    !acpFields &&
-    !primeLaunch &&
-    !kimiCodeFields &&
-    !museFields &&
-    !plainFork &&
-    isClaudeCodeChannelsEnabled() &&
-    (!model || getProviderForModel(model).name === 'anthropic') &&
-    process.env.CLAUDE_CODE_USE_BEDROCK !== '1' &&
-    process.env.CLAUDE_CODE_USE_VERTEX !== '1' &&
-    process.env.CLAUDE_CODE_USE_FOUNDRY !== '1' &&
-    process.env.OVERDECK_DOCKER_WORKSPACE !== '1' &&
-    process.env.PAN_DOCKER !== '1'
-  ) {
-    channelsBridgeMcpConfig = join(stateDir, 'agent-mcp.json');
-    writeBridgeToken(tmuxSession);
-    await writeChannelsBridgeMcpConfig(channelsBridgeMcpConfig, tmuxSession);
   }
   // PAN-5754: a lane conversation (token role worker) also gets the isolation fields; a plain one does not.
   const overdeckMcp = tokenRow
@@ -749,7 +730,6 @@ export async function spawnConversationSession(
         keepAlive: backend.name === 'tmux', // a sleep loop in a Herdr pane reads as a live harness (#3992)
         execConversationHarness: backend.name !== 'tmux',
         fileMode: 0o700,
-        channelsBridgeMcpConfig,
         ...overdeckMcp,
         useSupervisor,
         supervisorScriptPath,
@@ -841,12 +821,6 @@ export async function spawnConversationSession(
     await withKimiSessionCaptureLock(kimiHomeDefault(), cwd, launchTmuxAndCaptureSession);
   } else {
     await launchTmuxAndCaptureSession();
-  }
-  if (channelsBridgeMcpConfig) {
-    void dismissDevChannelsDialog(tmuxSession).catch((err: unknown) => {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error(`[conversations] dismissDevChannelsDialog failed for ${tmuxSession}: ${msg}`);
-    });
   }
   await keepTmuxSessionOpen(pane);
 }

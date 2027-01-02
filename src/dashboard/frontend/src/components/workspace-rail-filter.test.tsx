@@ -45,7 +45,7 @@ function stubFetch(rows: WorkspaceRegistryRow[] = REGISTRY) {
     const url = String(input);
     if (url === '/api/version') return Response.json({ version: '0.5.0', isDev: false });
     if (url === '/api/workspace-registry') return Response.json({ workspaces: rows });
-    if (url === '/api/settings') return Response.json({ experimental: { experimentalFeatures: false } });
+    if (url === '/api/settings') return Response.json({});
     if (url.startsWith('/api/palette/search')) {
       return Response.json({ issues: [], conversations: [], memory: [] });
     }

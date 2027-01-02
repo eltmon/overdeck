@@ -187,15 +187,13 @@ async function installFixtures(page: Page, theme: 'broadsheet' | 'ledger' = 'bro
   // reconcileFromServer (hooks/useDesignLanguage.ts) overwrites localStorage
   // with the server's ui.theme, so both must agree on the theme under test.
   await page.addInitScript((t) => localStorage.setItem('overdeck.ui.designLanguage', t), theme);
-  // Resources is gated behind the experimental-features flag, and a fresh
-  // temp home starts with it off. Pass the real response through with it on.
   await page.route('**/api/settings', async (route) => {
     const fetched = await fetchForRoute(route, (response) => response.json());
     if (!fetched) return;
     const { response, body: json } = fetched;
     await route.fulfill({
       response,
-      json: { ...json, experimental: { ...json.experimental, experimentalFeatures: true }, ui: { ...json.ui, theme } },
+      json: { ...json, ui: { ...json.ui, theme } },
     });
   });
   await page.route(/\/api\/resources(\?.*)?$/, (route) => route.fulfill({ json: buildSnapshot() }));

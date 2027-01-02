@@ -10,7 +10,6 @@ import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import { WS_METHODS } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { PAGE_WIDTHS, SWEEP_VIEWPORT, setPageWidth, sweepPage } from './fixtures/page-sweep.js';
-import { fetchForRoute } from './fixtures/route-teardown.js';
 import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 
 test.setTimeout(180_000);
@@ -88,13 +87,6 @@ async function openSessions(page: Page, { filters = false, session = false } = {
     localStorage.setItem('overdeck:ui-mode', 'advanced');
     localStorage.setItem('overdeck.ui.leftColumnCollapsed', 'true');
     localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
-  });
-  // Conversations is an experimental feature: with the setting off the app goes to Home.
-  await page.route('**/api/settings', async (route) => {
-    const fetched = await fetchForRoute(route, (response) => response.json());
-    if (!fetched) return;
-    const { response, body } = fetched;
-    await route.fulfill({ response, json: { ...body, experimental: { ...body.experimental, experimentalFeatures: true } } });
   });
   await page.routeWebSocket(/\/ws\/rpc/, (ws: WebSocketRoute) => {
     ws.onMessage((raw) => {

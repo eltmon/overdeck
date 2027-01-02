@@ -12,7 +12,7 @@ import { isGatewayModel } from './fleet/gateway-model-id.js';
 import { shellQuoteModelId } from './model-validation.js';
 import { provisionOhmypiProviderForModel } from './ohmypi-models.js';
 import { provisionPiProviderForModel } from './pi-models.js';
-import { qualifyPiModel } from './providers.js';
+import { getProviderForModel, qualifyPiModel } from './providers.js';
 import { getPiFamilyProfile, type PiFamilyHarness } from './runtimes/pi-family.js';
 import { shellQuote } from './shell-quote.js';
 
@@ -25,12 +25,26 @@ export interface PiCommandConfig {
   piExtensionPath?: string;
   piFifoPath?: string;
   model?: string;
+  /** The launcher's provider exports; an OpenAI key in them selects the key route. */
+  providerExports?: string;
   /** Context-layer files folded into the one --append-system-prompt value. */
   systemPromptFiles: readonly string[];
   promptFile?: string;
   promptInline?: string;
   resumeSessionId?: string;
   extraArgs?: string;
+}
+
+/** PAN-8474: the launcher exports an OpenAI API key, so the tool needs no ChatGPT login of its own. */
+export function exportsOpenAiKey(providerExports: string | undefined): boolean {
+  return /^export OPENAI_API_KEY=/m.test(providerExports ?? '');
+}
+
+/** `openai/<id>` with an exported key, `openai-codex/<id>` with the ChatGPT login; every other model as usual. */
+function piFamilyModel(model: string, harness: PiFamilyHarness, providerExports: string | undefined): string {
+  return exportsOpenAiKey(providerExports) && getProviderForModel(model).name === 'openai'
+    ? `openai/${model}`
+    : qualifyPiModel(model, harness);
 }
 
 const PI_FAMILY_MODEL_PROVISIONERS: Record<PiFamilyHarness, (model: string) => void> = {
@@ -97,7 +111,7 @@ export function buildPiFamilyCommand(config: PiCommandConfig, useExec: boolean):
   }
   tokens.push('--thinking', shellQuote(config.piEffort));
   if (config.model) {
-    tokens.push('--model', shellQuoteModelId(qualifyPiModel(config.model, profile.harness)));
+    tokens.push('--model', shellQuoteModelId(piFamilyModel(config.model, profile.harness, config.providerExports)));
   }
   tokens.push('--session-dir', shellQuote(config.piSessionDir));
   if (config.piExtensionPath) {

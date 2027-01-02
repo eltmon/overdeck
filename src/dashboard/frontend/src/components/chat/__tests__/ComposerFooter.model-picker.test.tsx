@@ -88,7 +88,6 @@ function installModelPickerFetchMock(): void {
             kimi: 'ohmypi',
           },
         },
-        experimental: { showHarnessModelPermutations: false },
       }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     if (url === '/api/settings/openrouter/models') {

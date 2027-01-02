@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cloneElement, type ReactElement } from 'react';
+import { type ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WS_METHODS } from '@overdeck/contracts';
 
@@ -38,14 +38,12 @@ function mockExists(exists: boolean, kind: 'file' | 'dir' | null = 'file') {
   );
 }
 
-function renderMarkdown(node: ReactElement, streamdownRenderer = false) {
+function renderMarkdown(node: ReactElement) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
-  const withRenderer = (child: ReactElement) =>
-    cloneElement(child as ReactElement<{ useStreamdown?: boolean }>, { useStreamdown: streamdownRenderer });
   const wrap = (child: ReactElement) => (
-    <QueryClientProvider client={queryClient}>{withRenderer(child)}</QueryClientProvider>
+    <QueryClientProvider client={queryClient}>{child}</QueryClientProvider>
   );
   const result = render(wrap(node));
   return {
@@ -97,9 +95,9 @@ describe('ChatMarkdown file links', () => {
   });
 
   describe('a picture path in code formatting (PAN-7375)', () => {
-    it.each([['ReactMarkdown', false], ['Streamdown', true]])('is a chip when the file exists (%s)', async (_renderer, streamdown) => {
+    it('is a chip when the file exists', async () => {
       mockExists(true, 'file');
-      renderMarkdown(<ChatMarkdown text={'I saved `/home/eltmon/project/shots/50% done #2.png`.'} cwd="/home/eltmon/project" />, streamdown);
+      renderMarkdown(<ChatMarkdown text={'I saved `/home/eltmon/project/shots/50% done #2.png`.'} cwd="/home/eltmon/project" />);
 
       const link = await screen.findByRole('link', { name: /50% done #2\.png/ });
       expect(link).toHaveClass('chat-markdown-file-link');
@@ -130,15 +128,6 @@ describe('ChatMarkdown file links', () => {
       expect(screen.queryByRole('link')).not.toBeInTheDocument();
       expect(wsTransportMock.resolveFilePathExists).not.toHaveBeenCalled();
     });
-  });
-
-  it('preserves file-link chips through the Streamdown renderer path', async () => {
-    mockExists(true, 'file');
-    renderMarkdown(<ChatMarkdown text="Open [package.json:1](package.json:1)." cwd="/home/eltmon/project" />, true);
-
-    const link = await screen.findByRole('link', { name: /project\/package\.json · L1/ });
-    expect(link).toHaveClass('chat-markdown-file-link');
-    expect(link).toHaveAttribute('href', '/home/eltmon/project/package.json:1');
   });
 
   it('keeps phantom paths like conv/2209 as plain text when existence check returns false', async () => {
@@ -172,25 +161,6 @@ describe('ChatMarkdown file links', () => {
 
     rerender(<ChatMarkdown text="Bad [link](javascript:alert(1))." cwd="/tmp/project" />);
     expect(screen.getByText('link').closest('a')).not.toHaveAttribute('href');
-  });
-
-  it('keeps Streamdown-rendered external links safe and blocks scriptable hrefs', async () => {
-    // Preload streamdown so the React.lazy StreamdownRenderer resolves
-    // synchronously and we actually exercise the streamdown path.
-    await import('streamdown');
-
-    const { rerender } = renderMarkdown(<ChatMarkdown text="Visit [site](https://example.com)." cwd="/tmp/project" />, true);
-
-    await screen.findByRole('link', { name: 'site' });
-    await waitFor(() => {
-      expect(screen.getByRole('link', { name: 'site' })).toHaveAttribute('href', 'https://example.com/');
-    });
-    const external = screen.getByRole('link', { name: 'site' });
-    expect(external).toHaveAttribute('target', '_blank');
-    expect(external).toHaveAttribute('rel', 'noopener noreferrer');
-
-    rerender(<ChatMarkdown text="Bad [link](javascript:alert(1))." cwd="/tmp/project" />);
-    await waitFor(() => expect(screen.getByText(/link \[blocked\]/).closest('a')).toBeNull());
   });
 
   it('renders a fenced code block with its plain-text fallback when syntax theme registration rejects (PAN-4644 review)', async () => {

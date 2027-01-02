@@ -31,7 +31,7 @@ export interface ClaudeLiveEffortTarget {
   workspace: string;
   /** conv.claudeSessionId / the agent's latest session id. */
   sessionId: string;
-  deliveryMethod?: 'auto' | 'supervisor' | 'channels' | 'tmux';
+  deliveryMethod?: 'auto' | 'supervisor' | 'tmux';
   caller: 'conversation-effort' | 'agent-effort';
 }
 

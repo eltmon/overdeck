@@ -32,7 +32,7 @@ import styles from '../../CommandDeck/styles/command-deck.module.css';
 import { BotMenuItems } from '../../bots/chats-ask';
 import { ArchMapMenuItem } from '../../arch-map/ArchMapMenuItem';
 
-type DeliveryMethod = 'auto' | 'channels' | 'tmux';
+type DeliveryMethod = 'auto' | 'tmux';
 
 async function updateConversationDeliveryMethod(
   name: string,
@@ -229,15 +229,17 @@ export function ConversationHeaderMenu({
   const confirm = useConfirm();
   // The diff window's Open file actions use the panel's explorer root (PAN-5295 WI-5).
   const changesRootId = useConversationChangesContext()?.rootId ?? null;
-  const [deliveryMethod, setDeliveryMethod] = useState(conversation.deliveryMethod ?? 'auto');
+  // An older record can hold `channels`, a transport that is gone; it means `auto` (PAN-8474).
+  const storedDeliveryMethod = conversation.deliveryMethod === 'channels' ? 'auto' : conversation.deliveryMethod;
+  const [deliveryMethod, setDeliveryMethod] = useState(storedDeliveryMethod ?? 'auto');
   const [deliveryMethodSaving, setDeliveryMethodSaving] = useState(false);
 
   useEffect(() => {
-    if (conversation.deliveryMethod && conversation.deliveryMethod !== deliveryMethod) {
-      setDeliveryMethod(conversation.deliveryMethod);
+    if (storedDeliveryMethod && storedDeliveryMethod !== deliveryMethod) {
+      setDeliveryMethod(storedDeliveryMethod);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation.deliveryMethod]);
+  }, [storedDeliveryMethod]);
 
   const handleDeliveryMethodChange = useCallback(async (method: DeliveryMethod) => {
     setDeliveryMethodSaving(true);
@@ -493,7 +495,6 @@ export function ConversationHeaderMenu({
               aria-label="Message delivery method"
             >
               <option value="auto">Auto</option>
-              <option value="channels">Channels</option>
               <option value="tmux">Tmux</option>
             </select>
           </div>

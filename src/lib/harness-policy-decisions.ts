@@ -12,6 +12,7 @@
  * unit-tested without spinning up an Effect HTTP server.
  */
 
+import { API_KEY_ONLY_OPENAI_MODELS, SUBSCRIPTION_ONLY_OPENAI_MODELS } from './openai-auth-models.js';
 import { getProviderForModel } from './providers.js';
 import { canUseHarness, type HarnessPolicyDecision } from './harness-policy.js';
 import type { RuntimeName } from './runtimes/types.js';
@@ -62,8 +63,8 @@ export function parseHarnessPolicyModels(rawModels: string | null): string[] | n
 /**
  * Resolve a per-model harness-policy decision map for `models`.
  *
- * Caches the auth-mode resolver per provider so multiple models under one
- * provider only pay one resolver call. Order of `models` is preserved via
+ * Caches the auth-mode resolver per provider (and per kind of OpenAI model) so
+ * multiple models under one provider only pay one resolver call. Order of `models` is preserved via
  * the `Set` dedup pass before iteration.
  */
 export async function buildHarnessPolicyDecisions(
@@ -71,13 +72,15 @@ export async function buildHarnessPolicyDecisions(
   resolveAuthMode: HarnessPolicyAuthModeResolver,
 ): Promise<HarnessPolicyDecisionMap> {
   const decisions: HarnessPolicyDecisionMap = {};
-  const authModeByProvider = new Map<string, AuthMode | undefined>();
+  const authModes = new Map<string, AuthMode | undefined>();
   for (const model of Array.from(new Set(models))) {
     const providerName = getProviderForModel(model).name;
-    let authMode = authModeByProvider.get(providerName);
-    if (!authModeByProvider.has(providerName)) {
+    // PAN-8474: OpenAI serves some models with one kind of sign-in only, and those can get another answer.
+    const cacheKey = `${providerName}:${API_KEY_ONLY_OPENAI_MODELS.has(model)}:${SUBSCRIPTION_ONLY_OPENAI_MODELS.has(model)}`;
+    let authMode = authModes.get(cacheKey);
+    if (!authModes.has(cacheKey)) {
       authMode = await resolveAuthMode(model);
-      authModeByProvider.set(providerName, authMode);
+      authModes.set(cacheKey, authMode);
     }
     decisions[model] = {
       'claude-code': canUseHarness('claude-code', model, authMode),

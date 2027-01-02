@@ -49,14 +49,14 @@ describe('ChatMarkdown large text (PAN-6382)', () => {
   });
 
   it('renders a chat message over 50,000 characters as plain text', async () => {
-    renderMarkdown(<ChatMarkdown text={largeDoc(60_000)} useStreamdown={false} />);
+    renderMarkdown(<ChatMarkdown text={largeDoc(60_000)} />);
 
     expect(await screen.findByText(/Large message \(\d+ KB\)/)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Large PRD heading' })).toBeNull();
   });
 
   it('renders a document over 50,000 characters as markdown', async () => {
-    renderMarkdown(<ChatMarkdown text={largeDoc(60_000)} variant="document" useStreamdown={false} />);
+    renderMarkdown(<ChatMarkdown text={largeDoc(60_000)} variant="document" />);
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Large PRD heading' })).toBeInTheDocument();
     expect(screen.getByRole('table')).toBeInTheDocument();
@@ -65,7 +65,7 @@ describe('ChatMarkdown large text (PAN-6382)', () => {
   });
 
   it('falls back to plain text for a document over 500,000 characters', async () => {
-    renderMarkdown(<ChatMarkdown text={largeDoc(510_000)} variant="document" useStreamdown={false} />);
+    renderMarkdown(<ChatMarkdown text={largeDoc(510_000)} variant="document" />);
 
     expect(await screen.findByText(/Large document \(\d+ KB\)/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Show full document/ })).toBeInTheDocument();
@@ -73,7 +73,7 @@ describe('ChatMarkdown large text (PAN-6382)', () => {
   });
 
   it('keeps chat text under 50,000 characters rendering as markdown', async () => {
-    renderMarkdown(<ChatMarkdown text={largeDoc(10_000)} useStreamdown={false} />);
+    renderMarkdown(<ChatMarkdown text={largeDoc(10_000)} />);
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Large PRD heading' })).toBeInTheDocument();
   });

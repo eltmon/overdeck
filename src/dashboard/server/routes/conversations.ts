@@ -136,7 +136,7 @@ import {
   exactPaneTarget,
   findManagedServerPid,
 } from '../../../lib/tmux.js';
-import { deliverAgentMessage, writeChannelsBridgeMcpConfig, dismissDevChannelsDialog, clearReadySignal } from '../../../lib/agents.js';
+import { deliverAgentMessage, clearReadySignal } from '../../../lib/agents.js';
 import { markRespawnPending } from '../services/pending-respawn.js';
 import {
   getAgentRuntimeBaseCommand,
@@ -145,7 +145,7 @@ import {
   getProviderAuthMode,
 } from '../../../lib/agents.js';
 import { writeBridgeToken } from '../../../lib/bridge-token.js';
-import { isClaudeCodeChannelsEnabled, loadConfigSync } from '../../../lib/config-yaml.js';
+import { loadConfigSync } from '../../../lib/config-yaml.js';
 import {
   writeConversationControlCommand,
   type ControlCommand,

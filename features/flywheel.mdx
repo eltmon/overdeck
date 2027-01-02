@@ -95,7 +95,7 @@ The Flywheel page header shows three switches. They are global app settings, not
 | --- | --- | --- |
 | Auto-pickup | off | Off: the loop picks up only released issues and active order-book items. On: every ready, planned issue is pickable without a release. |
 | Require UAT | on | The global fallback of the merge policy: a ready PR waits for your Merge click unless the issue's Auto/Hold toggle or the project's `auto_merge_default` says otherwise. |
-| Merge train | off | On: normal-priority PRs wait and merge together as one batch once the batch checks are green; high-priority PRs such as strikes still merge on their own. Off: each ready PR that is not held merges on its own. |
+| Merge train | on in a new installation; off in an older one where you never set it | On: normal-priority PRs wait and merge together as one batch once the batch checks are green; high-priority PRs such as strikes still merge on their own. Off: each ready PR that is not held merges on its own. |
 
 Require UAT holds a ready PR for your Merge click; it never requires a passed UAT verdict before merge. A failed UAT verdict at the head commit blocks merge only while the issue is held for UAT, so with this switch off and no `hold-for-uat` label or project hold, it does not block; see [Issue pipeline](/features/issue-pipeline) for that distinction.
 

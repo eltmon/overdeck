@@ -18,17 +18,15 @@
  * counts. Null always means unknown, never zero.
  *
  * `ReviewActivityTracker` (mounted by the issue drawer's Changes tab) posts one
- * active review minute (D-9) at each 60-second tick when Experimental
- * features is on, the document is visible and focused, and a key, pointer,
- * wheel or scroll event happened in the last 60 seconds. A 401 or 403 stops
+ * active review minute (D-9) at each 60-second tick when the
+ * document is visible and focused, and a key, pointer, wheel or scroll event
+ * happened in the last 60 seconds. The minutes stay in the local database. A 401 or 403 stops
  * posting for the mount; any other failure is dropped and the next tick tries
  * again, with no backlog replay.
  */
 import { useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { reviewActivityPath, type DeliveryAttempt } from '@overdeck/contracts';
 
-import { fetchExperimentalFeaturesEnabled } from '../lib/experimentalFeatures';
 import { useProjectResolver } from '../lib/selectors/projectOf';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 
@@ -278,14 +276,9 @@ async function postReviewMinute(projectKey: string, issueId: string): Promise<nu
 /** Posts active human review minutes for `issueId` while mounted (D-9). Renders nothing. */
 export function ReviewActivityTracker({ issueId }: { issueId: string }) {
   const projectKey = useProjectResolver().issue(issueId);
-  const { data: enabled = false } = useQuery({
-    queryKey: ['settings', 'experimental-features'],
-    queryFn: fetchExperimentalFeaturesEnabled,
-    staleTime: 30_000,
-  });
 
   useEffect(() => {
-    if (!enabled || !projectKey) return undefined;
+    if (!projectKey) return undefined;
     let lastInputAt = Number.NEGATIVE_INFINITY;
     let refused = false;
     let sending = false;
@@ -310,7 +303,7 @@ export function ReviewActivityTracker({ issueId }: { issueId: string }) {
       clearInterval(timer);
       for (const type of ACTIVITY_EVENTS) window.removeEventListener(type, onInput, { capture: true });
     };
-  }, [enabled, projectKey, issueId]);
+  }, [projectKey, issueId]);
 
   return null;
 }

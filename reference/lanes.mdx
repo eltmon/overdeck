@@ -6,7 +6,7 @@ description: Launch, watch, report from and reap gauntlet lanes with pan lane, f
 A **lane** is an ordinary Overdeck conversation that a gauntlet orchestrator
 launches with `pan lane start`. It runs any harness, model and effort, in its
 own working directory, and it nests under the conversation that launched it on
-the Command Deck and the Agents page (experimental: turn on Settings → Experimental → **Experimental features** to show it). A lane carries four facts on its row,
+the Command Deck and the Agents page. A lane carries four facts on its row,
 written once at launch: its parent conversation, its **run key**, its **lane
 key** and its **role**. A **gauntlet run** is the set of lanes that share a run
 key. There is no run table and no stored lane status: every state below is
@@ -362,7 +362,7 @@ A critic or verifier lane records the builder row it judges, once, at launch.
   any text of a builder report. Only the commit it judges comes from the
   builder.
 
-On the Command Deck and the Agents page (experimental) a critic nests under the builder it
+On the Command Deck and the Agents page a critic nests under the builder it
 judges, with a verdict badge; a builder shows its newest critic verdict as a
 link to that critic.
 

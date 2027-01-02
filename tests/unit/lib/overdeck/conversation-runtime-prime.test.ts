@@ -36,12 +36,9 @@ vi.mock('../../../../src/lib/channels/pty-supervisor-locate.js', () => ({
 }));
 vi.mock('../../../../src/lib/config-yaml.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../src/lib/config-yaml.js')>()),
-  isClaudeCodeChannelsEnabled: vi.fn(() => false),
 }));
 vi.mock('../../../../src/lib/agents.js', () => ({
   deliverAgentMessage: vi.fn(),
-  writeChannelsBridgeMcpConfig: vi.fn(),
-  dismissDevChannelsDialog: vi.fn(async () => {}),
   clearReadySignal: vi.fn(),
   waitForReadySignal: vi.fn(async () => true),
   getAgentRuntimeBaseCommand: vi.fn(async () => 'claude --model claude-sonnet-4-6'),

@@ -1,0 +1,1007 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T06:05:05Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8474: Hidden switches: finish or remove the five experimental features, and ship what is ready switched on",
+    "updated": "2027-01-02T06:05:30.414Z"
+  },
+  "plan": {
+    "id": "pan-8474",
+    "title": "Hidden switches: finish or remove the five experimental features, and ship what is ready switched on",
+    "status": "running",
+    "uid": "b05187f0-a3e4-4849-ac3c-3c6157dd87ad",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2027-01-02T06:05:05Z",
+    "updated": "2027-01-02T06:05:30.414Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8474",
+        "label": "PAN-8474",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8520",
+        "label": "PAN-8520",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7924",
+        "label": "PAN-7924",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "settings",
+      "merge-train",
+      "desktop",
+      "browser",
+      "openai",
+      "docs"
+    ],
+    "narratives": {
+      "Problem": "Finished features are hidden behind switches, superseded ones still cost upkeep, and two comments turned a missing test and a missing sign-in way into rules.",
+      "Proposal": "The experimental views are always on and the other four features go, new installations start with the merge train, desktop tabs get block rules that a real test proves, and Codex, Pi and Oh My Pi accept an OpenAI key.",
+      "NonGoals": "- No removal of the Channels permission dialog, its routes, its list in the read model, its chat providers or its MCP tool (PAN-8520).\n- No new setting, flag or environment variable.\n- No change to RTK Bash compression.\n- No change of the merge train for an existing installation, and no write to projects.yaml.\n- No rule in code for a project by its name.\n- No new way to bring an OpenAI key to a rented or linked machine.\n- No change to the rules themselves: which addresses are blocked, and for which profile, stays the same.\n- No change for streamed tabs, and no PAC file for native tabs.\n- No PDF, clipboard tools or JavaScript dialogs for native tabs.\n- No OpenAI key for Claude Code, and no translation proxy for it.\n- No write to the user's own ~/.codex/auth.json.\n- No other model in place of one that a tool does not know.\n- No change to OpenCode, which runs only its own models."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The experimental views are finished, and Channels and Streamdown are removed",
+        "rationale": "PRD D-1: the table gives the reason for each."
+      },
+      {
+        "summary": "The setting \"Show all harness/model permutations\" and its list in the chat model picker are removed",
+        "rationale": "PRD D-1: every harness can still be chosen in New conversation and as a default for each provider. The approver can ask to keep it."
+      },
+      {
+        "summary": "A name that the desktop cannot resolve is not blocked by the address check",
+        "rationale": "PRD D-12: without a proxy nothing is reached, and behind a company proxy blocking would stop every page."
+      },
+      {
+        "summary": "The permission dialog and the other receiving parts of Channels are a ticket of their own, PAN-8520",
+        "rationale": "PRD D-2: about 30 more files, and nothing feeds them after this issue."
+      },
+      {
+        "summary": "Review minutes in Analytics are counted for everybody",
+        "rationale": "PRD D-3: Analytics shows them, and they stay on this computer."
+      },
+      {
+        "summary": "Settings → Experimental stays, with RTK as its only switch",
+        "rationale": "PRD D-4: RTK is not one of the five."
+      },
+      {
+        "summary": "The code default of the merge train stays off, and a new installation stores an explicit true",
+        "rationale": "PRD D-5 and D-6: an existing home can never be switched on by a failed write."
+      },
+      {
+        "summary": "The project overdeck keeps its own row in projects.yaml, and no code knows its name",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "The block rules sit on the partition and come from the server",
+        "rationale": "PRD D-8 and D-9: the rules on the page alone let a worker, a service worker and a WebSocket through."
+      },
+      {
+        "summary": "A ChatGPT sign-in wins over a key, with two exceptions",
+        "rationale": "PRD D-10: an existing user's launches keep their way."
+      },
+      {
+        "summary": "One pull request for all four points",
+        "rationale": "The issue asks for one decision table and one record; the items have few files in common and can be reverted one by one."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The issue asks for four finished decisions in one pull request with one table. Most files are deletions of readers of five switches, and the keys can go only when the last reader is gone. The one larger part that can stand alone, the receiving side of Channels, is already PAN-8520.",
+      "expectedBehaviors": [
+        {
+          "id": "five-switches-settled",
+          "expected": "Each of the five features is there for everybody or gone, and none has a switch.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "for each, finish it and remove the switch, or remove the feature"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "five-keys-gone",
+            "criterion": "five-keys-gone.ac3"
+          }
+        },
+        {
+          "id": "decision-table",
+          "expected": "A table gives the decision and its reason for each of the five.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Write a table with the decision and its reason"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "five-keys-gone",
+            "criterion": "five-keys-gone.ac4"
+          }
+        },
+        {
+          "id": "larger-work-own-ticket",
+          "expected": "Work too large for this issue has its own ticket.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "What would need a larger piece of work gets a ticket of its own"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "five-keys-gone",
+            "criterion": "five-keys-gone.ac4"
+          }
+        },
+        {
+          "id": "batches-on-when-new",
+          "expected": "A new installation merges finished work in tested batches.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "on for new installations"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "merge-train-new-installs",
+            "criterion": "merge-train-new-installs.ac1"
+          }
+        },
+        {
+          "id": "existing-keeps-batches",
+          "expected": "An existing installation, and the project overdeck, merge as they do today.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An installation that exists keeps what it has today, and so does the project `overdeck` itself"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "merge-train-new-installs",
+            "criterion": "merge-train-new-installs.ac2"
+          }
+        },
+        {
+          "id": "blocked-address-test",
+          "expected": "A test shows that a blocked address stays blocked in a real page.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "write the missing test that blocked addresses stay blocked in a real page"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "partition-blocks",
+            "criterion": "partition-blocks.ac1"
+          }
+        },
+        {
+          "id": "agent-tabs-real-page",
+          "expected": "Agent tabs are real pages if that test passes on all three systems; if not, they stay as they are and the reason is written down.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When it passes on all three systems, turn the real page on. When it does not, leave the switch off and say why"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "agent-tabs-decision",
+            "criterion": "agent-tabs-decision.ac1"
+          }
+        },
+        {
+          "id": "openai-key-direct-tools",
+          "expected": "An OpenAI API key is enough for each coding tool that speaks to OpenAI directly.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "allow a key for each coding tool that speaks to OpenAI directly"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "openai-key-direct-tools",
+            "criterion": "openai-key-direct-tools.ac1"
+          }
+        },
+        {
+          "id": "subscription-message",
+          "expected": "Where a model needs a subscription, the message says so.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Where a model needs a subscription, the message says so"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "openai-key-direct-tools",
+            "criterion": "openai-key-direct-tools.ac4"
+          }
+        },
+        {
+          "id": "tests-docs-changelog",
+          "expected": "Each point has tests, docs and a changelog entry.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Tests for each. Docs and a changelog entry"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "agent-tabs-decision",
+            "criterion": "agent-tabs-decision.ac5"
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-02-PAN-8474-hidden-switches-finish-or-remove-the-five-experimental-features-and-ship-what-is-ready-switched-on.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "views-always-there",
+        "title": "The experimental views are there for everybody",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T06:05:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8474",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/experimentalFeatures.ts",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/factory-work.tsx",
+            "src/dashboard/frontend/src/components/factory-metrics.tsx",
+            "src/dashboard/frontend/src/components/frame/LeftNav.tsx",
+            "src/dashboard/frontend/src/lib/work/workRoute.ts",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftNav.test.tsx",
+            "src/dashboard/frontend/src/App/__tests__/factory-work.test.tsx",
+            "src/dashboard/frontend/src/App/routes.legacy-redirect.test.ts",
+            "features/dashboard-views.mdx",
+            "reference/agents-directory.mdx",
+            "reference/troubleshooting.mdx",
+            "guides/operating.mdx",
+            "cli/core-commands.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "configuration/model-routing.mdx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/frame/__tests__/LeftNav.test.tsx src/App/__tests__/factory-work.test.tsx src/App/routes.legacy-redirect.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "LeftNav.test.tsx shows every More entry without reading settings",
+            "factory-work.test.tsx opens Analytics when settings cannot be read",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8474.md: delete the switch's reader and every place that asks it, and correct the pages that send people to the switch first."
+        },
+        "items": [
+          {
+            "id": "views-always-there.ac1",
+            "title": "Given a new installation with default settings, the More menu renders Agents, AutoPreso, Resources, Sessions, Health and God View, and Work renders the Analytics tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "views-always-there.ac2",
+            "title": "Given the settings request fails, opening /agents, /god-view or /work/analytics renders that view and does not go to Home",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "views-always-there.ac3",
+            "title": "Given a config.yaml with experimentalFeatures: false, the same views and the Analytics tab still render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "views-always-there.ac4",
+            "title": "No page of the documentation tells the reader to turn on Settings → Experimental before a view shows; the section \"Experimental features\" of features/dashboard-views.mdx no longer exists and no link points to its anchor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "channels-bridge-removed",
+        "title": "The Channels bridge is gone, and older state still loads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T06:05:05Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8474",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/channels/overdeck-bridge.ts",
+            "src/lib/channels/SMOKE_TEST.md",
+            "src/lib/channels/__tests__/overdeck-bridge.test.ts",
+            "src/lib/agents/supervisor-channels.ts",
+            "src/lib/agents.ts",
+            "src/lib/agents/spawn.ts",
+            "src/lib/agents/spawn-prep.ts",
+            "src/lib/agents/delivery.ts",
+            "src/lib/agents/agent-state-read.ts",
+            "src/lib/launcher-generator.ts",
+            "packages/contracts/src/harness-behavior.ts",
+            "packages/contracts/src/needs-you-input.ts",
+            "src/lib/__tests__/agents-barrel-exports.test.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/conversation-delivery.ts",
+            "src/dashboard/server/routes/conversations.ts",
+            "src/dashboard/server/routes/agents/control.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/SessionView/SessionPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx",
+            "src/lib/__tests__/deliver-agent-message.test.ts",
+            "src/lib/__tests__/agent-state-role.test.ts",
+            "scripts/effect-diagnostics-baseline.txt",
+            "scripts/fetch-limit-baseline.txt",
+            "scripts/test-wall-clock-baseline.txt",
+            "configuration/harnesses.mdx",
+            "configuration/mcp.mdx",
+            "docs/CONTEXT-LAYERS.md",
+            "docs/PRIME-AGENT-HARNESS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/deliver-agent-message.test.ts src/lib/__tests__/agent-state-role.test.ts src/lib/__tests__/launcher-generator.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "deliver-agent-message.test.ts proves that a stored channels method delivers like auto",
+            "agent-state-role.test.ts loads an old state with channelsEnabled",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ],
+          "readinessReason": "No item that can run at the same time touches the launch or delivery code; openai-key-direct-tools, which does, waits for this one."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8474.md: delete everything that starts the bridge or delivers through it, and keep reading old stored values."
+        },
+        "items": [
+          {
+            "id": "channels-bridge-removed.ac1",
+            "title": "Given any config.yaml, no launcher contains --dangerously-load-development-channels and no launch creates an MCP config for the bridge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "channels-bridge-removed.ac2",
+            "title": "Given an agent or a conversation stored with the delivery method \"channels\", a message is delivered by the same way that \"auto\" uses",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "channels-bridge-removed.ac3",
+            "title": "Given an agent state file with channelsEnabled: true, or a stored event with the delivery method channels, loading it returns the record and throws no decode error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "channels-bridge-removed.ac4",
+            "title": "Setting the delivery method to \"channels\" through either route returns 400, and neither delivery menu renders that choice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "channels-bridge-removed.ac5",
+            "title": "A message to an ACP, Codex or Prime Agent host, or through the PTY supervisor, returns the same delivery result as before, and the existing tests of these ways stay unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "one-renderer-one-picker",
+        "title": "Chat has one markdown renderer, and the model picker has no list of all harnesses",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T06:05:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8474",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/MarkdownTab.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ChatMarkdown.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ChatMarkdown.conversation-links.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ChatMarkdown.issue-links.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ChatMarkdown.large-text.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/remarkSettingsPaths.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MessagesTimeline.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ModelPicker.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerFooter.model-picker.test.tsx",
+            "src/dashboard/frontend/package.json",
+            "bun.lock",
+            "docs/DEPENDENCIES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/ChatMarkdown*.test.tsx src/components/chat/__tests__/ModelPicker.test.tsx",
+            "bun install --frozen-lockfile"
+          ],
+          "expected_outputs": [
+            "the ChatMarkdown test files run each case once and are green",
+            "ModelPicker.test.tsx shows no Harness list with the old setting",
+            "bun accepts the lock file without a change"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8474.md: delete Streamdown and the Harness list of the chat model picker."
+        },
+        "items": [
+          {
+            "id": "one-renderer-one-picker.ac1",
+            "title": "A chat message with a table, a code block, a file path, an issue number and a settings path renders the same links and elements as before with the default renderer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-renderer-one-picker.ac2",
+            "title": "Given saved settings that still contain showHarnessModelPermutations: true, the chat model picker renders no Harness list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-renderer-one-picker.ac3",
+            "title": "Choosing a model whose default harness differs from the current one still applies that harness, and a row that names a harness applies the named one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-renderer-one-picker.ac4",
+            "title": "bun.lock contains no streamdown package, and no other top-level dependency changes its version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "five-keys-gone",
+        "title": "The five keys are gone from config, API and Settings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T06:05:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8474",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/schema.ts",
+            "src/lib/config-yaml/defaults.ts",
+            "src/lib/config-yaml/merge.ts",
+            "src/lib/config-yaml/load.ts",
+            "src/lib/settings-api.ts",
+            "src/lib/__tests__/settings-api.test.ts",
+            "src/dashboard/frontend/src/components/Settings/types.ts",
+            "src/dashboard/frontend/src/components/Settings/SettingsPage.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ExperimentalSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ProviderManagementSection.tsx",
+            "src/dashboard/frontend/tests/experimental-channels-toggle.spec.ts",
+            "reference/settings.mdx",
+            "docs/THE-CUT.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/settings-api.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "settings-api.test.ts loads a config with the five old keys and drops them on save",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8474.md: delete the keys and toggles after their last reader is gone, accept old files and requests, and record the removals."
+        },
+        "items": [
+          {
+            "id": "five-keys-gone.ac1",
+            "title": "Given a config.yaml whose experimental block holds all five old keys, the settings load without an error, and the next save persists a file without that block",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "five-keys-gone.ac2",
+            "title": "Given a PUT /api/settings request that still contains an experimental block, the server accepts the request and ignores the block",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "five-keys-gone.ac3",
+            "title": "Settings → Experimental renders RTK Bash compression as its only switch, and Settings → Providers renders no \"Show all harness/model permutations\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "five-keys-gone.ac4",
+            "title": "docs/THE-CUT.md contains one row for each of the five keys, with the decision (finished or removed), the reason, and PAN-8520 as the ticket for the rest of Channels",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-train-new-installs",
+        "title": "A new installation merges in tested batches",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T06:05:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8474",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/claude-permission-mode-pin.ts",
+            "src/lib/overdeck/merge-train-default.ts",
+            "src/lib/overdeck/__tests__/merge-train-default.test.ts",
+            "src/lib/__tests__/claude-permission-mode-pin.test.ts",
+            "src/dashboard/server/main.ts",
+            "src/lib/cloister/merge-train.ts",
+            "src/lib/cloister/merge-train-reconciler.ts",
+            "docs/MERGE-TRAIN.md",
+            "docs/MERGE-WORKFLOW.md",
+            "docs/FLYWHEEL.md",
+            "configuration/auto-merge.mdx",
+            "features/merge-batches.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/merge-train-default.test.ts src/lib/__tests__/claude-permission-mode-pin.test.ts src/lib/overdeck/__tests__/merge-train-master-switch.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "merge-train-default.test.ts covers new, existing, explicit and legacy homes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8474.md: let the once-per-home marker record the new default, and apply it after the marker is written."
+        },
+        "items": [
+          {
+            "id": "merge-train-new-installs.ac1",
+            "title": "Given a home without config.yaml, config.toml and database, after the first server start isMergeTrainEnabled() returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-train-new-installs.ac2",
+            "title": "Given a home from before this change, with or without a marker file and without a merge train row, isMergeTrainEnabled() returns false and no row is created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-train-new-installs.ac3",
+            "title": "Given an explicit false, or the older row flywheel.merge_train_enabled, a server start preserves the value; a user who switches the train off finds it off after the next start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-train-new-installs.ac4",
+            "title": "Given a project with merge_train: disabled in projects.yaml, its pull requests are merged one at a time although the master switch is on, and no code path writes that row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-train-new-installs.ac5",
+            "title": "The text of docs/MERGE-TRAIN.md and of features/merge-batches.mdx contains three facts: that the train is on for new installations, that existing ones keep their value, and what happens in a project without CI on uat branches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "partition-blocks",
+        "title": "Blocked addresses stay blocked on a desktop tab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T06:05:05Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-8474",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/desktop-browser.ts",
+            "packages/contracts/src/__tests__/desktop-browser.test.ts",
+            "src/lib/browser/navigation-policy.ts",
+            "src/lib/browser/__tests__/navigation-policy.test.ts",
+            "src/lib/browser/desktop/desktop-tabs.ts",
+            "src/lib/browser/desktop/__tests__/desktop-tabs.test.ts",
+            "apps/desktop/src/browser/partition-blocks.ts",
+            "apps/desktop/src/browser/browser-sessions.ts",
+            "apps/desktop/src/browser/desktop-browser-host.ts",
+            "apps/desktop/tests/partition-blocks.test.ts",
+            "apps/desktop/tests/browser-sessions.test.ts",
+            "apps/desktop/tests/native-blocks.slow.test.ts",
+            "apps/desktop/tests/fixtures/native-blocks-site.ts",
+            "apps/desktop/tests/fixtures/desktop-app.ts",
+            "apps/desktop/tests/native-compat.slow.test.ts",
+            ".github/workflows/desktop-build.yml"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/navigation-policy.test.ts",
+            "cd apps/desktop && npx vitest run --configLoader runner tests/partition-blocks.test.ts tests/browser-sessions.test.ts",
+            "cd apps/desktop && VITE_DEV_SERVER_URL= VITEST_INCLUDE_SLOW=1 xvfb-run -a npx vitest run --configLoader runner tests/native-blocks.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "partition-blocks.test.ts covers query text, default port, resolved address, failed lookup and SOCKS",
+            "native-blocks.slow.test.ts ends with 0 requests on both witness servers"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "foundationFor": [
+            "agent-tabs-decision"
+          ],
+          "readinessReason": "Only this item and agent-tabs-decision, which waits for it, touch the desktop tabs."
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8474.md: send the server's block patterns with each tab, enforce them on the partition, and prove it in real Electron on three systems."
+        },
+        "items": [
+          {
+            "id": "partition-blocks.ac1",
+            "title": "Given a native tab in the profile \"agents\" in the real desktop app, navigation, iframe, image, fetch, redirect, worker, service worker and WebSocket to the dashboard port and to a private address produce 0 requests on the two witness servers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "partition-blocks.ac2",
+            "title": "In the same run a free loopback port answers in that tab, and a tab in the default profile reaches the private address, so the test rejects a build that blocks everything or nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "partition-blocks.ac3",
+            "title": "Given the allowed page https://a.test/?to=http://10.0.0.1/, the partition hook accepts the request; given a host name that resolves to a blocked address, it rejects the request; given a name that the desktop cannot resolve, it accepts the request unless the name itself is blocked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "partition-blocks.ac4",
+            "title": "Given a server that sends no blockedUrls, the desktop app accepts createTab and opens the tab as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "partition-blocks.ac5",
+            "title": "Given a request that reaches a witness server on Linux, macOS or Windows, the workflow desktop-build fails and shows a red job for that system; a signed release run skips the step",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-tabs-decision",
+        "title": "Agent tabs are real pages if the test is green on three systems",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T06:05:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8474",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/desktop/desktop-tabs.ts",
+            "src/lib/browser/__tests__/agent-open-render.test.ts",
+            "apps/desktop/tests/native-blocks.slow.test.ts",
+            "apps/desktop/tests/native-compat.slow.test.ts",
+            "src/lib/browser/navigation-policy.ts",
+            "src/lib/mcp/tools-browser.ts",
+            "sync-sources/skills/pan-browser/SKILL.md",
+            ".github/workflows/desktop-build.yml",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "configuration/browser.mdx",
+            "changelog.d/pan-8474.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/agent-open-render.test.ts",
+            "gh run list --workflow desktop-build.yml --branch feature/pan-8474 --json databaseId,headSha,conclusion",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "a desktop-build run on the commit that decided the value, green on three systems or with the recorded reason",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8474.md: switch the constant on, read the three CI jobs, keep it or put it back with the reason, and write the docs and the changelog."
+        },
+        "items": [
+          {
+            "id": "agent-tabs-decision.ac1",
+            "title": "Given all three desktop jobs are green on one commit with the constant true, AGENT_TABS_RENDER_NATIVELY stays true and a tab that an agent opens returns render \"desktop\" while the desktop app is attached",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-tabs-decision.ac2",
+            "title": "Given a system where the test leaks or cannot run, the constant is false, an agent tab returns render \"server\", and the comment at the constant and the CP-14.6 row of docs/BROWSER-ARCHITECTURE.md name the system and the failed assertion",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-tabs-decision.ac3",
+            "title": "The CP-14.6 row of docs/BROWSER-ARCHITECTURE.md contains the commit, the run id and the result on each of the three systems that decided the value; a skipped or missing job counts as not passed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-tabs-decision.ac4",
+            "title": "On a native tab the PDF and clipboard tools return an error that names render: 'server', and the browser_open description shows that choice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-tabs-decision.ac5",
+            "title": "changelog.d/pan-8474.md contains an entry for the views, the merge train and the OpenAI keys, one for the removed settings, and one for agent tabs only if the constant is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "openai-key-direct-tools",
+        "title": "An OpenAI API key is enough for the tools that speak to OpenAI directly",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T06:05:05Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-8474",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/openai-route.ts",
+            "src/lib/openai-auth.ts",
+            "src/lib/codex/launch-floor.ts",
+            "src/lib/harness-resolve.ts",
+            "src/lib/agents/provider-env.ts",
+            "src/lib/agents/runtime-command.ts",
+            "src/lib/harness-policy.ts",
+            "src/lib/codex/api-key-auth.ts",
+            "src/lib/codex/auth-sync.ts",
+            "src/lib/codex/app-server-host.ts",
+            "src/lib/runtimes/codex.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/launcher-pi-command.ts",
+            "src/lib/providers.ts",
+            "src/lib/overdeck/start-readiness.ts",
+            "src/lib/coding-agent-readiness.ts",
+            "src/lib/__tests__/openai-route.test.ts",
+            "src/lib/codex/__tests__/api-key-auth.test.ts",
+            "src/lib/__tests__/launcher-pi-command.test.ts",
+            "src/lib/__tests__/harness-policy.test.ts",
+            "tests/unit/lib/agents/provider-env-codex.test.ts",
+            "tests/lib/agents-auth-routing.test.ts",
+            "src/lib/overdeck/__tests__/start-readiness.test.ts",
+            "configuration/harnesses.mdx",
+            "configuration/model-routing.mdx",
+            "docs/TESTING-PROVIDERS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/openai-route.test.ts src/lib/codex/__tests__/api-key-auth.test.ts src/lib/__tests__/launcher-pi-command.test.ts src/lib/__tests__/harness-policy.test.ts tests/unit/lib/agents/provider-env-codex.test.ts tests/lib/agents-auth-routing.test.ts src/lib/overdeck/__tests__/start-readiness.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "openai-route.test.ts covers the order, both exceptions and the refusal",
+            "api-key-auth.test.ts shows that the user's own auth.json is unchanged",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9",
+            "NFR-1"
+          ],
+          "readinessReason": "The two items that share files with it are finished before it starts."
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-8474.md: decide the sign-in in one function, give Codex, Pi and Oh My Pi the key in the form each one reads, and say where a subscription is needed."
+        },
+        "items": [
+          {
+            "id": "openai-key-direct-tools.ac1",
+            "title": "Given an OpenAI key and no ChatGPT sign-in, a Codex launch creates an auth.json with the key and mode 0600 in the agent's own Codex home, the user's ~/.codex/auth.json is unchanged, and after a later sign-in the next launch uses the sign-in again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "openai-key-direct-tools.ac2",
+            "title": "Given the same key, the launchers of Pi and Oh My Pi export OPENAI_API_KEY and start the model openai/<id>; given a ChatGPT sign-in that the tool can use, they start openai-codex/<id> as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "openai-key-direct-tools.ac3",
+            "title": "Given the same key, Claude Code with an OpenAI model is refused in the picker and at launch with a message that names the ChatGPT subscription sign-in and the four tools that take the key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "openai-key-direct-tools.ac4",
+            "title": "Given the same key, gpt-5.5 and gpt-5.6-luna are refused with the message that they need a ChatGPT/Codex subscription sign-in, and gpt-5.6-sol is accepted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "openai-key-direct-tools.ac5",
+            "title": "Given a launch and a refusal with the key set, the logs, the returned error text and the process arguments of Codex contain no part of the key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "views-always-there",
+        "to": "five-keys-gone",
+        "type": "blocks"
+      },
+      {
+        "from": "channels-bridge-removed",
+        "to": "five-keys-gone",
+        "type": "blocks"
+      },
+      {
+        "from": "one-renderer-one-picker",
+        "to": "five-keys-gone",
+        "type": "blocks"
+      },
+      {
+        "from": "channels-bridge-removed",
+        "to": "openai-key-direct-tools",
+        "type": "blocks"
+      },
+      {
+        "from": "views-always-there",
+        "to": "openai-key-direct-tools",
+        "type": "blocks"
+      },
+      {
+        "from": "partition-blocks",
+        "to": "agent-tabs-decision",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

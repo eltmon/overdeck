@@ -181,18 +181,6 @@ export interface ApiSettingsConfig {
     jira_email?: string;
     jira_base_url?: string;
   };
-  experimental?: {
-    /** Show experimental dashboard surfaces in navigation and direct routes. */
-    experimentalFeatures?: boolean;
-    /** Use Claude Code Channels delivery for conversations/messages. */
-    claudeCodeChannels?: boolean;
-    /** Enable legacy Claude Code Channels MCP wiring for new eligible work agents. */
-    claudeCodeChannelsMcp?: boolean;
-    /** Render dashboard chat markdown with Streamdown instead of ReactMarkdown. */
-    streamdownRenderer?: boolean;
-    /** Show explicit harness/model permutations in dashboard model pickers. */
-    showHarnessModelPermutations?: boolean;
-  };
   /**
    * Permission mode for spawned Claude Code agents.
    *
@@ -696,13 +684,6 @@ export function loadSettingsApi(): ApiSettingsConfig {
       features: { ...defaultBackgroundAiFeatures(), ...config.backgroundAi?.features },
     },
     tracker_keys: config.trackerKeys && (({ jiraEmail, jiraBaseUrl, ...keys }) => ({ ...keys, ...(jiraEmail ? { jira_email: jiraEmail } : {}), ...(jiraBaseUrl ? { jira_base_url: jiraBaseUrl } : {}) }))(config.trackerKeys),
-    experimental: {
-      experimentalFeatures: config.experimental?.experimentalFeatures ?? false,
-      claudeCodeChannels: config.experimental?.claudeCodeChannels ?? false,
-      claudeCodeChannelsMcp: config.experimental?.claudeCodeChannelsMcp ?? false,
-      streamdownRenderer: config.experimental?.streamdownRenderer ?? false,
-      showHarnessModelPermutations: config.experimental?.showHarnessModelPermutations ?? false,
-    },
     claude: {
       // Defensive — older test mocks of loadConfig may not include `claude`;
       // production loader always populates it via DEFAULT_CONFIG.
@@ -760,6 +741,8 @@ async function writeYamlConfigPreservingComments(yamlConfig: YamlConfig, gateway
   doc.deleteIn(['models', 'overrides']);
   // agents.tldr is retired (PAN-4429); an explicit Settings save drops it.
   if (doc.hasIn(['agents', 'tldr'])) doc.deleteIn(['agents', 'tldr']);
+  // The block `experimental` is retired (PAN-8474); an explicit Settings save drops it.
+  doc.deleteIn(['experimental']);
 
   if (config.models?.gemini_thinking_level !== undefined) {
     doc.setIn(['models', 'gemini_thinking_level'], config.models.gemini_thinking_level);
@@ -784,7 +767,6 @@ async function writeYamlConfigPreservingComments(yamlConfig: YamlConfig, gateway
     ['background_ai', config.background_ai],
     ['tracker_keys', config.tracker_keys],
     ['telemetry', config.telemetry],
-    ['experimental', config.experimental],
     ['claude', config.claude],
     ['codex', config.codex],
     ['tiered_execution', config.tiered_execution],
@@ -1015,15 +997,6 @@ async function saveSettingsApiPromiseUnlocked(
             : {}),
         }
       : undefined,
-    experimental: settings.experimental
-      ? {
-          experimentalFeatures: settings.experimental.experimentalFeatures,
-          claudeCodeChannels: settings.experimental.claudeCodeChannels,
-          claudeCodeChannelsMcp: settings.experimental.claudeCodeChannelsMcp,
-          streamdownRenderer: settings.experimental.streamdownRenderer,
-          showHarnessModelPermutations: settings.experimental.showHarnessModelPermutations,
-        }
-      : undefined,
     claude: settings.claude?.permissionMode
       ? { permissionMode: settings.claude.permissionMode }
       : undefined,
@@ -1134,10 +1107,6 @@ async function updateSettingsApi(updates: Partial<ApiSettingsConfig>): Promise<A
       ...updates.tracker_keys,
     },
     telemetry: mergeApiTelemetrySettings(current.telemetry, updates.telemetry),
-    experimental: {
-      ...current.experimental,
-      ...updates.experimental,
-    },
     claude: {
       ...current.claude,
       ...updates.claude,
@@ -1273,30 +1242,6 @@ export function validateSettingsApi(settings: ApiSettingsConfig): ValidationResu
   }
 
   if (settings.telemetry !== undefined) errors.push(...validateApiTelemetryConfig(settings.telemetry));
-
-  // Validate experimental flags — every flag must be a boolean if present.
-  if (settings.experimental !== undefined) {
-    if (typeof settings.experimental !== 'object' || settings.experimental === null) {
-      errors.push('experimental must be an object');
-    } else {
-      const experimental = settings.experimental as { experimentalFeatures?: unknown; claudeCodeChannels?: unknown; claudeCodeChannelsMcp?: unknown; streamdownRenderer?: unknown; showHarnessModelPermutations?: unknown };
-      if (experimental.experimentalFeatures !== undefined && typeof experimental.experimentalFeatures !== 'boolean') {
-        errors.push('experimental.experimentalFeatures must be a boolean');
-      }
-      if (experimental.claudeCodeChannels !== undefined && typeof experimental.claudeCodeChannels !== 'boolean') {
-        errors.push('experimental.claudeCodeChannels must be a boolean');
-      }
-      if (experimental.claudeCodeChannelsMcp !== undefined && typeof experimental.claudeCodeChannelsMcp !== 'boolean') {
-        errors.push('experimental.claudeCodeChannelsMcp must be a boolean');
-      }
-      if (experimental.streamdownRenderer !== undefined && typeof experimental.streamdownRenderer !== 'boolean') {
-        errors.push('experimental.streamdownRenderer must be a boolean');
-      }
-      if (experimental.showHarnessModelPermutations !== undefined && typeof experimental.showHarnessModelPermutations !== 'boolean') {
-        errors.push('experimental.showHarnessModelPermutations must be a boolean');
-      }
-    }
-  }
 
   if (settings.tts !== undefined) {
     if (!isRecord(settings.tts)) {

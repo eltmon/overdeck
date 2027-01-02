@@ -1,4 +1,4 @@
-10 src/dashboard/frontend/src/components/Settings/__tests__/SettingsPage.test.ts
+9 src/dashboard/frontend/src/components/Settings/__tests__/SettingsPage.test.ts
 1 src/dashboard/frontend/src/lib/__tests__/conformance-gates.test.ts
 1 src/dashboard/server/routes/__tests__/projects-register.test.ts
 1 src/lib/__tests__/model-capability-class.test.ts

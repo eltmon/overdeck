@@ -238,7 +238,7 @@ async function mockAppShell(page: Page): Promise<void> {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: '{"experimental":{"experimentalFeatures":true}}',
+      body: '{}',
     });
   });
   await page.route('**/api/tracker-status', async (route) => {

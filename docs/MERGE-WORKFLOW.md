@@ -48,6 +48,12 @@ and Require UAT) writes `merge_train.enabled` through
 `merge_train: disabled` in `projects.yaml` turns the train off for that
 project only, and `enabled` cannot turn it on while the switch is off.
 
+A new installation starts with the switch on (PAN-8474): the first start of
+the dashboard stores `true` (`src/lib/overdeck/merge-train-default.ts`). An
+installation from before that keeps its value, and "never set" stays off. A
+project without CI on `uat/**` still merges one pull request at a time, after
+at most 10 minutes of waiting (see "Batching needs batch CI" below).
+
 - **Off:** every approved feature merges on its own as soon as it is green,
   through the per-PR auto-merge path and its 5-minute window to cancel, which
   starts at the approval (see "The window to cancel" below). No project
@@ -2143,7 +2149,7 @@ workspace for what `git status` cannot show (PAN-5990, PAN-6006):
   whatever they hold.
 
 When the merge-train flag (`merge_train.enabled`, falling back to the legacy
-`flywheel.merge_train_enabled`; off when neither is set; the **Merge train**
+`flywheel.merge_train_enabled`; off when neither is set, which a new installation never is; the **Merge train**
 switch on the Flywheel header) is on, a merge-train reconcile pass
 rebases/re-verifies ready sibling branches (PAN-1691) and normal-priority
 features batch (PAN-4753, "Merge train on or off" above); with the flag off,

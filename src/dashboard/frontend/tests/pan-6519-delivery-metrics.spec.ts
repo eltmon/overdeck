@@ -17,7 +17,7 @@
 import { test, expect, type Browser, type Locator, type Page, type Route } from '@playwright/test';
 import type { DashboardSnapshot, DeliveryAttempt, DeliveryMetricsResponse, DeliveryTimeline } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
-import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
+import { closeContextQuietly } from './fixtures/route-teardown.js';
 
 test.setTimeout(120_000);
 
@@ -89,20 +89,14 @@ const ATTEMPTS = [
   attempt('PAN-2', { outcome: 'cancelled', workflow: 'fix', cost: { cashUsd: 2, planUsd: 0, unknownUsd: 0, unpricedEvents: 0 } }),
 ];
 
-async function installFixtures(page: Page, opts: { theme?: 'light' | 'dark'; experimental?: boolean } = {}): Promise<void> {
-  const { theme = 'light', experimental = true } = opts;
+async function installFixtures(page: Page, opts: { theme?: 'light' | 'dark' } = {}): Promise<void> {
+  const { theme = 'light' } = opts;
   const cacheEntry = { data: buildSnapshot(), timestamp: new Date(NOW).toISOString() };
   await page.addInitScript(([entry, scheme]) => {
     localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(entry));
     localStorage.setItem('overdeck:ui-mode', 'advanced');
     localStorage.setItem('overdeck.ui.theme', scheme as string);
   }, [cacheEntry, theme] as const);
-  await page.route('**/api/settings', async (route) => {
-    const fetched = await fetchForRoute(route, (response) => response.json());
-    if (!fetched) return;
-    const { response, body: json } = fetched;
-    await route.fulfill({ response, json: { ...json, experimental: { ...json.experimental, experimentalFeatures: experimental } } });
-  });
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: REGISTERED_PROJECTS }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
@@ -277,24 +271,6 @@ test.describe('PAN-6519 delivery metrics in Work Analytics', () => {
     await expect(panel.getByTestId('delivery-metrics-building')).toHaveCount(0);
     await expect(panel.getByTestId('delivery-steps-pending')).toHaveText('3 merged pull requests are still being measured.');
     expect(loads).toBe(1);
-    await closeContextQuietly(context);
-  });
-
-  test('with Experimental features off, Analytics shows the unavailable panel with Open Settings', async ({ browser }) => {
-    const { context, page } = await newPage(browser);
-    await installFixtures(page, { experimental: false });
-    let asked = 0;
-    await stubMetrics(page, (route) => {
-      asked += 1;
-      return route.fulfill({ json: ready(ATTEMPTS) });
-    });
-
-    await page.goto(`${dashboard.baseUrl}${ANALYTICS}`);
-    const unavailable = page.getByTestId('work-analytics-unavailable');
-    await expect(unavailable).toBeVisible({ timeout: 30_000 });
-    await expect(unavailable.getByRole('button', { name: 'Open Settings' })).toBeVisible();
-    await expect(page.getByTestId('delivery-metrics-panel')).toHaveCount(0);
-    expect(asked).toBe(0);
     await closeContextQuietly(context);
   });
 

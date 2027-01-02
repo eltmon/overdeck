@@ -262,7 +262,7 @@ export const getAgentCostRoute = HttpRouter.add(
 );
 
 // ─── Route: POST /api/agents/:id/delivery-method ─────────────────────────────
-// Updates the agent's delivery method (auto | channels | tmux) in state.json.
+// Updates the agent's delivery method (auto | tmux) in state.json.
 
 export function validateAgentDeliveryMethodOrigin(
   request: HttpServerRequest.HttpServerRequest,
@@ -285,10 +285,10 @@ export const postAgentDeliveryMethodRoute = HttpRouter.add(
     const params = yield* HttpRouter.params;
     const id = params['id'] ?? '';
     const body = yield* readJsonBody;
-    const { deliveryMethod } = body as { deliveryMethod?: 'auto' | 'channels' | 'tmux' };
+    const { deliveryMethod } = body as { deliveryMethod?: 'auto' | 'tmux' };
 
-    if (!deliveryMethod || !['auto', 'channels', 'tmux'].includes(deliveryMethod)) {
-      return jsonResponse({ error: 'deliveryMethod must be auto, channels, or tmux' }, { status: 400 });
+    if (!deliveryMethod || !['auto', 'tmux'].includes(deliveryMethod)) {
+      return jsonResponse({ error: 'deliveryMethod must be auto or tmux' }, { status: 400 });
     }
 
     const agentState = getAgentState(id);

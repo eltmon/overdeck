@@ -11,7 +11,7 @@ merge mechanics after a PR is chosen are in [MERGE-WORKFLOW.md](MERGE-WORKFLOW.m
 
 | Term | Meaning |
 | --- | --- |
-| **Train flag (global)** | `merge_train.enabled` in `app_settings`, read by `isMergeTrainEnabled()`. The **master switch**: off means no project batches, and every ready PR merges on its own — except in a manual-merge project, where nothing does. The Flywheel header carries it as **Merge train**. |
+| **Train flag (global)** | `merge_train.enabled` in `app_settings`, read by `isMergeTrainEnabled()`. The **master switch**: off means no project batches, and every ready PR merges on its own — except in a manual-merge project, where nothing does. The Flywheel header carries it as **Merge train**. A new installation starts with it on (PAN-8474); an installation from before that keeps its value, and without one it is off. `applyNewInstallMergeTrain` (`src/lib/overdeck/merge-train-default.ts`) writes the value at the first start of the dashboard. A project without CI on `uat/**` still merges one PR at a time, after at most 10 minutes of waiting. |
 | **Train flag (project)** | `merge_train: enabled \| disabled` in `projects.yaml`, read by `isMergeTrainEnabledForProject()`. `disabled` turns this project's train off; `enabled` and absent both mean "on while the master switch is on". |
 | **Hold project** | A project whose policy holds merges for UAT (`projectHoldsForUat`): its `auto_merge_default` is `hold`, or it has none and the global `require_uat_before_merge` is on. Shown with the chip **Holds for UAT**. |
 | **Auto project** | Any other project. Shown with the chip **Auto-merge**, or **Merges by hand** when it is a manual-merge project. |

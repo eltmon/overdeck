@@ -36,6 +36,7 @@ function deps(overrides: {
     readGrokSignIn: overrides.readGrokSignIn ?? (async () => ({ signedIn: false, reason: 'missing' })),
     readAntigravityAuth: overrides.readAntigravityAuth ?? (async () => ({ ready: false, method: null })),
     piCodexAuth: overrides.piCodexAuth ?? (async () => ({ status: 'missing' })),
+    usesOpenAiKey: overrides.usesOpenAiKey ?? (async () => false),
   };
 }
 
@@ -64,6 +65,16 @@ describe('checkCodingAgents truth table (PRD §4)', () => {
     expect(await detail(JSON.stringify({ tokens: { access_token: access } }))).toBe('Signed in with ChatGPT');
     expect(await detail(VALID_CODEX_AUTH)).toBe('Signed in');
     expect(await detail(null)).toBe('Not signed in');
+  });
+
+  it('counts an OpenAI API key as signed in for Codex and Pi (PAN-8474)', async () => {
+    const usesOpenAiKey = vi.fn(async () => true);
+    const { agents } = await checkCodingAgents({}, deps({ installed: ['codex', 'pi'], model: 'gpt-6.2-sol', providerHarnesses: { openai: 'pi' }, usesOpenAiKey }));
+    for (const id of ['codex', 'pi']) {
+      expect(agent(agents, id)).toMatchObject({ ready: true, signIn: 'ok', signInDetail: 'OpenAI API key set', signInCommands: [] });
+    }
+    // Only the default agent is asked about the default model.
+    expect(usesOpenAiKey.mock.calls).toEqual(expect.arrayContaining([['codex', undefined], ['pi', 'gpt-6.2-sol']]));
   });
 
   it('B: nothing installed → none-installed and no sign-in probe runs', async () => {

@@ -39,7 +39,6 @@ vi.mock('../../paths.js', async (importOriginal) => ({
 }));
 
 vi.mock('../../config-yaml.js', () => ({
-  isClaudeCodeChannelsMcpEnabled: () => false,
   loadConfigSync: mockLoadConfigSync,
 }));
 

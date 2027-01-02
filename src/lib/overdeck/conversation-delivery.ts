@@ -370,7 +370,7 @@ export function pickDeliverAs(bodyDeliverAs: unknown): ConversationControlDelive
   return 'steer';
 }
 
-export function resolveConversationDeliveryMethod(conv: Pick<Conversation, 'harness' | 'deliveryMethod'>): 'auto' | 'channels' | 'tmux' {
+export function resolveConversationDeliveryMethod(conv: Pick<Conversation, 'harness' | 'deliveryMethod'>): 'auto' | 'tmux' {
   const harness = conv.harness ?? 'claude-code';
   if (hostTransportFor(harness) !== null) return 'auto';
   if (isPiControlChannelHarness(harness)) return 'auto';
@@ -586,10 +586,10 @@ export async function handleConversationDeliveryMethod(
   const conv = getConversationByName(name);
   if (!conv) return jsonResponse({ error: 'Conversation not found' }, { status: 404 });
   const deliveryMethod = body['deliveryMethod'] ?? body['method'];
-  if (deliveryMethod !== 'auto' && deliveryMethod !== 'channels' && deliveryMethod !== 'tmux' && deliveryMethod !== null) {
-    return jsonResponse({ error: "deliveryMethod must be 'auto', 'channels', 'tmux', or null" }, { status: 400 });
+  if (deliveryMethod !== 'auto' && deliveryMethod !== 'tmux' && deliveryMethod !== null) {
+    return jsonResponse({ error: "deliveryMethod must be 'auto', 'tmux', or null" }, { status: 400 });
   }
-  updateConversationDeliveryMethod(name, deliveryMethod as 'auto' | 'channels' | 'tmux' | null);
+  updateConversationDeliveryMethod(name, deliveryMethod as 'auto' | 'tmux' | null);
   return jsonResponse({ ok: true, deliveryMethod });
 }
 

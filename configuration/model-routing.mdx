@@ -194,10 +194,10 @@ resolver ignores it. See [Harnesses](/configuration/harnesses) for the full
 list of built-in provider defaults.
 
 Settings → Providers shows, per provider, a `Default harness` control
-(`Default (<built-in>)` plus the allowed harnesses for that provider). A
-separate toggle, `Show all harness/model permutations` (off by default),
-makes model pickers show explicit harness and model combinations instead of
-only each provider's default harness. Saving a provider's harness writes:
+(`Default (<built-in>)` plus the allowed harnesses for that provider). In a
+conversation's model picker, a model starts on its provider's default harness;
+a row that names a harness, such as `— Antigravity`, starts on that one.
+Saving a provider's harness writes:
 
 ```yaml
 models:
@@ -213,6 +213,10 @@ when tiered execution is off, whose provider is not enabled.
 
 Google models run only on `antigravity`. Any other explicit pick or saved
 provider default is refused with the reason, and nothing falls back.
+
+OpenAI models run on `codex`, `pi`, `ohmypi` and `prime-agent` with a ChatGPT
+sign-in or an OpenAI API key, and on `claude-code` only with a ChatGPT sign-in.
+See [Which tools take an OpenAI API key](/configuration/harnesses#which-tools-take-an-openai-api-key).
 
 If the chosen harness is denied by policy for the model, an explicit pick
 fails loudly. A provider-default pick falls back to `claude-code` only for
@@ -303,8 +307,7 @@ If Settings shows **No models**, the line below it says why: the address could
 not be reached, or the key was refused. **Check again** asks once more. A model
 that you already chose stays chosen while the gateway does not answer.
 
-**What a run costs.** The [Agents Directory](/reference/agents-directory)
-(experimental: turn on Settings → Experimental → **Experimental features**) shows
+**What a run costs.** The [Agents Directory](/reference/agents-directory) shows
 the tokens of each run and one of three amounts:
 
 - **reported**: the amount that the harness got from the provider. A reported

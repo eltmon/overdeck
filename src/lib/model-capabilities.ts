@@ -454,7 +454,7 @@ export const MODEL_CAPABILITIES: Record<CapabilityModelId, ModelCapability> = {
   'gpt-5.6-sol': {
     model: 'gpt-5.6-sol',
     provider: 'openai',
-    displayName: 'GPT-5.6 Sol, API key only',
+    displayName: 'GPT-5.6 Sol, API key, billed by use',
     costPer1MTokens: 17.5, // $5.00 in / $30.00 out (the $4/$20 promotion has ended; checked 2026-12-29)
     contextWindow: CLIPROXY_GPT56_CONTEXT_WINDOW,
     minTier: 'plus',
@@ -478,7 +478,7 @@ export const MODEL_CAPABILITIES: Record<CapabilityModelId, ModelCapability> = {
   'gpt-5.6-sol[372k]': {
     model: 'gpt-5.6-sol[372k]',
     provider: 'openai',
-    displayName: 'GPT-5.6 Sol, API key only (372K)',
+    displayName: 'GPT-5.6 Sol, API key, billed by use (372K)',
     costPer1MTokens: 17.5, // Same per-token rate as gpt-5.6-sol; >272K input bills 2x/1.5x.
     contextWindow: CLIPROXY_GPT56_LONG_CONTEXT_WINDOW,
     minTier: 'plus',
@@ -502,7 +502,7 @@ export const MODEL_CAPABILITIES: Record<CapabilityModelId, ModelCapability> = {
   'gpt-5.6-terra': {
     model: 'gpt-5.6-terra',
     provider: 'openai',
-    displayName: 'GPT-5.6 Terra, API key only',
+    displayName: 'GPT-5.6 Terra, API key, billed by use',
     costPer1MTokens: 7, // $2.00 in / $12.00 out (PAN-3388: was wrongly listed at $2.50/$15)
     contextWindow: CLIPROXY_GPT56_CONTEXT_WINDOW,
     minTier: 'plus',
@@ -526,7 +526,7 @@ export const MODEL_CAPABILITIES: Record<CapabilityModelId, ModelCapability> = {
   'gpt-5.6-terra[372k]': {
     model: 'gpt-5.6-terra[372k]',
     provider: 'openai',
-    displayName: 'GPT-5.6 Terra, API key only (372K)',
+    displayName: 'GPT-5.6 Terra, API key, billed by use (372K)',
     costPer1MTokens: 7, // $2.00 in / $12.00 out — 2x in / 1.5x out past 272K input
     contextWindow: CLIPROXY_GPT56_LONG_CONTEXT_WINDOW,
     minTier: 'plus',

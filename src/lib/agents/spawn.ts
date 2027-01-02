@@ -28,7 +28,6 @@ import type { ModelId } from '../settings.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { hostDisplayName, hostTransportFor } from '../runtimes/host-transport.js';
-import { writeBridgeToken } from '../bridge-token.js';
 import { exactPaneTarget, setOption } from '../tmux.js';
 import { agentPaneExists, closeBackendPane, launchAgentPane, resolveLaunchBackend } from '../terminal-backends/launch.js';
 import { AgentNameTakenError } from '../terminal-backends/types.js';
@@ -85,11 +84,8 @@ import {
 import { getConcurrencyLimits } from '../cloister/concurrency.js';
 import { findProjectByPath } from '../projects.js';
 import {
-  decideChannelsForWorkAgent,
-  dismissDevChannelsDialog,
   prepareSupervisorForFreshLaunch,
   recordKickoffDeliveryFailure,
-  writeChannelsBridgeMcpConfig,
 } from './supervisor-channels.js';
 import { isKickoffRejection, isRejectedKickoffFailure, KickoffRejectedError } from './kickoff-rejection.js';
 import { stopAgent } from './termination.js';
@@ -219,7 +215,7 @@ async function spawnRunWithoutConsentClaim(
   const isAcp = harnessBehavior.launchCommandKind === 'acp-host';
   const harnessLaunch = await prepareHarnessLaunch(resolvedHarness, { model: selectedModel });
   // PAN-2285/PAN-5633: reject fresh Codex launches when native auth would wedge in a 401 loop.
-  await assertCodexNativeAuthForSpawn(resolvedHarness, () => import('../codex/auth-failure-scan.js').then((scan) => scan.scanCodexAuthFailures()));
+  await assertCodexNativeAuthForSpawn(resolvedHarness, () => import('../codex/auth-failure-scan.js').then((scan) => scan.scanCodexAuthFailures()), selectedModel);
   await ensureLifecycleHooksBeforeLaunch(agentId, resolvedHarness);
   await assertCliproxyReadyForModel(selectedModel, 'role run');
 
@@ -316,7 +312,7 @@ async function spawnRunWithoutConsentClaim(
     ? await getOhmypiLauncherFields(agentId, selectedModel, options.effort, resolvedHarness)
     : {};
   const codexLauncherFields = resolvedHarness === 'codex'
-    ? getCodexLauncherFields(agentId, selectedModel, workspace, role, options.effort, await prepareCodexOverdeckMcp({ agentId, agentKind: 'agent', role, harness: resolvedHarness, cwd: workspace, issueId, subRole: options.subRole }), options.gitGuardMode)
+    ? await getCodexLauncherFields(agentId, selectedModel, workspace, role, options.effort, await prepareCodexOverdeckMcp({ agentId, agentKind: 'agent', role, harness: resolvedHarness, cwd: workspace, issueId, subRole: options.subRole }), options.gitGuardMode)
     : {};
   const acpLauncherFields = isAcp
     ? await getAcpLauncherFields(
@@ -685,7 +681,7 @@ async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' 
   const promptHostTransport = hostTransportFor(resolvedHarness);
   const harnessLaunch = await prepareHarnessLaunch(resolvedHarness, { model: selectedModel });
   // PAN-2285/PAN-5633: reject fresh Codex launches when native auth would wedge in a 401 loop.
-  await assertCodexNativeAuthForSpawn(resolvedHarness, () => import('../codex/auth-failure-scan.js').then((scan) => scan.scanCodexAuthFailures()));
+  await assertCodexNativeAuthForSpawn(resolvedHarness, () => import('../codex/auth-failure-scan.js').then((scan) => scan.scanCodexAuthFailures()), selectedModel);
   await ensureLifecycleHooksBeforeLaunch(agentId, resolvedHarness);
   const startedBy = resolveAgentStartedBy(options.startedBy);
   const state: AgentState = {
@@ -774,26 +770,12 @@ async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' 
   // Clear ready signal before spawning (clean slate for PAN-87 fix)
   clearReadySignal(agentId);
 
-  // Channels MCP gate: only the explicit legacy override writes a per-agent
-  // .mcp.json, bridge token, and channelsEnabled state for new spawns. The PTY
-  // supervisor remains the default delivery transport.
-  const channelsDecision = decideChannelsForWorkAgent(agentId, options, state);
-  let channelsBridgeMcpConfig: string | undefined;
-  if (channelsDecision.eligible) {
-    channelsBridgeMcpConfig = join(options.workspace, '.pan', 'agent-mcp.json');
-    writeBridgeToken(agentId);
-    await writeChannelsBridgeMcpConfig(channelsBridgeMcpConfig, agentId);
-    state.channelsEnabled = true;
-    saveAgentStateSync(state);
-  }
-
   const { launcherContent, providerEnv } = await buildAgentLaunchConfig({
     agentId,
     model: selectedModel,
     workspace: options.workspace,
     role,
     isPlanning: false,
-    channelsBridgeMcpConfig,
     useSupervisor: supervisorLaunch.useSupervisor,
     supervisorScriptPath: supervisorLaunch.supervisorScriptPath,
     harness: state.harness ?? 'claude-code',
@@ -879,14 +861,6 @@ async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' 
     sessionHarness: resolvedHarness,
   });
 
-  // Channels: start dismissing the dev-channels confirmation dialog as soon as
-  // the tmux session exists, but only block on completion when we are about to
-  // deliver an initial prompt. Spawn-only callers should not sit in a 20s poll
-  // loop waiting for a dialog they may never need.
-  const dismissChannelsDialogPromise = channelsBridgeMcpConfig
-    ? dismissDevChannelsDialog(agentId).catch(() => undefined)
-    : null;
-
   // Send the initial prompt after the harness-specific readiness signal.
   if (prompt && promptHostTransport) {
     try {
@@ -931,9 +905,6 @@ async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' 
       }
     }
   } else if (prompt || resolvedHarness === 'kimi-code') {
-    if (dismissChannelsDialogPromise) {
-      await dismissChannelsDialogPromise;
-    }
     const delivery = await deliverInitialPromptWithRetry(agentId, prompt, 'spawnAgent:initial-prompt', state.deliveryMethod);
     await requireManagedKimiDelivery({
       agentId,

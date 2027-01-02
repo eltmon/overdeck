@@ -15,7 +15,7 @@ import { isHarnessAutoUpdateEnabled, launchUpdateNote, runLaunchUpdate } from '.
 import { findInstallMeeting, pickUpdateTarget, updateCommandOf } from '../fleet/harness-installs.js';
 import { type HarnessUpdatePlan, readCliVersion } from '../fleet/harness-update-plan.js';
 import { compareSemver } from '../semver-text.js';
-import { getOpenAIAuthStatus } from '../openai-auth.js';
+import { openAiRoute } from '../openai-route.js';
 import { codexModelMinimumVersion, formatCodexTooOldMessage } from './model-floors.js';
 
 const LABEL = 'Codex CLI';
@@ -53,7 +53,7 @@ export class CodexCliTooOldError extends Error {
 }
 
 export interface CodexLaunchFloorDeps {
-  isChatGptSignIn?: () => Promise<boolean>;
+  isChatGptSignIn?: (model: string) => Promise<boolean>;
   readVersion?: (path: string, opts: { refresh: boolean }) => Promise<string | null>;
   planFor?: (path: string) => Promise<HarnessUpdatePlan>;
   /** Defaults to the global `harnesses.auto_update` reader (false under Vitest). */
@@ -62,9 +62,9 @@ export interface CodexLaunchFloorDeps {
 }
 
 /** The `openai` branch of `getProviderAuthMode()`, which this module cannot import. */
-export async function isCodexChatGptSignIn(): Promise<boolean> {
-  if ((await getOpenAIAuthStatus()).loggedIn) return true;
-  return loadConfigSync().config.providerAuth?.openai === 'subscription';
+export async function isCodexChatGptSignIn(model?: string): Promise<boolean> {
+  const { kind } = await openAiRoute(model, 'codex');
+  return kind === 'none' ? loadConfigSync().config.providerAuth?.openai === 'subscription' : kind === 'chatgpt';
 }
 
 /** The Codex binary to launch for `model`; updates it first when needed, else throws CodexCliTooOldError. */
@@ -76,7 +76,7 @@ export async function ensureCodexSupportsModel(
 ): Promise<string> {
   const required = model ? codexModelMinimumVersion(model) : undefined;
   if (!model || !required) return firstPath;
-  if (!(await (deps.isChatGptSignIn ?? isCodexChatGptSignIn)())) return firstPath;
+  if (!(await (deps.isChatGptSignIn ?? isCodexChatGptSignIn)(model))) return firstPath;
 
   const readVersion = deps.readVersion ?? ((path: string, opts: { refresh: boolean }) => readCliVersion(path, opts));
   const { install, checked } = await findInstallMeeting(firstPath, required, listInstalls, (path) => readVersion(path, { refresh: false }));

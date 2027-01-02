@@ -166,6 +166,8 @@ export const DesktopBrowserCommand = Schema.Union([
       ...DesktopBrowserPartition.fields,
       /** SOCKS proxy on this machine's loopback for a linked execution host (D-5); null for direct. */
       proxy: Schema.NullOr(Schema.Struct({ socksPort: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 })) })),
+      /** Wildcard patterns no request of the partition may match (PAN-8474); absent from an older server: no blocks on the partition. */
+      blockedUrls: Schema.optional(Schema.Array(Schema.String)),
     }),
     zoomFactor: Schema.Finite,
     colorScheme: BrowserAppearance,

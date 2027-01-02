@@ -12,7 +12,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
-import { fetchForRoute } from './fixtures/route-teardown.js';
 
 /** Built at run time: a literal would look like a leaked key to a push scan. */
 const KEY = ['sk', 'screen', 'x'.repeat(24)].join('-');
@@ -154,12 +153,6 @@ for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone',
       worker('agent-pan-1-worker-2', { tokens: { input: 900, output: 20 }, costUsd: 0.0042, basis: 'estimated' }, 0.0042),
       worker('agent-pan-1-worker-3', { tokens: null, costUsd: null, basis: 'unknown' }, null),
     ] } }));
-    await page.route('**/api/settings', async (route) => {
-      const fetched = await fetchForRoute(route, (response) => response.json());
-      if (!fetched) return;
-      const { response, body: json } = fetched;
-      await route.fulfill({ response, json: { ...json, experimental: { ...json.experimental, experimentalFeatures: true } } });
-    });
     await page.goto(`${dashboard.baseUrl}/agents?view=history`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByText('12.3K in · 1.1K out · $0.00 reported').first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText('900 in · 20 out · $0.0042 estimated').first()).toBeVisible();

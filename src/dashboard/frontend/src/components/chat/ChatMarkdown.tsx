@@ -16,9 +16,7 @@
  */
 
 import React, {
-  createContext,
   memo,
-  useContext,
   useState,
   useCallback,
   useEffect,
@@ -27,9 +25,8 @@ import React, {
 } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
-import type { StreamdownProps } from 'streamdown';
 import rehypeRaw from 'rehype-raw';
-import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
+import rehypeSanitize from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 import { remarkSoftBreaks } from './remarkSoftBreaks';
 import { CheckIcon, CopyIcon } from 'lucide-react';
@@ -48,7 +45,6 @@ import { useTheme } from '../../hooks/useTheme';
 import { useColorTheme } from '../../hooks/useColorTheme';
 import { LRUCache } from '../../lib/lruCache';
 import { fnv1a32 } from '../../lib/diffRendering';
-import { isNativeShell } from '../../lib/nativeShell';
 import { ensureSyntaxTheme, highlight, syntaxThemeName } from '../../lib/syntaxTheme';
 import { TranscriptLink } from './TranscriptPullRequestLink';
 import { useTranscriptConversation } from './transcriptConversation';
@@ -261,41 +257,10 @@ function transformMarkdownUrl(url: string): string {
 
 type ReactMarkdownRemarkPlugins = React.ComponentProps<typeof ReactMarkdown>['remarkPlugins'];
 type ReactMarkdownRehypePlugins = React.ComponentProps<typeof ReactMarkdown>['rehypePlugins'];
-type StreamdownComponents = NonNullable<StreamdownProps['components']>;
 
 // PAN-5430: a located preview renders the file's raw HTML, sanitised. Chat
 // markdown gets no rehype plugins, so its raw HTML stays literal text.
 const DOC_PREVIEW_REHYPE_PLUGINS = [rehypeRaw, [rehypeSanitize, DOC_PREVIEW_SANITIZE_SCHEMA]] as ReactMarkdownRehypePlugins;
-
-interface ChatMarkdownSettings {
-  experimental?: {
-    streamdownRenderer?: boolean;
-  };
-}
-
-async function fetchChatMarkdownSettings(): Promise<ChatMarkdownSettings> {
-  const res = await fetch('/api/settings');
-  if (!res.ok) throw new Error('settings fetch failed');
-  return res.json();
-}
-
-const StreamdownRendererContext = createContext(false);
-
-export function ChatMarkdownSettingsProvider({ children }: { children: ReactNode }) {
-  const { data: settings } = useQuery({
-    queryKey: ['settings'],
-    queryFn: fetchChatMarkdownSettings,
-    // The phone app (PAN-4837) cannot read settings; the defaults apply.
-    enabled: !isNativeShell(),
-    retry: false,
-  });
-
-  return (
-    <StreamdownRendererContext.Provider value={settings?.experimental?.streamdownRenderer === true}>
-      {children}
-    </StreamdownRendererContext.Provider>
-  );
-}
 
 interface MarkdownNode {
   type: string;
@@ -307,33 +272,7 @@ interface MarkdownNode {
 
 const TEXT_LINK_SKIP_NODE_TYPES = new Set(['code', 'inlineCode', 'link', 'linkReference', 'definition']);
 
-const streamdownSanitizeSchema = {
-  ...defaultSchema,
-  protocols: {
-    ...defaultSchema.protocols,
-    // Streamdown sanitizes before its urlTransform hook. Leave href protocol
-    // filtering to rehype-harden + transformMarkdownUrl so file-link hrefs like
-    // `package.json:1` survive while javascript:/data:/vbscript: remain blocked.
-    href: undefined,
-  },
-};
-
 const MermaidBlock = React.lazy(() => import('./MermaidBlock').then((m) => ({ default: m.MermaidBlock })));
-
-const StreamdownRenderer = React.lazy(async () => {
-  const [{ Streamdown, defaultRehypePlugins }] = await Promise.all([
-    import('streamdown'),
-    import('streamdown/styles.css'),
-  ]);
-  const streamdownRehypePlugins = [
-    defaultRehypePlugins.raw,
-    [(defaultRehypePlugins.sanitize as unknown[])[0], streamdownSanitizeSchema],
-    defaultRehypePlugins.harden,
-  ] as unknown as StreamdownProps['rehypePlugins'];
-  const Renderer = (props: StreamdownProps) =>
-    React.createElement(Streamdown, { ...props, rehypePlugins: streamdownRehypePlugins });
-  return { default: Renderer };
-});
 
 /**
  * Gates MarkdownFileLink chip rendering on a server-side existence check
@@ -440,7 +379,7 @@ function makeComponents(
   conversationRefs: ConversationRefMap,
   docLocation: ChatMarkdownDocLocation | undefined,
   ownerConversation: string | undefined,
-): Components & StreamdownComponents {
+): Components {
   const conversationRefsByRouteKey = new Map<string, ConversationRef>();
   for (const ref of conversationRefs.values()) conversationRefsByRouteKey.set(ref.routeKey, ref);
   return {
@@ -568,7 +507,6 @@ interface ChatMarkdownProps {
   isStreaming?: boolean;
   cwd?: string;
   issueId?: string | null;
-  useStreamdown?: boolean;
   /** The file this markdown is (PAN-5337): document-relative links resolve against it. */
   docLocation?: ChatMarkdownDocLocation;
   /** Conversation owner for links when no ConversationPullRequestProvider is mounted. */
@@ -636,7 +574,6 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
   isStreaming = false,
   cwd,
   issueId,
-  useStreamdown,
   conversationRefs,
   issuePattern = '',
   docLocation,
@@ -652,31 +589,19 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
     () => makeComponents(isStreaming, cwd, issueId, conversationRefs, docRootId !== undefined && docPath !== undefined ? { rootId: docRootId, path: docPath } : undefined, ownerConversation),
     [isStreaming, cwd, issueId, conversationRefs, docRootId, docPath, ownerConversation],
   );
-  // Streamdown's internal processor cache keys a plugin's options via
-  // JSON.stringify, and JSON.stringify(Map) always serializes to "{}" — so
-  // without a plain string field here, every render's conversationRefs
-  // (empty or resolved, this message's or another's) collides on the same
-  // cache key, and Streamdown keeps reusing whichever processor (and its
-  // closed-over refs) happened to be built first (PAN-5339).
-  const conversationRefsCacheBust = useMemo(
-    () => Array.from(conversationRefs, ([key, ref]) => `${key}:${ref.routeKey}:${ref.isCurrent}`).sort().join('|'),
-    [conversationRefs],
-  );
   const remarkPlugins = useMemo(
     () => [
       remarkGfm,
       // PAN-7826: directly after GFM, so the plugins below skip its links. A previewed file may document another product.
       ...(docLocation ? [remarkHeadingSlugs] : [remarkSettingsPaths]),
-      [remarkConversationReferences, { refs: conversationRefs, _cacheBust: conversationRefsCacheBust }],
+      [remarkConversationReferences, { refs: conversationRefs }],
       ...(issuePattern ? [[remarkIssueReferences, { pattern: issuePattern }]] : []),
       [remarkBareFileTextLinks, { cwd }],
       ...(softBreaks ? [remarkSoftBreaks] : []),
     ] as ReactMarkdownRemarkPlugins,
-    [cwd, conversationRefs, conversationRefsCacheBust, issuePattern, docLocation, softBreaks],
+    [cwd, conversationRefs, issuePattern, docLocation, softBreaks],
   );
   const rehypePlugins = docLocation ? DOC_PREVIEW_REHYPE_PLUGINS : undefined;
-  const contextUseStreamdown = useContext(StreamdownRendererContext);
-  const renderWithStreamdown = useStreamdown ?? contextUseStreamdown;
 
   // Guard: pathologically large text would freeze the markdown parser/
   // highlighter — render it as plain text behind a collapse instead (PAN-1866).
@@ -693,36 +618,9 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
   return (
     <ChatMarkdownErrorBoundary fallback={<pre className={styles.mdFallback}>{text}</pre>}>
       <div className={styles.chatMarkdown}>
-        {renderWithStreamdown ? (
-          <React.Suspense
-            fallback={
-              <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components} urlTransform={transformMarkdownUrl}>
-                {text}
-              </ReactMarkdown>
-            }
-          >
-            <StreamdownRenderer
-              // PAN-5339: Streamdown's own memo() comparator on this component
-              // ignores `components`/`remarkPlugins`/`rehypePlugins` entirely —
-              // it only compares `children` (the text) and a handful of other
-              // props — so when conversationRefs resolves without the text
-              // changing, React treats props as equal and never re-renders it.
-              // Keying on the refs signature forces a fresh mount instead. The
-              // issue pattern also arrives after the text (PAN-8027).
-              key={`${conversationRefsCacheBust} ${issuePattern}`}
-              mode={isStreaming ? 'streaming' : 'static'}
-              remarkPlugins={remarkPlugins as StreamdownProps['remarkPlugins']}
-              components={components as StreamdownProps['components']}
-              urlTransform={(url) => transformMarkdownUrl(url)}
-            >
-              {text}
-            </StreamdownRenderer>
-          </React.Suspense>
-        ) : (
-          <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components} urlTransform={transformMarkdownUrl}>
-            {text}
-          </ReactMarkdown>
-        )}
+        <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components} urlTransform={transformMarkdownUrl}>
+          {text}
+        </ReactMarkdown>
       </div>
     </ChatMarkdownErrorBoundary>
   );

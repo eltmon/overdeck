@@ -718,7 +718,7 @@ describe('openingTabInputFor', () => {
 
 describe('selectPendingInputSubjects', () => {
   /**
-   * The live defect: with `experimental.claudeCodeChannelsMcp: false` no Channels
+   * The live defect: no Channels
    * bridge runs, so `channelPermissionRequestsById` stays empty and the only
    * evidence of the prompt is the pane detection's `tool_permission` reason.
    * Agents froze on `❯ Do you want to proceed?` and produced no decision.

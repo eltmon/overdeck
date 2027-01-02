@@ -40,8 +40,7 @@ import { useHomeView } from './lib/homeView';
 import { useSimpleConversation } from './App/useSimpleConversation';
 import { registerDrawerHost } from './lib/openIssue';
 import { usePanesStore } from './lib/panesStore';
-import { fetchExperimentalFeaturesEnabled } from './lib/experimentalFeatures';
-import { bouncesWhenExperimentalOff, isWorkTab, workUrlForTab } from './lib/work/workRoute';
+import { isWorkTab, workUrlForTab } from './lib/work/workRoute';
 import { useDeckHistory } from './App/useDeckHistory';
 import {
   conversationHitNeedsLocator,
@@ -266,48 +265,23 @@ function DesktopApp() {
   useEffect(() => registerDrawerHost(), []);
   const openIssueFromRoute = useDashboardStore((state) => state.openIssueFromRoute);
 
-  // `data` is undefined while the settings query is loading (or errored) and
-  // a boolean once it settles — fetchExperimentalFeaturesEnabled always returns
-  // true/false. We must NOT default to false: doing so makes the redirect
-  // effect below bounce a deep-link to an experimental route (e.g. /agents) to
-  // /home during the loading window, before the settings resolve — so a reload
-  // with experimental features ON would always lose the route.
-  const { data: experimentalFeaturesEnabled } = useQuery({
-    queryKey: ['settings', 'experimental-features'],
-    queryFn: fetchExperimentalFeaturesEnabled,
-    staleTime: 30_000,
-  });
-  const experimentalFeaturesKnown = experimentalFeaturesEnabled === true || experimentalFeaturesEnabled === false;
-
-  // URL-synced tab navigation. Only bounce experimental tabs once the settings
-  // query has actually resolved to "off"; during loading we honor the requested
-  // tab and let the effect below reconcile once the value is known.
+  // URL-synced tab navigation.
   const setActiveTab = useCallback((tab: Tab) => {
-    const denyExperimental = experimentalFeaturesKnown && !experimentalFeaturesEnabled;
-    // PAN-6510: Analytics (metrics) is a Work view; Work shows its own unavailable panel instead.
-    const nextTab = denyExperimental && bouncesWhenExperimentalOff(tab) ? 'home' : tab;
-    setActiveTabState(nextTab);
-    capture('dashboard_tab_viewed', { tab: nextTab });
-    capturePageview(nextTab);
-    const path = TAB_PATHS[nextTab];
+    setActiveTabState(tab);
+    capture('dashboard_tab_viewed', { tab });
+    capturePageview(tab);
+    const path = TAB_PATHS[tab];
     if (window.location.pathname !== path) {
       // PAN-6510: a work tab carries the shared Work parameters (project, q, issue drawer).
-      window.history.pushState({ tab: nextTab }, '', isWorkTab(nextTab) ? workUrlForTab(nextTab) : path);
+      window.history.pushState({ tab }, '', isWorkTab(tab) ? workUrlForTab(tab) : path);
     }
-  }, [experimentalFeaturesEnabled, experimentalFeaturesKnown]);
+  }, []);
 
   // PAN-6357: setActiveTab does not run on first load; count the initial tab once.
   const initialTabRef = useRef(activeTab);
   useEffect(() => {
     capturePageview(initialTabRef.current);
   }, []);
-
-  useEffect(() => {
-    if (!experimentalFeaturesKnown) return;
-    if (!experimentalFeaturesEnabled && bouncesWhenExperimentalOff(activeTab)) {
-      setActiveTab('home');
-    }
-  }, [activeTab, experimentalFeaturesEnabled, experimentalFeaturesKnown, setActiveTab]);
 
   // PAN-1234: remember the last active surface so /issues/:id can land there.
   useEffect(() => {

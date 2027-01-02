@@ -19,8 +19,6 @@ const {
 
 vi.mock('../../../../lib/agents.js', () => ({
   deliverAgentMessage: deliverAgentMessageMock,
-  writeChannelsBridgeMcpConfig: vi.fn().mockResolvedValue(undefined),
-  dismissDevChannelsDialog: vi.fn().mockResolvedValue(undefined),
   clearReadySignal: vi.fn(),
   waitForReadySignal: vi.fn().mockResolvedValue(true),
   getAgentRuntimeBaseCommand: vi.fn().mockResolvedValue('claude --model claude-fable-5'),
@@ -30,7 +28,6 @@ vi.mock('../../../../lib/agents.js', () => ({
 }));
 
 vi.mock('../../../../lib/config-yaml.js', () => ({
-  isClaudeCodeChannelsEnabled: vi.fn(() => false),
   loadConfigSync: vi.fn(() => ({
     config: {
       conversations: {

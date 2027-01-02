@@ -304,12 +304,10 @@ export interface PendingInputSubject {
 
 /**
  * PAN-3051 — the supervisor-era evidence of an outstanding tool-permission
- * prompt. `channelPermissionRequestsById` is fed by the Claude Code Channels
- * bridge, which does not run when `experimental.claudeCodeChannelsMcp` is false
- * (the default now that the PTY supervisor is the primary transport). With
- * Channels off, that map is always empty and a permission prompt reached no
- * operator surface at all — agents sat frozen at `❯ Do you want to proceed?`
- * while the dashboard reported them healthy. The pane/runtime detection does see
+ * prompt. The Channels bridge fed `channelPermissionRequestsById`; it is gone
+ * (PAN-8474), so that map stays empty and alone would show no prompt: agents
+ * once sat frozen at `❯ Do you want to proceed?` while the dashboard reported
+ * them healthy. The pane/runtime detection does see
  * the prompt and reports it as `pendingQuestionReason: 'tool_permission'`.
  *
  * Exported so the selector and the reopen router judge "still waiting" from the

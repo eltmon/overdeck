@@ -19,7 +19,6 @@ const EXPECTED_EXPORTS = Object.freeze([
   'clearAgentTroubled',
   'clearReadySignal',
   'clearYieldForResume',
-  'decideChannelsForWorkAgent',
   'decideSupervisorForWorkAgent',
   'deliverAgentMessage',
   'deliverAgentPermissionDecision',
@@ -28,7 +27,6 @@ const EXPECTED_EXPORTS = Object.freeze([
   'describeOhmypiSpawnFailure',
   'detectCrashedAgents',
   'determineModel',
-  'dismissDevChannelsDialog',
   'dropLegacyAgentStatesMissingRoleAsync',
   'getActivity',
   'getAgentDir',
@@ -86,7 +84,6 @@ const EXPECTED_EXPORTS = Object.freeze([
   'warnOnBareNumericIssueIds',
   'wipeAgentStateDirs',
   'writeAgentStateJson',
-  'writeChannelsBridgeMcpConfig',
 ]);
 
 describe('agents barrel export surface', () => {

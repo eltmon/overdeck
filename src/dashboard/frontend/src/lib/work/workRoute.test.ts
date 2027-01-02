@@ -5,7 +5,6 @@ import {
   LAST_WORK_URL_KEY,
   WORK_ROUTE_EVENT,
   WORK_VIEWS,
-  bouncesWhenExperimentalOff,
   clearWorkFilters,
   isWorkTab,
   lastWorkTab,
@@ -115,13 +114,6 @@ describe('Work route model (PAN-6510)', () => {
     rememberWorkUrl('/work/loop?q=x');
     expect(lastWorkTab()).toBe('kanban');
     expect(workUrlForTab(lastWorkTab())).toBe('/work/board?q=x');
-  });
-
-  it('bouncesWhenExperimentalOff exempts work tabs only', () => {
-    expect(bouncesWhenExperimentalOff('metrics')).toBe(false);
-    expect(bouncesWhenExperimentalOff('kanban')).toBe(false);
-    expect(bouncesWhenExperimentalOff('agents')).toBe(true);
-    expect(bouncesWhenExperimentalOff('settings')).toBe(false);
   });
 
   it('matchesWorkQuery compares trimmed lower-cased text', () => {

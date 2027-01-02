@@ -26,8 +26,10 @@ type HeadersHandler = (
   callback: (response: { requestHeaders?: Record<string, string> }) => void,
 ) => void;
 
+type BeforeRequestHandler = (details: { url: string }, callback: (response: { cancel?: boolean }) => void) => void;
+
 function fakeSession() {
-  const handlers: { request?: RequestHandler; check?: CheckHandler; headers?: HeadersHandler } = {};
+  const handlers: { request?: RequestHandler; check?: CheckHandler; headers?: HeadersHandler; before?: BeforeRequestHandler } = {};
   const session = {
     setPermissionRequestHandler: vi.fn((handler: RequestHandler) => {
       handlers.request = handler;
@@ -36,7 +38,12 @@ function fakeSession() {
       handlers.check = handler;
     }),
     setProxy: vi.fn(async () => undefined),
+    resolveHost: vi.fn(async () => ({ endpoints: [] })),
     webRequest: {
+      onHeadersReceived: vi.fn(),
+      onBeforeRequest: vi.fn((handler: BeforeRequestHandler) => {
+        handlers.before = handler;
+      }),
       onBeforeSendHeaders: vi.fn((_filter: unknown, handler: HeadersHandler) => {
         handlers.headers = handler;
       }),
@@ -111,6 +118,29 @@ describe("native partition names (D-5)", () => {
     browserSessions.prepare(LINKED_P1, { proxy: null });
     expect(setProxy).toHaveBeenLastCalledWith({ mode: "system" });
     expect(sessions.size).toBe(1);
+  });
+});
+
+describe("address blocks on the partition (PAN-8474)", () => {
+  const cancelled = (handler: BeforeRequestHandler, url: string) =>
+    new Promise<boolean>((resolve) => handler({ url }, ({ cancel }) => resolve(cancel === true)));
+
+  it("are in place when prepare returns, are replaced by each call, and do not change the partition's name", async () => {
+    const { browserSessions, sessions } = setup();
+    const name = browserSessions.prepare(LOCAL_DEFAULT, { proxy: null, blockedUrls: ["*://*:3011/*"] });
+    expect(name).toBe(nativePartitionName(LOCAL_DEFAULT));
+    const { session, handlers } = sessions.get(name)!;
+    expect(await cancelled(handlers.before!, "http://localhost:3011/")).toBe(true);
+    expect(browserSessions.prepare(LOCAL_DEFAULT, { proxy: null, blockedUrls: ["*://*:4011/*"] })).toBe(name);
+    expect(await cancelled(handlers.before!, "http://localhost:3011/")).toBe(false);
+    expect(await cancelled(handlers.before!, "http://localhost:4011/")).toBe(true);
+    expect(session.webRequest.onBeforeRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("block nothing for a server that sends no patterns", async () => {
+    const { browserSessions, sessions } = setup();
+    const { handlers } = sessions.get(browserSessions.prepare(LOCAL_DEFAULT, { proxy: null }))!;
+    expect(await cancelled(handlers.before!, "http://localhost:3011/")).toBe(false);
   });
 });
 

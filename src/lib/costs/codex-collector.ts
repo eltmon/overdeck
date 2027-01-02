@@ -2,6 +2,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { councilIdOfWorker } from '../agents/worker/ids.js';
+import { holdsCodexApiKey } from '../codex/api-key-auth.js';
 import { parseCodexSessionCostEventsWithMeta } from '../cost-parsers/codex-parser.js';
 import { getOverdeckHome } from '../paths.js';
 import type { IssueId } from '../overdeck/issues.js';
@@ -139,14 +140,15 @@ export async function collectCodexCostEvents(opts: {
     if (unknown) skipped.push({ file, reason: 'unknown-model' });
     const issueId = root.inferIssueFromCwd ? inferIssueFromPath(cwd) ?? 'UNKNOWN' as IssueId : root.issueId;
     const effortFor = effortForRoot(root.agentName);
+    // Codex runs on its own ChatGPT sign-in (PAN-6056) or, in an agent's home, on an API key (PAN-8474).
+    const accountKey = root.agentName !== 'codex-global' && holdsCodexApiKey(join(agentsDir, root.agentName, 'codex-home-v2', 'auth.json')) ? 'api' : 'codex:native';
     for (const usage of parsed) {
       events.push({ ts: new Date(usage.timestamp), issueId, agentId: root.agentName,
         sessionId: usage.sessionId, sessionType: 'codex', provider: usage.provider, model: usage.model,
         input: usage.input, output: usage.output, cacheRead: usage.cacheRead, cacheWrite: usage.cacheWrite,
         cost: usage.cost, requestId: usage.requestId, sourceFile: file,
         effort: effortFor(usage.sessionId) ?? null,
-        // Codex runs on its own ChatGPT sign-in; API-key routing is refused at launch (PAN-6056).
-        accountKey: 'codex:native' });
+        accountKey });
       if (events.length >= maxEvents) await flush();
     }
     verdicts.push({ path: file, mtimeMs: stat.mtimeMs, size: stat.size, verdict: unknown ? 'unknown-model' : 'imported', ...cursor });

@@ -159,10 +159,21 @@ function stampOf(path: string): string | null {
   return stats ? `${stats.size}:${stats.mtimeMs}` : null;
 }
 
+function holdsOtherApiKey(copyPath: string, nativePath: string): boolean {
+  try {
+    const copy = readSnapshot(copyPath);
+    return copy?.mode === 'api-key' && copy.key !== readSnapshot(nativePath)?.key;
+  } catch {
+    return false;
+  }
+}
+
 /** Repeats the step every second while the host runs; the timer is unref'ed. Returns the stop function, which does one last step. */
 export function startCodexAuthSync(copyPath: string, nativePath: string): () => void {
   // A Codex that runs in the native home itself has no copy.
   if (copyPath === nativePath) return () => undefined;
+  // PAN-8474: the copy holds an API key of Overdeck's own; the user's sign-in would replace it.
+  if (holdsOtherApiKey(copyPath, nativePath)) return () => undefined;
   let settled: string | undefined;
   const tick = (): void => {
     let stamps: string;

@@ -37,6 +37,7 @@ vi.mock('../../src/lib/providers.js', async (importOriginal) => {
 
 vi.mock('../../src/lib/openai-auth.js', () => ({
   getOpenAIAuthStatus: async (...args: unknown[]) => mockOpenAIAuthStatus(...args),
+  readCodexAuthApiKey: async () => null,
 }));
 
 vi.mock('../../src/lib/cliproxy.js', () => ({
@@ -50,11 +51,12 @@ vi.mock('../../src/lib/cliproxy.js', () => ({
 
 import { generateLauncherScript } from '../../src/lib/launcher-generator.js';
 import { PROVIDERS } from '../../src/lib/providers.js';
-import { buildSpawnEnvForModel, getProviderEnvForModel, getAgentRuntimeBaseCommand, getProviderExportsForModel, roleAgentDefinitionPath } from '../../src/lib/agents.js';
+import { buildSpawnEnvForModel, getProviderAuthMode, getProviderEnvForModel, getAgentRuntimeBaseCommand, getProviderExportsForModel, roleAgentDefinitionPath } from '../../src/lib/agents.js';
 
 describe('agents auth routing', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('OPENAI_API_KEY', '');
 
     mockLoadYamlConfig.mockReturnValue({
       config: {
@@ -117,19 +119,33 @@ describe('agents auth routing', () => {
     });
   });
 
-  it('rejects OpenAI API-key routing when no Codex subscription login exists', async () => {
-    mockLoadYamlConfig.mockReturnValue({
-      config: {
-        apiKeys: { openai: 'sk-test-123' },
-        providerAuth: {},
-      },
-    });
-    mockOpenAIAuthStatus.mockReturnValue({ loggedIn: false, hasOpenAIApiKey: true });
+  it('uses an OpenAI API key for the direct tools only (PAN-8474)', async () => {
+    const key = ['sk', 'auth', 'routing'].join('-');
+    mockLoadYamlConfig.mockReturnValue({ config: { apiKeys: { openai: key }, providerAuth: {} } });
+    mockOpenAIAuthStatus.mockReturnValue({ loggedIn: false });
 
-    await expect(getProviderEnvForModel('gpt-5.4')).rejects.toThrow(
-      'OpenAI API-key routing is no longer supported'
-    );
+    await expect(getProviderAuthMode('gpt-5.4')).resolves.toBe('api-key');
+    await expect(getProviderEnvForModel('gpt-5.4')).rejects.toThrow('Claude Code runs OpenAI models only with a ChatGPT subscription sign-in');
+    expect(await getProviderExportsForModel('gpt-5.4', 'codex')).not.toContain(key);
+    for (const harness of ['pi', 'ohmypi'] as const) {
+      expect(await getProviderExportsForModel('gpt-5.4', harness)).toContain(`export OPENAI_API_KEY='${key}'`);
+    }
     expect(mockGetProviderEnv).not.toHaveBeenCalled();
+  });
+
+  it('takes the key for a model that ChatGPT no longer serves, although somebody is signed in (PAN-8474)', async () => {
+    mockOpenAIAuthStatus.mockReturnValue({ loggedIn: true });
+    await expect(getProviderAuthMode('gpt-5.6-sol')).resolves.toBe('subscription');
+    mockLoadYamlConfig.mockReturnValue({ config: { apiKeys: { openai: ['sk', 'x'].join('-') }, providerAuth: {} } });
+    await expect(getProviderAuthMode('gpt-5.6-sol')).resolves.toBe('api-key');
+    await expect(getProviderAuthMode('gpt-6.2-sol')).resolves.toBe('subscription');
+  });
+
+  it('keeps the configured fallback while there is neither a sign-in nor a key', async () => {
+    mockOpenAIAuthStatus.mockReturnValue({ loggedIn: false });
+    await expect(getProviderAuthMode('gpt-5.4')).resolves.toBe('api-key');
+    mockLoadYamlConfig.mockReturnValue({ config: { apiKeys: {}, providerAuth: { openai: 'subscription' } } });
+    await expect(getProviderAuthMode('gpt-5.4')).resolves.toBe('subscription');
   });
 
   it('uses bare GPT model IDs when launching through CLIProxy subscription auth', async () => {

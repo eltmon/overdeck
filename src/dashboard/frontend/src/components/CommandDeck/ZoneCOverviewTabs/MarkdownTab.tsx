@@ -5,9 +5,7 @@
  * pane Preview. An optional `docLocation` (PAN-5337) names the explorer root
  * and root-relative path the body came from, so ChatMarkdown can resolve its
  * document-relative links; the Docs pane and the cockpit dig tabs pass none,
- * so their relative links stay inert. A located preview renders through
- * ReactMarkdown rather than Streamdown (D11), since Streamdown's
- * rehype-sanitize/rehype-harden pipeline runs before the `a` component.
+ * so their relative links stay inert.
  * A leading YAML front matter block is split off and rendered as a
  * key/value list above the content instead of falling through to
  * ChatMarkdown as body text (PAN-5427); `frontMatter="hidden"` drops that
@@ -69,7 +67,7 @@ export function MarkdownTab({
     >
       {entries.length > 0 && frontMatter !== 'hidden' ? <FrontMatterList entries={entries} /> : null}
       {content.trim() !== '' ? (
-        <ChatMarkdown text={content} cwd={undefined} variant="document" docLocation={docLocation} {...(docLocation ? { useStreamdown: false } : {})} />
+        <ChatMarkdown text={content} cwd={undefined} variant="document" docLocation={docLocation} />
       ) : null}
     </div>
   );
