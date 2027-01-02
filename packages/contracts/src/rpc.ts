@@ -230,6 +230,8 @@ export const ChatMessage = Schema.Struct({
    * prompt — working-state heuristics must not treat it as an in-flight turn
    * (PAN-5690 review: D4 amendment). */
   localCommand: Schema.optional(Schema.Boolean),
+  /** PAN-8319: the coding agent wrote this row in place of an answer, because the provider refused the request. */
+  apiError: Schema.optional(Schema.Boolean),
   /** PAN-7204: who put a user row into the transcript; absent from an older server. */
   kind: Schema.optional(Schema.Literals(['typed', 'agent', 'system', 'handoff'])),
   /** PAN-7204: the recorded sender of an `agent` row; absent when nobody recorded it. */

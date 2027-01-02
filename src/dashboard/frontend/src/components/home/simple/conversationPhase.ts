@@ -95,7 +95,7 @@ export function textToSendAgain(messages: readonly ChatMessage[]): string | null
   return text.includes('<overdeck-') ? userMessageText(text) : text;
 }
 
-/** One turn for each message of the person. A message that was sent again before an answer came stays one. */
+/** One turn for each message of the person. A message that was sent again before an answer came stays one; an error of the provider is no answer. */
 export function simpleTurns({ messages, workLog }: Transcript): SimpleTurn[] {
   const turns: (Omit<SimpleTurn, 'parts'> & { parts: (ChatMessage | WorkLogEntry)[] })[] = [];
   const begin = (message: ChatMessage, said: string | null) => {
@@ -106,7 +106,7 @@ export function simpleTurns({ messages, workLog }: Transcript): SimpleTurn[] {
     if (isSaid(message)) {
       const said = userMessageText(message.text);
       if (said && !(turn && turn.answer === null && turn.said === said)) begin(message, said);
-    } else if (message.role === 'assistant' && message.text.trim()) {
+    } else if (message.role === 'assistant' && !message.apiError && message.text.trim()) {
       if (!turn) begin(message, null);
       turns.at(-1)!.answer = message;
       turns.at(-1)!.parts.push(message);

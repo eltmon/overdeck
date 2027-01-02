@@ -94,6 +94,12 @@ describe('simpleTurns', () => {
     expect(turns[0]!.answer?.text).toBe('Done.');
   });
 
+  it('takes an error of the provider for no answer, so the message that was sent again stays one', () => {
+    const turns = simpleTurns({ messages: [said('A game', 0), { ...answer('API Error: 500', 1), apiError: true }, said('A game', 2), answer('Done.', 3)], workLog: [] });
+    expect(turns).toMatchObject([{ said: 'A game', answer: { text: 'Done.' } }]);
+    expect(turns[0]!.parts).toHaveLength(1);
+  });
+
   it('keeps an answer that no person asked for', () => {
     expect(simpleTurns({ messages: [answer('I go on.', 1)], workLog: [] })[0]).toMatchObject({ said: null, answer: { text: 'I go on.' } });
   });
