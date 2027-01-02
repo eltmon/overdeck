@@ -99,6 +99,25 @@ describe('the store', () => {
   });
 });
 
+describe('a message that is owed, after a restart (PAN-8503)', () => {
+  it('is read with its reminder and with the message that the request is about, and the removed closing line is dropped', async () => {
+    await connect();
+    await ties.enqueue(PLACE, say());
+    const [job] = await ties.messages();
+    await ties.change(job!.message, { state: 'sending', conversation: 'otter', sentAt: 1 });
+    await ties.change({ ...job!.message, state: 'sending' }, { state: 'owed', reminded: true, sentByHand: true });
+    await ties.notify('otter', 'Send it.', job!.message.id);
+
+    const again = open();
+    expect((await again.messages())[0]!.message).toMatchObject({ state: 'owed', reminded: true, sentByHand: true });
+    expect(await again.notices()).toMatchObject([{ about: job!.message.id }]);
+
+    const file = JSON.parse(await readFile(path, 'utf8')) as { messages: Array<Record<string, unknown>> };
+    await writeFile(path, JSON.stringify({ ...file, messages: [{ ...file.messages[0], state: 'answered', closing: 'mixedAsked' }] }));
+    expect(await open().messages()).toEqual([]);
+  });
+});
+
 describe('the ties', () => {
   it('a place has one tie: the same conversation keeps it, another one needs replace', async () => {
     const first = await connect();

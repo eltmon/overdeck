@@ -180,7 +180,7 @@ describe('linear conversation relay', () => {
     messages = [{ role: 'assistant', text: 'the previous answer', createdAt: iso(SENT_AT - 60_000) }];
     await relay.reconcileNow();
     expect(linear.bodies()).toEqual([NO_ANSWER_RESPONSE]);
-    expect(NO_ANSWER_RESPONSE).toBe('The conversation finished without a written answer. Open it in the Overdeck dashboard on this machine.');
+    expect(NO_ANSWER_RESPONSE).toBe('No answer came. Please mention Overdeck again.');
   });
 
   it('cuts a 12 000-character answer to 10 000 and points to the dashboard', async () => {

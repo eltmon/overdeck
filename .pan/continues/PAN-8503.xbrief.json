@@ -1,0 +1,35 @@
+{
+  "version": "1",
+  "issueId": "PAN-8503",
+  "created": "2027-01-02T04:09:08.353Z",
+  "updated": "2027-01-02T04:11:31.507Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "silent-ask": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8503",
+      "claimedAt": "2027-01-02T04:09:08.353Z",
+      "doneAt": "2027-01-02T04:11:31.507Z"
+    },
+    "silent-ask.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:11:31.507Z"
+    },
+    "silent-ask.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:11:31.507Z"
+    },
+    "silent-ask.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:11:31.507Z"
+    },
+    "silent-ask.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:11:31.507Z"
+    }
+  }
+}

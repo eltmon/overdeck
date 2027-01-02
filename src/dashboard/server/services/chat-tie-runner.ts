@@ -36,7 +36,10 @@
  *    the files with it. Every other end of the message deletes them.
  *    When something else spoke in the turn, nobody can say whose answer it is, so it is never posted by itself: the
  *    gate keeps it for an owner who wants to see it first, and shows in the thread that it waits. Else the
- *    conversation is asked to send it by itself (PAN-8465).
+ *    conversation is asked to send it by itself (PAN-8465), and the place hears nothing of that (PAN-8503). The
+ *    message is `owed` then and holds up nothing. A conversation that stays free for 10 minutes after the request,
+ *    or whose session ends, without preparing that answer is reminded once. When nothing comes after that either, or
+ *    it is gone, or a day has passed, the thread reads that no answer came.
  *    An answer in a Google Chat space ends with how to answer (PAN-8019): until every other person who may write
  *    there has mentioned Overdeck once, or three answers said it. A line that is no answer never carries it.
  * 5. A post that fails for now is tried 20 times. A provider that is not reached counts as no failure. A status
@@ -67,7 +70,7 @@ import { defaultTieDoors, type TieConversation, type TieDoors } from './chat-tie
 import { lookCommand } from './chat-tie-look.js';
 import { type ChatReactions, chatReactions } from './chat-reactions.js';
 import { chatStatusLines, type ChatQuestion, type ChatStatusLines, type ChatStatusPost } from './chat-status-line.js';
-import { questionLine, tiedMessage, tieText, type TieLine, mixedNotice } from './chat-tie-text.js';
+import { mixedNotice, mixedReminder, questionLine, tiedMessage, tieText, type TieLine } from './chat-tie-text.js';
 import { ChatTies, ChatTieStore, answerFileKey, fileKeyOf, type ChatTie, type ChatTieProvider, type EndedTie, type TiedMessage } from './chat-ties.js';
 import type { ChatRelayPost } from './chat-thread-relay.js';
 import type { IntegrationInstalls } from './integration-installs.js';
@@ -77,6 +80,10 @@ export const TIE_MAX_ATTEMPTS = 20;
 /** How long a delivery of unknown result may take to show in the transcript. */
 export const TIE_CONFIRM_MS = 5 * 60_000;
 export const TIE_GIVE_UP_MS = 24 * 3_600_000;
+/** How long a conversation may be free without sending an answer that it was asked for (PAN-8503). */
+export const TIE_OWED_MS = 10 * 60_000;
+/** The same for one whose session ended. */
+export const TIE_OWED_ENDED_MS = 60_000;
 /** How many passes in a row must see a turn that is over. */
 const QUIET_PASSES = 2;
 
@@ -187,6 +194,8 @@ export class ChatTieRunner {
   private readonly atQuestion = new Map<string, string>();
   /** The last message of the transcript that did not hold the marker, by message. */
   private readonly unseen = new Map<string, string | null>();
+  /** Since when the conversation is free and owes an answer, by message. */
+  private readonly owedSince = new Map<string, number>();
   /** The providers that this pass did not reach, and the ones that are switched on. */
   private unreached = new Set<ChatTieProvider>();
   private enabled = new Map<ChatTieProvider, boolean>();
@@ -287,6 +296,8 @@ export class ChatTieRunner {
       (): Resent => 'posted',
       (error: unknown): Resent => (port.notReached(error) ? 'offline' : port.isTransient(error) ? 'unsure' : 'refused'),
     );
+    // An admin brought the answer, so nobody asks the conversation for it.
+    if (result === 'posted') await this.deps.ties.answeredByHand(tie.id, null);
     if (hint !== '' && result === 'posted') await this.deps.ties.hinted(tie.id);
     this.log(tie, `resend_${result}`);
     return result;
@@ -383,6 +394,9 @@ export class ChatTieRunner {
         return this.confirm(job);
       case 'sent':
         return this.follow(job);
+      case 'owed':
+        await this.awaitOwed(job);
+        return false;
       case 'answered':
         await this.finish(job);
         return false;
@@ -595,11 +609,11 @@ export class ChatTieRunner {
       }
       case 'mixed':
         // Kept or noted first: after a restart in between, the gate knows it by the message's id and keeps it once.
-        if (!this.deps.looksFirst(job.message.entryId)) await this.close(job, (await this.askToSend(job)) ? 'mixedAsked' : 'mixed');
+        if (!this.deps.looksFirst(job.message.entryId)) await this.askToSend(job);
         else if (await this.holdMixed(job, answer.text)) {
           await this.deps.ties.remove(job.message.id);
           this.log(job.message, 'answer_waits');
-        } else await this.close(job, 'mixed');
+        } else await this.closeUnanswered(job, 'mixed');
         return true;
       case 'interrupted':
         await this.close(job, 'interrupted');
@@ -614,7 +628,7 @@ export class ChatTieRunner {
         return this.end(job, { kind: 'none' }, turn);
       case 'none':
         if ((await this.deps.answerFiles.take(job.tie, job.message)) !== null) return this.end(job, { kind: 'answer', text: ONLY_FILES }, turn);
-        await this.close(job, 'noAnswer');
+        await this.closeUnanswered(job, 'noAnswer');
         return true;
       case 'unseen':
         if (turn === 'over' && this.deps.now() - job.message.sentAt! < TIE_CONFIRM_MS) {
@@ -626,13 +640,67 @@ export class ChatTieRunner {
     }
   }
 
-  /** Asks the conversation to send its answer itself, which only one with the chat tools can (PAN-8465). */
-  private async askToSend({ message, tie }: Job): Promise<boolean> {
+  /**
+   * Asks the conversation to send its answer itself, which only one with the chat tools can (PAN-8465). The place
+   * hears nothing of that: the message is `owed` until the answer is there (PAN-8503).
+   */
+  private async askToSend(job: Job): Promise<void> {
+    const { message, tie } = job;
     const port = this.ports.get(tie.provider);
     const conversation = this.deps.doors.conversation(message.conversation!);
-    if (port === undefined || conversation === null || !(await this.deps.doors.canAttach(conversation))) return false;
-    await this.deps.ties.notify(conversation.name, mixedNotice(port.name, tie.placeLabel, message.id, message.thread !== null));
-    return true;
+    if (port === undefined || conversation === null || !(await this.deps.doors.canAttach(conversation))) return this.closeUnanswered(job, 'mixed');
+    // Noted first: after a restart in between, the same words wait once.
+    await this.deps.ties.notify(conversation.name, mixedNotice(port.name, tie.placeLabel, message.id, message.thread !== null), message.id);
+    await this.deps.answerFiles.drop(tie, message);
+    const owed = await this.deps.ties.change(message, { state: 'owed' });
+    if (owed === null) return;
+    // It already brought something to this thread, so nothing is missing there.
+    if (owed.sentByHand) await this.deps.ties.remove(owed.id);
+    this.log(owed, owed.sentByHand ? 'answered_by_hand' : 'answer_asked');
+  }
+
+  /** Reminds the conversation once of an answer that it was asked for, and ends the message when none comes. */
+  private async awaitOwed(job: Job): Promise<void> {
+    const { doors, ties, now } = this.deps;
+    const { message, tie } = job;
+    if (now() - message.sentAt! >= TIE_GIVE_UP_MS) return this.closeOwed(job);
+    const resolved = doors.resolve(message.conversation!);
+    // Nobody can be reminded.
+    if (resolved.kind !== 'ok' || doors.stoppedOnPurpose(resolved.conversation.name)) return this.closeOwed(job);
+    const { conversation } = resolved;
+    const port = this.ports.get(tie.provider);
+    const alive = await doors.alive(conversation).catch(() => null);
+    // The time counts only while the conversation has the request and could act on it.
+    const isAway = port === undefined || alive === null || (await ties.notices()).some(({ about }) => about === message.id);
+    if (isAway || (await this.isHindered(conversation))) {
+      this.owedSince.delete(message.id);
+      return;
+    }
+    const since = this.owedSince.get(message.id) ?? now();
+    this.owedSince.set(message.id, since);
+    if (now() - since < (alive ? TIE_OWED_MS : TIE_OWED_ENDED_MS)) return;
+    this.owedSince.delete(message.id);
+    if (message.reminded) return this.closeOwed(job);
+    await ties.notify(conversation.name, mixedReminder(port.name, tie.placeLabel, message.id, message.thread !== null), message.id);
+    await ties.change(message, { reminded: true });
+    this.log(message, 'answer_reminded');
+  }
+
+  private async closeOwed(job: Job): Promise<void> {
+    await this.deps.ties.dropNoticesAbout(job.message.id);
+    await this.close(job, 'noAnswer');
+  }
+
+  /** Ends a turn without an answer. Nothing is missing where the conversation brought a message to the thread itself. */
+  private async closeUnanswered(job: Job, line: 'mixed' | 'noAnswer'): Promise<void> {
+    const current = (await this.deps.ties.messages()).find(({ message }) => message.id === job.message.id)?.message;
+    if (current?.sentByHand !== true) {
+      await this.close(job, line);
+      return;
+    }
+    await this.deps.answerFiles.drop(job.tie, job.message);
+    await this.deps.ties.remove(job.message.id);
+    this.log(job.message, 'answered_by_hand');
   }
 
   /** Offers the owner the whole post, as it would stand in the place. */
@@ -798,7 +866,7 @@ export class ChatTieRunner {
   /** Drops what is remembered of messages that are gone. */
   private forget(jobs: readonly Job[]): void {
     const ids = new Set(jobs.map(({ message }) => message.id));
-    for (const memory of [this.failures, this.quiet, this.atQuestion, this.unseen]) {
+    for (const memory of [this.failures, this.quiet, this.atQuestion, this.unseen, this.owedSince]) {
       for (const key of memory.keys()) if (!ids.has(key.split('|')[0]!)) memory.delete(key);
     }
   }

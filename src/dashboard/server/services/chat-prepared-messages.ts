@@ -29,7 +29,7 @@ import type { ChatTie, ChatTies, EarlierMessage } from './chat-ties.js';
 import { memberText } from './linear-agent-api.js';
 
 export interface PreparedMessagesDeps {
-  readonly ties: Pick<ChatTies, 'all' | 'earlier' | 'owner' | 'hinted'>;
+  readonly ties: Pick<ChatTies, 'all' | 'earlier' | 'owner' | 'hinted' | 'answeredByHand'>;
   /** What the conversation of a tie means now. */
   resolve(name: string): TiedConversation;
   readonly answerFiles: Pick<AnswerFiles, 'copy'>;
@@ -175,6 +175,8 @@ export class PreparedMessages {
       if (outcome !== null && typeof outcome === 'object') return refuse('not-sent', outcome.why);
       // One that takes the place of another had its line counted already.
       if (outcome !== 'replaced' && hint !== '') await deps.ties.hinted(tie.id).catch(() => undefined);
+      // Whoever it answers needs no reminder, and no line that no answer came (PAN-8503).
+      await deps.ties.answeredByHand(tie.id, thread).catch(() => undefined);
       return {
         ok: true, place: memberText(tie.placeLabel), service: port.name.label, thread: earlier === null ? 'new' : 'reply', replaced: outcome === 'replaced',
         ...(waits ? {} : { sent: true as const }),
