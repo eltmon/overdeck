@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8573",
   "created": "2027-01-02T14:59:34.060Z",
-  "updated": "2027-01-02T15:01:33.096Z",
+  "updated": "2027-01-02T15:01:34.225Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "sequence-reads-at-once.ac4": {
       "status": "completed",
       "doneAt": "2027-01-02T15:01:33.096Z"
+    },
+    "lanes-filled": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8573",
+      "claimedAt": "2027-01-02T15:01:34.225Z"
     }
   }
 }
