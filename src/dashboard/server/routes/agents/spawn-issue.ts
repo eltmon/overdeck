@@ -803,7 +803,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     let effectiveHarness: RuntimeName | null = null;
     if (userPickedHarness !== null) {
       const harnessDecision = yield* Effect.promise(async () =>
-        canUseHarness(userPickedHarness, spawnModel, await getProviderAuthMode(spawnModel))
+        canUseHarness(userPickedHarness, spawnModel, await getProviderAuthMode(spawnModel, userPickedHarness))
       );
       // PAN-1837 review fix (NFR-2): an explicitly requested harness that
       // policy denies must fail loudly, not silently substitute claude-code —

@@ -38,9 +38,9 @@ export class HarnessResolutionError extends Error {
   }
 }
 
-async function getProviderAuthModeForModel(model: string) {
+async function getProviderAuthModeForModel(model: string, harness: RuntimeName) {
   const { getProviderAuthMode } = await import('./agents.js');
-  return getProviderAuthMode(model);
+  return getProviderAuthMode(model, harness);
 }
 
 function assertHarnessProviderSupported(harness: RuntimeName, provider: string): void {
@@ -124,7 +124,7 @@ export async function resolveHarness(input: ResolveHarnessInput): Promise<Runtim
     logBuiltInDefaultNotice(provider, winner);
   }
 
-  const resolvedAuthMode = await getProviderAuthModeForModel(input.model);
+  const resolvedAuthMode = await getProviderAuthModeForModel(input.model, winner);
   // An OpenAI model reads 'api-key' while nobody is signed in to Codex, with or without a key. A start that can wait
   // counts that as unknown, because a later sign-in wins over the key. For a model that needs a key no sign-in helps.
   const signInCanChange = provider === 'openai' && resolvedAuthMode === 'api-key' && !API_KEY_ONLY_OPENAI_MODELS.has(input.model);

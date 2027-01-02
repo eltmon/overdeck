@@ -81,12 +81,24 @@ describe('openAiRoute', () => {
     expect(await openAiRoute('gpt-5.6-sol', 'codex')).toEqual(withKey);
   });
 
-  it.each(['ok', 'expired'])('withholds the key from a tool whose own ChatGPT login is %s, without a sign-in of Codex', async (status) => {
+  it('withholds the key from a tool whose own ChatGPT login has expired, without a sign-in of Codex', async () => {
     state.settingsKey = KEY;
-    state.pi.mockResolvedValue({ status });
+    state.pi.mockResolvedValue({ status: 'expired' });
     expect(await openAiRoute(MODEL, 'pi')).toEqual({ kind: 'none', keyWithheld: true });
     expect(await openAiRoute(MODEL, 'ohmypi')).toEqual(withKey);
     expect(await openAiRoute(MODEL, 'codex')).toEqual(withKey);
+  });
+
+  it.each(['pi', 'ohmypi'] as const)('runs %s on its own working login when Codex is not signed in, with or without a key', async (harness) => {
+    state[harness].mockResolvedValue({ status: 'ok' });
+    for (const model of [MODEL, 'gpt-5.5']) expect(await openAiRoute(model, harness)).toEqual({ kind: 'own-login' });
+    state.settingsKey = KEY;
+    expect(await openAiRoute(MODEL, harness)).toEqual({ kind: 'own-login' });
+    state.expiresAt = 1;
+    expect(await openAiRoute(MODEL, harness)).toEqual({ kind: 'own-login' });
+    expect(state[harness]).toHaveBeenCalledWith({ refreshIfExpired: true });
+    expect(await openAiRoute('gpt-5.6-sol', harness)).toEqual(withKey);
+    expect(await openAiRoute(MODEL, 'codex')).toEqual({ kind: 'none', keyWithheld: true });
   });
 
   it.each(['gpt-5.5', 'gpt-5.6-luna', 'gpt-5.6-luna[372k]'])('never takes the key for %s', async (model) => {

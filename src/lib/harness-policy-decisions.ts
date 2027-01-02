@@ -27,7 +27,7 @@ export type HarnessPolicyDecisionMap = Record<
   Record<RuntimeName, HarnessPolicyDecision>
 >;
 
-export type HarnessPolicyAuthModeResolver = (model: string) => Promise<AuthMode | undefined>;
+export type HarnessPolicyAuthModeResolver = (model: string, harness?: RuntimeName) => Promise<AuthMode | undefined>;
 
 /**
  * Model ids legal in the `?models=` query of GET /api/settings/harness-policy.
@@ -82,16 +82,19 @@ export async function buildHarnessPolicyDecisions(
       authMode = await resolveAuthMode(model);
       authModes.set(cacheKey, authMode);
     }
+    // PAN-8535: a tool with a ChatGPT login of its own can hold the subscription that Codex has not.
+    const ownAuthMode = async (harness: RuntimeName) =>
+      SUBSCRIPTION_ONLY_OPENAI_MODELS.has(model) ? resolveAuthMode(model, harness) : authMode;
     decisions[model] = {
       'claude-code': canUseHarness('claude-code', model, authMode),
-      pi: canUseHarness('pi', model, authMode),
-      ohmypi: canUseHarness('ohmypi', model, authMode),
+      pi: canUseHarness('pi', model, await ownAuthMode('pi')),
+      ohmypi: canUseHarness('ohmypi', model, await ownAuthMode('ohmypi')),
       codex: canUseHarness('codex', model, authMode),
       acp: canUseHarness('acp', model, authMode),
       opencode: canUseHarness('opencode', model, authMode),
       'kimi-code': canUseHarness('kimi-code', model, authMode),
       muse: canUseHarness('muse', model, authMode),
-      'prime-agent': canUseHarness('prime-agent', model, authMode),
+      'prime-agent': canUseHarness('prime-agent', model, await ownAuthMode('prime-agent')),
       grok: canUseHarness('grok', model, authMode),
       antigravity: canUseHarness('antigravity', model, authMode),
     };

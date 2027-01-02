@@ -4,7 +4,8 @@
  *
  * Order: the ChatGPT sign-in of Codex, then an API key, then nothing. A key is billed by use, so a
  * sign-in that lapses never leads to it: the key counts only when there is no ChatGPT sign-in at all,
- * neither in Codex nor in the tool itself. The one exception is a model that ChatGPT no longer serves,
+ * neither in Codex nor in the tool itself. A tool whose own login works runs on that login when Codex
+ * is not signed in (PAN-8535). The one exception is a model that ChatGPT no longer serves,
  * and its name in the pickers says what it costs. A model that only a subscription serves never takes the key.
  *
  * A key never goes into a log or an error from here.
@@ -18,14 +19,16 @@ import type { RuntimeName } from './runtimes/types.js';
 
 export type OpenAiRoute =
   | { kind: 'chatgpt' }
+  /** Codex is not signed in, and the tool's own ChatGPT login works. */
+  | { kind: 'own-login' }
   | { kind: 'api-key'; key: string }
   /** `keyWithheld`: there is a key, but also a ChatGPT sign-in that does not work now. */
   | { kind: 'none'; keyWithheld?: true };
 
-/** The tools that keep a ChatGPT login of their own. */
+/** The tools that keep a ChatGPT login of their own. An expired access token is renewed, as at a launch. */
 const OWN_CHATGPT_LOGIN: Partial<Record<RuntimeName, () => Promise<{ status: string }>>> = {
-  pi: getPiCodexAuthStatus,
-  ohmypi: getOhmypiCodexAuthStatus,
+  pi: () => getPiCodexAuthStatus({ refreshIfExpired: true }),
+  ohmypi: () => getOhmypiCodexAuthStatus({ refreshIfExpired: true }),
 };
 
 /** Settings, then the dashboard's environment, then Codex's auth.json. */
@@ -39,17 +42,19 @@ async function findOpenAiKey(): Promise<string | null> {
 export async function openAiRoute(model: string | undefined, harness?: RuntimeName): Promise<OpenAiRoute> {
   const { loggedIn, accessTokenExpiresAt } = await getOpenAIAuthStatus();
   const signedIn: OpenAiRoute = loggedIn ? { kind: 'chatgpt' } : { kind: 'none' };
-  if (model && SUBSCRIPTION_ONLY_OPENAI_MODELS.has(model)) return signedIn;
   const needsKey = model !== undefined && API_KEY_ONLY_OPENAI_MODELS.has(model);
   if (loggedIn && !needsKey) return signedIn;
+  const ownLogin = needsKey ? undefined : harness && OWN_CHATGPT_LOGIN[harness];
+  const own = ownLogin ? (await ownLogin()).status : 'missing';
+  if (own === 'ok') return { kind: 'own-login' };
+  if (model && SUBSCRIPTION_ONLY_OPENAI_MODELS.has(model)) return signedIn;
 
   const key = await findOpenAiKey();
   if (!key) return signedIn;
   if (!needsKey) {
     // Codex counts as signed in only with a refresh token; without one a ChatGPT token is a sign-in that lapses.
     const lapsed = typeof accessTokenExpiresAt === 'number';
-    const ownLogin = harness && OWN_CHATGPT_LOGIN[harness];
-    if (lapsed || (ownLogin && (await ownLogin()).status !== 'missing')) return { kind: 'none', keyWithheld: true };
+    if (lapsed || own !== 'missing') return { kind: 'none', keyWithheld: true };
   }
   return { kind: 'api-key', key };
 }
