@@ -1,6 +1,7 @@
 /**
- * PAN-4837 WI-17b: in the phone app the composer shows no model picker and no
- * mic, reads neither the effort default nor the model lists, and still sends;
+ * PAN-4837 WI-17b: in the phone app the composer shows no model picker of the
+ * desktop and no mic, reads neither the effort default nor the model lists, and still sends;
+ * PAN-8567: its own button names the model and the program;
  * the subagent composer shows a line and polls nothing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -86,11 +87,12 @@ afterEach(() => {
 });
 
 describe('ComposerFooter in the phone app (PAN-4837)', () => {
-  it('renders no model picker and no mic, reads no admin route, and still sends', async () => {
+  it('names the model and the program, has no mic, reads no admin route, and still sends', async () => {
     const onSend = vi.fn();
     render(<ComposerFooter conversation={conversation} onSend={onSend} />);
 
-    expect(screen.queryByRole('button', { name: /model/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /model/i })).toHaveAccessibleName('Model Sonnet 4.6, program Claude Code');
+    expect(screen.getByTestId('composer-model-slot')).toHaveTextContent('Sonnet 4.6');
     expect(screen.queryByTitle('Toggle voice input (Ctrl+Shift+M)')).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByTestId('composer-editor'), { target: { value: 'hello from the phone' } });

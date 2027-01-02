@@ -176,21 +176,20 @@ type Catalog = Pick<AvailableModelsState, 'groups' | 'harnessPolicy'>;
 /** From the last model list that arrived. It stands in when a later read fails. */
 let lastCatalog: Catalog | null = null;
 
-/** The model groups and what each harness may run, in as few requests as the pickers need together. */
-async function loadCatalog(): Promise<Catalog> {
-  const [availRes, orRes] = await Promise.allSettled([
-    readAvailableModels<Record<string, Array<{ id: string; name: string; costPer1MTokens: number | null; harness?: string }>>>(),
-    readOpenRouterModels<{
-      models: Array<{ id: string; name: string; promptCostPer1M: number | null }>;
-      favorites: string[];
-    }>(),
-  ]);
-  if (availRes.status === 'rejected' && lastCatalog) return lastCatalog;
-  const avail = availRes.status === 'fulfilled' ? availRes.value : {};
-  const orData = orRes.status === 'fulfilled' ? orRes.value : { models: [], favorites: [] };
+/** The answer of GET /api/settings/available-models: the models of each provider. */
+export type AvailableModelsAnswer = Record<string, Array<{ id: string; name: string; costPer1MTokens: number | null; harness?: string }>>;
+
+/** The answer of GET /api/settings/openrouter/models; only the favorites are offered. */
+export interface OpenRouterModelsAnswer {
+  models?: Array<{ id: string; name: string; promptCostPer1M: number | null }>;
+  favorites?: string[];
+}
+
+/** The model lists of the server as the pickers show them, by provider. */
+export function modelGroupsOf(available: AvailableModelsAnswer, openRouter: OpenRouterModelsAnswer): ModelGroup[] {
   let newGroups: ModelGroup[] = [];
 
-  for (const [prov, models] of Object.entries(avail)) {
+  for (const [prov, models] of Object.entries(available)) {
     if (prov === 'openrouter') continue;
     if (!Array.isArray(models) || models.length === 0) continue;
     newGroups.push({
@@ -208,8 +207,8 @@ async function loadCatalog(): Promise<Catalog> {
   }
   newGroups = orderHarnessOnlyGroupsLast(newGroups);
 
-  const orFavorites = new Set(orData.favorites ?? []);
-  const orFavoriteModels = (orData.models ?? []).filter((m) => orFavorites.has(m.id));
+  const orFavorites = new Set(openRouter.favorites ?? []);
+  const orFavoriteModels = (openRouter.models ?? []).filter((m) => orFavorites.has(m.id));
   if (orFavoriteModels.length > 0) {
     newGroups.push({
       provider: 'openrouter',
@@ -223,7 +222,19 @@ async function loadCatalog(): Promise<Catalog> {
       })),
     });
   }
+  return newGroups;
+}
 
+/** The model groups and what each harness may run, in as few requests as the pickers need together. */
+async function loadCatalog(): Promise<Catalog> {
+  const [availRes, orRes] = await Promise.allSettled([
+    readAvailableModels<AvailableModelsAnswer>(),
+    readOpenRouterModels<OpenRouterModelsAnswer>(),
+  ]);
+  if (availRes.status === 'rejected' && lastCatalog) return lastCatalog;
+  const avail = availRes.status === 'fulfilled' ? availRes.value : {};
+  const orData = orRes.status === 'fulfilled' ? orRes.value : {};
+  const newGroups = modelGroupsOf(avail, orData);
   const groups = newGroups.length > 0 ? newGroups : FALLBACK_GROUPS;
   const modelIds = groups.flatMap((group) => group.models.map((model) => model.id));
   // Asked for as soon as the ids are known, as the chat picker does, so that both share the request.
