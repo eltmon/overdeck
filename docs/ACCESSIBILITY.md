@@ -20,7 +20,7 @@ The ESLint step of `npm run lint`, and `npm run lint:changed`, check every `.tsx
 Three things the rules do not see:
 
 - **A `title` alone** counts as no name for an icon button. Write the same words as `aria-label`.
-- **A field without a label.** `control-has-associated-label` ignores `<input>` and `<textarea>`, because their label often stands in another component. axe finds them on the built page.
+- **A field without a label.** `control-has-associated-label` ignores `<input>` and `<textarea>`, because their label often stands in another component. axe finds them on the built page, and `pan-8432-structure.spec.ts` allows none on any desktop page.
 - **Click handlers on a `<div>`, `autoFocus` and `tabIndex`.** Those rules are off: many hits are right as they are. Try the page with the keyboard.
 
 An inline `eslint-disable` has no effect, because lint runs with `--no-inline-config`.
@@ -50,11 +50,13 @@ Two browser tests run axe-core on the built page and compare what it finds with 
 
 They leave out the theme specimens in Settings, which show other themes on purpose.
 
+**Rows are measured by their title.** A row of the conversation list, of the board's lists or of the backlog holds its own controls, a cost and a time. It is no button with words on it, so `runAxe` drops `label-content-name-mismatch` for such a row when its name contains its title. A row whose name lacks the title is still reported. This is the only exception; `ROWS` and `ROW_TITLES` in `tests/fixtures/axe.ts` define it.
+
 A third test has no list, because it allows nothing:
 
 | Test | Pages | What it refuses |
 | --- | --- | --- |
-| `src/dashboard/frontend/tests/pan-8432-structure.spec.ts` | every desktop page: those of `fixtures/theme-pages.ts` and those of `fixtures/tab-pages.ts` | a page without exactly one main area and one visible level 1 heading, a skipped heading level, and a main area or a top bar inside another area |
+| `src/dashboard/frontend/tests/pan-8432-structure.spec.ts` | every desktop page: those of `fixtures/theme-pages.ts` and those of `fixtures/tab-pages.ts` | a page without exactly one main area and one visible level 1 heading, a skipped heading level, a main area or a top bar inside another area, and a field without a name: a native field (`label`), a list (`select-name`), a switch (`aria-toggle-field-name`) or a text box of its own (`aria-input-field-name`) |
 
 Its message names the page and the rule, for example `tab-health: heading-order`. A new path in `TAB_PATHS` is tested without a change here.
 
@@ -97,6 +99,20 @@ Measured in CI on 2027-01-01. The limits are 90 s for the first test and 20 s fo
 A job runs two tests at a time, so it gets longer by about half of the seconds. The other four jobs get nothing. When the tests are divided differently among the jobs, the same seconds move to another one.
 
 The first test opens four pages at a time. One after another they took 121 s, because a page needs up to 8 s until its connection sign stands still. If the test goes above 90 s again, leave out `conversations` first and then `issue-planned`: other pages show nearly the same.
+
+## Names
+
+**A control is named by the words that it shows.** Somebody who uses voice control says what they see, so "click New" must find the button "New" (WCAG 2.5.3). Take the first that fits:
+
+1. The shown words say enough: write no `aria-label`. What else helps goes into `title`.
+2. Words are missing: write no `aria-label`, and add them as hidden text with the space inside the element, for example `New<span className="sr-only"> conversation</span>`.
+3. Otherwise write an `aria-label` that starts with the shown words, then a colon and the object: `Show answers: Ops in Slack`. Build it from the same expression as the shown words when they change.
+
+Put `{' '}` between neighbouring elements with text, or axe reads their words as one. Words that show only while a request runs ("Saving…") and key hints need not be in the name. When a width hides words, give the button its whole name as hidden text and the shown words `aria-hidden`, as the agents button does.
+
+**A field is named by its caption.** A visible caption is a `<label htmlFor>` with an id from `useId()`; in Settings, `SettingsRow` takes `htmlFor`. A field without a caption gets an `aria-label`; its placeholder is no name. `Toggle` takes `ariaLabel`, with exactly the words of the caption. A caption over a row of buttons has an id, and the row has `role="group"` and `aria-labelledby`.
+
+**A conversation row** is named by `conversationRowName()`: what is unread, the title, the role in a lane and the state. Cost, model and time stay out.
 
 ## Say something to a screen reader
 
