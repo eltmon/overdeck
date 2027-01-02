@@ -10,8 +10,8 @@
  * - CodeRabbit's reviews and threads, which a reviewer has to check.
  * On an issue, a comment that the owner did not approve is one line (PAN-7937): it can be from an account of the
  * operator that the approval gate does not know.
- * The rest is counted, never shown, and nobody's comment is shown because a
- * trusted account answered it. An assignee does not make an issue's author
+ * By default the rest is only counted, also when a trusted account answered it.
+ * Letting in people with write access is not built yet. An assignee does not make an issue's author
  * trusted: the author can edit the text after the assignment.
  *
  * It runs in the dashboard, not in the reviewer's shell, whose `gh` is the shim.

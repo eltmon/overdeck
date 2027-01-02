@@ -282,11 +282,6 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
     }
   }, [isOpen, issue.identifier, step]);
 
-  // DELIBERATE: No automatic completion screen based on session status.
-  // Previous attempts to auto-detect session ending via polling caused persistent
-  // premature transitions due to stale cache, Docker network disruption
-  // (PAN-207), and PTY disconnect race conditions.
-
   const handleStopPlanning = () => {
     // Transition away from 'planning' step IMMEDIATELY to unmount XTerminal
     // before the API call kills the tmux session. Otherwise the user sees

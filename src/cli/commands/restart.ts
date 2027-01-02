@@ -708,8 +708,9 @@ async function runRestart(options: RestartOptions, scope: 'dashboard' | 'cliprox
     ));
   }
 
-  // A restart asked for from the CLI is voluntary, so it waits for the operator
-  // rather than interrupting live work. Gate after the cheap refusals above (no
+  // A restart asked for from the CLI is voluntary, so by default it waits for
+  // an approval (banner or `pan restart approve`): open pages and terminals lose
+  // their connection for a moment, while conversations go on. Gate after the cheap refusals above (no
   // point registering a request this command would refuse anyway) and before
   // the restart lock, so a blocked `pan restart` never holds the lock that
   // `pan restart --now` needs. The supervisor watchdog reaches this command too

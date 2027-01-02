@@ -1048,8 +1048,8 @@ service, lingering, then one pairing link (`.pan/drafts/PAN-4656.md`).
   would fight `pan restart`, `pan reload` and the watchdog for the port.
 - **D-2 `[Install]` always rendered, enabled only by `pan connect`.**
   `renderSupervisorUnit()` ends with `[Install]\nWantedBy=default.target`, so `pan up`'s
-  re-render keeps the text stable. `pan up` never runs `systemctl --user enable`, so a
-  machine that never ran `pan connect` still does not start the supervisor at boot (PAN-2253).
+  re-render keeps the text stable. `pan up` does not run `systemctl --user enable`:
+  starting with the computer without `pan connect` is not built yet (PAN-2253).
   `explainSystemdUserUnavailable()` (`src/lib/systemd.ts`) names why the user manager is
   unusable; `systemdUserAvailable()` is that reason being null.
 - **D-3 Boot path.** Lingering starts the user manager at boot ⇒ the enabled supervisor unit

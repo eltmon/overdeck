@@ -235,8 +235,8 @@ promotes it.
 
 With the train off (or for a high-priority feature), a polyrepo issue merges
 on its own like a single-repo PR (PAN-6070), but only in a project whose
-config sets `auto_merge_polyrepo: true`: the operator's opt-in, so no existing
-project starts merging on its own when this ships. Without it the scheduler
+config sets `auto_merge_polyrepo: true`. It is off by default, so no existing
+project starts to merge by itself. Without it the scheduler
 skips the project (one log line), the merge-set gate refuses, and the board
 shows **Merges by hand**. The per-PR scheduler lists every
 member repo on its own forge (`listMergeSetCandidates` in
@@ -279,7 +279,8 @@ So a failed automatic merge, including one that landed some members before
 another failed, stays failed until the reviewed commits change; until then the
 operator merges it by hand. A blocked one re-arms when the gate passes again.
 
-Forge approval is required for every member and is never waived. A GitHub
+By default every member needs the approval of its forge, because the server's
+record of the review only restricts a merge. A GitHub
 member's verdict marker stops counting once the PR head is newer than it, and
 the door's own target merge makes such a commit. So an automatic attempt that
 pushed a target merge must land it in the same run: it waits (up to 15

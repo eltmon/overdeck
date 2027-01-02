@@ -726,7 +726,8 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
     process.stderr.write(chalk.red(conflict));
     return exitCli(1);
   }
-  // PAN-6944: the order book that holds the issue must release it; --off-book and --force do not override.
+  // PAN-6944: the order book that holds the issue decides when it starts, because its items build on each other.
+  // Starting it anyway (--off-book, --force) is not built yet.
   const bookRefusal = await bookStartRefusal(id, { readOnly: options.dryRun }, { prepareIssueStore: ensureOrderIssueStore });
   if (bookRefusal) {
     process.stderr.write(chalk.red(`${bookRefusal}\n`));

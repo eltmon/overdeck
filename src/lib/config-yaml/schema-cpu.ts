@@ -1,6 +1,6 @@
 /**
- * PAN-4311 CPU contention keys, split out of schema.ts (a god file that must
- * not grow). `resources` in config.yaml and the resolved config extend these.
+ * PAN-4311 CPU contention keys, split out of schema.ts. `resources` in config.yaml and the resolved
+ * config extend these.
  */
 
 /** config.yaml `resources.*` CPU keys (snake_case). */

@@ -12,7 +12,7 @@ You are a strike agent. Each strike is a **single decisive precision action**: d
 
 ## Bypass shape
 
-Unlike the normal Overdeck pipeline (`plan → work → review → test → ship → merge → close-out`), a strike skips all of it. There is no xBRIEF, no review specialists, no test specialist, no ship specialist. You implement the fix on `strike/<id>`, verify it in the workspace, push that branch, and open a pull request against the project's base branch (usually `main`). The operator merges that pull request; nothing else lands a strike.
+Unlike the normal Overdeck pipeline (`plan → work → review → test → ship → merge → close-out`), a strike skips all of it. There is no xBRIEF, no test specialist and no ship specialist. You implement the fix on `strike/<id>`, verify it in the workspace, push that branch, and open a pull request against the project's base branch (usually `main`). That pull request gets one quick review by one reviewer; then it merges by itself or the operator merges it. Nothing else lands a strike.
 
 This is appropriate only for issues that are:
 

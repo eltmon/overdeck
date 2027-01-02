@@ -9,7 +9,8 @@
  * and mostly papered over non-Anthropic CLIProxy overflow that native claude-code
  * handles in-place.
  *
- * Rotation is now DISABLED: a resume that would need a fresh session errors and
+ * Rotation is off for now (operator, 2026-06-19: "We want to stop creating new
+ * sessions on resume"): a resume that would need a fresh session errors and
  * stops the agent for a human instead. Flip {@link ALLOW_SESSION_ROTATION_ON_RESUME}
  * to `true` to restore the old behavior; the intended replacement is in-place
  * `/compact` into the SAME session (the deacon already does this for

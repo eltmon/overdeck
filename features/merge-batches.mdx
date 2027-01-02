@@ -200,8 +200,8 @@ per batch, serving all of its repos together.
 
 Each generation can serve a live dashboard at
 `uat-<label>-<codename>-<mmdd>.overdeck.localhost`, spun on demand from the batch's worktree.
-Overdeck runs **at most two UAT stacks at once** (Docker's network pool is
-limited) and tears down the oldest when you start a third; promoting or
+By default Overdeck runs **at most two UAT stacks at once**, a cautious number
+because Docker's network pool is limited, and tears down the oldest when you start a third; promoting or
 invalidating a batch always tears its stack down.
 
 ## Honest controls

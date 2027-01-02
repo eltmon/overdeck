@@ -2,9 +2,10 @@
  * BackendRestartCard: the restart-recovery offer as one Needs-you row
  * (PAN-5091, PAN-5342, PAN-5803). It names the cause (a terminal-backend
  * restart, `pan shutdown` or an unclean restart of Overdeck), the time, and
- * the first stopped sessions. Overdeck never resumes them by itself, because
+ * the first stopped sessions. By default they wait for the operator, because
  * relaunching many harnesses into a host that just ran out of memory can
- * cause the same OOM again. While a run is going there is no such row
+ * cause the same OOM again. After a planned shutdown that reason does not
+ * apply; resuming by itself is not built for it yet. While a run is going there is no such row
  * (PAN-7478): the top bar's Resume control shows its progress.
  *
  * Review… opens the restart-recovery dialog, where the operator picks what to

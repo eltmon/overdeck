@@ -4,7 +4,8 @@
 // PAN-6046 (PRD WI-7, D-9, §5.6, CP-10.3): structure only. Orca asks Touch ID on the local Mac and
 // passes without a prompt where it has none. Overdeck's server is reachable from other devices and
 // from agents holding tokens, so a person types the server user's OS password in the dashboard and
-// the server checks it; with no verifier, Reveal and Copy are refused (`unavailable`), never passed.
+// the server checks it; with no verifier, Reveal and Copy answer `unavailable`, because nothing
+// else proves yet who asks.
 // Kept from Orca: a 5-minute grace after any success (reveal or fill).
 //
 // Verifiers (password on stdin only, never in args or a log; 10 s timeout; stderr discarded):

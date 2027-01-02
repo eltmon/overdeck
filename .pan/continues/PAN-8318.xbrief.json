@@ -1,0 +1,179 @@
+{
+  "version": "1",
+  "issueId": "PAN-8318",
+  "created": "2027-01-01T21:18:07.445Z",
+  "updated": "2027-01-01T23:39:25.703Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "folder-rule": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8318",
+      "claimedAt": "2027-01-01T21:18:07.445Z",
+      "doneAt": "2027-01-01T21:21:39.763Z"
+    },
+    "folder-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:21:39.763Z"
+    },
+    "folder-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:21:39.763Z"
+    },
+    "folder-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:21:39.763Z"
+    },
+    "folder-rule.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:21:39.763Z"
+    },
+    "folder-rule.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:21:39.763Z"
+    },
+    "start-folder": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8318",
+      "claimedAt": "2027-01-01T21:21:44.266Z",
+      "doneAt": "2027-01-01T21:25:33.646Z"
+    },
+    "start-folder.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:25:33.646Z"
+    },
+    "start-folder.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:25:33.646Z"
+    },
+    "start-folder.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:25:33.646Z"
+    },
+    "start-folder.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:25:33.646Z"
+    },
+    "start-folder.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:25:33.646Z"
+    },
+    "files-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8318",
+      "claimedAt": "2027-01-01T21:25:39.468Z",
+      "doneAt": "2027-01-01T21:27:38.197Z"
+    },
+    "files-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:27:38.197Z"
+    },
+    "files-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:27:38.197Z"
+    },
+    "files-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:27:38.197Z"
+    },
+    "files-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:27:38.197Z"
+    },
+    "files-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:27:38.197Z"
+    },
+    "show-files": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8318",
+      "claimedAt": "2027-01-01T21:27:42.972Z",
+      "doneAt": "2027-01-01T21:30:10.291Z"
+    },
+    "show-files.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:30:10.291Z"
+    },
+    "show-files.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:30:10.291Z"
+    },
+    "show-files.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:30:10.291Z"
+    },
+    "show-files.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:30:10.291Z"
+    },
+    "show-files.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-01T21:30:10.291Z"
+    },
+    "journeys": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8318",
+      "claimedAt": "2027-01-01T21:30:15.565Z",
+      "doneAt": "2027-01-01T23:07:04.400Z"
+    },
+    "journeys.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:07:04.400Z"
+    },
+    "journeys.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:07:04.400Z"
+    },
+    "journeys.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:07:04.400Z"
+    },
+    "journeys.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:07:04.400Z"
+    },
+    "windows-trial": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8318",
+      "claimedAt": "2027-01-01T23:07:05.429Z",
+      "doneAt": "2027-01-01T23:39:10.018Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8318",
+      "claimedAt": "2027-01-01T23:10:22.392Z",
+      "doneAt": "2027-01-01T23:39:25.702Z"
+    },
+    "windows-trial.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:39:10.018Z"
+    },
+    "windows-trial.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:39:10.018Z"
+    },
+    "windows-trial.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:39:10.018Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:39:25.702Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:39:25.702Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:39:25.702Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:39:25.702Z"
+    }
+  }
+}

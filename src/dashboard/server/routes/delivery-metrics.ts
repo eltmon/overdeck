@@ -11,8 +11,8 @@
  * come from another project's request.
  *
  * `POST /api/projects/:projectKey/delivery-metrics/review-activity` with JSON
- * `{ "issueId": "PAN-1" }` (scope `approve`, so an agent token can never add
- * human review minutes) records one `review-minute` delivery fact for this
+ * `{ "issueId": "PAN-1" }` (scope `approve`; of the agents, only the one of a
+ * conversation holds it) records one `review-minute` delivery fact for this
  * minute and answers `{ recorded }` (`false`: the minute was already
  * recorded). The issue must resolve to the project (`404 not-in-project`).
  * Phone credentials hold `approve` but are refused (`403 phone-not-captured`):

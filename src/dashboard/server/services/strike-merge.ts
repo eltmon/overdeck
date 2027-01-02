@@ -1,10 +1,8 @@
 /**
  * PAN-4750: the operator's strike merge door.
  *
- * A strike PR (`strike/<issue>`, PAN-3973) skips the review pipeline and is
- * authored as the operator, who cannot approve their own PR on GitHub. Nothing
- * built a `kind: 'strike'` merge request after #3987 deleted its route, so no
- * strike could merge through Overdeck. This module is the one place a
+ * GitHub lets nobody approve their own PR, and a strike PR (`strike/<issue>`,
+ * PAN-3973) has the operator as its author. This module is the one place a
  * `StrikeMergeRequest` is built; `triggerMerge` re-validates every field of it
  * against git (`validateStrikeMergeRequest`) before it lands anything.
  *

@@ -1,8 +1,7 @@
 /**
  * PAN-4311 CPU resource keys: fold one config layer's `resources.*` CPU keys
- * onto the resolved values, split out of merge.ts (a god file that must not
- * grow). An out-of-range value is ignored (the value so far stays) rather than
- * clamped.
+ * onto the resolved values, split out of merge.ts. An out-of-range value is ignored (the value so
+ * far stays) rather than clamped.
  */
 
 import type { CpuResourcesConfig, CpuResourcesYamlConfig } from './schema-cpu.js';

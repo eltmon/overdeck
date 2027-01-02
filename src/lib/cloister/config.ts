@@ -70,9 +70,9 @@ export interface MonitoringConfig {
 /**
  * Concurrency limits for deacon auto-resume / auto-dispatch (PAN-1665).
  *
- * These are *gates on starting new work* — the deacon never kills a running agent
- * to satisfy them. If the system is already over a limit (e.g. after a forced
- * `pan start`, or a backlog at unfreeze), the deacon simply stops resuming/
+ * These are *gates on starting new work* — by default the deacon stops no running
+ * agent to satisfy them, because that would lose work. If the system is already over a limit (e.g.
+ * after a forced `pan start`, or a backlog at unfreeze), the deacon simply stops resuming/
  * dispatching until natural attrition brings the count down. To forcibly trim an
  * over-limit system back to the cap, the operator uses the explicit emergency
  * brake — it is never automatic.
@@ -283,8 +283,8 @@ export interface AutoRestartConfig {
  * ~/.overdeck/cloister.toml. There is deliberately no default: the original hardcoded
  * $10/$25/$100 caps were never operator-chosen, sat permanently exceeded
  * (real spend runs 10-30x higher), and produced pure alert noise
- * (PAN-2319, PAN-2642). The progress-aware cost-bleed circuit breaker
- * (PAN-1868) is the intended always-on guard, not flat dollar caps.
+ * (PAN-2319, PAN-2642). A guard that finds waste instead of
+ * counting dollars (PAN-1868) is not built yet.
  */
 export interface CostLimitsConfig {
   per_agent_usd?: number; // per-agent spend today (USD); unset or 0 = not checked

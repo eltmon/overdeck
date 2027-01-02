@@ -753,7 +753,8 @@ Overdeck reads usage through the localhost management API (the key in
 `management-key`), sending each provider's usage request with that account's
 own token. Reset credits: Overdeck redeems a Codex reset credit only for the
 native Codex sign-in and only on the operator's confirmed click in the usage
-drill-in; it shows Claude reset credits but never redeems them. Settings → Providers → **CLIProxy
+drill-in; it only shows Claude reset credits, because
+Claude documents no request that redeems one. Settings → Providers → **CLIProxy
 accounts** shows each account's windows, reset times, rank and state;
 `GET /api/cliproxy/accounts` returns the same snapshot (`?refresh=1` forces a
 fresh read). The same readings feed the plan-usage widget; its server settings
@@ -903,8 +904,8 @@ for the evaluator contract, outcomes, bounds and limitations.
 Off by default (PAN-6518). When on, Overdeck records each GitHub deployment of
 the project's configured environments, ties it to the exact commit and the
 merged changes it carries, runs the read-only checks below, and on a failure
-holds automatic merges, writes a regression draft and notifies you. It never
-creates a deployment and never rolls back. Only single-repository projects
+holds automatic merges, writes a regression draft and notifies you. It
+creates no deployment, and a rollback from here is not built yet. Only single-repository projects
 with `github_repo` are supported.
 
 ```yaml

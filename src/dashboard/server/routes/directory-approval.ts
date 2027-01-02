@@ -3,8 +3,8 @@
  * approve or reject an incoming approval, and remove this machine from the directory. Another
  * machine is removed on the overdeck.ai account page, never from here (PAN-5888).
  *
- * Admin only and never from a channel, like the machine-link routes: no linked machine may link
- * or forget machines here.
+ * Admin only and by default not over a channel, like the machine-link routes, so a stolen linked
+ * machine cannot link or forget machines here.
  */
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';

@@ -9,9 +9,9 @@
  * group first qualifies, one escalation when it passes 60 minutes, one `info`
  * when it exits.
  *
- * OBSERVE-ONLY. The stall-sweeper operator directive (2026-08-05) applies: this
- * patrol must never kill, pause, or message anything. The feed entry names the
- * `kill -TERM -<pgid>` command; the operator decides.
+ * By default it only reports, because stopping a process can lose work: the feed
+ * entry names the `kill -TERM -<pgid>` command, and the operator decides. A
+ * message to the agent that started the process is not built yet.
  *
  * Cost (NFR-2, NFR-3): async `fs/promises` reads only, no child processes.
  * One `stat` per pid per tick; `environ`, `cmdline` and `cwd` once per

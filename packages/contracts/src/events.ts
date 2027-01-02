@@ -1720,7 +1720,7 @@ export const SweepEscalatedEvent = Schema.Struct({
 })
 export type SweepEscalatedEvent = typeof SweepEscalatedEvent.Type
 
-/** The sweeper recommended a remedy for a parked row (observability-only — never an action, PAN-3551). */
+/** The sweeper recommended a remedy for a parked row. The sweeper only reports (PAN-3551). */
 export const SweepRecommendationEvent = Schema.Struct({
   type: Schema.Literal("sweep.recommendation"),
   sequence: SequenceNumber,

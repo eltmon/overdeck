@@ -36,6 +36,7 @@ import { AgentSpawnerLive } from './services/agent-spawner.js';
 import { WorkspaceServiceLive } from './services/workspace-service.js';
 import { OpenRouterServiceLive } from './services/openrouter-service.js';
 import { PanOpenLive } from './services/open.js';
+import { conversationFilesRouteLayer } from './routes/conversation-files.js';
 import { layer as ServerBrowserLive } from '../../lib/browser/server-browser.js';
 import { layer as BrowserProfilesBaseLive } from '../../lib/browser/profiles.js';
 import { layer as BrowserCookieImportBaseLive } from '../../lib/browser/cookie-import/service.js';
@@ -679,6 +680,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   homeViewRouteLayer,
   startAccountRouteLayer,
   signInRouteLayer,
+  conversationFilesRouteLayer, // PAN-8318
   shutdownRouteLayer,
   trialRouteLayer, // PAN-8467
   harnessAutoUpdateRouteLayer,

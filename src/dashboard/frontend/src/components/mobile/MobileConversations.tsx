@@ -6,7 +6,7 @@
  * name `@<machine>/<name>` is taken from the merged list (PAN-4871), because the
  * proxied single-row read returns the owner's own row. The view then mounts
  * `ConversationPanel` as the standalone popout does, with the phone's own header
- * (`renderHeader`, PAN-8340); layout fixes go in this wrapper's classes only.
+ * (`renderHeader`, PAN-8340).
  *
  * PAN-5045: rows are grouped by project with the desktop's resolver
  * (`groupMobileConversations`), one collapsible section per registered

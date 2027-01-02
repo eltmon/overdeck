@@ -6,7 +6,8 @@
  * Arguments enter the script only as `JSON.stringify` literals, never concatenated raw. A page
  * without a storage origin (`about:blank`, `data:`) answers 400. `get` is a read on the observe
  * lane and answers page data (`untrusted: true`, at most 64 000 bytes, else 413); `set` and
- * `clear` claim the tab. Agents may not touch storage on a tab of another profile (D-3).
+ * `clear` claim the tab. By default agents do not touch storage on a tab of another
+ * profile (D-3), which can hold the operator's sign-ins.
  */
 import {
   BROWSER_AUTOMATION_MAX_EVALUATION_BYTES,

@@ -1,7 +1,8 @@
 /**
  * The top bar's Resume control (PAN-6011): shown while interrupted work is
  * offered, or a run is in progress, also one of idle conversations only. Idle
- * conversations alone show nothing and are never counted (PAN-7512); the
+ * conversations alone show nothing and are not counted by default, because no
+ * turn was cut off (PAN-7512); the
  * command palette reaches them.
  * Click opens the restart-recovery dialog (offer, or the Running view during
  * a run). Aggregate chrome like NeedsYouIndicator: a leaf, never moved into

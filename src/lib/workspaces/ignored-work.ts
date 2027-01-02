@@ -2,8 +2,8 @@
  * PAN-5990: gitignored files the closed-issue reaper must not delete. `git
  * status` never shows them, but the forced removal of the folder does.
  *
- * Policy: keep, don't archive. A checkout that holds a known-precious ignored
- * file keeps the whole workspace:
+ * By default a checkout that holds a known-precious ignored file keeps the whole
+ * workspace, so nothing is lost. Archiving it instead is not built yet. Such files:
  * - `.env` and `.env.*` (not `.env.example`);
  * - databases and dumps: `*.sqlite`, `*.db`, `*.duckdb`, `*.sql`, `*.dump`, `*.rdb`, their `-wal` and
  *   `-journal` files and packed forms, and a Postgres, MySQL or MongoDB data folder (PAN-7304);

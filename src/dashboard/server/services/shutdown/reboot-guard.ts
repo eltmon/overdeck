@@ -10,7 +10,8 @@
  *
  * - N counts live sessions (the drain's own census, `listLiveSessionIds`) that
  *   are NOT at a turn boundary (`isSessionAtTurnBoundary`, the id form). Live
- *   idle sessions never hold it (epic-owner decision, 2026-11-15). A session
+ *   idle sessions do not hold it: the Flywheel is always live, so a reboot would
+ *   always be held. A session
  *   with no runtime snapshot is unknown, so it counts as mid-turn.
  * - An unreadable inventory (`null`) keeps the current state.
  * - The first tick runs one `REBOOT_GUARD_TICK_MS` after start: at boot the

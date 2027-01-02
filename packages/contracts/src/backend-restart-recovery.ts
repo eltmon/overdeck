@@ -101,9 +101,9 @@ export interface BackendRestartRecoverySnapshot {
   readonly conversations: readonly BackendRestartConversation[]
   // The work agents Resume all would resume after the conversations.
   readonly agents: readonly BackendRestartAgent[]
-  // Open conversations `pan shutdown` stopped between turns (PAN-6884). Resume
-  // all never includes them: a selection must name them, and they resume
-  // without the resume message. Idle ones alone make no Needs-you row (PAN-7478):
+  // Open conversations `pan shutdown` stopped between turns (PAN-6884). By default
+  // Resume all leaves them out, as no turn was cut off: a selection names them,
+  // and they resume without the resume message. Idle ones alone make no Needs-you row (PAN-7478):
   // only the restart-recovery dialog lists them (PAN-7512).
   readonly idle?: readonly BackendRestartConversation[]
   // Every interrupted session in the offer was answered for, in any browser (PAN-7512). Absent when not.

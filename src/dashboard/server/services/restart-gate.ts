@@ -1,5 +1,7 @@
 /**
- * Restart Gate (PAN-3729) — operator approval for voluntary dashboard restarts.
+ * Restart Gate (PAN-3729) — by default a voluntary dashboard restart waits for
+ * an approval (banner or `pan restart approve`), because open pages and terminals
+ * lose their connection for a moment; conversations go on.
  *
  * A *voluntary* restart is one a requester asks for: the post-merge deploy
  * script, `pan reload`, or bare `pan restart`. An *involuntary* restart (crash

@@ -323,8 +323,9 @@ function stalledReviewReason(type: string, workspacePath: string): string | null
  * PAN-5619: a review-request pipeline that threw is retried ONCE (after the
  * usual age and cooldown), so a transient failure gets another try. When the
  * retry fails with the same error at the same head, the failure is
- * deterministic: it was reported (journal, needs-you), and nothing re-requests
- * it until someone asks for review again. A forge that did not answer refused
+ * deterministic: it was reported (journal, needs-you), and by default it waits
+ * until someone asks for review again. One more try after an update or a restart
+ * is not built yet. A forge that did not answer refused
  * nothing, so that is tried again each time (PAN-7593). Other `review.dispatch-failed`
  * writers (a rejected reviewer kickoff, a conflict nobody can resolve) are
  * dead ends and are never retried here.

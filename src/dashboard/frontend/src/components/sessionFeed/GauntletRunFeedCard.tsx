@@ -12,7 +12,7 @@ interface GauntletRunFeedCardProps {
   now?: Date;
 }
 
-/** Same dot tokens as ConversationFeedCard, plus destructive for a failed run (running is not green). */
+/** Same dot tokens as ConversationFeedCard, plus destructive for a failed run. */
 const STATE_DOT_COLORS: Record<GauntletRunSessionFeedEntry['state'], string> = {
   'needs-you': 'bg-warning',
   failed: 'bg-destructive',

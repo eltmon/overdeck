@@ -231,9 +231,9 @@ export function markMergeRefused(id: number, reason: string): boolean {
 /**
  * Atomically stop an in-progress auto-merge after its retry circuit breaker
  * opens. `failed`, not `blocked` (#3983): the merge was attempted and failed at
- * this head, so the scheduler must not re-arm it until the head changes;
- * `blocked` is kept for the executor's pre-merge refusals, which re-arm once
- * the gate passes again.
+ * this head, so by default the scheduler waits for a new head; one more try after
+ * some hours is not built yet. `blocked` is kept for the executor's pre-merge refusals, which
+ * re-arm once the gate passes again.
  */
 export function markMergeRetriesExhausted(id: number, reason: string): boolean {
   const db = getOverdeckDatabase();

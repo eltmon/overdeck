@@ -40,7 +40,7 @@ describe('TailscalePeersPanel (PAN-1254)', () => {
     expect(await screen.findByText('laptop')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'https://mbp.tailnet.ts.net' })).toHaveAttribute('href', 'https://mbp.tailnet.ts.net');
     expect(screen.getByText('2 other tailnet devices do not run Overdeck')).toBeInTheDocument();
-    expect(screen.getByText('Linking machines arrives with machine links (#4645).')).toBeInTheDocument();
+    expect(screen.queryByText(/Linking machines arrives/)).toBeNull();
   });
 
   it('offers no Link action', async () => {

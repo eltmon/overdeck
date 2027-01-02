@@ -23,7 +23,7 @@ interface StatusDotProps {
 
 // Style guide v1.2 signal law: blue = machine actively doing something
 // (active/thinking), amber = a human must act (waiting for input), neutral =
-// no live signal. Emerald is reserved for verified outcomes, never activity.
+// no live signal.
 const DEFAULT_STATUS_COLOR: Record<StatusDotStatus, string> = {
   active: 'var(--info)',
   reviewing: 'var(--info)',

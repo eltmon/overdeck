@@ -77,8 +77,8 @@ export function issueNeedsYou(derived?: DerivedIssueState | null): boolean {
 /**
  * Definition of Ready (PAN-1966): an issue is deliberately "ready to work" when
  * it carries a GitHub/GitLab `ready` label OR sits in a Linear `Todo` column
- * (stateType 'unstarted'). A raw open/backlog issue is NOT ready — readiness is
- * an explicit human act. See docs/PIPELINE-READY-AND-DONE.md.
+ * (stateType 'unstarted'). Any other open issue is not ready by default, so
+ * that a person decides what starts next. See docs/PIPELINE-READY-AND-DONE.md.
  */
 export function isPipelineReady(issue: Pick<Issue, 'labels' | 'stateType'>): boolean {
   return (issue.labels?.includes('ready') ?? false) || issue.stateType === 'unstarted';
@@ -123,7 +123,10 @@ export function shipRowStatus(
   return 'merged';
 }
 
-/** The lanes the pipeline board renders, in order. 'todo' (raw backlog) is never shown (PAN-1966). */
+/**
+ * The lanes the pipeline board renders, in order. 'todo', the raw backlog, is left out by default,
+ * because 609 waiting issues hid about 9 active ones (PAN-1966). A filter for it is not built yet.
+ */
 export const PIPELINE_BOARD_PHASES = ['ship', 'review', 'work', 'plan', 'ready'] as const satisfies readonly PipelineIssuePhase[];
 
 export function derivedForIssue(

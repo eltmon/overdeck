@@ -215,8 +215,8 @@ function earlier(a: string | null, b: string | null): string | null {
 
 /**
  * PAN-6058: Claude's banked reset credits from the OAuth usage body's
- * `cedar_ember` block. View only: Overdeck never redeems Claude credits, so
- * `redeemable` is always false. Null when the block is missing or not the
+ * `cedar_ember` block. View only, because Claude documents no request
+ * that redeems a credit (operator, 2026-12-05: "Codex redeem, Claude view"). Null when the block is missing or not the
  * expected shape; an eligible-or-not block with no live grant counts 0.
  */
 export function parseClaudeResetCredits(block: unknown, nowMs: number): PlanUsageResetCredits | null {

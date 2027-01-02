@@ -557,6 +557,8 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'PATCH /api/conversations/:name/issue': 'fenced',
   // PAN-8317: a sign-in is the operator's.
   'POST /api/conversations/:name/sign-in': 'fenced',
+  // PAN-8318: opening a folder puts a window on the operator's screen.
+  'POST /api/conversations/:name/files/open': 'fenced',
 };
 
 describe('every write an agent token can reach is classified for isolated tokens (PAN-5754)', () => {

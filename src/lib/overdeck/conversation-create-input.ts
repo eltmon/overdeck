@@ -81,16 +81,15 @@ export async function resolveProjectCwd(
  * the returned cwd is its realpath. The registered project bounds the cwd, so
  * it need not also lie under this server's home: a Fly machine's server runs
  * with `HOME=/` and its projects live in `/workspace` (PAN-4734).
- * `defaultCwd` may make a folder, so it is asked only for a request without a project.
  */
 export async function resolveConversationCreateTarget(
   input: { projectKey?: string; cwd?: unknown },
-  defaultCwd: () => string | Promise<string>,
+  defaultCwd: string,
 ): Promise<{ cwd: string; projectKey?: string }> {
   const cwd = typeof input.cwd === 'string' && input.cwd !== '' ? input.cwd : undefined;
   if (!input.projectKey) {
     if (cwd) throw new ConversationCreateInputError('cwd requires projectKey');
-    return { cwd: await defaultCwd() };
+    return { cwd: defaultCwd };
   }
   const resolved = await resolveProjectCwd(input.projectKey);
   if ('error' in resolved) throw new ConversationCreateInputError(resolved.error);

@@ -8,8 +8,9 @@
  * member preflight the door runs (`resolveMergeSetMembers`), each member's
  * forge facts (open, not a draft, approved by its forge, checks passing,
  * mergeable), and `polyrepoMergeStart`, which pins each member to its
- * reviewed head. Forge approval is required for every member and is never
- * waived (D9), even for a head the door advanced with a target merge.
+ * reviewed head. By default every member needs the approval of its forge, because
+ * the server's record of the review only restricts a merge (D9). That also holds
+ * for a head the door advanced with a target merge.
  * PAN-6514: once every member and the repo guards pass, the acceptance
  * evidence decision (`readAcceptanceMergeDecision`) judges the reviewed head
  * of each repo; under `enforce` a missing, stale or failed receipt refuses.
@@ -228,7 +229,7 @@ async function judgeMember(
   const uatRequired = facts.uatVerdict?.status === 'failed'
     ? await (deps.uatRequired ?? defaultUatRequired)(issueId).catch(() => true)
     : false;
-  // D9: the forge's approval is required for every member and never waived.
+  // D9: by default every member needs the approval of its forge; the server's record only restricts a merge.
   const readiness = evaluateMergeReadiness(facts, {
     ciTestsRequired: facts.forge === 'github' && (deps.ciTestsRequired ?? issueRunsTestsOnCi)(issueId),
     uatRequired,
@@ -298,7 +299,7 @@ export async function evaluateMergeSetGate(issueId: string, deps: MergeSetGateDe
     ...rest,
   });
   try {
-    // PAN-6070 review: automatic merges of a merge set are the operator's opt-in, never a default.
+    // PAN-6070 review: automatic merges of a merge set are off by default, so no existing project starts to merge by itself.
     if (!(deps.optedIn ?? issuePolyrepoAutoMergeOptedIn)(issueId)) {
       return notReady(`${issueId}'s project has not opted in to automatic merges of changes that span several repos: set auto_merge_polyrepo: true in its projects.yaml entry`);
     }

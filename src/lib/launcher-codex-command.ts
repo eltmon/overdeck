@@ -1,7 +1,7 @@
 /**
  * Codex command-line construction for the launcher generator (PAN-3300).
  *
- * Extracted from launcher-generator.ts (file-size ceiling): every `codex` and
+ * Extracted from launcher-generator.ts: every `codex` and
  * codex-app-server invocation shape lives here. The generator passes the
  * LauncherConfig fields these shapes read plus its own PTY-supervisor wrapper,
  * so this module stays a leaf — it never imports back into the generator.

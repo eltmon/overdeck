@@ -16,7 +16,9 @@
  *   body is stored, and green CI never makes a deployment `deployed` (D-2).
  * - Probe targets come only from projects.yaml (`verification.release`).
  *   `environment_url`, `log_url` and `target_url` are never fetched (NFR-4).
- * - Overdeck never rolls back and never clears a hold by itself. A failure
+ * - By default this feature runs no rollback and leaves a hold in place after a
+ *   later check passes, because that does not prove that the cause is gone
+ *   (`release.components` does run a configured rollback). A failure
  *   places a hold on automatic promotion, writes a regression draft and links
  *   the project's recovery instructions; rollback and resuming promotion need
  *   the operator (D-16).

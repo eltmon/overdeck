@@ -3,8 +3,8 @@
  * machine selector call. Each wrapper answers `{ ok: true, body }` or
  * `{ ok: false, error, status, retryable }` and never throws, so callers
  * render the server's fixed error text. Every mutation is admin-only on the
- * server (an operator click in the browser, never an agent or a phone) and
- * carries the dashboard session's CSRF header, like every other mutation.
+ * server, which keeps agents out and with them a paired phone, and carries the
+ * dashboard session's CSRF header, like every other mutation.
  */
 import type { PlanUsageSnapshot } from '@overdeck/contracts';
 

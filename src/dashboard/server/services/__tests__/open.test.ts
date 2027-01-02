@@ -362,6 +362,27 @@ describe('PanOpen service', () => {
       );
     });
 
+    it.each([
+      ['win32', 'explorer', 'C:\\Users\\Jörg Test\\Overdeck\\first message'],
+      ['darwin', 'open', '/Users/Jörg Test/Overdeck/first message'],
+      ['linux', 'xdg-open', '/home/Jörg Test/Overdeck/first message'],
+    ] as const)('on %s gives %s the folder as one argument (PAN-8318)', async (platform, command, folder) => {
+      const original = process.platform;
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+      try {
+        mockExecAsync.mockResolvedValue({ stdout: '' });
+        const { PanOpen, PanOpenLive } = await import('../open.js');
+        await Effect.runPromise(Effect.gen(function* () {
+          const svc = yield* PanOpen;
+          return yield* svc.openInEditor({ cwd: folder, editor: 'file-manager' });
+        }).pipe(Effect.provide(PanOpenLive)));
+
+        expect(mockSpawn).toHaveBeenCalledExactlyOnceWith(command, [folder], { detached: true, stdio: 'ignore' });
+      } finally {
+        Object.defineProperty(process, 'platform', { value: original, configurable: true });
+      }
+    });
+
     describe('reveal', () => {
       const originalPlatform = process.platform;
       const setPlatform = (platform: NodeJS.Platform) => {

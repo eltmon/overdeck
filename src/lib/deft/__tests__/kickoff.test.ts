@@ -87,7 +87,7 @@ describe('buildWorkAgentPrompt for an Overdeck issue', () => {
 
     const text = await build(mkdtempSync(join(scratch, 'plain-')));
 
-    expect(text).toContain('MANDATORY: One Item At A Time');
+    expect(text).toContain('One Item At A Time');
     expect(text).toContain('pan task');
     expect(text).not.toContain('deft-directive-build');
   });

@@ -182,7 +182,7 @@ The second line names the one reason why the issue does not run:
 
 ### Starting a book item by hand
 
-A book also gates the starts you make yourself. `pan start`, the dashboard's start button and every automatic start refuse an issue that an active book still holds back: a prerequisite that has not [landed](#when-a-prerequisite-releases-its-dependents) and is not parked, a release tag that is not verified, or a paused book. This applies to every book item, whether or not it uses member projects or release waits. `--force` and `--off-book` do not override it. To start the issue anyway, finish or park the prerequisite, resume the book, or remove the item from the book.
+A book also gates the starts you make yourself. `pan start`, the dashboard's start button and every automatic start refuse an issue that an active book still holds back: a prerequisite that has not [landed](#when-a-prerequisite-releases-its-dependents) and is not parked, a release tag that is not verified, or a paused book. This applies to every book item, whether or not it uses member projects or release waits. The book decides when the issue starts, because its items build on each other. Starting it anyway, with `--force` or `--off-book`, is not built yet. To start the issue anyway, finish or park the prerequisite, resume the book, or remove the item from the book.
 
 ### When a prerequisite releases its dependents
 

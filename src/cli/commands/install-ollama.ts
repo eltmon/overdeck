@@ -24,8 +24,7 @@ export interface SetupOllamaOptions {
 }
 
 /**
- * Overdeck never runs an installer for the operator — `curl | sh` from a setup script is
- * exactly the thing an operator should be able to read first. Print the command instead.
+ * Prints the install command.
  */
 export function getOllamaInstallGuidance(platform: Platform): string {
   if (platform === 'darwin') return 'Install Ollama with `brew install ollama` or from https://ollama.com/download/mac.';

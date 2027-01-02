@@ -122,8 +122,9 @@ deployed hooks against the source tree at any time, run `pan doctor` and read th
 
 When sync distributes from a git checkout, it fetches that checkout's upstream
 and warns when the checkout is behind it, or is on a branch other than the
-remote's default branch (PAN-3881). It only warns; it never pulls or switches
-branches, because the checkout may hold unpushed or uncommitted work:
+remote's default branch (PAN-3881). By default it only warns, because the
+checkout may hold unpushed or uncommitted work. Updating a clean checkout that is
+only behind is not built yet:
 
 ```
 WARNING: pan sync is distributing from /home/you/Projects/overdeck/sync-sources, which may be stale:

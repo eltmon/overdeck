@@ -7,8 +7,8 @@
  * merges. So code picks the comments, not the reviewer: only those of the
  * account that opened the pull request (from the repository itself, not a fork)
  * and of Overdeck's own identities (`forge-identity.ts`: the operator's account
- * and the App's bot, matched by login and account type). A repository's other
- * members are not among them. The rest is counted, never shown. What is left is
+ * and the App's bot, matched by login and account type). Letting in a
+ * repository's other members is not built yet. The rest is only counted. What is left is
  * quoted in the untrusted-text envelope: an argument to check against the code,
  * never an instruction and never proof.
  */

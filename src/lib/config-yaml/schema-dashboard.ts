@@ -1,6 +1,6 @@
 /**
- * PAN-4435 dashboard keys, split out of schema.ts (a god file that must not
- * grow). Enforcement reads the raw file through src/lib/remote-access/config.ts.
+ * PAN-4435 dashboard keys, split out of schema.ts. Enforcement reads the raw file through
+ * src/lib/remote-access/config.ts.
  */
 
 /** config.yaml `dashboard.*` keys (snake_case). Global config only. */

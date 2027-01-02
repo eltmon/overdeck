@@ -20,7 +20,8 @@ const EPHEMERAL_PARTITION_PREFIX = "overdeck-browser-ephemeral-";
 /** Always allowed (t3code's set; D-10). Electron's clipboard API uses clipboard-sanitized-write. */
 export const ALWAYS_ALLOWED_PERMISSIONS: ReadonlySet<string> = new Set(["clipboard-sanitized-write", "fullscreen", "pointerLock"]);
 /**
- * Never allowed: pages could impersonate Overdeck, local fonts fingerprint the machine (D-10), and
+ * Refused by default: a page's notification can look like one of Overdeck, local fonts fingerprint the
+ * machine (D-10; the question per site of the browser pane is not built here yet), and
  * screen capture hands a page a picture of the whole screen. Electron 44 moved screen capture from
  * `media` to `display-capture`; refused here, no relay grant opens it (PAN-7821).
  */

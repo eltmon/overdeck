@@ -4,8 +4,8 @@
  * Progress updates (WI-8). For each active Rally run, `rallyUpdates` compares the issue's derived
  * state with the marks stored on the run and returns the posts the discussion still needs, in
  * order: a new pull request, the start of a "needs a person" episode, ready to merge, and one final
- * result. Few posts (D-12): no plan, step or keepalive posts, and never question text (D-11),
- * because a discussion is visible to the whole Rally project.
+ * result. Few posts by default (D-12): no plan, step or keepalive posts, and no question text
+ * (D-11), because a discussion is visible to the whole Rally project. A setting for it is not built yet.
  *
  * `postRallyUpdates` posts each update, then stores its mark. An update that fails to post stops
  * that run's pass and is tried again next time, at most 20 times in this process; then its mark is
