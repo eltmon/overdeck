@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- PAN-8568: iOS zooms the page into a field with text under 16 px, and the reader cannot undo it here.
+         phoneTokens.css keeps the fields large enough; maximum-scale=1 guards a field that a later rule makes
+         small. Nobody loses a zoom: Capacitor switches pinching off. The web page /m keeps its own tag. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
     <title>Overdeck</title>
     <script>
       // PAN-5041: apply the phone's appearance before the first paint. Keep in step with src/shell/appearance.ts.

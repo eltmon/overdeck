@@ -35,15 +35,6 @@
 .phone-conversation-panel button[aria-label='Show agents rail'] {
   display: none;
 }
-/* iOS zooms the page into a field whose text is smaller than 16 px, and the page can stay zoomed. */
-.phone-conversation-panel :is([class*='composerEditable'], [class*='composerPlaceholder']) {
-  font-size: 16px;
-}
-/* The panel, and every sheet or dialog over it, such as Skills. */
-:is(.phone-conversation-panel, body:has(.phone-conversation) [role='dialog']) :is(input, textarea, select) {
-  font-size: max(16px, 1rem);
-}
-
 /* A long draft scrolls in its field, so that Send stays on a small screen. The desktop's limit is 200px. */
 .phone-conversation-panel [data-composer-editor] {
   max-height: clamp(100px, calc(var(--app-height, 100vh) * 0.2), 200px);
