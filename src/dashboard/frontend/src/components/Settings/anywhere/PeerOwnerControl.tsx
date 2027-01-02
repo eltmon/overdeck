@@ -43,9 +43,8 @@ export function PeerOwnerControl({ peer, name, note }: { peer: string; name: str
       if (!isOk(result)) toast.error(`Could not change whose ${name} is: ${apiError(result)}`);
     } catch (err) {
       toast.error(`Could not change whose ${name} is: ${(err as Error).message}`);
-    } finally {
-      setSaving(false);
     }
+    setSaving(false);
     await queryClient.invalidateQueries({ queryKey: PEER_OWNERS_QUERY_KEY });
   };
 
