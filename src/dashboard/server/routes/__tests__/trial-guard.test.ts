@@ -48,6 +48,9 @@ describe('the routes that act on the computer', () => {
     ['POST', '/api/dev/rebuild'],
     ['POST', '/api/system/restart-dashboard'],
     ['POST', '/api/tailscale/serve'],
+    ['POST', '/api/resources/actions/preview'],
+    ['POST', '/api/resources/actions/execute'],
+    ['POST', '/api/knowledge-viewer/install'],
     ['POST', '/API/Shutdown?now=1'],
   ])('%s %s is refused in a trial only', async (method, path) => {
     expect(await call(method, path)).toEqual({ status: 409, body: { error: TRIAL_CANNOT_SHOW, code: 'trial' } });

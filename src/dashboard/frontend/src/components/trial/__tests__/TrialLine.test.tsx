@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock';
 import { TrialLine } from '../TrialLine';
+import { TrialWindow } from '../TrialWindow';
 
 vi.mock('../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: async () => ({ 'Content-Type': 'application/json' }) }));
 
@@ -48,5 +49,20 @@ describe('TrialLine', () => {
     fireEvent.click(screen.getByRole('button', { name: 'End the trial' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('The Overdeck that started this trial has stopped.');
     expect(screen.getByRole('button', { name: 'End the trial' })).toBeInTheDocument();
+  });
+});
+
+describe('TrialWindow', () => {
+  const open = () => render(<QueryClientProvider client={new QueryClient()}><TrialWindow><main>A pop-out</main></TrialWindow></QueryClientProvider>);
+
+  it('has the line in a trial', () => {
+    document.documentElement.dataset.trial = 'inside';
+    open();
+    expect(screen.getByRole('status')).toHaveTextContent('This is a trial.');
+    expect(screen.getByRole('main')).toHaveTextContent('A pop-out');
+  });
+
+  it('adds nothing around the page of the own Overdeck', () => {
+    expect(open().container.firstElementChild).toBe(screen.getByRole('main'));
   });
 });

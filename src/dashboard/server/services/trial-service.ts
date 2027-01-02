@@ -20,6 +20,7 @@ import {
   deleteTrialFolder,
   finishTrialDeletes,
   makeTrialFolder,
+  makeTrialSubfolders,
   readTrialMark,
   trialFolderOf,
   whatWasMade,
@@ -152,6 +153,7 @@ export function createTrialService(deps: TrialServiceDeps): TrialService {
     const mark = kept ?? await makeTrialFolder(folder);
     let child: ChildProcess | null = null;
     try {
+      if (kept) await makeTrialSubfolders(folder);
       const port = await pickTrialPort([], deps.askForPort);
       const cliproxyPort = await pickTrialPort([port], deps.askForPort);
       if (process.platform === 'linux') await writeTrialXdgOpen(folder);

@@ -20,6 +20,8 @@ const REFUSED: readonly string[] = [
   '/api/dev/rebuild',
   '/api/system/restart-dashboard',
   '/api/tailscale',
+  '/api/resources/actions', // They empty the one Docker of the computer.
+  '/api/knowledge-viewer/install', // It adds a package to the Node.js of the person.
 ];
 
 export function isRefusedInTrial(method: string, url: string): boolean {

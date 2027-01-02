@@ -7,7 +7,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -162,9 +162,21 @@ test('the whole first day, and nothing of the person changes', async ({ browser 
   await expect(trial.getByTestId('sync-required-banner')).toHaveCount(0);
   expect(await barSeen()).toBeNull();
 
+  // A window without the frame has the line too, and its page fits under it.
+  const popout = await trial.context().newPage();
+  const [made] = await get<{ id: number }[]>(trialUrl, '/api/conversations');
+  await popout.goto(`${trialUrl}/popout/conversation/${made!.id}`);
+  await expect(popout.getByTestId('trial-line')).toBeVisible({ timeout: 30_000 });
+  await expect(popout.getByText('On it.').first()).toBeVisible({ timeout: 30_000 });
+  const bottom = await popout.getByTestId('trial-line').evaluate((line) => line.nextElementSibling!.firstElementChild!.getBoundingClientRect().bottom);
+  expect(bottom).toBe(popout.viewportSize()!.height);
+  await popout.close();
+
+  // The wish has a folder of its own, and the question names what is in it.
+  writeFileSync(join(folder, 'home/Overdeck', WISH, 'game.html'), '<h1>Space</h1>');
   await button(trial, 'End the trial').click();
   await expect(trial).toHaveURL(`${own.baseUrl}/`, { timeout: 60_000 });
-  await expect(question(trial, 'Your trial has ended').getByRole('listitem')).toHaveText([WISH], { timeout: 30_000 });
+  await expect(question(trial, 'Your trial has ended').getByRole('listitem')).toHaveText([WISH, 'game.html'], { timeout: 30_000 });
   // The page that started it asks too.
   await expect(question(page, 'Your trial has ended')).toBeVisible({ timeout: 30_000 });
   expect(await stateOf(page)).toBe('ended');

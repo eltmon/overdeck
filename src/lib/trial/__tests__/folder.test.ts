@@ -63,6 +63,19 @@ describe('what was made', () => {
       files: { names: ['notes.txt'], total: 1 },
     });
   });
+
+  it('names what is in the folder of a thing, and no folder that is still empty', async () => {
+    await makeTrialFolder(folder);
+    const homeOfTrial = join(folder, 'home');
+    const files = async () => (await whatWasMade(folder)).files;
+    for (const parent of ['Overdeck', 'Overdeck things 2']) mkdirSync(join(homeOfTrial, parent, 'Space game'), { recursive: true });
+    expect(await files()).toEqual({ names: [], total: 0 });
+    writeFileSync(join(homeOfTrial, 'Overdeck/Space game/game.html'), '');
+    writeFileSync(join(homeOfTrial, 'Overdeck/Space game/.git'), '');
+    mkdirSync(join(homeOfTrial, 'Overdeck things 2/Space game/sounds'));
+    writeFileSync(join(homeOfTrial, 'Overdeck/loose.txt'), '');
+    expect(await files()).toEqual({ names: ['game.html', 'loose.txt', 'sounds'], total: 3 });
+  });
 });
 
 describe('the delete', () => {

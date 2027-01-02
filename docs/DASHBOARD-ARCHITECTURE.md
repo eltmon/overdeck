@@ -627,8 +627,8 @@ everything a first start needs in one folder, `<OVERDECK_HOME>/trial/`:
   the system only, and the programs that Overdeck installs or that can hold a conversation count only below the trial's
   folder (`isHiddenFromTrial`), so a trial gets its own.
 - **The services:** a trial is a peer that serves its own home. `servesOwnHome()` in `boot-gates.ts` says which services
-  run there and not in another peer: the first sync, waiting messages, schedules, sign-in resume and the sweeps.
-  No Deacon, tracker, merge or update runs.
+  run there and not in another peer: the first sync, waiting messages, scheduled messages, sign-in resume and the
+  sweeps. No recurring schedule, Deacon, tracker, merge or update runs.
 - **Shared things of the computer:** `src/lib/trial/shared-things.ts` knows the sign-ins in the keyring and the refused
   commands, and `routes/trial-guard.ts` the refused routes. CLIProxy has a port of its own, sound and the key proxy do
   not start, and the cookies end in `_trial`, because cookies ignore the port.
@@ -639,8 +639,8 @@ everything a first start needs in one folder, `<OVERDECK_HOME>/trial/`:
 - **The routes:** `GET /api/trial` and `POST /api/trial/start|end|keep|delete` answer only the person on this computer.
   In the trial itself the answer is `inside`. The server writes `data-trial` on `<html>` when there is a trial to follow,
   so a page without one asks nothing.
-- **The pages:** `lib/trial.ts` has the entries and the state, `components/trial/TrialLine.tsx` the line in the trial, and
-  `TrialEndedDialog.tsx` the question after the end. The desktop app shows the trial in a window with a session in memory
+- **The pages:** `lib/trial.ts` has the entries and the state, `components/trial/TrialLine.tsx` the line in the trial
+  (`TrialWindow.tsx` puts it on a window without the frame of the dashboard), and `TrialEndedDialog.tsx` the question after the end. The desktop app shows the trial in a window with a session in memory
   and without a preload (`apps/desktop/src/trial-window.ts`), which closes when the trial leads back.
 - **Delete** takes only a real folder with the mark and without a process, renames it to `trial-deleting-<time>` and then
   removes it; the next start removes what is left of such a folder.

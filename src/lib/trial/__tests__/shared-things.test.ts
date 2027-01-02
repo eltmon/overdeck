@@ -16,6 +16,7 @@ import { checkAgySignIn } from '../../antigravity-auth.js';
 import { readClaudeStatus } from '../../claude-code/sign-in-status.js';
 import { loadConfigNoMigration } from '../../config-yaml.js';
 import { checkGhLogin, resetFirstRunCheckMemo } from '../../first-run-checks.js';
+import { ensureOpenKnowledge } from '../../installers/open-knowledge.js';
 import { ensureOpenAICompatibleProxyRunning } from '../../openai-compatible-proxy.js';
 import { mirrorProjectSkills } from '../../sync.js';
 import { readSyncInputStatus } from '../../sync-startup-gate.js';
@@ -117,6 +118,15 @@ describe('what answers on the ports of the person', () => {
     expect(get).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
   });
+});
+
+it('the knowledge viewer is not installed, because npm could write into the Node.js of the person', async () => {
+  const resolveSetupPlan = vi.fn(async () => ({ kind: 'ready', command: 'ok' }) as const);
+  const options = { autoInstall: true, shimPath: join(trial.root, 'no-ok'), runCommand: async () => { throw new Error('not there'); }, resolveSetupPlan };
+  await expect(ensureOpenKnowledge(options)).rejects.toThrow(TRIAL_CANNOT_SHOW);
+  expect(resolveSetupPlan).not.toHaveBeenCalled();
+  leaveTrial();
+  expect(await ensureOpenKnowledge(options)).toEqual({ status: 'already-installed', command: 'ok' });
 });
 
 it('a stop of the ChatGPT bridge ends the one of the trial, and the one on another port lives on', async () => {

@@ -1,6 +1,6 @@
 /** PAN-8467 WI-3: start, end, keep and delete a trial, with real child processes and a stand-in for its server. */
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -153,6 +153,14 @@ describe('a start that fails', () => {
     const trial = service('process.exit(1);');
     await expect(trial.start(PARENT)).rejects.toThrow(TRIAL_DID_NOT_START);
     expect((await trial.state()).kind).toBe('left');
+  }, 30_000);
+
+  it('goes on with a trial that a full disk left without its folders', async () => {
+    await makeTrialFolder(folder);
+    for (const name of ['home', 'cfg', 'tmp']) rmdirSync(join(folder, name));
+    const trial = service();
+    expect((await trial.start(PARENT)).kind).toBe('running');
+    await trial.end();
   }, 30_000);
 
   it('never takes the place of a folder that is not a trial', async () => {

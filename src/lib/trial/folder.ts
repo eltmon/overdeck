@@ -5,7 +5,7 @@
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import type { TrialMade } from '@overdeck/contracts';
+import { thingOf, type TrialMade } from '@overdeck/contracts';
 
 import { readConversationTitlesOf } from '../overdeck/conversation-titles.js';
 import { trialLayout } from './identity.js';
@@ -62,20 +62,46 @@ export async function makeTrialFolder(folder: string): Promise<TrialMark> {
   await mkdir(folder, { mode: 0o700 });
   const mark: TrialMark = { version: 1, madeAt: new Date().toISOString(), pid: null, port: null, endedAt: null };
   await writeTrialMark(folder, mark);
-  const { overdeckHome, home, configHome, tmp } = trialLayout(folder);
-  for (const path of [overdeckHome, home, configHome, tmp]) await mkdir(path, { mode: 0o700 });
+  await makeTrialSubfolders(folder);
   return mark;
+}
+
+/** Also for a kept trial: it has its mark first, so a full disk or a crash can leave it without some of them. */
+export async function makeTrialSubfolders(folder: string): Promise<void> {
+  const { overdeckHome, home, configHome, tmp } = trialLayout(folder);
+  for (const path of [overdeckHome, home, configHome, tmp]) await mkdir(path, { mode: 0o700, recursive: true });
 }
 
 function firstNames(names: string[]): { names: string[]; total: number } {
   return { names: names.slice(0, NAMES_SHOWN), total: names.length };
 }
 
+/** What a person would see in a folder, or null when it is none. */
+async function seenIn(folder: string): Promise<string[] | null> {
+  const names = await readdir(folder).catch(() => null);
+  return names && names.filter((name) => !name.startsWith('.')).sort();
+}
+
+/**
+ * The files of a trial as a person knows them. Each wish has a folder of its own (`Overdeck/<name>`, PAN-8318), which
+ * is there before anything is in it, so what such a folder holds is named and not the folder.
+ */
+async function filesMade(home: string): Promise<string[]> {
+  const files: string[] = [];
+  for (const top of await seenIn(home) ?? []) {
+    if (MADE_BY_THE_SYSTEM.has(top)) continue;
+    const holdsThings = thingOf({ cwd: join(home, top, 'thing') }) !== null;
+    const things = holdsThings ? await seenIn(join(home, top)) : null;
+    if (things === null) files.push(top);
+    else for (const thing of things) files.push(...await seenIn(join(home, top, thing)) ?? [thing]);
+  }
+  return files;
+}
+
 export async function whatWasMade(folder: string): Promise<TrialMade> {
-  const atTop = await readdir(trialLayout(folder).home).catch(() => []);
   return {
     conversations: firstNames(readConversationTitlesOf(trialLayout(folder).overdeckHome)),
-    files: firstNames(atTop.filter((name) => !name.startsWith('.') && !MADE_BY_THE_SYSTEM.has(name)).sort()),
+    files: firstNames(await filesMade(trialLayout(folder).home)),
   };
 }
 

@@ -66,6 +66,16 @@ describe('TrialEndedDialog', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
+  it('forgets "Delete the trial" when another page has deleted it, so the next kept trial is not asked about', async () => {
+    vi.useFakeTimers();
+    show({ kind: 'running', url: 'http://127.0.0.1:4000' });
+    useTrialView.setState({ follows: true, asksDelete: true });
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    state = { kind: 'left', made: NOTHING };
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_100); });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('names the one thing that was made', async () => {
     show({ kind: 'ended', made: { ...NOTHING, conversations: { names: ['A small game'], total: 1 } } });
     const question = await dialog('Your trial has ended');
