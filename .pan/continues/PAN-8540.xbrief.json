@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8540",
   "created": "2027-01-02T09:55:58.843Z",
-  "updated": "2027-01-02T09:57:48.891Z",
+  "updated": "2027-01-02T09:57:52.470Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "enter-time.ac3": {
       "status": "completed",
       "doneAt": "2027-01-02T09:57:48.890Z"
+    },
+    "outdated-activity": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8540",
+      "claimedAt": "2027-01-02T09:57:52.470Z"
     }
   }
 }
