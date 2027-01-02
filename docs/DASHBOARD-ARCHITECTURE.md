@@ -577,7 +577,16 @@ The server decides it for all pages (`src/lib/overdeck/home-view.ts`, `GET` and 
   (`App/useSimpleConversation.ts`). `useSimpleTranscript.ts` reads back to the first row right after the
   newest window, so no message is missing; until then the first turn there has no line that says it is ready. `conversationPhase.ts` derives the state from the row and the transcript: question,
   failed, working, ready, answered. Nothing of it is stored. A turn counts as ended only after two answers of that route,
-  2 s apart, said `ended: true`, because Codex writes whole messages in the middle of a turn. What Claude Code writes for
+  2 s apart, said `ended: true`, because Codex writes whole messages in the middle of a turn. The route says it
+  (`turnEnded`, `services/thing-turn.ts`) when the transcript shows a finished turn and, while the session lives,
+  `readConversationWork` says that nothing runs. For Claude Code that is the last activity event that arrived, and the
+  end of a turn was lost there in two ways (PAN-8540): the supervisor's `turn-started` arrived after the Stop of the
+  same turn, or the Stop hook got no answer in its 0.5 s and no later hook sent its event again. So
+  `readConversationWork` reads the end from the transcript too: when the last event says "working", is at least 5 s old
+  and is older than the second in which the last message got its final `stop_reason`, nothing runs. Hooks tell whole
+  seconds, so an event of that same second still counts. Only Claude Code's transcript proves an end this way
+  (`ConversationActivitySummary.turnEndedAtMs`). The conversation list and the settle pass ask the same function. What
+  Claude Code writes for
   a refused request carries `ChatMessage.apiError`, so it is never taken for an answer. The result is the `index.html`
   at the top of the folder (`src/lib/overdeck/thing-result.ts`), and its kind (game, page, unknown) comes from the words
   of the folder and the title. `POST …/result/tab` gives the tab of the viewer, which `BrowserStreamView` shows

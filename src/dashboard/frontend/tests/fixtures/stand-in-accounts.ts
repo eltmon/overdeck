@@ -16,7 +16,8 @@
  * The file manager is a stand-in too (PAN-8318): it writes down what it was asked to open and opens nothing.
  *
  * In the folder of a thing each of them makes what the message asks for (PAN-8319, `stand-in-things.ts`). Claude Code
- * also waits while the test holds it, asks a question when the message has the word "ask", and fails once on "fail".
+ * also waits while the test holds it, asks a question when the message has the word "ask", and fails once on "fail". The
+ * test can have it end its turns without the Stop hook, as when the dashboard does not hear that hook (PAN-8540).
  * After the answer it makes what that message asked for. With `--resume` it goes on in the same transcript (PAN-8320).
  */
 import { execFileSync } from 'node:child_process';
@@ -177,7 +178,7 @@ const inputLine = (send) => {
   setTimeout(() => process.exit(0), 10 * 60_000);
 };`;
 
-const claude = (home: string, hold: string): string => `
+const claude = (home: string, hold: string, unheard: string): string => `
 if (args[0] === '--version' || args[0] === '-v') { console.log('2.1.358 (Claude Code)'); process.exit(0); }
 if (args[0] === 'auth' && args[1] === 'login') { signIn(); return; }
 if (args[0] === 'auth') {
@@ -200,12 +201,13 @@ const PROMPT = '\\u276f';
 const say = (stop_reason, content, more) => write('assistant', { role: 'assistant', id: 'm' + count, model: 'claude-opus-5-6', stop_reason, content }, more);
 /** Like the real one, it tells Overdeck that a turn has ended. Nothing of the shell of the test run goes along. */
 const turnEnds = () => {
+  if (fs.existsSync(${JSON.stringify(unheard)})) return;
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CLAUDE|OVERDECK_(SESSION_TYPE|ISSUE_ID|AGENT_STARTED_BY)$)/.test(name)));
   require('node:child_process').spawn(process.execPath, [${JSON.stringify(HOOK)}, 'Stop'], { env, stdio: ['pipe', 'ignore', 'ignore'] })
     .stdin.end(JSON.stringify({ hook_event_name: 'Stop', session_id: id, transcript_path: file, cwd: process.cwd() }));
 };
-// No answer of a model comes sooner. Overdeck notes that a turn has begun once the message is confirmed, so a turn that
-// ends before that would count as one that still runs.
+// No answer of a model comes sooner. A hook tells whole seconds, so Overdeck takes an activity event for older than the
+// end of a turn only when that end is in a later second. With the Stop hook unheard, a shorter turn could count as running.
 const TURN_MS = 1500;
 let failed = false;
 let asked = '', question = '';
@@ -299,7 +301,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   say(answer ? { id, result: answer(params) } : { id, error: { code: -32601, message: 'Method not found' } });
 }).on('close', () => process.exit(0));`;
 
-const BODIES: Record<StandIn, (home: string, hold: string) => string> = { claude, codex, agy };
+const BODIES: Record<StandIn, (home: string, hold: string, unheard: string) => string> = { claude, codex, agy };
 
 export interface StandInAccounts {
   /** What a dashboard with these programs needs in its environment. */
@@ -321,6 +323,8 @@ export interface StandInAccounts {
   setOffline: (offline: boolean) => void;
   /** While it is held, Claude Code is in the middle of making something. */
   hold: (held: boolean) => void;
+  /** While it is on, Claude Code ends its turns without the Stop hook. */
+  endsUnheard: (on: boolean) => void;
   /** The page that the programs write from now on, in place of their own. */
   makes: (html: string) => void;
   /** The messages that reached a program, in order. */
@@ -357,6 +361,7 @@ export function makeStandInAccounts(root: string, leaveOut?: 'claude' | 'codex',
   const markerText = (program: StandIn) => ({ claude: CLAUDE_SIGN_IN, codex: codexSignIn(), agy: '' })[program];
 
   const hold = join(root, 'hold');
+  const unheard = join(root, 'unheard');
   const givenPage = join(root, 'given-page.html');
   const signInWord = (program: StandIn) => join(folder(program), 'word');
 
@@ -370,7 +375,7 @@ const log = (name, text) => fs.appendFileSync(path.join(${JSON.stringify(folder(
 ${signInSource(program, signInWord(program))}
 ${INPUT_LINE}
 ${makeThingSource(givenPage)}
-${BODIES[program](home, hold)}
+${BODIES[program](home, hold, unheard)}
 })();
 `;
   const lines = (program: StandIn, name: string): string[] => {
@@ -431,6 +436,7 @@ ${leaveOut ? `mv '${join(folder(leaveOut), leaveOut)}' '${join(bin, leaveOut)}'`
       .map((line) => line.trim().split(' ')[0]!),
     setOffline: (offline) => (offline ? writeFileSync(offlineFile, '') : rmSync(offlineFile, { force: true })),
     hold: (held) => (held ? writeFileSync(hold, '') : rmSync(hold, { force: true })),
+    endsUnheard: (on) => (on ? writeFileSync(unheard, '') : rmSync(unheard, { force: true })),
     makes: (html) => writeFileSync(givenPage, html),
     messages: (program) => lines(program, 'messages'),
     starts: (program) => lines(program, 'starts').length,
