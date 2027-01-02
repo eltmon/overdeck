@@ -50,13 +50,15 @@ Two browser tests run axe-core on the built page and compare what it finds with 
 
 They leave out the theme specimens in Settings, which show other themes on purpose.
 
-A third test has no list, because it allows nothing:
+Two more tests have no list, because they allow nothing:
 
 | Test | Pages | What it refuses |
 | --- | --- | --- |
 | `src/dashboard/frontend/tests/pan-8432-structure.spec.ts` | every desktop page: those of `fixtures/theme-pages.ts` and those of `fixtures/tab-pages.ts` | a page without exactly one main area and one visible level 1 heading, a skipped heading level, and a main area or a top bar inside another area |
 
-Its message names the page and the rule, for example `tab-health: heading-order`. A new path in `TAB_PATHS` is tested without a change here.
+| `src/dashboard/frontend/tests/pan-8430-contrast.spec.ts` | the same pages, in all eight themes, light and dark | a text or a hint in a field below 4.5 to 1, also under the pointer; a field whose edge has less than 3 to 1; anything that takes the focus and shows it with less than 3 to 1 |
+
+The first names the page and the rule, for example `tab-health: heading-order`. The second names the page, the look, the measured ratio and the element, for example `settings, kiln dark, under the pointer: 4.21: "Off" rgb(…) on rgb(…) <span class="…">`. A new path in `TAB_PATHS` is tested by both without a change here.
 
 What axe does not see: whether the keyboard gets everywhere, where the focus goes, whether a message is spoken, whether a name makes sense, and every page that is not in the table. The review in `docs/audits/` covers these.
 
@@ -83,7 +85,7 @@ PAN_A11Y_WRITE=1 npx playwright test tests/pan-7927-axe.spec.ts --workers=1
 PAN_A11Y_WRITE=1 npx playwright test tests/pan-7942-phone-themes.spec.ts -g PAN-7927 --workers=1
 ```
 
-A row is `<count> <page>|<rule>`, for contrast `<count> <page>|color-contrast@<theme>-<mode>`. A commit that raises a count must name an issue in its message, or `npm run lint:ratchet-audit` rejects it.
+A row is `<count> <page>|<rule>`, for contrast `<count> <page>|color-contrast@<theme>-<mode>`. No contrast row is left (PAN-8430), so every new contrast fault fails the test. A commit that raises a count must name an issue in its message, or `npm run lint:ratchet-audit` rejects it.
 
 ### What it costs
 
@@ -97,6 +99,18 @@ Measured in CI on 2027-01-01. The limits are 90 s for the first test and 20 s fo
 A job runs two tests at a time, so it gets longer by about half of the seconds. The other four jobs get nothing. When the tests are divided differently among the jobs, the same seconds move to another one.
 
 The first test opens four pages at a time. One after another they took 121 s, because a page needs up to 8 s until its connection sign stands still. If the test goes above 90 s again, leave out `conversations` first and then `issue-planned`: other pages show nearly the same.
+
+`pan-8430-contrast.spec.ts` takes about 80 s on a developer machine (2027-01-02), most of it in one pass over the pages that its first three tests share. It opens six pages at a time and changes the theme without loading again. Its CI time is not measured yet; the limit is 90 s. If it goes above that, measure the pages of `TABS` in Ledger and Broadsheet only.
+
+## Colors that can be read
+
+`src/__tests__/state-tokens-contrast.test.ts` measures the colors of every theme on every surface, and `pan-8430-contrast.spec.ts` measures the built pages. When you write a component:
+
+- **A signal color is a fill, and its `-foreground` is the text.** `--success` fills a button or draws a border; as text it has 2.1 to 4.4 to 1. In Tailwind, `text-success` and its like already draw the text color, while `bg-success` and `border-success` draw the fill. `text-primary` draws `--primary-ink`. In a CSS module or an inline style, write `var(--success-foreground)` or `var(--primary-ink)` yourself. Text on a solid fill has an `-ink`, such as `--success-ink`.
+- **Muted is the faintest text.** `--muted-foreground` is just strong enough, so do not put an opacity on it. `text-muted-foreground/70` draws nothing of its own at all, because Tailwind cannot fade a variable.
+- **The edge of a field is `--field-border`.** One rule in `index.css` gives it to every `input`, `select` and `textarea`: inside them `--border` and `--input` mean the strong color. Cards and buttons keep the faint one.
+- **The focus ring of a field comes from `index.css` too.** Do not write one. If the field has an icon or buttons beside it and the edge belongs to the box around them, give that box the class `field-frame` and a border in `var(--field-border)`. The box then shows the ring.
+- **Everything else that takes the focus** needs a ring in `--ring`. `outline-none` is for a heading or a panel with `tabIndex={-1}` that code focuses. Put the ring inside (`-outline-offset-2`) where a parent clips.
 
 ## Say something to a screen reader
 
