@@ -20,6 +20,7 @@ import { startDesktopApp, type DesktopApp } from "./fixtures/desktop-app";
 import { ownPrivateAddress, REQUEST_KINDS, startProbeSite, startWitness, type ProbeSite, type Witness } from "./fixtures/native-blocks-site";
 
 const ALL = [...REQUEST_KINDS].sort();
+const AGENT_ID = "agent-pan-1";
 const BEFORE_NAVIGATION = ALL.filter((kind) => kind !== "navigation");
 
 let app: DesktopApp;
@@ -32,7 +33,12 @@ beforeAll(async () => {
   const address = ownPrivateAddress();
   if (address === undefined) throw new Error("This computer has no private IPv4 address, so the private rule cannot be tested here.");
   [site, open, dashboardPort, privateAddress] = await Promise.all([startProbeSite(), startWitness("127.0.0.1"), startWitness("127.0.0.1"), startWitness(address)]);
-  app = await startDesktopApp({ files: { "config.toml": `[dashboard]\nport = ${dashboardPort.port}\n` } });
+  app = await startDesktopApp({
+    files: {
+      "config.toml": `[dashboard]\nport = ${dashboardPort.port}\n`,
+      [`agents/${AGENT_ID}/state.json`]: JSON.stringify({ id: AGENT_ID, issueId: "PAN-1", role: "work", model: "none", status: "running", workspace: "" }),
+    },
+  });
 }, 240_000);
 
 afterAll(async () => {
@@ -44,10 +50,10 @@ beforeEach(() => {
   for (const server of [open, dashboardPort, privateAddress]) server.reset();
 });
 
-/** Runs the probe page in a native tab of `profileId` until its navigation has ended; the tab is still native then. */
-async function probe(profileId: string, to: Witness): Promise<void> {
+/** Runs the probe page in a native tab of `profileId`, which `agentId` or the operator opens, until its navigation has ended; the tab is still native then. */
+async function probe(profileId: string, to: Witness, agentId?: string): Promise<void> {
   const page = site.probe(open, to);
-  const tabId = await app.openNative(page.url, { profileId });
+  const tabId = await app.openNative(page.url, agentId === undefined ? { profileId } : { agentId });
   await expect.poll(() => page.told(), { timeout: 60_000, interval: 250 }).toEqual(["/done", expect.stringMatching(/^\/(left|stayed)$/)]);
   expect((await app.call("GET", `/api/browser/tabs/${tabId}`)).body).toMatchObject({ render: "desktop", profileId });
   await app.call("DELETE", `/api/browser/tabs/${tabId}`);
@@ -65,6 +71,14 @@ describe("blocked addresses on a native tab in the real desktop app", () => {
     expect(open.kinds()).toEqual(BEFORE_NAVIGATION);
     expect(privateAddress.kinds()).toEqual([]);
   }, 130_000);
+
+  it("a tab that an agent opens renders natively, in the agents profile, and nothing reaches either address", async () => {
+    await probe("agents", dashboardPort, AGENT_ID);
+    await probe("agents", privateAddress, AGENT_ID);
+    expect(open.kinds()).toEqual(BEFORE_NAVIGATION);
+    expect(dashboardPort.kinds()).toEqual([]);
+    expect(privateAddress.kinds()).toEqual([]);
+  }, 260_000);
 
   it("the default profile reaches the private address in all eight ways, and not the dashboard's port", async () => {
     await probe("default", privateAddress);

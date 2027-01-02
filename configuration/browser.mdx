@@ -692,8 +692,8 @@ config, so you can change them from any browser, but they apply when you use the
 [desktop app](/features/desktop-app).
 
 - **Render tabs natively** (`browser.desktop.native_render`). On: the desktop app on this machine
-  shows new person-opened tabs in its own Chromium, and the server drives them. Off: every tab is
-  streamed. A tab still opens streamed when it is a local document, when the app does not answer
+  shows new tabs in its own Chromium, yours and the ones agents open, and the server drives them. The
+  addresses that agents may not open stay blocked there too. Off: every tab is streamed. A tab still opens streamed when it is a local document, when the app does not answer
   within 10 seconds, or when it was asked for with `render: "server"`.
 - **Preview tunnel** (`browser.desktop.preview_tunnel`). On: a desktop app connected to this machine
   in remote mode may open this machine's `localhost`, `127.0.0.1` and `::1` pages on its own

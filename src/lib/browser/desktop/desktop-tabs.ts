@@ -62,12 +62,12 @@ export const DESKTOP_REATTACH_GRACE_MS = 10_000;
 /** D-2: a restored tab waits this long for the host layer before it opens streamed. */
 export const DESKTOP_RESTORE_WAIT_MS = 10_000;
 /**
- * CP-14.6 (WI-28): whether agent-opened tabs may render natively. Today they render
- * streamed (D-2 condition 6), because nobody has checked yet that P6's address blocks hold without
- * the navigation-policy PAC (navigation, `<img>`, service-worker fetch). WI-28's real-Electron run
- * could not check it, because it had no agent credential.
+ * CP-14.6 (D-2 condition 6): whether agent-opened tabs may render natively. They may since PAN-8474,
+ * because the desktop app blocks the navigation policy's addresses on the tab's partition.
+ * `apps/desktop/tests/native-blocks.slow.test.ts` proves it on the built app, and `desktop-build.yml`
+ * runs that test on Linux, macOS and Windows. If it can't be green on one of them, set this to false.
  */
-export const AGENT_TABS_RENDER_NATIVELY = false;
+export const AGENT_TABS_RENDER_NATIVELY = true;
 
 /** Who asked for a tab: agents fall under CP-14.6 and the linked `agents` policy class. */
 export type DesktopTabOpener = 'agent' | 'person';

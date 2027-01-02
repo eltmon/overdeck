@@ -1,5 +1,5 @@
 /**
- * PAN-6050 WI-28 (checkpoints CP-14.3, CP-14.5, CP-14.6): the built desktop app, run for real,
+ * PAN-6050 WI-28 (checkpoints CP-14.3, CP-14.5): the built desktop app, run for real,
  * renders a tab natively and the server's features still work on it.
  *
  * `fixtures/desktop-app.ts` starts the app with an isolated home. Calls use its internal token, so
@@ -14,8 +14,7 @@
  * - CP-14.3 DevTools over the relay: passed (a `/ws/browser-devtools` session evaluates).
  * - CP-14.5 PDF over the relay: failed (`Page.printToPDF` is not found on a guest); fallback
  *   `browser_native_unsupported`.
- * - CP-14.6 agent address blocks: not shown (no agent credential here); fallback: agent-opened
- *   tabs render streamed (`AGENT_TABS_RENDER_NATIVELY = false`), covered by the server tests.
+ * - CP-14.6 agent address blocks: see `native-blocks.slow.test.ts` (PAN-8474).
  * - Prompts: HTTP auth goes through P2's host path. Electron cancels JS dialogs in the guest at
  *   once (`confirm` returns false, `alert` returns, `prompt` throws), for people and agents
  *   alike, so the host holds none (a known regression, not native UI). Select menus and file

@@ -25,8 +25,11 @@ export interface DesktopApp {
   readonly token: string;
   readonly window: Page;
   readonly call: (method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<{ status: number; body: any }>;
-  /** Opens a tab and waits until the desktop's host layer is ready, so it renders natively. */
-  readonly openNative: (url: string, options?: { readonly profileId?: string }) => Promise<string>;
+  /**
+   * Opens a tab and waits until the desktop's host layer is ready, so it renders natively. With `agentId`
+   * that agent opens it (its state file is in the isolated home), else the operator.
+   */
+  readonly openNative: (url: string, options?: { readonly profileId?: string; readonly agentId?: string }) => Promise<string>;
   readonly close: () => Promise<void>;
 }
 
@@ -98,10 +101,13 @@ export async function startDesktopApp(options: { readonly files?: Readonly<Recor
         return { status: response.status, body: text };
       }
     };
-    const openNative: DesktopApp["openNative"] = async (url, { profileId } = {}) => {
+    const openNative: DesktopApp["openNative"] = async (url, { profileId, agentId } = {}) => {
       let last: unknown;
       for (let attempt = 0; attempt < 60; attempt++) {
-        const opened = await call("POST", "/api/browser/tabs", { owner: { kind: "floating" }, url, ...(profileId === undefined ? {} : { profileId }) });
+        let opened = agentId === undefined
+          ? await call("POST", "/api/browser/tabs", { owner: { kind: "floating" }, url, ...(profileId === undefined ? {} : { profileId }) })
+          : await call("POST", "/api/browser/agent/open", { url, reuse: false }, { "x-overdeck-browser-agent": agentId });
+        if (agentId !== undefined && opened.status === 201) opened = await call("GET", `/api/browser/tabs/${opened.body.tabId}`);
         if (opened.body?.render === "desktop") {
           await sleep(1_000);
           return opened.body.tabId as string;
