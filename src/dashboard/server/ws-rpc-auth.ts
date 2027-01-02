@@ -33,9 +33,10 @@ import { mayOpenManagedBotSessions } from './managed-bot-chat-fence.js';
 import { closeChannelsForPeer } from './channel-listener.js';
 import { closeDeviceConnections, registerDeviceConnection, revocableCredentialId } from './device-connections.js';
 import { jsonResponse } from './http-helpers.js';
-import { allowedRpcTags, WS_RPC_UPGRADE_SCOPES } from './route-scopes.js';
+import { allowedRpcTags, RPC_METHOD_SCOPES, WS_RPC_UPGRADE_SCOPES } from './route-scopes.js';
 import { credentialScopes, type DashboardCredential } from './routes/dashboard-auth.js';
 import type { HeaderMap } from './routes/origin-validation.js';
+import { foreignPeerOf } from './services/peer-owners.js';
 import { authorizeDashboardUpgrade, channelOfRequest, type UpgradeAuthResult } from './ws-auth.js';
 
 /** The `/ws/rpc` upgrade gate: origin, credential (channel-aware), then one of the upgrade scopes. */
@@ -75,12 +76,16 @@ const ISOLATED_OMIT_RPC_TAGS: readonly string[] = [
   WS_METHODS.subscribePageStatus,
 ];
 
-/** The tags of `PanRpcGroup` a credential may NOT call: empty for admin. */
+/** The tags of `PanRpcGroup` a credential may NOT call: empty for admin, except for a machine or app of somebody else (PAN-7886). */
 export function omittedRpcTags(
   credential: DashboardCredential,
   isolatedDeps?: Parameters<typeof isolatedCallerOf>[1],
 ): string[] {
   const scopes = credentialScopes(credential);
+  if (foreignPeerOf(credential) !== null) {
+    const readable = new Set(allowedRpcTags(scopes).filter((tag) => RPC_METHOD_SCOPES[tag]?.startsWith('read:')));
+    return [...PanRpcGroup.requests.keys()].filter((tag) => !readable.has(tag)).sort();
+  }
   if (scopeSatisfies(scopes, 'admin')) return [];
   const allowed = new Set(allowedRpcTags(scopes));
   // PAN-6231: an isolated agent also loses the conversation-content and read-model methods.
