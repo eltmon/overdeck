@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8472",
   "created": "2027-01-02T07:33:07.976Z",
-  "updated": "2027-01-02T07:41:52.655Z",
+  "updated": "2027-01-02T07:41:56.967Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "feedback-waits.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T07:41:52.655Z"
+    },
+    "merge-conflict-resume": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8472",
+      "claimedAt": "2027-01-02T07:41:56.967Z"
     }
   }
 }
