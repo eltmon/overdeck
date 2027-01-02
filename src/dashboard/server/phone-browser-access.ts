@@ -1,5 +1,6 @@
 /**
- * PAN-6051 D-1: a paired phone may use the browser viewer.
+ * PAN-6051 D-1: a paired phone may use the browser viewer. PAN-8567 D-1: it may
+ * also read the model lists and hand a conversation off ({@link PHONE_MODEL_ROUTES}).
  *
  * Every browser route keeps `scope: 'admin'` in `ROUTE_SCOPES`, and phone tokens
  * never carry `admin` (PAN-4823 NFR-4). This module adds one named exception,
@@ -18,7 +19,7 @@
  * `routes/dashboard-auth.ts`, which imports it (no import cycle).
  */
 import { scopeSatisfies, type AccessTokenScope } from '../../lib/access-tokens.js';
-import { isPhoneBrowserRoute } from './route-scopes.js';
+import { isPhoneBrowserRoute, pathMatches } from './route-scopes.js';
 
 /** The part of a `DashboardCredential` these checks read. */
 export interface BrowserViewerCredentialLike {
@@ -30,9 +31,27 @@ function isPhoneWithOperate(credential: BrowserViewerCredentialLike): boolean {
   return credential.kind === 'phone' && scopeSatisfies(credential.scopes ?? [], 'operate');
 }
 
-/** True when a phone credential with `operate` asks for a `PHONE_BROWSER_ROUTES` row (D-1). */
+/**
+ * PAN-8567 D-1: what the phone app needs to show the models and to continue a
+ * conversation with another one. `ROUTE_SCOPES` keeps all four at `admin`: a row
+ * with `operate` there would also open the hand-off to connectors and isolated agents.
+ */
+export const PHONE_MODEL_ROUTES: ReadonlyArray<{ readonly method: string; readonly path: string }> = [
+  { method: 'GET', path: '/api/settings/available-models' },
+  { method: 'GET', path: '/api/settings/harness-policy' },
+  { method: 'GET', path: '/api/settings/openrouter/models' },
+  { method: 'POST', path: '/api/conversations/:name/summary-fork' },
+];
+
+/** True when `METHOD pathname` is a {@link PHONE_MODEL_ROUTES} row on this machine; `@<machine>` paths belong to a linked one. */
+function isPhoneModelRoute(method: string, pathname: string): boolean {
+  return !pathname.startsWith('/api/conversations/@')
+    && PHONE_MODEL_ROUTES.some((row) => row.method === method && pathMatches(row.path, pathname));
+}
+
+/** True when a phone credential with `operate` asks for a `PHONE_BROWSER_ROUTES` or {@link PHONE_MODEL_ROUTES} row. */
 export function phoneMayUseBrowserRoute(credential: BrowserViewerCredentialLike, method: string, pathname: string): boolean {
-  return isPhoneWithOperate(credential) && isPhoneBrowserRoute(method, pathname);
+  return isPhoneWithOperate(credential) && (isPhoneBrowserRoute(method, pathname) || isPhoneModelRoute(method, pathname));
 }
 
 /** Admin credentials and phones with `operate` may view tabs (D-1). */
