@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8473",
+  "created": "2027-01-02T04:16:29.847Z",
+  "updated": "2027-01-02T04:16:29.847Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "handoff-authors": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8473",
+      "claimedAt": "2027-01-02T04:16:29.847Z"
+    }
+  }
+}
