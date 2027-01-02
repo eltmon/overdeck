@@ -229,6 +229,7 @@ describe('the routes of "To approve"', () => {
         ...await calls(counting, headers()), ...await calls(idle, headers()),
         await send('POST', '/api/to-approve/people', headers(), { paused: true }),
         await send('POST', '/api/to-approve/people', headers(), { id: before.people![0]!.id, remove: true }),
+        await send('POST', '/api/to-approve/people', headers(), { asker: 'tie-1|U-kept', mayStartWork: true }),
         await send('GET', '/api/to-approve', headers()),
       ];
       expect(answers.map((one) => one.status)).toEqual(answers.map(() => status));
@@ -299,6 +300,28 @@ describe('the routes of "To approve"', () => {
         vi.useRealTimers();
       }
     });
+  });
+
+  it('who may ask for work is changed through people, by a person only (PAN-8477)', async () => {
+    const ask = (headers: Record<string, string>, body: unknown) => send('POST', '/api/to-approve/people', headers, body);
+    const tie = { id: 'tie-1', provider: 'google-chat', installationId: '42', place: 'C1', placeLabel: 'Team', conversation: 'badger', introduced: true, createdAt: 1 } as const;
+    gate.readTiedPlaces({ all: async () => [tie], messages: async () => [] });
+    try {
+      await waiting([], { door: 'google-chat', writer: 'U-asks', target: { issueId: null, conversation: 'badger', projectKey: null, projects: [] } });
+      const askers = async () => ((await send('GET', '/api/to-approve', device)).json as unknown as ToApproveFeed).askers;
+      const off = [{ key: 'tie-1|U-asks', service: 'google-chat', personId: 'U-asks', personName: 'Mia', placeLabel: 'Team', since: null }];
+      expect(await askers()).toEqual(off);
+      for (const headers of [agent, internal]) expect((await ask(headers, { asker: 'tie-1|U-asks', mayStartWork: true })).status).toBe(403);
+      for (const kind of ['machine', 'connector', 'member']) expect(await gate.changePeople({ kind } as never, { asker: 'tie-1|U-asks', mayStartWork: true })).toMatchObject({ status: 403 });
+      expect(await askers()).toEqual(off);
+      expect(await ask(device, { asker: 'tie-1|U-nobody', mayStartWork: true })).toMatchObject({ status: 404, json: { code: 'unknown-asker' } });
+      const on = [{ ...off[0], since: expect.any(String) as string }];
+      expect(await ask(device, { asker: 'tie-1|U-asks', mayStartWork: true })).toMatchObject({ status: 200, json: { askers: on }, cache: 'no-store' });
+      expect(await askers()).toEqual(on);
+      expect(await ask(device, { asker: 'tie-1|U-asks', mayStartWork: false })).toMatchObject({ status: 200, json: { askers: off } });
+    } finally {
+      gate.readTiedPlaces({ all: async () => [], messages: async () => [] });
+    }
   });
 
   it('the feed has no path and no member id (PAN-8410)', async () => {

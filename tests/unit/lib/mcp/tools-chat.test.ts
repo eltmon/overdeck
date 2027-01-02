@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ChatName } from '../../../../src/dashboard/server/services/chat-request.js';
-import { tiedMessage } from '../../../../src/dashboard/server/services/chat-tie-text.js';
+import { tiedMessage, workOffer } from '../../../../src/dashboard/server/services/chat-tie-text.js';
 import { CHAT_TOOLS } from '../../../../src/lib/mcp/tools-chat.js';
 import { callTool, connectClient, fakeApi, resultJson, resultText } from './harness.js';
 
@@ -67,8 +67,8 @@ describe('MCP tool: prepare_chat_message (PAN-8348)', () => {
 
 describe('what a conversation reads about sending (PAN-8410)', () => {
   const chat = { source: 'slack', label: 'Slack', place: 'channel' } as ChatName;
-  const message = (looked: boolean): string => tiedMessage(chat, { placeLabel: '#web' }, {
-    id: 'id-1', writer: { id: 'U2', name: 'Mia', owner: false }, text: 'the patch, please', files: [], noFiles: null, canPrepare: true, looked: { answer: looked, later: looked },
+  const message = (looked: boolean, mayStartWork = false): string => tiedMessage(chat, { placeLabel: '#web' }, {
+    id: 'id-1', writer: { id: 'U2', name: 'Mia', owner: false }, text: 'the patch, please', files: [], noFiles: null, canPrepare: true, looked: { answer: looked, later: looked }, mayStartWork,
   });
 
   it('no text promises a look', () => {
@@ -86,6 +86,12 @@ describe('what a conversation reads about sending (PAN-8410)', () => {
   });
 
   it('no text shows that there can be a rule', () => {
-    for (const text of [...CHAT_TOOLS.map(({ description }) => description), message(true), message(false)]) expect(text).not.toMatch(/countdown|automatic|by itself|\brule\b/i);
+    // The offer of another switch names its place in Settings, which has the word (PAN-8477). Only that paragraph is left out.
+    const offer = workOffer(chat, '#web', { id: 'U2', name: 'Mia' });
+    const withoutOffer = [message(true), message(false)].map((text) => {
+      expect(text.split(offer)).toHaveLength(2);
+      return text.replace(offer, '');
+    });
+    for (const text of [...CHAT_TOOLS.map(({ description }) => description), ...withoutOffer, message(true, true)]) expect(text).not.toMatch(/countdown|automatic|by itself|\brule\b/i);
   });
 });

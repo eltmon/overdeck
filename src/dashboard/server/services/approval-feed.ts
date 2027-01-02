@@ -17,6 +17,7 @@ import {
 } from '../../../lib/overdeck/foreign-message-records.js';
 import { isAutomaticPaused, type makeApprovalCountdown } from './approval-countdown.js';
 import { automaticOf, type makeOutgoing, recipientsNow } from './approval-outgoing.js';
+import type { makeWorkGrants, TiedPlaces } from './approval-work.js';
 import type { ChatFiles } from './chat-files.js';
 
 export const DECIDED_SHOWN = 20;
@@ -32,6 +33,7 @@ export interface ApprovalFeedPort {
   othersCanWrite(): Promise<boolean>;
   readonly ruleOf: ReturnType<typeof makeApprovalCountdown>['ruleOf'];
   readonly partOf: ReturnType<typeof makeOutgoing>['partOf'];
+  readonly work: Pick<ReturnType<typeof makeWorkGrants>, 'places' | 'askers' | 'workOf'>;
   /** Opens again what a stopped dashboard left in the delivery. */
   reopenCutOff(): void;
 }
@@ -58,7 +60,7 @@ export function makeApprovalFeed(port: ApprovalFeedPort) {
   const waitsFromBefore = ({ kind, parentId, context }: ForeignMessageRecord): boolean =>
     kind === 'answer' && (context.prepared !== undefined || context.answerFiles !== undefined || context.mixed === true) && !looksFirst(parentId);
 
-  function entryOf(record: ForeignMessageRecord, people: readonly ForeignMessagePerson[], recipients: readonly ForeignMessageRecipient[]): ToApproveEntry {
+  function entryOf(record: ForeignMessageRecord, people: readonly ForeignMessagePerson[], recipients: readonly ForeignMessageRecipient[], places: TiedPlaces): ToApproveEntry {
     const { context } = record;
     const { prepared } = context;
     const attachments = attachmentsOf(record);
@@ -88,6 +90,7 @@ export function makeApprovalFeed(port: ApprovalFeedPort) {
       lastError: record.lastError,
       ...(record.kind === 'message' ? { automatic: automaticOf(record, port.ruleOf(record, people)) } : port.partOf(record, recipients)),
       ...(waitsFromBefore(record) ? { newOnesGoOut: true as const } : {}),
+      ...port.work.workOf(record, places),
     };
   }
 
@@ -128,12 +131,14 @@ export function makeApprovalFeed(port: ApprovalFeedPort) {
     port.reopenCutOff();
     const people = listForeignMessagePeople();
     const recipients = listForeignMessageRecipients();
+    const places = await port.work.places();
     return {
-      entries: listLiveForeignMessages().filter(({ context }) => context.atOnce === undefined).map((record) => entryOf(record, people, recipients)),
+      entries: listLiveForeignMessages().filter(({ context }) => context.atOnce === undefined).map((record) => entryOf(record, people, recipients, places)),
       decided: listEndedForeignMessages(DECIDED_SHOWN).map(decidedOf),
       othersCanWrite: await port.othersCanWrite(),
       noticeSeen: getForeignMessageSetting(NOTICE_SEEN) !== null,
       ...peopleNow(people),
+      askers: port.work.askers(places),
     };
   }
 

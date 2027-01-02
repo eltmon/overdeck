@@ -898,6 +898,8 @@ describe('DELETE /api/anywhere/integrations/:provider/:workspaceId (PAN-6528 WI-
 
   it('sends integration-uninstall and answers the installs without the removed one', async () => {
     fillCache([view('ws-1', THIS_ENV), view('ws-2', OTHER_ENV)]);
+    const { approvalGate } = await import('../../services/approval-gate.js');
+    const forgetWork = vi.spyOn(approvalGate, 'forgetWork').mockImplementation(() => undefined);
 
     const pending = call('DELETE', '/api/anywhere/integrations/linear/ws-1');
     await until(() => uninstallFrames().length === 1);
@@ -909,6 +911,9 @@ describe('DELETE /api/anywhere/integrations/:provider/:workspaceId (PAN-6528 WI-
     expect(response.status).toBe(200);
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.json.installs.map((row: { workspaceId: string }) => row.workspaceId)).toEqual(['ws-2']);
+    // Nobody of this account may ask for work any more (PAN-8477).
+    expect(forgetWork.mock.calls).toEqual([['linear', 'ws-1']]);
+    forgetWork.mockRestore();
   });
 
   it('answers 404 with the Worker message for unknown_install', async () => {

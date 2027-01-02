@@ -66,6 +66,7 @@ import { type JiraOAuthError, type JiraOAuthErrorCode, type JiraOAuthRequest, pa
 import { channelOfRequest } from '../channel-peer.js';
 import { peerWords } from '../../../lib/trial/shared-things.js';
 import { jsonResponse } from '../http-helpers.js';
+import { approvalGate } from '../services/approval-gate.js';
 import { currentDirectoryClient } from '../services/directory-client.js';
 import { googleChatOffered } from '../services/directory-health.js';
 import { GoogleChatListError, GoogleChatPlaceError, listGoogleChatMembers, listGoogleChatSpaces, type GoogleChatSpaceRow } from '../services/google-chat-lists.js';
@@ -870,6 +871,12 @@ const jiraRequestRoute = HttpRouter.add(
 async function uninstallAnswer(provider: IntegrationProvider, workspaceId: string): Promise<HttpServerResponse.HttpServerResponse> {
   if (provider === 'jira') return removeJira(workspaceId);
   const answer = await requestIntegration(currentDirectoryClient(), { type: 'integration-uninstall', provider, workspaceId });
+  try {
+    // A chat place stays tied, and would bring the yes back when the same account is connected again (PAN-8477).
+    approvalGate.forgetWork(provider, workspaceId);
+  } catch {
+    console.warn(`[integrations] who may ask for work in ${provider} could not be deleted`);
+  }
   return json(await installRows(answer.installs));
 }
 

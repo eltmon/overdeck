@@ -38,6 +38,9 @@
  * before the claim refused it, so that nothing was sent. `auto_told` of an answer is 1 while its thread has not heard
  * yet that it waits.
  *
+ * `foreign_message_askers` (PAN-8477) holds the people who may ask for work: one person in one tie of a chat place and a
+ * conversation (`chat-ties.ts`). A new tie of the same place has a new id, so the yes never goes over to it.
+ *
  * The tables are created here, idempotently, the first time each database handle
  * is used (the `agent-question-records.ts` pattern).
  */
@@ -159,6 +162,19 @@ export interface ForeignMessageRecipient {
   readonly members: readonly string[] | null;
 }
 
+/** One person who may ask for work in the chat place of one tie (PAN-8477). */
+export interface ForeignMessageAsker {
+  readonly id: string;
+  readonly tieId: string;
+  readonly door: string;
+  readonly account: string;
+  readonly placeKey: string;
+  readonly placeLabel: string;
+  readonly personId: string;
+  readonly personName: string | null;
+  readonly sinceMs: number;
+}
+
 /** A comment in a tracker. `trackerCommentRef` makes it, so both sides of the table use one key. */
 export interface ForeignCommentRef {
   readonly key: string;
@@ -230,6 +246,18 @@ interface RecipientRow {
   members: string | null;
 }
 
+interface AskerRow {
+  id: string;
+  tie_id: string;
+  door: string;
+  account: string;
+  place_key: string;
+  place_label: string;
+  person_id: string;
+  person_name: string | null;
+  since: number;
+}
+
 const CREATE_TABLES = [
   'CREATE TABLE IF NOT EXISTS `foreign_messages` (`id` text PRIMARY KEY NOT NULL, `event_key` text NOT NULL UNIQUE, `kind` text NOT NULL, `parent_id` text, `door` text NOT NULL, `payload` text NOT NULL, `writer_id` text NOT NULL, `writer_name` text, `place_key` text NOT NULL, `place_label` text NOT NULL, `thread_key` text NOT NULL, `target` text NOT NULL, `text` text NOT NULL, `context` text, `edited_text` text, `reason` text, `answer_first` integer NOT NULL, `status` text NOT NULL, `revision` integer NOT NULL, `repeats` integer NOT NULL, `arrived_at` integer NOT NULL, `claimed_at` integer, `ended_at` integer, `last_error` text, `passed_on` text, `auto_at` integer, `auto_seconds` integer, `auto_off` text, `auto_told` integer NOT NULL DEFAULT 0, `auto_person` text)',
   'CREATE INDEX IF NOT EXISTS `foreign_messages_status` ON `foreign_messages` (`status`, `arrived_at`)',
@@ -238,6 +266,7 @@ const CREATE_TABLES = [
   'CREATE INDEX IF NOT EXISTS `foreign_message_comments_issue` ON `foreign_message_comments` (`issue_id`)',
   'CREATE TABLE IF NOT EXISTS `foreign_message_people` (`id` text PRIMARY KEY NOT NULL, `door` text NOT NULL, `account` text NOT NULL, `writer_id` text NOT NULL, `writer_name` text, `seconds` integer NOT NULL, `since` integer NOT NULL, UNIQUE (`door`, `account`, `writer_id`))',
   'CREATE TABLE IF NOT EXISTS `foreign_message_recipients` (`id` text PRIMARY KEY NOT NULL, `door` text NOT NULL, `account` text NOT NULL, `place_key` text NOT NULL, `place_label` text NOT NULL, `person_id` text NOT NULL, `person_name` text, `seconds` integer NOT NULL, `since` integer NOT NULL, `members` text, UNIQUE (`door`, `account`, `place_key`, `person_id`))',
+  'CREATE TABLE IF NOT EXISTS `foreign_message_askers` (`id` text PRIMARY KEY NOT NULL, `tie_id` text NOT NULL, `door` text NOT NULL, `account` text NOT NULL, `place_key` text NOT NULL, `place_label` text NOT NULL, `person_id` text NOT NULL, `person_name` text, `since` integer NOT NULL, UNIQUE (`tie_id`, `person_id`))',
 ].join(';\n');
 
 /** The columns that came after PAN-7881, for a table from before them. */
@@ -633,6 +662,27 @@ export function setForeignMessageRecipientSeconds(id: string, seconds: number): 
 /** False when there is no such rule. */
 export function deleteForeignMessageRecipient(id: string): boolean {
   return database().prepare('DELETE FROM foreign_message_recipients WHERE id = ?').run(id).changes === 1;
+}
+
+/** The people who may ask for work, the first one switched on first. */
+export function listForeignMessageAskers(): ForeignMessageAsker[] {
+  return database().prepare('SELECT * FROM foreign_message_askers ORDER BY since, id').all<AskerRow>().map((row) => ({
+    id: row.id, tieId: row.tie_id, door: row.door, account: row.account, placeKey: row.place_key, placeLabel: row.place_label,
+    personId: row.person_id, personName: row.person_name, sinceMs: row.since,
+  }));
+}
+
+/** Gives the id of the row. For a person who may already ask in this tie only the names change. */
+export function putForeignMessageAsker({ id, tieId, door, account, placeKey, placeLabel, personId, personName, sinceMs }: ForeignMessageAsker): string {
+  return database().prepare(`
+    INSERT INTO foreign_message_askers (id, tie_id, door, account, place_key, place_label, person_id, person_name, since) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(tie_id, person_id) DO UPDATE SET place_label = excluded.place_label, person_name = excluded.person_name RETURNING id
+  `).get<{ id: string }>(id, tieId, door, account, placeKey, placeLabel, personId, personName, sinceMs)!.id;
+}
+
+/** False when there is no such row. */
+export function deleteForeignMessageAsker(id: string): boolean {
+  return database().prepare('DELETE FROM foreign_message_askers WHERE id = ?').run(id).changes === 1;
 }
 
 /** How many messages for this person went out by themselves since then, or count or are being sent now. A press clears `auto_seconds`, so what the owner sends does not count. */
