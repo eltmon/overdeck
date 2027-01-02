@@ -426,7 +426,7 @@ export function startGoogleChatDelegation({ directory, handlers, installs, chatT
 }): () => void {
   const store = new GoogleChatThreadStore();
   const api = createGoogleChatApi({ directory });
-  const { asks, watch } = createGoogleChatAsks({ api, installs });
+  const { asks, watch } = createGoogleChatAsks({ api, installs, tied: async () => (await chatTies?.ties.tiedWork('google-chat')) ?? [] });
   const handler = createGoogleChatHandler({ store, api, asks, ties: chatTies?.ties, places: { offer: offerPlace, everybodyAllowed } });
   const unregister = handlers.register(handler);
   const relay = startGoogleChatRelay({ store, api, isStarting: handler.isStarting, asks: watch });

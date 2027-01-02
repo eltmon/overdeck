@@ -101,7 +101,9 @@ export async function createFleetConversation(payload: Record<string, unknown>, 
     headers: await dashboardMutationJsonHeaders(),
     body: JSON.stringify(body),
   });
-  const answer = await res.json().catch(() => ({})) as Partial<FleetConversationResult> & { error?: string };
+  const answer = await res.json().catch(() => ({})) as Partial<FleetConversationResult> & { error?: string; message?: string };
   if (!res.ok) throw new Error(answer.error || `HTTP ${res.status}`);
+  // PAN-7886: the machine belongs to somebody else, who reads the request first. There is no conversation yet.
+  if (!answer.conversation) throw new Error(answer.message || 'The machine did not say which conversation it started.');
   return answer as FleetConversationResult;
 }

@@ -719,6 +719,8 @@ describe('delegated GitHub issue', () => {
   let mirror: GitHubMirror;
   let state: DerivedIssueState['state'];
   let failAfterCreate: boolean;
+  /** The setting of PAN-8481. */
+  let showsQuestions: boolean;
   const comments = new Map<number, string>();
   const pr = { url: 'https://github.com/acme/web/pull/57', number: 57, reviewState: 'approved', checks: 'green', mergeable: true } as const;
 
@@ -727,6 +729,7 @@ describe('delegated GitHub issue', () => {
       store: world.store, now: () => NOW, repositories: async () => world.repositories,
       botLogin: world.deps().botLogin, dashboardUrl: 'https://overdeck.localhost',
       runningAgent: world.deps().runningAgent, pendingQuestions: world.deps().pendingQuestions,
+      showsQuestions: () => showsQuestions,
       startInFlight: (issueId) => githubStartInFlight(issueId, world.runtime), workStartNotice: () => null,
       derivedState: (issueId) => ({ issueId, state, ...(state === 'working' ? {} : { pr }) }),
       find: async (_owner, _repo, _number, marker) => {
@@ -754,6 +757,7 @@ describe('delegated GitHub issue', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
     state = 'working';
     failAfterCreate = false;
+    showsQuestions = true;
     comments.clear();
     connect();
   });
@@ -811,6 +815,8 @@ describe('delegated GitHub issue', () => {
     await send(assignment());
     expect(comments.get(1)).toContain('> Which database should the store use?\n\n1. Postgres\n2. SQLite');
     expect(comments.get(2)).toContain('Waiting for an answer');
+    // PAN-8481: off is the default since then, and the question still stands there.
+    showsQuestions = false;
     await send(mention('@overdeck-agent 2'));
     expect(world.answer).toHaveBeenCalledExactlyOnceWith('agent-web-42', { answers: ['SQLite'], toolUseId: 'q1' });
     expect(comments.size).toBe(2);

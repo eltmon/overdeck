@@ -382,6 +382,29 @@ How it works, and what was checked on a live Sprite: [Fly Sprites provider](http
 Neither level can pair devices, mint tokens or change the other machine's settings. The
 other machine refuses those routes to any linked machine.
 
+## A machine of somebody else
+
+Each row under **Settings → Anywhere → Machines** has the choice **Belongs to**:
+
+| Choice | What it means |
+| --- | --- |
+| **Me** | The machine is yours. Overdeck sets this by itself when the machine is signed in to your overdeck.ai account with the key that the link knows, also for a machine that you linked before. |
+| **Somebody else** | Another person uses the machine. Only you can set this, and no sign-in changes it back. |
+| **Not set** | Overdeck does not know. The machine works as yours until you say that it belongs to somebody else. |
+
+The same choice stands on connected bots, on MCP sign-ins and on your own access tokens.
+Overdeck keeps it when you unlink a machine and link it again.
+
+When you choose **Somebody else**, the open connections of that machine close. From then on:
+
+- **It can read** what its access level allows.
+- **These wait for you in To approve:** its messages, its answers to agents' questions, and
+  each conversation, worker, issue or lane that it wants to start.
+- **These end:** it cannot open a terminal, stop work, plan a message, answer a permission
+  prompt or take over a conversation with [Pull here](#pull-here).
+- **This goes on:** bots that you shared with it work in their
+  [rooms](#rooms-across-machines) as before.
+
 ## What is encrypted
 
 Everything, on every route. The channel is a Noise protocol session (X25519,
@@ -649,7 +672,8 @@ archived (its transcript is kept). If the machine you released to never ran the
 conversation, take it back with `pan conv reclaim <conv>`: it refuses while that machine
 still runs it, and when that machine cannot be asked unless you pass `--force`.
 
-Pull here works for Claude Code and Codex conversations.
+Pull here works for Claude Code and Codex conversations. A machine that
+[belongs to somebody else](#a-machine-of-somebody-else) cannot pull a conversation from this one.
 
 ## Open preview
 

@@ -20,11 +20,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { NO_LOSS_MATRIX } from '../../../../tests/unit/lib/overdeck/no-loss-matrix.js';
 import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken, MACHINE_TOKEN_SCOPES } from '../../../lib/access-tokens.js';
+import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../lib/overdeck/infra.js';
+import { forgetPeerOwner, sayPeerOwner } from '../../../lib/overdeck/peer-owner-records.js';
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
 import { invalidateRemoteAccessConfig } from '../../../lib/remote-access/config.js';
 import type { ChannelMarker } from '../channel-peer.js';
 import { _resetTeamAuditForTests, readTeamAudit } from '../../../lib/teams/team-audit.js';
 import { _resetDashboardSessionTokenForTests, dashboardSessionCookieHeader, rejectUnauthorizedDashboardSessionMintRequest } from '../routes/dashboard-auth.js';
+import { setHeldRequestHandler, type HeldRequestHandler } from '../foreign-peer-fence.js';
 import { publicLinkOnly, REMOTE_GATE_ALLOWLIST, remoteGateRejection, remoteRequestGateLayer } from '../remote-request-gate.js';
 
 const LAN_PEER = '192.0.2.44';
@@ -318,6 +321,76 @@ describe('remote request gate scopes (PAN-2351)', () => {
     const { token } = await createAccessToken({ name: 'phone', scopes: ['admin'], kind: 'device' });
     expect(await send('GET', '/api/settings', { peer: LAN_PEER, headers: { authorization: `Bearer ${token}` } })).toBe(200);
     expect(await send('GET', '/api/settings', { peer: LAN_PEER, headers: { authorization: 'Bearer odk_unknown' } })).toBe(401);
+  });
+});
+
+describe('remote request gate: a machine or app of somebody else (PAN-7886)', () => {
+  const MESSAGE = '/api/conversations/Conv-1/message';
+  let headers: Record<string, string>;
+  let peer: string;
+
+  beforeEach(async () => {
+    closeOverdeckDatabase();
+    const { token, record } = await createAccessToken({ name: 'app', scopes: ['admin'], kind: 'token' });
+    headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+    peer = `token:${record.id}`;
+  });
+  afterEach(() => {
+    setHeldRequestHandler(null);
+    closeOverdeckDatabase();
+  });
+
+  async function post(path: string, body: string) {
+    const request = HttpServerRequest.fromWeb(new Request(`http://dashboard.test${path}`, { method: 'POST', headers, body }))
+      .modify({ remoteAddress: Option.some(LAN_PEER) });
+    const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
+      HttpRouter.toHttpEffect(app),
+      (handler) => Effect.provideService(handler, HttpServerRequest.HttpServerRequest, request),
+    ))) as unknown as { status: number; body: { body: Uint8Array } };
+    const text = new TextDecoder().decode(response.body.body);
+    return { status: response.status, text, json: () => JSON.parse(text) as unknown };
+  }
+
+  it('ac1: passes every request of one that is mine or not known', async () => {
+    for (const say of [() => forgetPeerOwner(peer), () => sayPeerOwner(peer, 'mine', 1)]) {
+      say();
+      for (const path of [MESSAGE, '/api/conversations/x/stop', '/api/to-approve/x/approve', '/api/lanes']) expect((await post(path, '{}')).text, path).toBe('reached');
+    }
+  });
+
+  it('ac3: passes a read of a foreign one and refuses what is no read, message, answer or start', async () => {
+    sayPeerOwner(peer, 'other', 1);
+    expect(await send('GET', '/api/conversations', { peer: LAN_PEER, headers })).toBe(200);
+    for (const path of ['/api/to-approve/x/approve', '/api/agents/x/permissions/r/respond', '/api/agents/x/plan-action', '/api/workers/x/stop',
+      '/api/conversations/x/scheduled-messages', '/api/conversations/x/schedules', '/api/conversations/x/release', '/api/self/cli']) {
+      const refused = await post(path, '{}');
+      expect(refused.status, path).toBe(403);
+      expect(refused.json(), path).toMatchObject({ code: 'foreign-peer-fenced', error: expect.stringContaining('belongs to somebody else') });
+    }
+  });
+
+  it('hands a held request to the door, and never to its route', async () => {
+    sayPeerOwner(peer, 'other', 1);
+    const held: Parameters<HeldRequestHandler>[] = [];
+    setHeldRequestHandler(async (...call) => { held.push(call); return { status: 202, body: { waiting: true } }; });
+    const answer = await post(MESSAGE, JSON.stringify({ message: 'hi' }));
+    expect([answer.status, answer.json()]).toEqual([202, { waiting: true }]);
+    expect(held).toEqual([[expect.objectContaining({ act: 'message', peer, target: 'Conv-1' }), { message: 'hi' }]]);
+
+    for (const body of ['', 'no json', '[]', 'null', '"x"']) expect((await post(MESSAGE, body)).status, body).toBe(400);
+    expect((await post(MESSAGE, JSON.stringify({ message: 'x'.repeat(256 * 1024) }))).status).toBe(413);
+    expect(held).toHaveLength(1);
+  });
+
+  it('ac5: passes nothing without a door, or when the owner cannot be read', async () => {
+    sayPeerOwner(peer, 'other', 1);
+    const noDoor = await post(MESSAGE, JSON.stringify({ message: 'hi' }));
+    expect([noDoor.status, noDoor.json()]).toEqual([503, expect.objectContaining({ code: 'gate-not-here' })]);
+    getOverdeckDatabase().exec('DROP TABLE peer_owners');
+    for (const method of ['GET', 'POST']) {
+      const reached = await send(method, '/api/conversations', { peer: LAN_PEER, headers }).catch(() => 'failed');
+      expect(reached, method).not.toBe(200);
+    }
   });
 });
 

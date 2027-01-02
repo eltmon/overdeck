@@ -367,10 +367,15 @@ export function botRequest(name: ChatName, ask: ChatPromptInput & { readonly thr
   ].join('\n');
 }
 
+/** For a conversation whose answer others read (PAN-8481). */
+export const ASK_OPERATOR_PRIVATELY =
+  'If you have a question for your operator, ask it with your question tool and never in the answer: ' +
+  'everybody there would read it, and only your operator can decide.';
+
 /** The first message of the conversation that answers a request without an issue. */
 export function conversationPrompt(name: ChatName, ask: ChatPromptInput): string {
   return [
-    `A person asked Overdeck a question in ${name.label}. Answer it in this conversation. The last message of your turn is posted back to the ${name.label} thread as Overdeck's reply, where everyone in the ${name.place} can read it, so write it for them, in plain text or Markdown, in no more than about 400 words.`,
+    `A person asked Overdeck a question in ${name.label}. Answer it in this conversation. The last message of your turn is posted back to the ${name.label} thread as Overdeck's reply, where everyone in the ${name.place} can read it, so write it for them, in plain text or Markdown, in no more than about 400 words. ${ASK_OPERATOR_PRIVATELY}`,
     '',
     'This is a conversation, not a work request. Do not run pan start, pan plan or any command that starts or changes an issue\'s pipeline, do not edit files, and do not open pull requests. If they ask for implementation work, tell them to mention Overdeck with an issue id, for example "fix PAN-123".',
     ...filesSentence(ask.files ?? []),

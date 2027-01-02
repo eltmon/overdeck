@@ -25,6 +25,7 @@ import {
 } from './botsApi';
 import { CONNECT_PLATFORM_LABELS, connectMessageFor, writeClipboard } from './connectMessage';
 import { CopyField } from './McpUrlDialog';
+import { PeerOwnerControl } from './PeerOwnerControl';
 import { settingsPlaceLabel } from '@overdeck/contracts';
 import { settingsPlaceProps } from '../settingsPlace';
 
@@ -206,6 +207,7 @@ export function BotsPanel() {
                       {' · '}created {formatRelativeTime(connector.createdAt)}
                       {' · '}last used {connector.lastUsedAt ? formatRelativeTime(connector.lastUsedAt) : '—'}
                     </p>
+                    {connector.clientId && <PeerOwnerControl peer={`connector:${connector.clientId}`} name={connector.name} />}
                   </div>
                   <button
                     type="button"

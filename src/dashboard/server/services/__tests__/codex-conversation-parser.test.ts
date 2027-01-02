@@ -248,6 +248,41 @@ describe('codex conversation parser — turn-end events (PAN-5633)', () => {
   });
 });
 
+describe('codex conversation parser — a message to the operator alone (PAN-8481)', () => {
+  let dir: string;
+  beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'codex-aside-')); });
+  afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
+
+  const said = (second: number, text: string, more: object = {}): object =>
+    ({ type: 'event_msg', timestamp: `2026-12-31T10:00:0${second}.000Z`, payload: { type: 'item_completed', item: { type: 'AgentMessage', content: [{ type: 'Text', text }], phase: 'final_answer', ...more } } });
+  const QUESTION = [
+    { type: 'event_msg', timestamp: '2026-12-31T10:00:00.000Z', payload: { type: 'user_message', message: 'paint the shed' } },
+    { type: 'response_item', timestamp: '2026-12-31T10:00:01.000Z', payload: { type: 'function_call', name: 'request_user_input_async', call_id: 'c1', arguments: '{}' } },
+    said(2, 'Red or blue?', { delivery: 'async', questions: [{ title: 'Red or blue?', options: ['red', 'blue'] }] }),
+  ];
+  const END = { type: 'event_msg', timestamp: '2026-12-31T10:00:09.000Z', payload: { type: 'task_complete' } };
+
+  it('keeps the question in the transcript with its mark, and ends no turn with it in either reader', async () => {
+    const file = join(dir, 'rollout-aside.jsonl');
+    const read = async (lines: readonly object[]) => {
+      await writeFile(file, lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+      return { full: await parseCodexConversationMessages(file), tail: await parseCodexConversationActivity(file) };
+    };
+
+    const open = await read(QUESTION);
+    expect(open.full.messages.map(({ text, aside }) => ({ text, aside }))).toEqual([{ text: 'paint the shed', aside: undefined }, { text: 'Red or blue?', aside: true }]);
+    expect(open.full.lastTurnCompletedAt).toBeUndefined();
+    expect(open.tail).toMatchObject({ lastMessageAside: true, lastTurnCompletedAt: undefined });
+
+    const over = await read([...QUESTION, END]);
+    expect([over.full.lastTurnCompletedAt, over.tail.lastTurnCompletedAt]).toEqual([END.timestamp, END.timestamp]);
+
+    const answered = await read([...QUESTION, said(5, 'I primed the shed.')]);
+    expect(answered.full.messages.at(-1)).not.toHaveProperty('aside');
+    expect(answered.tail).toMatchObject({ lastMessageAside: false, lastTurnCompletedAt: '2026-12-31T10:00:05.000Z' });
+  });
+});
+
 describe('codex conversation parser — continued after a sign-in (PAN-7429)', () => {
   const AUTH_ERROR = 'Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again.';
   let dir: string;

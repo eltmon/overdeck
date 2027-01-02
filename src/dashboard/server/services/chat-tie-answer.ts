@@ -9,6 +9,8 @@
  * finds the rest. Its `text` is for the owner alone, who may send it (PAN-8023 D-8). There time picks the text,
  * because a wrong one reaches nobody.
  * `interrupted`: a person stopped the turn, or it ended on an API error. `none`: the turn wrote no text.
+ * `asked`: its last text is an aside, a question or note to the operator alone (PAN-8481). No earlier text takes its
+ * place, because the model wrote that before it went on working.
  * Nothing here logs or keeps message text.
  */
 import type { ChatMessage, HarnessTranscriptKind } from '@overdeck/contracts';
@@ -30,11 +32,13 @@ export interface TieMessage {
   readonly sequence?: number;
   /** ISO time. */
   readonly createdAt?: string;
+  /** Written to the operator alone; see `ChatMessage`. */
+  readonly aside?: boolean;
 }
 
 export type TieAnswer =
-  | { readonly kind: 'unseen' | 'none' | 'interrupted' }
-  /** `text` is absent when our turn wrote none. */
+  | { readonly kind: 'unseen' | 'none' | 'asked' | 'interrupted' }
+  /** `text` is absent when our turn wrote none, and when its last one is an aside. */
   | { readonly kind: 'mixed'; readonly text?: string }
   | { readonly kind: 'answer'; readonly text: string };
 
@@ -68,7 +72,7 @@ function mixedAnswer(ours: TieMessage, after: readonly TieMessage[], { at, onTex
   const later = at.filter((end) => end > timeOf(ours));
   const end = (onText ? later.find((time) => texts.some((text) => timeOf(text) === time)) : undefined) ?? later[0];
   const text = end === undefined ? texts.at(-1) : texts.findLast((message) => timeOf(message) <= end);
-  return text === undefined ? { kind: 'mixed' } : { kind: 'mixed', text: cutAnswer(text.text) };
+  return text === undefined || text.aside ? { kind: 'mixed' } : { kind: 'mixed', text: cutAnswer(text.text) };
 }
 
 /** What the messages alone say; they are oldest first. `ends` only picks the text of a mixed turn. */
@@ -79,7 +83,8 @@ export function answerTo(messages: readonly TieMessage[], marker: string, ends: 
   const next = after.find((message) => message.role === 'user');
   if (next !== undefined) return isInterrupt(next) ? { kind: 'interrupted' } : mixedAnswer(messages[ours]!, after, ends);
   const answer = after.findLast((message) => message.role === 'assistant' && message.text.trim() !== '');
-  return answer === undefined ? { kind: 'none' } : { kind: 'answer', text: cutAnswer(answer.text) };
+  if (answer === undefined) return { kind: 'none' };
+  return answer.aside ? { kind: 'asked' } : { kind: 'answer', text: cutAnswer(answer.text) };
 }
 
 /** Loaded when used: they bring in the whole conversations route. */

@@ -10,6 +10,7 @@ import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { resolveAppBotLogin } from '../../../lib/github-app.js';
 import { createIssueComment, findAppIssueComment, GitHubIssueApiError, updateIssueComment } from '../../../lib/github-issue-comments.js';
+import { showsQuestionsInSharedPlaces } from '../../../lib/integrations/outgoing-settings.js';
 import { missingHomeForOutside } from '../../../lib/issue-home.js';
 import { redactSensitiveText } from '../../../lib/secret-redaction.js';
 import {
@@ -18,6 +19,7 @@ import {
 import { githubAnswerable, githubStartInFlight } from './factory-github.js';
 import { GITHUB_NOTE_TEXT, type GitHubDelegationRecord as Run, type GitHubDelegationStore } from './github-delegations.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
+import { isQuestionOverdue, WAITS_FOR_OPERATOR } from './question-places.js';
 import { withGitHubEvent } from '../../../lib/github-quota/event.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
@@ -33,6 +35,8 @@ export interface GitHubMirrorDeps {
   derivedState?: (id: string) => DerivedIssueState | null;
   runningAgent?: typeof runningAgentOf;
   pendingQuestions?: typeof pendingQuestionsOf;
+  /** The owner wants questions in the issue too (PAN-8481). Default: the setting. */
+  showsQuestions?: () => boolean;
   /** Whether a start or resume the intake launched has not exited (PAN-7729). */
   startInFlight?: (issueId: string) => boolean;
   workStartNotice?: typeof workStartNoticeOf;
@@ -74,6 +78,9 @@ interface Facts {
   derived: DerivedIssueState | null;
   planning: boolean;
   questions: readonly PendingQuestion[];
+  /** The setting, and the time of this pass (PAN-8481). */
+  showsQuestions: boolean;
+  now: number;
   /** Why no work agent runs, or null when one does or the run is past its start. */
   notice: WorkStartNotice | null;
   /** How to choose a home, for a run that was refused because the issue has none. */
@@ -84,12 +91,15 @@ function prLink(pr: NonNullable<DerivedIssueState['pr']>): string {
   return `[#${pr.number}](${pr.url})`;
 }
 
-/** PAN-7892 D-5: the question of a run that somebody else started is for the owner, who sees it in Overdeck. */
-function questionShown(run: Run, set: PendingQuestion): boolean {
-  return run.startedByOwner === true && githubAnswerable(set);
+/**
+ * A question is for the owner, who sees it in Overdeck. It stands in the issue only when the setting says so (PAN-8481) and
+ * the owner started the run (PAN-7892 D-5), or when it was posted before.
+ */
+function questionShown(run: Run, set: PendingQuestion, showsQuestions: boolean): boolean {
+  return run.postedKeys.includes('q:' + set.toolId) || (showsQuestions && run.startedByOwner === true && githubAnswerable(set));
 }
 
-export function renderStatus(run: Run, { derived, planning, questions, notice, noHome }: Facts, slug: string, dashboardUrl: string): string {
+export function renderStatus(run: Run, { derived, planning, questions, showsQuestions, now, notice, noHome }: Facts, slug: string, dashboardUrl: string): string {
   const who = run.requestedBy.replaceAll('@', '');
   const note = run.note === 'no_home' && noHome ? noHome : run.note ? GITHUB_NOTE_TEXT[run.note].replace('{who}', who) : '';
   const lines = [`<!-- overdeck:status:${run.runId} -->`];
@@ -103,9 +113,9 @@ export function renderStatus(run: Run, { derived, planning, questions, notice, n
     }
     if (derived?.pr) lines.push(`- Pull request: ${prLink(derived.pr)}`);
     if (derived?.attention === 'stuck') lines.push('- The run needs a person. Open it in Overdeck.');
-    const shown = (set: PendingQuestion) => questionShown(run, set);
+    const shown = (set: PendingQuestion) => questionShown(run, set, showsQuestions);
     if (questions.some(shown)) lines.push('- Waiting for an answer to the question below.');
-    if (!questions.every(shown)) lines.push('- A decision is waiting in Overdeck.');
+    if (questions.some((set) => !shown(set) && isQuestionOverdue(Date.parse(set.timestamp), now))) lines.push(`- ${WAITS_FOR_OPERATOR}`);
     if (note && !NORMAL_REQUEST_NOTES.has(run.note!)) lines.push(`- Last request (${who}): ${note}`);
   } else if (!run.gateLines?.some(({ writer }) => writer === run.requestedBy)) {
     // The gate line of the same person says it already.
@@ -151,7 +161,7 @@ export function startGitHubMirror(deps: GitHubMirrorDeps): GitHubMirror {
     repositories = async () => (await loadConfigNoMigration()).config.integrations.github.repositories,
     dashboardUrl,
     derivedState = (id) => getSharedIssueService().getDerivedState(id),
-    runningAgent = runningAgentOf, pendingQuestions = pendingQuestionsOf,
+    runningAgent = runningAgentOf, pendingQuestions = pendingQuestionsOf, showsQuestions = showsQuestionsInSharedPlaces,
     startInFlight = githubStartInFlight, workStartNotice = workStartNoticeOf,
     missingHome = (issueId) => missingHomeForOutside(issueId)?.message ?? null,
     create = createIssueComment, edit = updateIssueComment, find = findAppIssueComment,
@@ -200,7 +210,8 @@ export function startGitHubMirror(deps: GitHubMirrorDeps): GitHubMirror {
       const questions = agent ? await pendingQuestions(agent) : [];
       if (stopped || await store.get(run.key) !== run) return true;
 
-      const question = questions.find((set) => questionShown(run, set) && !run.postedKeys.includes('q:' + set.toolId));
+      const shows = showsQuestions();
+      const question = questions.find((set) => questionShown(run, set, shows) && !run.postedKeys.includes('q:' + set.toolId));
       if (question) {
         op = 'question';
         await post(renderQuestion(run, question, slug));
@@ -217,7 +228,7 @@ export function startGitHubMirror(deps: GitHubMirrorDeps): GitHubMirror {
 
       // PAN-7729: without an agent or a pull request, `working` may only mean that planning committed.
       const notice = id && !finished && !agent && !derived?.pr ? (startInFlight(id) ? 'starting' : workStartNotice(id)) : null;
-      const facts = { derived, planning: agent?.startsWith('planning-') ?? false, questions, notice, noHome: run.note === 'no_home' && run.issueId ? missingHome(run.issueId) : null };
+      const facts = { derived, planning: agent?.startsWith('planning-') ?? false, questions, showsQuestions: shows, now: now(), notice, noHome: run.note === 'no_home' && run.issueId ? missingHome(run.issueId) : null };
       const body = renderStatus(run, facts, slug, dashboardUrl);
       const statusHash = createHash('sha256').update(body).digest('hex');
       let statusCommentId = run.statusCommentId;

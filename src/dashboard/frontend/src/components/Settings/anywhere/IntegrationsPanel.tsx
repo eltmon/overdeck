@@ -19,6 +19,8 @@
  * A Jira sign-in (PAN-6924) is listed too, but managed under Tracker Keys: disconnecting it must also
  * change which account this machine uses for the site.
  *
+ * PAN-8481: a switch above the list says whether questions of agents show in shared chats and issues. It is off by default.
+ *
  * PAN-7697: an install that needs a new sign-in says on which day overdeck.ai deletes it.
  *
  * PAN-7895: while the add-people store has a target, the picker of that install is open with the people of
@@ -44,6 +46,7 @@ import {
   IntegrationsLoadError,
   loadIntegrations,
   PROVIDER_NAMES,
+  saveQuestionPlaces,
   startInstall,
   uninstallIntegration,
   type IntegrationInstallRow,
@@ -53,6 +56,7 @@ import {
 } from './integrationsApi';
 import { GoogleChatSpaceDefaults } from './GoogleChatSpaceDefaults';
 import { SlackChannelDefaults } from './SlackChannelDefaults';
+import { Toggle } from '../Shared/Toggle';
 import { settingsPlaceLabel } from '@overdeck/contracts';
 import { settingsPlaceProps } from '../settingsPlace';
 
@@ -315,6 +319,49 @@ function DelegationLines({ data }: { data: IntegrationsResponse }) {
   );
 }
 
+const QUESTIONS_LABEL = 'Show questions for me in shared chats and issues';
+
+/** PAN-8481. The switch moves only when the machine has saved it. */
+function QuestionPlaces({ shown }: { shown: boolean }) {
+  const queryClient = useQueryClient();
+  const [isSaving, setIsSaving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const save = async (wanted: boolean) => {
+    setIsSaving(true);
+    setProblem(null);
+    try {
+      const result = await saveQuestionPlaces(wanted);
+      if (isOk(result)) {
+        const { questionsInSharedPlaces } = result.body;
+        queryClient.setQueryData<IntegrationsResponse>(INTEGRATIONS_QUERY_KEY, (old) => (old ? { ...old, questionsInSharedPlaces } : old));
+      } else {
+        setProblem(apiError(result));
+      }
+    } catch (err) {
+      setProblem((err as Error).message);
+    }
+    setIsSaving(false);
+  };
+
+  return (
+    <>
+      <div data-testid="question-places" className="flex items-center justify-between gap-4 px-4 py-2 max-sm:min-h-touch">
+        <div className="min-w-0">
+          <p className="break-words text-sm text-foreground">{QUESTIONS_LABEL}</p>
+          <p className="break-words text-xs text-muted-foreground">
+            {shown
+              ? 'Questions of work from a chat or an issue are posted there, where others can read them. Only you can answer.'
+              : 'Off: questions of your agents come to you in Overdeck, on your phone and in your private chat with the bot. Others see one sentence when an answer takes more than 4 hours.'}
+          </p>
+        </div>
+        <Toggle ariaLabel={QUESTIONS_LABEL} checked={shown} disabled={isSaving} onChange={(wanted) => void save(wanted)} />
+      </div>
+      {problem !== null && <p role="alert" className="break-words px-4 py-1 text-xs text-destructive">Could not save: {problem}</p>}
+    </>
+  );
+}
+
 function IntegrationsBody({ data, actions }: { data: IntegrationsResponse; actions: InstallActions }) {
   const names = knownNames(data.installs);
   const target = useAddPeopleStore((s) => s.target);
@@ -329,6 +376,7 @@ function IntegrationsBody({ data, actions }: { data: IntegrationsResponse; actio
           <button type="button" onClick={closeTarget} className={buttonClass}>Dismiss</button>
         </div>
       ) : null}
+      {data.questionsInSharedPlaces !== undefined && <QuestionPlaces shown={data.questionsInSharedPlaces} />}
       <InstallsBody data={data} target={target} actions={actions} />
       <DelegationLines data={data} />
       <h4 className="text-xs font-medium text-foreground px-4 pt-3">Recent requests</h4>

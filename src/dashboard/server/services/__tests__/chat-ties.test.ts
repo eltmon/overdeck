@@ -535,3 +535,26 @@ describe('the texts', () => {
     expect(text.split('\n')[0]).toContain('chat message marker-1');
   });
 });
+
+describe('what the tied conversations work on (PAN-8481)', () => {
+  const resolve = (name: string) => (name === 'gone' ? { kind: 'archived' as const } : { kind: 'ok' as const, conversation: { name: name === 'otter' ? 'otter-2' : name } as never });
+
+  it('one entry for each tie of the provider, with the message that its conversation reads now', async () => {
+    await connect();
+    await connect({ place: 'C2', conversation: 'badger' });
+    await connect({ place: 'C3', conversation: 'gone' });
+    await connect({ provider: 'google-chat', place: 'AAAA', conversation: 'badger' });
+    await ties.enqueue(PLACE, say({ thread: '1.1' }));
+    const [otter, badger] = await ties.all();
+    const idle = { installationId: 'T1', messageId: null, thread: null };
+    const expected = [{ ...idle, conversation: 'otter-2', place: 'C1', tieId: otter!.id }, { ...idle, conversation: 'badger', place: 'C2', tieId: badger!.id }];
+    expect(await ties.tiedWork('slack', resolve)).toEqual(expected);
+
+    const [{ message }] = (await ties.messages()) as [{ message: TiedMessage }];
+    const sent = (await ties.change(message, { state: 'sent', conversation: 'otter-2', sentAt: 1 }))!;
+    expect((await ties.tiedWork('slack', resolve))[0]).toEqual({ ...expected[0], messageId: message.id, thread: '1.1' });
+    // The conversation before a `/clear` took it, so the one that is there now does not work on it.
+    await ties.change(sent, { conversation: 'otter' });
+    expect(await ties.tiedWork('slack', resolve)).toEqual(expected);
+  });
+});

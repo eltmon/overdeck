@@ -11,6 +11,8 @@
  *   the one from before the send.
  * - `answered`: the last assistant message written since the send (5 s of slack for timestamp
  *   rounding), cut to 10 000 characters. `no_answer`: the turn ended without one.
+ * - `asked`: the turn ended, and its last text is an aside: a question or note to the operator alone, which
+ *   nobody else may read (PAN-8481).
  * - `unreadable`: the activity or the messages could not be read; a later pass tries again.
  *
  * The caller posts, stores and logs. Nothing here logs or keeps message text.
@@ -53,6 +55,8 @@ export interface RelayMessage {
   readonly role: string;
   readonly text: string;
   readonly createdAt: string;
+  /** Written to the operator alone; see `ChatMessage`. */
+  readonly aside?: boolean;
 }
 
 /** A turn that waits for its answer. */
@@ -66,7 +70,7 @@ export interface ConversationTurn {
 }
 
 export type TurnReading =
-  | { readonly kind: 'waiting' | 'ended' | 'timed_out' | 'no_answer' }
+  | { readonly kind: 'waiting' | 'ended' | 'timed_out' | 'no_answer' | 'asked' }
   | { readonly kind: 'unreadable'; readonly step: 'activity' | 'messages' }
   | { readonly kind: 'answered'; readonly text: string };
 
@@ -181,9 +185,9 @@ export async function defaultRecentMessages(name: string): Promise<readonly Rela
   const messages = (read.body as { readonly messages?: unknown } | null)?.messages;
   if (!Array.isArray(messages)) return [];
   return messages.flatMap((message: unknown): RelayMessage[] => {
-    const row = message as { readonly role?: unknown; readonly text?: unknown; readonly createdAt?: unknown } | null;
+    const row = message as { readonly role?: unknown; readonly text?: unknown; readonly createdAt?: unknown; readonly aside?: unknown } | null;
     return typeof row?.role === 'string' && typeof row.text === 'string' && typeof row.createdAt === 'string'
-      ? [{ role: row.role, text: row.text, createdAt: row.createdAt }]
+      ? [{ role: row.role, text: row.text, createdAt: row.createdAt, ...(row.aside === true ? { aside: true } : {}) }]
       : [];
   });
 }
@@ -194,16 +198,15 @@ export function cutAnswer(answer: string): string {
   return text.length <= ANSWER_POST_MAX_CHARS ? text : `${text.slice(0, ANSWER_POST_MAX_CHARS)}…${CUT_NOTE}`;
 }
 
+/** The last assistant text written since the send, also when it is an aside. */
+function lastTextSince(messages: readonly RelayMessage[], sentAt: number): RelayMessage | undefined {
+  return messages.findLast(({ role, text, createdAt }) => role === 'assistant' && text.trim() !== '' && Date.parse(createdAt) >= sentAt - ANSWER_CLOCK_SLACK_MS);
+}
+
 /** The last assistant answer written since the send, cut to the post limit unless `cut` says otherwise; null when none. */
 export function answerSince(messages: readonly RelayMessage[], sentAt: number, cut: (answer: string) => string = cutAnswer): string | null {
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    const message = messages[i]!;
-    if (message.role !== 'assistant' || message.text.trim() === '') continue;
-    const at = Date.parse(message.createdAt);
-    if (Number.isNaN(at) || at < sentAt - ANSWER_CLOCK_SLACK_MS) continue;
-    return cut(message.text);
-  }
-  return null;
+  const last = lastTextSince(messages, sentAt);
+  return last === undefined || last.aside ? null : cut(last.text);
 }
 
 /** What a waiting turn has come to. Never throws. */
@@ -212,7 +215,7 @@ export async function readTurn(
   turn: Pick<ConversationTurn, 'sentAt' | 'baselineMessageId'> & { readonly timeoutFrom?: number | null },
   now: number,
   readers: TurnReaders,
-  cut?: (answer: string) => string,
+  cut: (answer: string) => string = cutAnswer,
 ): Promise<TurnReading> {
   if (now - Math.max(turn.sentAt, turn.timeoutFrom ?? 0) > ANSWER_TIMEOUT_MS) return { kind: 'timed_out' };
   let state: ConversationActivity;
@@ -231,6 +234,7 @@ export async function readTurn(
   } catch {
     return { kind: 'unreadable', step: 'messages' };
   }
-  const text = answerSince(messages, turn.sentAt, cut);
-  return text === null ? { kind: 'no_answer' } : { kind: 'answered', text };
+  const last = lastTextSince(messages, turn.sentAt);
+  if (last === undefined) return { kind: 'no_answer' };
+  return last.aside ? { kind: 'asked' } : { kind: 'answered', text: cut(last.text) };
 }

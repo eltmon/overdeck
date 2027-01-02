@@ -1835,7 +1835,7 @@ reach any route at all:
    `insufficient_scope`. This rule never falls back to peer trust. `GET
    /events/stream` also accepts its own `OVERDECK_EVENTS_TOKEN` bearer when that
    variable is set, so remote SSE consumers keep working, except from an isolated
-   agent (PAN-7023).
+   agent (PAN-7023). A credential that passes here meets one more fence, the next section.
 4. The request is a trusted local caller (`isTrustedLocalCaller`, the same rule
    as the mint): pass. A literal-loopback peer whose last `X-Forwarded-For`
    entry is not a loopback address counts as remote, whatever the toggle says
@@ -1868,6 +1868,36 @@ internal-token-only routes); the gate adds a floor, it does not replace them.
 a Settings save calls `invalidateRemoteAccessConfig()`, so the Settings toggle
 (Access Tokens section) applies at once; a hand edit needs a restart.
 `GET /api/settings` reports the enforced value.
+
+### Machines and apps of somebody else (PAN-7886)
+
+The owner can say that a linked machine or a connected app belongs to somebody else
+(**Belongs to**, `GET` and `PUT /api/peer-owners`, only for a person's own credential). The
+fact is a row of `peer_owners` in `overdeck.db` under the key of the peer:
+`machine:<environmentId>`, `connector:<clientId>`, `oauth:<clientId>` or `token:<tokenId>`.
+Without the row, or with `mine`, nothing here applies.
+
+For a foreign peer, `foreignPeerDecision` (`src/dashboard/server/foreign-peer-fence.ts`) runs
+last in the gate, after every other fence and after the scope check. In this order:
+
+1. `/api/conversations/<name>/sign-in` and everything under `/api/to-approve`: refused, for
+   every method.
+2. `GET` and `HEAD` pass when the route needs a `read:` scope. Others are refused.
+3. The open list passes: a machine or app that removes itself, the claim and the report of a
+   bot task, and for a machine the bots that the owner shared with it.
+4. A row of `HELD_ROUTES` is a message, an answer or a start. The gate does not pass it to its
+   route. It gives the request and its JSON body (at most 256 KB) to the handler that
+   `setHeldRequestHandler` stored, and answers what that handler answers. Without a handler:
+   **503** `gate-not-here`.
+5. Everything else: **403** `foreign-peer-fenced`, whatever the scopes, `admin` included.
+
+So a new route is closed to a foreign peer. To change that, add it to `HELD_ROUTES` or to an
+open list. `foreign-peer-fence.test.ts` lists every row of `ROUTE_SCOPES` that is not a read
+`GET`, and fails for a new one until you list it there as open, held or refused.
+
+On a socket, `authorizeDashboardUpgrade` answers a foreign peer **403** unless the upgrade needs
+a `read:` scope, which only `/ws/rpc` does. There it gets only the methods with a `read:` scope,
+also with `admin`. When the row cannot be read, no request and no upgrade passes.
 
 ## Webhook triggers and Tailscale Funnel
 

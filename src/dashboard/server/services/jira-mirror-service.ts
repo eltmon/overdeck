@@ -27,6 +27,7 @@ import { TrackerError } from '../../../lib/errors.js';
 import { extractPrefix } from '../../../lib/issue-id.js';
 import { getProjectSync, projectsForPrefix } from '../../../lib/projects.js';
 import { IssueNotFoundError, TrackerAuthError } from '../../../lib/tracker/interface.js';
+import { showsQuestionsInSharedPlaces } from '../../../lib/integrations/outgoing-settings.js';
 import type { JiraTracker } from '../../../lib/tracker/jira.js';
 import { isJiraBadRequest } from '../../../lib/tracker/jira-api.js';
 import { triggerDashboardPort } from '../../../lib/triggers/setup.js';
@@ -61,6 +62,8 @@ export interface JiraMirrorDeps {
   derivedState?: (id: string) => DerivedIssueState | null;
   runningAgent?: typeof runningAgentOf;
   pendingQuestions?: typeof pendingQuestionsOf;
+  /** The owner wants questions in the issue too (PAN-8481). Default: the setting. */
+  showsQuestions?: () => boolean;
   /** Whether a start or resume the intake launched has not exited (PAN-7729). */
   startInFlight?: (issueId: string) => boolean;
   workStartNotice?: typeof workStartNoticeOf;
@@ -97,7 +100,7 @@ export function startJiraMirror(deps: JiraMirrorDeps): JiraMirror {
   const {
     store, trackerFor = jiraMirrorTracker, issueLink = jiraIssueLink, now = Date.now, log = console.log,
     derivedState = (id) => getSharedIssueService().getDerivedState(id),
-    runningAgent = runningAgentOf, pendingQuestions = pendingQuestionsOf,
+    runningAgent = runningAgentOf, pendingQuestions = pendingQuestionsOf, showsQuestions = showsQuestionsInSharedPlaces,
     startInFlight = () => false, workStartNotice = workStartNoticeOf,
   } = deps;
   const refused = new WeakSet<Run>();
@@ -173,7 +176,8 @@ export function startJiraMirror(deps: JiraMirrorDeps): JiraMirror {
       if (stopped || await store.get(run.key) !== run) return true;
       const link = issueLink(run.issueId);
 
-      const question = questions.find((set) => jiraQuestionShown(run, set) && !run.postedKeys.includes('q:' + set.toolId));
+      const shows = showsQuestions();
+      const question = questions.find((set) => jiraQuestionShown(run, set, shows) && !run.postedKeys.includes('q:' + set.toolId));
       if (question) {
         op = 'question';
         await post(renderQuestion(run, question, link), jiraQuestionMarker(question.toolId));
@@ -190,7 +194,7 @@ export function startJiraMirror(deps: JiraMirrorDeps): JiraMirror {
 
       // PAN-7729: without an agent or a pull request, `working` may only mean that planning committed.
       const notice = id && !finished && !agent && !derived?.pr ? (startInFlight(id) ? 'starting' : workStartNotice(id)) : null;
-      const facts = { derived, planning: agent?.startsWith('planning-') ?? false, questions, notice };
+      const facts = { derived, planning: agent?.startsWith('planning-') ?? false, questions, showsQuestions: shows, now: now(), notice };
       const body = renderStatus(run, facts, link);
       const statusHash = createHash('sha256').update(body).digest('hex');
       let statusCommentId = run.statusCommentId;
