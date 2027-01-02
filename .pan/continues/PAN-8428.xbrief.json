@@ -1,0 +1,176 @@
+{
+  "version": "1",
+  "issueId": "PAN-8428",
+  "created": "2027-01-02T08:33:42.199Z",
+  "updated": "2027-01-02T10:55:36.787Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2027-01-02T10:55Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2027-01-02T10:55:36.787Z"
+    }
+  ],
+  "items": {
+    "settings-captions": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8428",
+      "claimedAt": "2027-01-02T08:33:42.199Z",
+      "doneAt": "2027-01-02T08:38:04.846Z"
+    },
+    "settings-captions.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:38:04.846Z"
+    },
+    "settings-captions.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:38:04.846Z"
+    },
+    "settings-captions.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:38:04.846Z"
+    },
+    "settings-captions.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:38:04.846Z"
+    },
+    "settings-captions.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:38:04.846Z"
+    },
+    "message-box-and-fields": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8428",
+      "claimedAt": "2027-01-02T08:38:10.712Z",
+      "doneAt": "2027-01-02T08:41:04.732Z"
+    },
+    "message-box-and-fields.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:41:04.732Z"
+    },
+    "message-box-and-fields.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:41:04.732Z"
+    },
+    "message-box-and-fields.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:41:04.732Z"
+    },
+    "message-box-and-fields.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:41:04.732Z"
+    },
+    "shown-words-main": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8428",
+      "claimedAt": "2027-01-02T08:41:05.571Z",
+      "doneAt": "2027-01-02T09:07:59.452Z"
+    },
+    "shown-words-main.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:07:59.452Z"
+    },
+    "shown-words-main.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:07:59.452Z"
+    },
+    "shown-words-main.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:07:59.452Z"
+    },
+    "shown-words-main.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:07:59.452Z"
+    },
+    "shown-words-main.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:07:59.452Z"
+    },
+    "shown-words-rest": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8428",
+      "claimedAt": "2027-01-02T09:07:59.940Z",
+      "doneAt": "2027-01-02T09:33:27.814Z"
+    },
+    "conversation-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8428",
+      "claimedAt": "2027-01-02T09:33:12.294Z",
+      "doneAt": "2027-01-02T09:33:28.648Z"
+    },
+    "shorter-lists": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8428",
+      "claimedAt": "2027-01-02T09:33:13.686Z",
+      "doneAt": "2027-01-02T09:51:24.151Z"
+    },
+    "shown-words-rest.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:33:27.814Z"
+    },
+    "shown-words-rest.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:33:27.814Z"
+    },
+    "shown-words-rest.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:33:27.814Z"
+    },
+    "shown-words-rest.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:33:27.814Z"
+    },
+    "conversation-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:33:28.648Z"
+    },
+    "conversation-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:33:28.648Z"
+    },
+    "conversation-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:33:28.648Z"
+    },
+    "conversation-rows.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:33:28.648Z"
+    },
+    "conversation-rows.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:33:28.648Z"
+    },
+    "shorter-lists.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:51:24.151Z"
+    },
+    "shorter-lists.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:51:24.151Z"
+    },
+    "shorter-lists.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:51:24.151Z"
+    },
+    "shorter-lists.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:51:24.151Z"
+    },
+    "shorter-lists.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:51:24.151Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2027-01-02T10:55:36Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8428\n\nPull request: https://github.com/eltmon/overdeck/pull/8552 (head `9ecaac04`)\n\nSource: check_run:test-frontend (2/3)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-frontend (2/3)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/165022266166/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/53286662343/job/165022266166  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/pages/HomePage.test.tsx\u001b[2m > \u001b[22mHomePage\u001b[2m > \u001b[22mone project (PAN-8034)\u001b[2m > \u001b[22mtakes the choice from the address, for every section and every count, and says what waits outside\n\u001b[31m\u001b[1mTestingLibraryElementError\u001b[22m\u001b[39m: Unable to find an accessible element with the role \"button\" and name \"Project shown on Home\"\n\nHere are the accessible roles:\n\n  banner:\n\n  Name \"\":\n  \u001b[36m<header />\u001b[39m\n\n  --------------------------------------------------\n  heading:\n\n  Name \"How can I help you?\":\n  \u001b[36m<h1\u001b[39m\n    \u001b[33mclass\u001b[39m=\u001b[32m\"text-[21px] font-semibold leading-tight tracking-[-0.015em] text-foreground @[640px]/home:text-2xl\"\u001b[39m\n  \u001b[36m/>\u001b[39m\n\n  Name \"Needs you\":\n  \u001b[36m<h2\u001b[39m\n    \u001b[33mclass\u001b[39m=\u001b[32m\"text-[15px] font-semibold tracking-[-0.005em] text-foreground\"\u001b[39m\n  \u001b[36m/>\u001b[39m\n\n  Name \"Working now\":\n  \u001b[36m<h2\u001b[39m\n    \u001b[33mclass\u001b[39m=\u001b[32m\"text-[15px] font-semibold tracking-[-0.005em] text-foreground\"\u001b[39m\n  \u001b[36m/>\u001b[39m\n\n  --------------------------------------------------\n  button:\n\n  Name \"Project shown on Home: mind-your-now\":\n  \u001b[36m<button\u001b[39m\n    \u001b[33maria-expanded\u001b[39m=\u001b[32m\"false\"\u001b[39m\n    \u001b[33maria-haspopup\u001b[39m=\u001b[32m\"dialog\"\u001b[39m\n    \u001b[33maria-label\u001b[39m=\u001b[32m\"Project shown on Home: mind-your-now\"\u001b[39m\n    \u001b[33mclass\u001b[39m=\u001b[32m\"flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1 text-left text-[12px] text-foreground hover:bg-accent max-w-[12rem]\"\u001b[39m\n    \u001b[33mtitle\u001b[39m=\u001b[32m\"mind-your-now\"\u001b[39m\n    \u001b[33mtype\u001b[39m=\u001b[32m\"button\"\u001b[39m\n  \u001b[36m/>\u001b[39m\n\n  Name \"Show agents and cost\":\n  \u001b[36m<button\u001b[39m\n    \u001b[33maria-pressed\u001b[39m=\u001b[32m\"false\"\u001b[39m\n    \u001b[33mclass\u001b[39m=\u001b[32m\"inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 border-transparent text-muted-\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m575 passed\u001b[39m\u001b[22m\u001b[90m (576)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

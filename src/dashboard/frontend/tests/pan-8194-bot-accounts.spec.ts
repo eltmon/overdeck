@@ -100,7 +100,7 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     const row = board.getByTestId('bot-route').filter({ has: page.getByRole('heading', { name: `${name} in Slack: Acme`, exact: true }) });
     await expect(row.getByTestId('bot-route-facts')).toContainText(`@${name.toLowerCase()}`);
     await expect(row.getByTestId('bot-route-facts')).toContainText('Ada');
-    await row.getByRole('button', { name: `Answers of ${name} in Slack: Acme` }).press('Enter');
+    await row.getByRole('button', { name: `Show answers: ${name} in Slack: Acme` }).press('Enter');
     const answers = row.getByTestId('bot-route-delivery');
     await expect(answers).toHaveCount(2, { timeout: 15_000 });
     await expect(answers.nth(0)).toContainText('This person may not ask the bot any more.');
@@ -128,7 +128,7 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await form.getByRole('button', { name: 'Cancel' }).press('Enter');
     await expect(board.getByRole('heading', { name: 'Connected accounts' })).toBeFocused();
 
-    await row.getByRole('button', { name: /^Give Slack: Acme to another bot/ }).press('Enter');
+    await row.getByRole('button', { name: /^Give to another bot: Slack: Acme/ }).press('Enter');
     const other = row.getByRole('form', { name: 'Another bot for Slack: Acme' });
     await expect(other.getByRole('combobox', { name: 'Bot for new messages' })).toBeFocused();
     await other.getByRole('button', { name: 'Cancel' }).press('Enter');
@@ -140,7 +140,7 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await shot('offline');
     isOffline = false;
     await context.setOffline(false);
-    await board.getByRole('button', { name: 'Try again' }).press('Enter');
+    await board.getByRole('button', { name: 'Try again', exact: true }).press('Enter');
     await expect(board.getByRole('alert')).toHaveCount(0, { timeout: 20_000 });
 
     await row.getByRole('button', { name: `Disconnect ${name} in Slack: Acme` }).press('Enter');

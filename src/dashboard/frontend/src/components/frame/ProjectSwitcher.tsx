@@ -114,13 +114,13 @@ export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject
       data-testid="project-switcher"
       aria-haspopup="dialog"
       aria-expanded={open}
-      aria-label={collapsed ? label : undefined}
       title={collapsed ? undefined : details ? `${label} · ${details}` : label}
       onClick={() => (open ? close() : setOpen(true))}
       onBlur={tip.onBlur}
       className={`list-row flex min-w-0 flex-1 items-center gap-2 rounded-md text-left ${collapsed ? 'h-9 justify-center' : 'px-1 py-1'}`}
     >
       {mark}
+      {collapsed && <span className="sr-only">{label}</span>}
       {!collapsed && (
         <>
           <span data-testid="project-switcher-name" className="min-w-0 truncate font-display text-sm text-foreground [font-weight:var(--thread-strong-weight,500)]">{label}</span>

@@ -102,6 +102,7 @@ export function CreateAccessTokenDialog({ open, onClose, onCreated }: CreateAcce
             <input
               type="text"
               readOnly
+              aria-label="Access token"
               data-testid="access-token-plaintext"
               value={created.token}
               className={`${formStyles.input} ${formStyles.mono}`}

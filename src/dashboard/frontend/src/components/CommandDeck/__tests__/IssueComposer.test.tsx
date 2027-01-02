@@ -62,7 +62,7 @@ describe('IssueComposer', () => {
     const composer = screen.getByTestId('issue-composer');
     expect(composer).toHaveAttribute('data-mode', 'disabled');
 
-    const input = screen.getByTestId('issue-composer-input');
+    const input = screen.getByRole('textbox', { name: 'Message to the agent' });
     expect(input).toBeDisabled();
     expect(input).toHaveAttribute('placeholder', 'Select an agent to chat, or use Spawn & Send below');
 

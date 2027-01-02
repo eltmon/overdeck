@@ -374,7 +374,7 @@ describe('PaneWindowDeckBody: the real Home (PAN-6404)', () => {
     saveStoredModel('claude-opus-5-5')
     useNewConversationDefaults.setState({ model: 'claude-opus-5-5' })
     const { post } = mount()
-    fireEvent.click(await screen.findByRole('button', { name: 'New conversation options' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^New conversation options, now / }))
     fireEvent.click(await screen.findByRole('button', { name: 'Pipeline retrospective' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Last 24 hours' }))
 

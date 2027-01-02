@@ -86,7 +86,7 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await expect(board.getByRole('heading', { name: 'Rules', exact: true })).toBeFocused({ timeout: 30_000 });
 
     // The runs of a rule, each with what became of its answer.
-    await row(`${name} checks`).getByRole('button', { name: `Details of ${name} checks` }).press('Enter');
+    await row(`${name} checks`).getByRole('button', { name: `More: ${name} checks` }).press('Enter');
     const runs = row(`${name} checks`).getByTestId('bot-rule-run');
     await expect(runs).toHaveCount(3, { timeout: 15_000 });
     await expect(runs.nth(1)).toContainText('Because checks fail, by ada, about example/site#7 at commit 4f1c2ab, on feature/a.');

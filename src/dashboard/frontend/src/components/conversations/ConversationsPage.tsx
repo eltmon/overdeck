@@ -530,6 +530,7 @@ export function ConversationsPage({ initialSessionKey = null }: ConversationsPag
             <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-muted-foreground" />
             <input
               type="text"
+              aria-label="Search sessions"
               placeholder="Search sessions…"
               value={query}
               onChange={(e) => handleQueryChange(e.target.value)}

@@ -189,8 +189,8 @@ describe('SettingsPage role model routing panels', () => {
     expect(MEMORY_SECTION_SOURCE).toContain('Fallback provider');
     expect(MEMORY_SECTION_SOURCE).toContain('Daily cost cap');
     expect(MEMORY_SECTION_SOURCE).toContain('0 disables the cap');
-    expect(MEMORY_SECTION_SOURCE).toContain('aria-label="Disable memory observations"');
-    expect(MEMORY_SECTION_SOURCE).toContain('aria-label="Toggle prompt-time memory injection"');
+    expect(MEMORY_SECTION_SOURCE).toContain('aria-label="Disable observations"');
+    expect(MEMORY_SECTION_SOURCE).toContain('aria-label="Toggle prompt-time injection"');
     expect(MEMORY_SECTION_SOURCE).toContain('Rollup threshold');
     expect(MEMORY_SECTION_SOURCE).toContain('Sidebar refresh interval');
   });

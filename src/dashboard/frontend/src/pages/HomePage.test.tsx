@@ -381,7 +381,7 @@ describe('HomePage', () => {
       expect(screen.getByTestId('home-status-needs-you')).toHaveTextContent('1need you');
       expect(screen.getByTestId('home-status-working')).toHaveTextContent('1being worked on');
       expect(screen.getByTestId('home-needs-outside')).toHaveTextContent('2 more wait outside mind-your-now.');
-      expect(screen.getByRole('button', { name: 'Project shown on Home' })).toHaveTextContent('mind-your-now');
+      expect(screen.getByRole('button', { name: /^Project shown on Home: / })).toHaveTextContent('mind-your-now');
 
       fireEvent.click(screen.getByRole('button', { name: 'Show all projects' }));
       expect(window.location.search).toBe('');
@@ -392,7 +392,7 @@ describe('HomePage', () => {
 
     it('writes the choice of the list into the address', async () => {
       showProject('/');
-      fireEvent.click(await screen.findByRole('button', { name: 'Project shown on Home' }));
+      fireEvent.click(await screen.findByRole('button', { name: /^Project shown on Home: / }));
       fireEvent.click(await screen.findByTestId('project-choice-overdeck'));
       expect(`${window.location.pathname}${window.location.search}`).toBe('/?project=overdeck');
       await waitFor(() => expect(waiting()).toEqual(['issue:PAN-1', 'issue:PAN-2']));
@@ -427,7 +427,7 @@ describe('HomePage', () => {
       seed({ issues: [makeIssue()] });
       renderWithProviders(<HomePage />);
       await screen.findByTestId('home-setup-strip');
-      expect(screen.queryByRole('button', { name: 'Project shown on Home' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Project shown on Home: / })).toBeNull();
     });
   });
 

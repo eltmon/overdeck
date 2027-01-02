@@ -967,7 +967,6 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           className={styles.conversationClearedBanner}
           onClick={() => { window.location.href = `/conv/${conversation.clearedToConvId}`; }}
           title={`Open conv/${conversation.clearedToConvId}`}
-          aria-label={`Open conversation that continues after /clear (conv/${conversation.clearedToConvId})`}
         >
           <RotateCcw size={14} />
           <span className={styles.conversationClearedBannerText}>

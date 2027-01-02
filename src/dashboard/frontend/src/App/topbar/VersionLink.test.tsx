@@ -28,7 +28,7 @@ describe('VersionLink (PAN-7787)', () => {
     useBuildDrift.setState({ serverCommit: COMMIT });
     renderLink({ version: '0.102.0' });
 
-    const link = screen.getByRole('link', { name: 'Version 0.102.0, open the changelog' });
+    const link = screen.getByRole('link', { name: 'Version v0.102.0, open the changelog' });
     expect(link).toHaveTextContent('v0.102.0');
     expect(link).toHaveAttribute('href', 'https://docs.overdeck.ai/changelog#v0-102-0');
     expect(link).toHaveAttribute('target', '_blank');
@@ -55,7 +55,7 @@ describe('VersionLink (PAN-7787)', () => {
 
     vi.stubGlobal('__OVERDECK_FRONTEND_VERSION__', '0.101.0');
     renderLink();
-    expect(screen.getByRole('link', { name: 'Version 0.101.0, open the changelog' })).toHaveTextContent('v0.101.0');
+    expect(screen.getByRole('link', { name: 'Version v0.101.0, open the changelog' })).toHaveTextContent('v0.101.0');
   });
 
   it('offers the newer version the server knows of, which opens the updater', () => {
@@ -64,7 +64,7 @@ describe('VersionLink (PAN-7787)', () => {
     renderLink({ version: '0.102.0', newerVersion: '0.103.0' }, onOpenUpdater);
 
     expect(screen.queryByRole('link')).toBeNull();
-    const button = screen.getByRole('button', { name: 'Version 0.103.0 is available, open the updater' });
+    const button = screen.getByRole('button', { name: 'Update: v0.103.0 available, open the updater' });
     expect(button).toHaveAttribute('title', 'You run 0.102.0 · build 876a3c4a');
     expect(screen.getByText('v0.103.0 available')).toHaveClass('max-[1439px]:hidden');
     expect(screen.getByText('Update')).toHaveClass('min-[1440px]:hidden');
@@ -76,7 +76,7 @@ describe('VersionLink (PAN-7787)', () => {
     renderLink({ version: '0.102.0', newerVersion: null });
     renderLink({ version: '0.102.0' });
 
-    expect(screen.getAllByRole('link', { name: 'Version 0.102.0, open the changelog' })).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: 'Version v0.102.0, open the changelog' })).toHaveLength(2);
     expect(screen.queryByRole('button')).toBeNull();
   });
 
@@ -91,9 +91,9 @@ describe('VersionLink (PAN-7787)', () => {
     // The app's own updater is the source, not the server's answer.
     const view = renderLink({ version: '0.102.0', newerVersion: '0.999.0' });
 
-    expect(await screen.findByRole('button', { name: 'Version 0.103.0 is available, open the updater' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Update: v0.103.0 available, open the updater' })).toBeInTheDocument();
     act(() => listener(snapshot('0.102.0')));
-    expect(screen.getByRole('link', { name: 'Version 0.102.0, open the changelog' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Version v0.102.0, open the changelog' })).toBeInTheDocument();
     view.unmount();
     expect(unsubscribe).toHaveBeenCalledTimes(1);
   });

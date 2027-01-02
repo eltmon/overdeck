@@ -133,7 +133,7 @@ export function TidyManagedBotUpkeep({ botId, tidy, onRun }: { botId: string; ti
       </dl>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" className={BUTTON} aria-expanded={isOpen} aria-label={settings ? 'Change when it tidies' : 'Set up when it tidies'} onClick={() => setIsOpen(!isOpen)}>{settings ? 'Change' : 'Set up'}</button>
-        <button type="button" className={BUTTON} aria-label="Tidy the memory now" aria-disabled={isRunning} onClick={() => { if (!isRunning) void onRun(() => tidyNow(botId), 'The bot tidies its memory. What it proposes appears here.'); }}>{isRunning ? 'It tidies…' : 'Tidy now'}</button>
+        <button type="button" className={BUTTON} aria-label="Tidy now: the memory" aria-disabled={isRunning} onClick={() => { if (!isRunning) void onRun(() => tidyNow(botId), 'The bot tidies its memory. What it proposes appears here.'); }}>{isRunning ? 'It tidies…' : 'Tidy now'}</button>
       </div>
       {isOpen && <TidyForm botId={botId} tidy={tidy} onRun={onRun} onClose={() => setIsOpen(false)} />}
       <UpkeepRuns runs={runs} made="change" />

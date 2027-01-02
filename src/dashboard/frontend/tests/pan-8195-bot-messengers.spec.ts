@@ -113,7 +113,7 @@ for (const { name, width, id } of [{ name: 'Wide', width: 1280, id: '90000000000
     await page.getByRole('button', { name: 'Back to Connected accounts' }).press('Enter');
     await list.getByRole('button', { name: `Set up ${name} in Discord` }).press('Enter');
 
-    await board.getByRole('button', { name: /^Take Grace/ }).press('Enter');
+    await board.getByRole('button', { name: /^Take off: Grace/ }).press('Enter');
     await page.getByRole('alertdialog').getByRole('button', { name: 'Take off' }).press('Enter');
     await expect(facts).toContainText('Nobody but you', { timeout: 15_000 });
 

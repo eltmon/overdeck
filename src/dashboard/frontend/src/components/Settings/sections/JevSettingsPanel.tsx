@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { JevRoute, JevSettingsInput, JevSettingsView } from '../types';
 
 const JEV_MODEL_SUGGESTIONS = ['jev-1.13-free', 'jev-1.13', 'jev-1.13.0'];
@@ -18,6 +18,7 @@ export interface JevSettingsPanelProps {
  * `onSave`.
  */
 export function JevSettingsPanel({ settings, anyJevToggleOn, serverError, onSave }: JevSettingsPanelProps) {
+  const fieldId = useId();
   const [model, setModel] = useState(settings.model ?? '');
   const [timeoutMsText, setTimeoutMsText] = useState(String(settings.timeoutMs));
   const [clientError, setClientError] = useState<string | null>(null);
@@ -51,8 +52,9 @@ export function JevSettingsPanel({ settings, anyJevToggleOn, serverError, onSave
   return (
     <div data-testid="jev-settings-panel" className="px-4 py-3 rounded-lg bg-muted/30 border border-border space-y-2">
       <div className="flex flex-wrap items-center gap-4">
-        <label className="text-xs text-muted-foreground w-16 shrink-0">Route</label>
+        <label htmlFor={`${fieldId}-route`} className="text-xs text-muted-foreground w-16 shrink-0">Route</label>
         <select
+          id={`${fieldId}-route`}
           data-testid="jev-route-select"
           value={settings.route}
           onChange={(e) => commit({ route: e.target.value as JevRoute })}
@@ -64,8 +66,9 @@ export function JevSettingsPanel({ settings, anyJevToggleOn, serverError, onSave
         </select>
       </div>
       <div className="flex flex-wrap items-center gap-4">
-        <label className="text-xs text-muted-foreground w-16 shrink-0">Model</label>
+        <label htmlFor={`${fieldId}-model`} className="text-xs text-muted-foreground w-16 shrink-0">Model</label>
         <input
+          id={`${fieldId}-model`}
           data-testid="jev-model-input"
           type="text"
           list="jev-model-suggestions"
@@ -81,8 +84,9 @@ export function JevSettingsPanel({ settings, anyJevToggleOn, serverError, onSave
         </datalist>
       </div>
       <div className="flex flex-wrap items-center gap-4">
-        <label className="text-xs text-muted-foreground w-16 shrink-0">Timeout</label>
+        <label htmlFor={`${fieldId}-timeout`} className="text-xs text-muted-foreground w-16 shrink-0">Timeout</label>
         <input
+          id={`${fieldId}-timeout`}
           data-testid="jev-timeout-input"
           type="number"
           min={1}

@@ -15,20 +15,33 @@ export interface AxeFinding { rule: string; impact: string; wcag: string[]; node
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 /** Shows other themes on purpose. */
 const SPECIMENS = '[data-testid^="theme-specimen-"]';
+/** Rows with controls of their own. Their name is the title and the state, never all the text in them (PAN-8428). */
+const ROWS = '[role="treeitem"][data-conversation-name], [data-testid="pipeline-row"], [data-testid="backlog-row"]';
+const ROW_TITLES = '[data-testid="conversation-title"], [data-testid="lane-key"], [data-cell="title"]';
 export const BASELINE_FILE = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../scripts/a11y-baseline.txt');
 
 /**
  * Every WCAG A and AA rule of axe, or only `rules`. `bestPractice` adds the rules that are no part of the standard.
  * `include` checks only what it matches; something must match.
+ * One exception: `label-content-name-mismatch` leaves out a row (`ROWS`) whose name contains its title.
  */
 export async function runAxe(page: Page, { rules, bestPractice = false, include, exclude = [] }: { rules?: string[]; bestPractice?: boolean; include?: string; exclude?: string[] } = {}): Promise<AxeFinding[]> {
   if (!await page.evaluate(() => 'axe' in window)) await page.evaluate(axe.source);
-  return page.evaluate(async ({ runOnly, included, excluded }) => {
+  return page.evaluate(async ({ runOnly, included, excluded, rowSelector, titleSelector }) => {
     const { violations } = await (window as unknown as { axe: typeof axe }).axe.run(
       { ...(included ? { include: [[included]] } : {}), exclude: excluded.map((selector) => [selector]) },
-      { runOnly, resultTypes: ['violations'] },
+      { runOnly, resultTypes: ['violations'], elementRef: true },
     );
-    return violations.map(({ id, impact, tags, nodes }) => ({
+    const words = (text: string | null | undefined) => (text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const isNamedByTitle = (element: Element | undefined) => {
+      if (!element?.matches(rowSelector)) return false;
+      const title = words(element.querySelector(titleSelector)?.textContent);
+      return title !== '' && words(element.getAttribute('aria-label')).includes(title);
+    };
+    const kept = violations.map((violation) => (violation.id === 'label-content-name-mismatch'
+      ? { ...violation, nodes: violation.nodes.filter(({ element }) => !isNamedByTitle(element)) }
+      : violation)).filter(({ nodes }) => nodes.length > 0);
+    return kept.map(({ id, impact, tags, nodes }) => ({
       rule: id,
       impact: impact ?? 'unknown',
       // wcag143 is 1.4.3 and wcag1410 is 1.4.10; wcag2aa names a level.
@@ -39,6 +52,8 @@ export async function runAxe(page: Page, { rules, bestPractice = false, include,
     runOnly: rules ? { type: 'rule' as const, values: rules } : { type: 'tag' as const, values: bestPractice ? [...WCAG_TAGS, 'best-practice'] : WCAG_TAGS },
     included: include,
     excluded: [SPECIMENS, ...exclude],
+    rowSelector: ROWS,
+    titleSelector: ROW_TITLES,
   });
 }
 

@@ -55,6 +55,19 @@ describe('OpenRouterPage', () => {
     expect(screen.getByPlaceholderText(/sk-or-/i)).toBeDefined();
   });
 
+  it('names the key field, its eye button and the switch (PAN-8428)', () => {
+    const { unmount } = renderPage({ apiKey: 'sk-or-test', enabled: false });
+    expect(screen.getByLabelText('API Key').getAttribute('type')).toBe('password');
+    fireEvent.click(screen.getByRole('button', { name: 'Show key' }));
+    expect(screen.getByLabelText('API Key').getAttribute('type')).toBe('text');
+    expect(screen.getByRole('button', { name: 'Hide key' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Enable OpenRouter' })).toBeDefined();
+    unmount();
+
+    renderPage({ apiKey: 'sk-or-test', enabled: true });
+    expect(screen.getByRole('button', { name: 'Disable OpenRouter' })).toBeDefined();
+  });
+
   it('renders Test Key button', () => {
     renderPage({ apiKey: 'sk-or-test' });
     expect(screen.getByText('Test Key')).toBeDefined();

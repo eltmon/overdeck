@@ -45,8 +45,8 @@ describe('DiffCompareBar (PAN-4503)', () => {
     const { onApply } = renderBar();
     fireEvent.change(screen.getByLabelText('Compare base ref'), { target: { value: ' v1 ' } });
     fireEvent.change(screen.getByLabelText('Compare head ref'), { target: { value: 'main' } });
-    fireEvent.click(screen.getByLabelText('Three-dot compare'));
-    expect(screen.getByLabelText('Three-dot compare').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByLabelText('A...B, three-dot compare'));
+    expect(screen.getByLabelText('A...B, three-dot compare').getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
     expect(onApply).toHaveBeenCalledWith({ base: 'v1', head: 'main', mode: 'three-dot' });
   });

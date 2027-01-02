@@ -15,7 +15,7 @@
  * machine. GitHub avatars are served a local 1×1 PNG.
  *
  * Buttons are located with `exact: true`: Playwright's name match is a case-insensitive substring
- * match, so `Admit @alice` would also match `Admit @alice as contributor`.
+ * match, so `Revoke @alice` would also match `Un-revoke @alice`.
  */
 
 import { execFile } from 'node:child_process';
@@ -217,7 +217,7 @@ test('a contributor draft reaches the host as a suggestion, and removing the gra
     await viewerPage.getByRole('button', { name: 'Join', exact: true }).click();
     await expect(viewerPage.getByRole('heading', { name: 'Waiting for the host to let you in' })).toBeVisible({ timeout: 60_000 });
 
-    const admit = dialog.getByRole('button', { name: `Admit @${VIEWER_A.login} as contributor`, exact: true });
+    const admit = dialog.getByRole('button', { name: `Admit as contributor: @${VIEWER_A.login}`, exact: true });
     await expect(admit).toBeEnabled({ timeout: 30_000 });
     await admit.click();
     await expect(viewerPage.getByText(FIRST)).toBeVisible({ timeout: 60_000 });

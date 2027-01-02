@@ -76,7 +76,7 @@ describe('MobileConversations', () => {
     const header = await screen.findByRole('button', { name: /Unread conversation inside.*No project/ });
     fireEvent.click(header);
     expect(within(header).queryByTestId('unread-inside-mark')).toBeNull();
-    expect(screen.getByRole('treeitem', { name: /Unread\..*New answer/ })).toBeInTheDocument();
+    expect(screen.getByRole('treeitem', { name: 'Unread. New answer, Ended' })).toBeInTheDocument();
     expect(screen.getAllByTestId('unread-mark')).toHaveLength(1);
   });
 

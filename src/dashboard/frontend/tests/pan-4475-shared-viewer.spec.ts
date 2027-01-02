@@ -20,7 +20,7 @@
  * reaches the real port 3011.
  *
  * Buttons are located with `exact: true`: Playwright's name match is a case-insensitive substring
- * match, so `Admit @alice` would also match `Admit @alice as contributor`.
+ * match, so `Revoke @alice` would also match `Un-revoke @alice`.
  */
 
 import { execFile } from 'node:child_process';

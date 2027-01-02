@@ -70,18 +70,19 @@ export function NotificationPauseButton() {
   }
 
   if (paused) {
+    const text = until ? `Paused until ${formatPausedUntil(until)}` : 'Paused';
     return (
       <button
         type="button"
         data-testid="notification-pause-button"
-        aria-label="Resume notifications"
+        aria-label={`${text}, resume notifications`}
         title="Notifications are paused. Click to resume."
         disabled={busy}
         onClick={() => void runResume()}
         className="inline-flex items-center gap-1.5 rounded-md border border-warning/32 bg-warning/8 px-2.5 py-1 text-xs font-medium text-warning-foreground transition-colors hover:bg-warning/16 disabled:opacity-50"
       >
         <BellOff className="h-3.5 w-3.5" />
-        {until ? `Paused until ${formatPausedUntil(until)}` : 'Paused'}
+        {text}
       </button>
     );
   }

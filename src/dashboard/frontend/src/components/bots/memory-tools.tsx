@@ -61,7 +61,7 @@ export function ToolChoice({ botId, abilities, again, app, busy, onAllow, onClos
       {/* Above the list, so that they do not move under a click when the list arrives. */}
       <Actions busy={busy} actions={[
         { label: 'Close', name: `Close: ${title}`, run: onClose },
-        ...(account === '' ? [] : [{ label: 'Load again', name: 'Load the tools again', run: () => void offers.refetch() }]),
+        ...(account === '' ? [] : [{ label: 'Load again', name: `Load again: ${title}`, run: () => void offers.refetch() }]),
       ]} />
       {account !== '' && offers.isFetching && <p className="text-sm text-muted-foreground">Asking the server for its tools…</p>}
       {offers.isError && !offers.isFetching && <p role="alert" className="text-sm text-destructive">{offers.error.message}</p>}

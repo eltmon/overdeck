@@ -71,3 +71,30 @@ describe('FacetPanel cost formatting (ac3)', () => {
     expect(screen.getByText('$0-0.01: 1')).toHaveAttribute('title', 'Estimated total $0.0043');
   });
 });
+
+describe('FacetPanel names (PAN-8428)', () => {
+  const renderAll = () => render(
+    <FacetPanel
+      filters={{}}
+      facets={{ ...EMPTY_FACETS, harnesses: [{ value: 'codex', count: 1 }] }}
+      onChange={vi.fn()}
+    />,
+  );
+
+  it('names each field by its caption', () => {
+    renderAll();
+    for (const name of ['Time range', 'Model']) {
+      expect(screen.getByRole('combobox', { name }).tagName).toBe('SELECT');
+    }
+    for (const name of ['Workspace path', 'Tag', 'Tool', 'File touched']) {
+      expect(screen.getByLabelText(name).tagName).toBe('INPUT');
+    }
+  });
+
+  it('names each row of buttons by its caption', () => {
+    renderAll();
+    for (const name of ['Source', 'Harness', 'Workspace cost', 'Cost ranges', 'Enrichment levels']) {
+      expect(screen.getByRole('group', { name })).toBeInTheDocument();
+    }
+  });
+});

@@ -101,14 +101,14 @@ export function DiffCompareBar({ repoPath, base, head, mode, error, onApply }: D
         <ModeButton
           pressed={modeInput === 'two-dot'}
           label="A..B"
-          ariaLabel="Two-dot compare"
+          ariaLabel="A..B, two-dot compare"
           title="Every difference between base and head"
           onClick={() => setModeInput('two-dot')}
         />
         <ModeButton
           pressed={modeInput === 'three-dot'}
           label="A...B"
-          ariaLabel="Three-dot compare"
+          ariaLabel="A...B, three-dot compare"
           title="Only head's changes since it diverged from base"
           onClick={() => setModeInput('three-dot')}
         />

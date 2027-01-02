@@ -118,7 +118,7 @@ describe('EditorPane', () => {
     render(<EditorPane pane={pane()} ctx={ctx} />)
 
     await waitFor(() => {
-      expect(screen.getByTestId('editor-pane-textarea')).toHaveValue('# Hello')
+      expect(screen.getByRole('textbox', { name: 'Text of flywheel-brief.md' })).toHaveValue('# Hello')
     })
     expect(wsTransportMock.readFileAtPath).toHaveBeenCalledWith({ path: '/repo/docs/flywheel-brief.md' })
 

@@ -18,7 +18,7 @@ import { setLook } from './fixtures/theme-pages.js';
 import { steadyLayout } from './fixtures/token-rate.js';
 
 const { version } = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url), 'utf8')) as { version: string };
-const LINK_NAME = `Version ${version}, open the changelog`;
+const LINK_NAME = `Version v${version}, open the changelog`;
 const CANARY = '0.102.0-canary.12';
 const SHOTS = process.env.VERSION_SCREENSHOT_DIR;
 const WIDTHS = [900, 1024, 1280, 1360, 1440] as const;

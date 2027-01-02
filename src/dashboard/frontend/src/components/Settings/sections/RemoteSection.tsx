@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Globe } from 'lucide-react';
 import { type SettingsConfig } from '../types';
 import { settingsPlaceLabel } from '@overdeck/contracts';
@@ -9,6 +10,7 @@ interface RemoteSectionProps {
 }
 
 export function RemoteSection({ formData, onSettingsChange }: RemoteSectionProps) {
+  const fieldId = useId();
   const handleRemoteResiliencyTierChange = (tier: 'ephemeral' | 'durable') => {
     onSettingsChange({
       ...formData,
@@ -42,12 +44,13 @@ export function RemoteSection({ formData, onSettingsChange }: RemoteSectionProps
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
           <div className="min-w-0">
-            <span className="text-sm font-medium text-foreground">Resiliency tier</span>
+            <label htmlFor={`${fieldId}-resiliency-tier`} className="text-sm font-medium text-foreground">Resiliency tier</label>
             <p className="text-xs text-muted-foreground mt-0.5">
               Durable machines keep a persistent workspace volume; ephemeral machines are cheaper but lose state on crash.
             </p>
           </div>
           <select
+            id={`${fieldId}-resiliency-tier`}
             value={formData.remote?.resiliency_tier ?? 'ephemeral'}
             onChange={(e) => handleRemoteResiliencyTierChange(e.target.value as 'ephemeral' | 'durable')}
             className="bg-background border border-border rounded-md px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary"
@@ -59,12 +62,13 @@ export function RemoteSection({ formData, onSettingsChange }: RemoteSectionProps
 
         <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
           <div className="min-w-0">
-            <span className="text-sm font-medium text-foreground">Max concurrent remote agents</span>
+            <label htmlFor={`${fieldId}-max-concurrent-remote-agents`} className="text-sm font-medium text-foreground">Max concurrent remote agents</label>
             <p className="text-xs text-muted-foreground mt-0.5">
               0 means unlimited.
             </p>
           </div>
           <input
+            id={`${fieldId}-max-concurrent-remote-agents`}
             type="number"
             min="0"
             step="1"

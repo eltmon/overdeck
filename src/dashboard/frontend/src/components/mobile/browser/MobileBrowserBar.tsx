@@ -47,6 +47,7 @@ function BarButton({ label, disabled, onClick, children }: { label: string; disa
 export function MobileBrowserBar(props: MobileBrowserBarProps) {
   const { url, loading, canGoBack, canGoForward, controlling } = props;
   const [editing, setEditing] = useState<string | null>(null);
+  const shown = url ? hostOf(url) : 'Search or type a URL';
   return (
     <div
       data-component="mobile-browser-bar"
@@ -83,12 +84,12 @@ export function MobileBrowserBar(props: MobileBrowserBarProps) {
         {editing === null ? (
           <button
             type="button"
-            aria-label="Address"
+            aria-label={`Address: ${shown}`}
             disabled={!controlling}
             onClick={() => setEditing(url)}
             className="flex min-h-touch min-w-0 flex-1 items-center rounded-md bg-muted px-3 text-left text-sm text-foreground disabled:text-muted-foreground"
           >
-            <span className="truncate font-mono-ui">{url ? hostOf(url) : 'Search or type a URL'}</span>
+            <span className="truncate font-mono-ui">{shown}</span>
           </button>
         ) : (
           <>

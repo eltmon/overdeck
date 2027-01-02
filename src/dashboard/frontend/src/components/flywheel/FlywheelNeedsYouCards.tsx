@@ -244,7 +244,7 @@ export function FlywheelNeedsYouCards({ tick, inFlight, nowMs, onNavigateIssue, 
                 {jumpId && (
                   <button
                     type="button"
-                    aria-label="Show where this was raised"
+                    aria-label="Show message: where this was raised"
                     title="Show the message that first raised this in the conversation, or the question the flywheel is waiting on"
                     data-testid="flywheel-needs-you-jump"
                     className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-muted-foreground hover:text-foreground group-hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

@@ -135,6 +135,7 @@ export function VoiceWidget({
 
       <textarea
         className={styles.voiceTranscriptPreview}
+        aria-label="Transcript"
         value={previewText}
         readOnly
         placeholder={error ? `Voice error: ${error}` : 'Live transcript preview will appear here…'}

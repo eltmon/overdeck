@@ -117,9 +117,9 @@ function RouteRow({ route, bots, isUnread, onRun }: { route: ManagedBotRouteView
         <Fact name="Approves">Only you, in Overdeck. Nobody can approve there.</Fact>
       </dl>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className={BUTTON} aria-expanded={isOpen} aria-controls={moreId} aria-label={`Answers of ${title}`} onClick={() => setIsOpen(!isOpen)}>{isOpen ? 'Hide answers' : 'Show answers'}</button>
+        <button type="button" className={BUTTON} aria-expanded={isOpen} aria-controls={moreId} aria-label={`${isOpen ? 'Hide' : 'Show'} answers: ${title}`} onClick={() => setIsOpen(!isOpen)}>{isOpen ? 'Hide answers' : 'Show answers'}</button>
         {button('Edit', `Edit ${title}`, () => goToBots({ view: 'accounts', route: id }))}
-        {button('Give to another bot', `Give ${account} to another bot than ${bot}`, () => setIsSwitching(!isSwitching))}
+        {button('Give to another bot', `Give to another bot: ${account}, now ${bot}`, () => setIsSwitching(!isSwitching))}
         {button('Disconnect', `Disconnect ${title}`, () => void disconnect())}
       </div>
       {isSwitching && <SwitchForm route={route} bots={bots} onRun={onRun} onClose={() => setIsSwitching(false)} />}

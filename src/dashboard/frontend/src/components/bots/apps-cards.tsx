@@ -96,7 +96,7 @@ function Services({ view, onRun }: { view: ManagedBotAppsView; onRun: Run }) {
         { label: isSaved ? 'Replace' : 'Set up', name: `${isSaved ? 'Replace' : 'Set up'} ${name}`, run: () => setOpen(provider) },
         ...(isSaved ? [{ label: 'Remove', name: `Remove ${name}`, run: () => void remove(provider, name) }] : []),
         ...(provider === 'composio' && isSaved && (composio.events || composio.reachable) ? [{
-          label: composio.events ? 'Turn events off' : 'Turn events on', name: `Turn the events of Composio ${composio.events ? 'off' : 'on'}`,
+          label: composio.events ? 'Turn events off' : 'Turn events on', name: `Turn events ${composio.events ? 'off' : 'on'}: Composio`,
           run: () => void onRun(() => saveProvider({ provider: 'composio', events: !composio.events }), composio.events ? 'Composio sends no events any more.' : 'Composio sends its events to this Overdeck now. Choose them at each app.'),
         }] : []),
       ]} />
@@ -352,7 +352,7 @@ function AppCard({ app, botName, onRun, onSignIn, isOpen, onOpen }: { app: Manag
         ...(isLive ? [] : [{ label: state === 'pending' ? 'Start the sign-in' : 'Sign in again', name: `${state === 'pending' ? 'Start the sign-in' : 'Sign in again'}: ${title}`, run: onSignIn, primary: true }]),
         ...(isLive ? [{ label: 'Allow a tool', name: `Allow a tool of ${title}`, run: () => onOpen('tools') }] : []),
         ...(isLive && access === 'files' ? [{ label: 'Choose files', name: `Choose files for ${title}`, run: onSignIn }] : []),
-        ...(canChoose ? [{ label: 'Change what it reaches', name: `Change what ${title} reaches`, run: () => onOpen('limits') }] : []),
+        ...(canChoose ? [{ label: 'Change what it reaches', name: `Change what it reaches: ${title}`, run: () => onOpen('limits') }] : []),
         ...(state === 'pending' ? [] : [{ label: 'Test', name: `Test ${title}`, run: () => void onRun(() => changeApp(id, { action: 'test', version }), ({ said }) => said ?? 'It works.') }]),
         { label: 'Disconnect', name: `Disconnect ${title}`, run: () => void disconnect() },
       ]} />
@@ -493,8 +493,8 @@ export function CardsManagedBotApps({ botId, chatId }: { botId: string; chatId: 
                     <AskFacts entry={entry} />
                     {isThere && <p className="mt-2 text-sm text-foreground">It is connected. Allow its tools below, then tell the bot.</p>}
                     <Actions busy={isSending} actions={[
-                      isThere ? { label: 'Tell the bot it is done', name: `Tell ${botName} that ${askTitle(entry)} is done`, run: () => void tellBot(entry), primary: true }
-                        : { label: 'Connect it', name: `Connect ${askTitle(entry)}`, run: () => show({ kind: 'new', ask: entry.effect.id }), primary: true },
+                      isThere ? { label: 'Tell the bot it is done', name: `Tell the bot it is done: ${botName}, ${askTitle(entry)}`, run: () => void tellBot(entry), primary: true }
+                        : { label: 'Connect it', name: `Connect it: ${askTitle(entry)}`, run: () => show({ kind: 'new', ask: entry.effect.id }), primary: true },
                       { label: 'No', name: `Say no to ${askTitle(entry)}`, run: () => void no(entry) },
                     ]} />
                   </li>

@@ -173,7 +173,7 @@ describe('review.ac2', () => {
 describe('letting somebody ask', () => {
   it('keeps the answers of the bot apart from the right to ask, and offers no approval', async () => {
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Let Bo ask Ops' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Let them ask: Bo, Ops' }));
     const form = screen.getByRole('form', { name: 'Let Bo ask Ops' });
     expect(within(form).getByText('Who exactly: slack/T1/U2')).toBeTruthy();
     const answers = within(form).getByRole('checkbox', { name: 'Ops may answer Bo without asking you' });
@@ -189,11 +189,11 @@ describe('letting somebody ask', () => {
 
   it('closes with Escape, keeps the error of the server, and is not offered without the right', async () => {
     const { unmount } = show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Let Bo ask Ops' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Let them ask: Bo, Ops' }));
     fireEvent.keyDown(screen.getByRole('form'), { key: 'Escape' });
     expect(screen.queryByRole('form')).toBeNull();
     expect(document.activeElement).toBe(heading());
-    fireEvent.click(screen.getByRole('button', { name: 'Let Bo ask Ops' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Let them ask: Bo, Ops' }));
     intercept = json({ error: 'They have access already.', code: 'grant-exists' }, 409);
     fireEvent.click(screen.getByRole('button', { name: 'Let them ask' }));
     expect((await screen.findByRole('alert')).textContent).toBe('They have access already.');
@@ -201,7 +201,7 @@ describe('letting somebody ask', () => {
     state = { ...state, mayAdminister: false };
     show();
     expect(within(await screen.findByRole('list', { name: 'Asked without access' })).getByText('Bo asked Ops and was refused.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Let Bo ask Ops' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Let them ask: Bo, Ops' })).toBeNull();
   });
 
   it('does not list a person whose access the operator has taken away since', async () => {

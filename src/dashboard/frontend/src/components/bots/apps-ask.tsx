@@ -98,7 +98,7 @@ export function AppsInChat({ botId, chatId }: { botId: string; chatId: string })
           <AskFacts entry={entry} />
           {/* On a phone the list is short. The text of the request scrolls behind its buttons, which stay in sight. */}
           <div className="mt-2 flex flex-wrap gap-2 max-md:sticky max-md:bottom-0 max-md:bg-background max-md:py-1">
-            <button type="button" className={`${formStyles.primaryButton} ${touchable}`} aria-label={`Set up ${askTitle(entry)}`} onClick={() => open(entry.effect.botId)}>Set it up</button>
+            <button type="button" className={`${formStyles.primaryButton} ${touchable}`} aria-label={`Set it up: ${askTitle(entry)}`} onClick={() => open(entry.effect.botId)}>Set it up</button>
             <button type="button" className={BUTTON} aria-label={`Say no to ${askTitle(entry)}`} aria-disabled={isSending} onClick={() => void sayNo(entry)}>No</button>
           </div>
         </li>

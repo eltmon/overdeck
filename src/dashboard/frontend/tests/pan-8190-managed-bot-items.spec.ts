@@ -110,7 +110,7 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await phone.context().close();
 
     // Hand over, only with the keyboard.
-    const details = row('issues').getByRole('button', { name: `Details of ${name}: issues` });
+    const details = row('issues').getByRole('button', { name: `More: ${name}: issues` });
     await details.press('Enter');
     await row('issues').getByRole('button', { name: `Hand over: ${name}: issues` }).press('Enter');
     const form = row('issues').getByRole('form', { name: `Hand over ${name}: issues` });
@@ -126,7 +126,7 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await expect(row('issues').getByText(/handed it over/)).toBeVisible();
 
     // Cancel: the pull request is not touched.
-    await row('page').getByRole('button', { name: `Details of ${name}: page` }).press('Enter');
+    await row('page').getByRole('button', { name: `More: ${name}: page` }).press('Enter');
     await row('page').getByRole('button', { name: `Cancel item: ${name}: page` }).press('Enter');
     await page.getByRole('button', { name: 'Cancel the item' }).press('Enter');
     await expect(row('page')).toHaveAttribute('data-state', 'canceled');

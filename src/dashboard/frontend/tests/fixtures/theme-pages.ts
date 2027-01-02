@@ -144,7 +144,7 @@ async function seedStore(page: Page, mode: Mode, snapshot: Record<string, unknow
  */
 async function delayedSign(page: Page): Promise<void> {
   await expect(connectionSign(page, 'delayed')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId('flywheel-needs-you-indicator')).not.toHaveAccessibleName(/^Still reading/, { timeout: 15_000 });
+  await expect(page.getByTestId('flywheel-needs-you-indicator')).not.toHaveAccessibleName(/Still reading/, { timeout: 15_000 });
 }
 
 const CONVERSATION = {

@@ -82,6 +82,20 @@ test('a game: one line while it is made, then it plays beside the conversation, 
   await expect(everything.getByText('Make it slower').first()).toBeVisible();
 });
 
+test('the game is ready also when nobody hears that the turn ended', async ({ browser }) => {
+  dashboard = await startThingDashboard('pan-8319', { viewer: false });
+  const { accounts } = dashboard;
+  accounts.endsUnheard(true);
+  const page = await dashboard.open(browser, '/', DESKTOP);
+  await dashboard.ask(page, WISH);
+  await expect(talk(page).getByText('Your game is ready.')).toBeVisible({ timeout: 60_000 });
+
+  await thing(page).getByRole('button', { name: 'Change something' }).click();
+  await page.getByRole('button', { name: 'Make it slower' }).click();
+  await expect(talk(page).getByText('Done.', { exact: true })).toBeVisible({ timeout: 60_000 });
+  expect(accounts.messages('claude')).toEqual([expect.stringContaining(WISH), 'Make it slower']);
+});
+
 /** Tries to leave its folder in every way, and writes what happened into its title. A click takes the address that lies there. */
 const prisonBreak = (addresses: string[]) => `<!doctype html><html><meta charset="utf-8"><title>Small game</title>
 <body style="margin:0;height:100vh">

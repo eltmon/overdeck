@@ -8,6 +8,8 @@ export interface SettingsRowProps {
   status?: ReactNode;
   vertical?: boolean;
   className?: string;
+  /** The id of the row's field. With it the caption is the field's label. */
+  htmlFor?: string;
 }
 
 export function SettingsRow({
@@ -17,6 +19,7 @@ export function SettingsRow({
   status,
   vertical = false,
   className,
+  htmlFor,
 }: SettingsRowProps) {
   return (
     <div
@@ -28,7 +31,9 @@ export function SettingsRow({
     >
       <div className="flex-1 min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-foreground text-sm font-medium">{label}</span>
+          {htmlFor
+            ? <label htmlFor={htmlFor} className="text-foreground text-sm font-medium">{label}</label>
+            : <span className="text-foreground text-sm font-medium">{label}</span>}
           {status}
         </div>
         {description && (

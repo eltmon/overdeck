@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -95,6 +95,7 @@ async function fetchTtsVoices(): Promise<TtsVoiceListItem[]> {
 }
 
 export function TtsConfigurationSection({ formData, onSettingsChange }: TtsConfigurationSectionProps) {
+  const fieldId = useId();
   const queryClient = useQueryClient();
   const [activeTtsVoiceTab, setActiveTtsVoiceTab] = useState<'presets' | 'design'>('presets');
   const { data: ttsHealth } = useQuery({
@@ -229,7 +230,7 @@ export function TtsConfigurationSection({ formData, onSettingsChange }: TtsConfi
           type="button"
           role="switch"
           aria-checked={!!ttsConfig.enabled}
-          aria-label="Toggle TTS"
+          aria-label="Enable TTS"
           onClick={() => handleTtsConfigChange({ enabled: !ttsConfig.enabled })}
           className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-50 ${
             ttsConfig.enabled ? 'bg-primary' : 'bg-muted'
@@ -267,9 +268,11 @@ export function TtsConfigurationSection({ formData, onSettingsChange }: TtsConfi
 
       <SettingsRow
         label="Volume"
+        htmlFor={`${fieldId}-volume`}
         description={`${Math.round(ttsVolume * 100)}% output volume`}
       >
         <input
+          id={`${fieldId}-volume`}
           type="range"
           min={0}
           max={1}
@@ -285,9 +288,11 @@ export function TtsConfigurationSection({ formData, onSettingsChange }: TtsConfi
 
       <SettingsRow
         label="Rate"
+        htmlFor={`${fieldId}-rate`}
         description="Speech speed multiplier"
       >
         <input
+          id={`${fieldId}-rate`}
           type="number"
           min={0.1}
           step={0.1}
@@ -299,9 +304,11 @@ export function TtsConfigurationSection({ formData, onSettingsChange }: TtsConfi
 
       <SettingsRow
         label="Max chars"
+        htmlFor={`${fieldId}-max-chars`}
         description="Maximum text length per spoken utterance"
       >
         <input
+          id={`${fieldId}-max-chars`}
           type="number"
           min={1}
           step={1}
@@ -319,7 +326,7 @@ export function TtsConfigurationSection({ formData, onSettingsChange }: TtsConfi
           type="button"
           role="switch"
           aria-checked={ttsConfig.dropInfoWhenFull ?? true}
-          aria-label="Toggle dropping low-priority TTS when queue is full"
+          aria-label="Drop info when queue full"
           onClick={() => handleTtsConfigChange({ dropInfoWhenFull: !(ttsConfig.dropInfoWhenFull ?? true) })}
           className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-50 ${
             (ttsConfig.dropInfoWhenFull ?? true) ? 'bg-primary' : 'bg-muted'

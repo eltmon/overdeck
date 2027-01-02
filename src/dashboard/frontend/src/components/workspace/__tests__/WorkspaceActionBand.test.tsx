@@ -352,7 +352,7 @@ describe('run card (ac3)', () => {
     const { fetchMock } = renderBand({ runCommandDefault: 'npm run dev' });
 
     fireEvent.click(await screen.findByTestId('workspace-band-run-edit'));
-    fireEvent.change(screen.getByTestId('workspace-band-run-input'), { target: { value: 'bun run dev' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Run command' }), { target: { value: 'bun run dev' } });
     fireEvent.click(screen.getByTestId('workspace-band-run-save'));
 
     await waitFor(() => {

@@ -67,7 +67,7 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await library.getByLabel('Search').fill('ci doctor');
 
     // CI Doctor: a look gives nothing, and one save makes one bot.
-    await library.getByRole('button', { name: 'Look at CI Doctor' }).press('Enter');
+    await library.getByRole('button', { name: 'Look at it: CI Doctor' }).press('Enter');
     await expect(library.getByRole('heading', { level: 1, name: 'CI Doctor' })).toBeVisible();
     const form = library.getByRole('form', { name: 'Make the bot' });
     await expect(form.getByTestId('bot-job-facts')).toContainText('It gets no account, no tool and no right to approve.');

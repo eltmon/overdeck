@@ -290,6 +290,9 @@ test.describe('PAN-6714 composer toolbar width sweep', () => {
           await expect(page.getByTestId('composer-model-slot').locator('[class*="pickerLabelFull"]')).toContainText('Claude Opus 5.5 (1M context)');
           await expect(page.getByTestId('composer-effort-slot').locator('[class*="pickerLabelFull"]')).toContainText('Thinking: high');
           await expect(page.getByTestId('composer-send-slot').locator('[class*="pickerLabelFull"]')).toContainText('Send: normally');
+          // The name is the shown words, so a voice command with them hits the button (PAN-8428).
+          await expect(page.getByTestId('composer-effort-slot').getByRole('button')).toHaveAccessibleName('Thinking: high');
+          await expect(page.getByTestId('composer-send-slot').getByRole('button')).toHaveAccessibleName('Send: normally');
           await expect(page.getByTestId('composer-readout-slot').locator('[data-limits-readout-text]')).toBeVisible();
         } else if (width >= 599) {
           await expect(page.getByTestId('composer-model-slot').locator('[class*="pickerLabelCompact"]')).toContainText('Opus 5.5');
@@ -298,6 +301,8 @@ test.describe('PAN-6714 composer toolbar width sweep', () => {
         } else if (width >= 480) {
           await expect(page.getByTestId('composer-effort-slot').locator('[class*="pickerLabelCompact"]')).toContainText('high');
           await expect(page.getByTestId('composer-send-slot').locator('[class*="pickerLabelCompact"]')).toContainText('normal');
+          await expect(page.getByTestId('composer-effort-slot').getByRole('button')).toHaveAccessibleName('Thinking: high');
+          await expect(page.getByTestId('composer-send-slot').getByRole('button')).toHaveAccessibleName('Send: normal');
         } else {
           await expect(page.getByTestId('composer-effort-slot')).toBeHidden();
           await expect(page.getByTestId('composer-send-slot')).toBeHidden();

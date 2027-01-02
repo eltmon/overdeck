@@ -15,7 +15,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import type { HomeViewState } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
-import { makeStandInAccounts, type StandInAccounts } from './fixtures/stand-in-accounts.js';
+import { keepFailureRecord, makeStandInAccounts, type StandInAccounts } from './fixtures/stand-in-accounts.js';
 
 const SHOT_DIR = 'test-results/pan-8315';
 const DESKTOP = { width: 1440, height: 900 };
@@ -46,7 +46,10 @@ test.beforeAll(() => {
 });
 
 test.afterEach(async () => {
-  for (const dashboard of running) await dashboard.stop();
+  for (const dashboard of running) {
+    await keepFailureRecord(dashboard);
+    await dashboard.stop();
+  }
   running.clear();
 });
 

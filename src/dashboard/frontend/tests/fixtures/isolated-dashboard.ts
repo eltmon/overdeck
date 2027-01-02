@@ -43,6 +43,8 @@ export interface IsolatedDashboard {
   baseUrl: string;
   port: number;
   home: string;
+  /** The HOME of its programs, when the test gave one. */
+  personHome?: string;
   /** What the server printed until now. */
   output: () => string;
   /** `keepHome` leaves the temp home in place so the server can restart on it. */
@@ -241,7 +243,7 @@ async function bootOnce(
     throw new FixtureBootError(err instanceof Error ? err.message : String(err), chunks.join(''), exited);
   }
 
-  return { baseUrl, port, home, output: () => chunks.join(''), stop };
+  return { baseUrl, port, home, personHome: env?.HOME, output: () => chunks.join(''), stop };
 }
 
 /**

@@ -57,7 +57,7 @@ async function makeBot(): Promise<void> {
 describe('journey.ac1', () => {
   it('shows a fresh profile what it would get before there is a bot or an account', async () => {
     open('desk', '/bots?view=library');
-    await press('Look at CI Doctor');
+    await press('Look at it: CI Doctor');
     const found = within(await screen.findByRole('list', { name: 'Found now' }));
     expect(found.getByText('Failed: test at commit 4f1c2ab.')).toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'What it reads' })).getByText(/is not connected for site/)).toBeInTheDocument();

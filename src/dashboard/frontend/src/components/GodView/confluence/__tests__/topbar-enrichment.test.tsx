@@ -114,7 +114,7 @@ describe('God View enriched top bar', () => {
     const ecg = screen.getByLabelText('Events per minute ECG');
     expect(ecg).toHaveAttribute('width', '130');
     expect(ecg).toHaveAttribute('height', '30');
-    fireEvent.click(screen.getByRole('button', { name: 'Open Confluence field guide' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Help: open Confluence field guide' }));
     fireEvent.click(screen.getByRole('button', { name: 'Toggle God View fullscreen' }));
     expect(onHelp).toHaveBeenCalledOnce();
     expect(onFullscreen).toHaveBeenCalledOnce();

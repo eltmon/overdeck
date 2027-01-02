@@ -78,6 +78,7 @@ export function PlanCard({ issueId }: { issueId: string }) {
     >
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <select
+          aria-label="Tiered execution"
           value={tieredExecution?.override ?? 'inherit'}
           onChange={(e) => {
             const val = e.target.value

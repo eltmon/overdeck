@@ -126,7 +126,7 @@ function CallerRow({ caller, busy, onRevoke }: { caller: ServedCaller; busy: boo
         {caller.label}
         <p className="text-muted-foreground">
           {caller.project === null ? 'No project' : `The bot may read ${caller.project} for it`} · {caller.lastUsedAt === null ? 'never used' : `last access ${formatRelativeTime(caller.lastUsedAt, now)}`}
-          {caller.conversation !== null && <> · <AppLink href={`/conv/${encodeURIComponent(caller.conversation)}`} aria-label={`Read the last conversation of ${caller.label}`} className="text-primary underline-offset-2 hover:underline">Read its last conversation</AppLink></>}
+          {caller.conversation !== null && <> · <AppLink href={`/conv/${encodeURIComponent(caller.conversation)}`} aria-label={`Read its last conversation: ${caller.label}`} className="text-primary underline-offset-2 hover:underline">Read its last conversation</AppLink></>}
         </p>
       </div>
       <Button variant="ghost" className={TALL} aria-label={`Revoke ${caller.label}`} disabled={busy} onClick={onRevoke}>Revoke</Button>

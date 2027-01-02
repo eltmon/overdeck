@@ -81,7 +81,7 @@ describe('a found pull request', () => {
     takeAnswers(server, epicOf([ticket('F-1', 'not-started', { leftOut: [{ ...preview('web', 128), itemId: 71 }] })]));
     renderEpicPage();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'web #128 is not for F-1' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Not this ticket: web #128 is not for F-1' }));
     fireEvent.click(await screen.findByRole('button', { name: /^Maybe related/ }));
     expect(server.writes[0]!.body).toEqual({ confirm: [], notThisTicket: [pair('F-1', 128)] });
     expect(lastToast(vi.mocked(toast)).text).toBe('web #128 is not for F-1. The pull request itself is unchanged.');
