@@ -59,7 +59,7 @@ export interface ChatMessage {
   /** Local send identity and transcript reconciliation metadata. */
   clientMessageId?: string;
   echoBaselineIds?: string[];
-  deliveryState?: 'pending' | 'accepted' | 'unknown' | 'subagent' | 'held' | 'scheduled' | 'first-message';
+  deliveryState?: 'pending' | 'accepted' | 'unknown' | 'subagent' | 'held' | 'held-offline' | 'scheduled' | 'first-message';
   /** When deliveryState is 'held': epoch ms the server refused the paste because a
    * permission prompt was up (PAN-4278). Release waits for a newer feed read. */
   heldAt?: number;
