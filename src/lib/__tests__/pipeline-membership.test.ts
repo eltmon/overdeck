@@ -40,6 +40,13 @@ describe('resolvePipelineMembership (PAN-1980)', () => {
     expect(r.inPipeline).toBe(true);
   });
 
+  it('planned_backlog: a merged ticket that asked for its next part, and only until its next PR or its close (PAN-8466)', () => {
+    const next = { hasMergedPr: true, nextPart: true };
+    expect(resolvePipelineMembership(sig(next)).bucket).toBe('planned_backlog');
+    expect(resolvePipelineMembership(sig({ ...next, hasOpenPr: true })).bucket).toBe('in_flight');
+    expect(resolvePipelineMembership(sig({ ...next, issueOpen: false })).bucket).toBe('clean_terminal');
+  });
+
   it('planned_backlog: open issue with an unmerged branch but no PR', () => {
     const r = resolvePipelineMembership(sig({ issueOpen: true, hasConventionBranch: true, branchUnmerged: true }));
     expect(r.bucket).toBe('planned_backlog');

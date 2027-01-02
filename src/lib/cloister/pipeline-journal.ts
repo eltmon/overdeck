@@ -58,6 +58,7 @@ export type PipelineJournalEntryType =
   | 'stack.reclaimed' | 'stack.restored' | 'stack.evicted'
   | 'close-out.deploy-observed' | 'close-out.completed'
   | 'reopen.reset'
+  | 'part.next-requested'
   | 'release.accepted';
 
 export interface PipelineJournalEntry {
@@ -257,6 +258,7 @@ export function isHousekeepingEntry(entry: Pick<PipelineJournalEntry, 'type'>): 
  * Nor do a review that starts beside its verification, a verdict that waits for
  * it, and a reminder (PAN-7335): the verification entry around them stays the step.
  * Nor does the note that all review remarks are settled (PAN-7517): it comes after the merge.
+ * Nor does the request for the next part of a ticket (PAN-8466): the merge before it stays the last step.
  */
 export function isPipelineStepEntry(entry: Pick<PipelineJournalEntry, 'type' | 'data'>): boolean {
   return !isHousekeepingEntry(entry)
@@ -264,6 +266,7 @@ export function isPipelineStepEntry(entry: Pick<PipelineJournalEntry, 'type' | '
     && entry.type !== 'feedback.held' && entry.type !== 'feedback.followup_settled'
     && entry.type !== 'close-out.deploy-observed'
     && entry.type !== 'release.accepted'
+    && entry.type !== 'part.next-requested'
     && entry.type !== 'review.started' && entry.type !== 'review.verdict-held' && entry.type !== 'review.reminded'
     && !(entry.type === 'feedback.undelivered' && (entry.data?.kind === 'ci' || entry.data?.kind === 'uat'));
 }

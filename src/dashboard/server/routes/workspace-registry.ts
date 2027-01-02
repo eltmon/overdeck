@@ -519,7 +519,7 @@ const getWorkspaceRegistryDetailRoute = HttpRouter.add(
       runCommand: workspace.runCommand,
       runCommandDefault: runCommandOptions[0]?.command ?? null,
       runCommandOptions,
-      // The band hides "Open in editor" entirely when no template is configured.
+      // With a template the band runs it; without one the page offers the editor that it finds.
       openInEditorConfigured: editorCommand !== null,
     });
   })),

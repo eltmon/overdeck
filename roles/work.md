@@ -37,7 +37,7 @@ If an item's commit is already pushed without its AC lines, make one `git commit
 
 Never batch multiple tasks into a single commit. Each commit's `Item:` trailer is how `pan task done` finds its evidence, and a one-item diff is what makes review and rollback tractable. An item's AC sub-items are not separate tasks: they share the item's commit.
 
-Never edit `.pan/specs/` and never write a `Plan-Finalized` trailer. The spec is immutable after planning; completion goes to the continue file through `pan task done`. The verification gate's required `plan-integrity` check fails any change to the spec beyond its lifecycle status fields. If the plan is wrong, stop and ask for re-planning.
+Never edit `.pan/specs/` and never write a `Plan-Finalized` trailer. The spec is immutable after planning; completion goes to the continue file through `pan task done`. The verification gate's required `plan-integrity` check fails any change to the spec beyond its lifecycle status fields. If the plan is wrong, stop and ask for re-planning. The next part of a ticket after a merge is another case: see "A ticket in several parts".
 
 ## Local gates: tests beside your work, lint once
 
@@ -96,6 +96,15 @@ item was closed. Work agents push only their feature branch. Never push to `orig
 mechanically rejects agent code pushes to main.
 
 `pan done` opens the PR and triggers the review pipeline. Stay on standby — review or UAT feedback arrives via `pan tell` and auto-resumes the session.
+
+## A ticket in several parts
+
+A pull request that does not finish the ticket says "Part of #<n>" in its text and no closing word such as "Closes" before the number. Overdeck then leaves the ticket open after the merge.
+
+1. Before `pan done` of such a part, write to `.overdeck/next-part.md` what is left and how you would build it. The merge pauses you and ends your session, so this file must hold whatever the next agent must know. Git ignores it, and the planner reads it first.
+2. When you run again after the merge and the ticket still asks for more, run `pan plan next-part <ISSUE-ID>`. Do not ask the operator for the next plan or for a new agent.
+
+The command ends your session. A planner then plans the next part, and a new work agent builds it on the same branch. On a refusal nothing has changed, and its text says what to do next: do that.
 
 ## Long commands: keep their output visible
 

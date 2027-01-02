@@ -31,6 +31,7 @@ import { issueStatesPerChange, localOpenPullRequests, membershipIssues, mergedHe
 import { hasEpicLabel } from './backlog/pickup.js';
 import { STALE_PIPELINE_LABELS } from './cloister/label-reconciler.js';
 import { loadConfigSync } from './config.js';
+import { nextPartOfIssue } from './planning/next-part.js';
 import { listSpecs } from './pan-dir/specs.js';
 import type { IssueLensSignals } from './pipeline-membership.js';
 import { keepsIssueRow } from './tracker/foreign-github-issues.js';
@@ -943,6 +944,7 @@ async function gatherProjectLensSignalsMetered(
     hasXbriefSpec: specIssues.has(id),
     explicitlyReady: labelsByIssue.get(id)?.includes('ready') ?? false,
     ...(hasEpicLabel(labelsByIssue.get(id)) ? { isEpic: true } : {}),
+    ...(mergedPrIssues.has(id) && nextPartOfIssue(id) ? { nextPart: true } : {}),
     // PAN-7108: the one status-owner policy, never this file's own trackerType (D-3).
     // mergedPrIssues alone (no unmergedBranchIssues guard) is deliberate: the
     // default merge method is squash, which leaves the feature branch's own

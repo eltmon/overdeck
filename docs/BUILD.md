@@ -599,8 +599,6 @@ These are set by the macOS runner in `.github/workflows/release.yml`. Without th
 
 The native addons the packaged server loads, `@lydell/node-pty`, `sodium-native` and `@parcel/watcher`, ship Node-API prebuilds, so one binary works under both the system Node and Electron's embedded Node; no ABI-specific rebuild is needed. `scripts/prepare-server-resources.mjs` proves it before packaging: it loads node-pty and the sodium-native channel stack under the real Electron binary (`ELECTRON_RUN_AS_NODE=1`) and fails the build if either does not load, or if the Electron binary itself cannot be fetched.
 
-`scripts/afterPack.cjs` and the `postinstall` script still call `electron-rebuild` on a best-effort basis; a failure there is logged and ignored, and nothing depends on it.
-
 ### Extra Resources
 
 electron-builder bundles the following into the packaged app under `resources/`:

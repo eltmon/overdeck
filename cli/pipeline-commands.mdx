@@ -18,6 +18,7 @@ pan plan PAN-1148                       # interactive planning for an issue
 pan plan PAN-1148 --auto                # non-interactive planning
 pan plan finalize                       # promote the workspace plan to canonical state
 pan plan done PAN-1148                  # complete planning and transition the issue to Planned
+pan plan next-part PAN-1148             # part 1 is merged: plan the next part of the ticket
 ```
 
 | Option | What it does |
@@ -35,8 +36,28 @@ pan plan done PAN-1148                  # complete planning and transition the i
 | --- | --- |
 | `pan plan finalize` | Marks the workspace plan as proposed and promotes it to canonical state; `-w, --workspace <path>`, `--issue <id>` (the plan's issue, when the workspace folder is not named `feature-<issue>`; defaults to `plan.id`), `--json`, `--no-promote` (leaves the spec at `status=proposed` for a manual Done), `--no-quality-lint`, `--no-prd`, `--critic` (requires an independent, different-family plan critique before promotion; automatic for issues labelled architecture, substrate-improvement or security) |
 | `pan plan done <id>` | Completes planning: promotes the xBRIEF and transitions the issue to Planned; `--no-prd` |
+| `pan plan next-part [id]` | Goes on with a ticket after a merged part: merges `origin/main` into the branch, ends the work session and plans the next part; the work agent starts again after the plan is final. `[id]` defaults to the issue of the workspace; `--json` |
 
 See [Planning](/features/planning) for what planning produces and when to skip it.
+
+### Refusals of pan plan next-part
+
+A refusal stops nothing and changes nothing in the ticket. The command prints the reason; `--json` adds the code.
+
+| Code | Why | Next step |
+| --- | --- | --- |
+| `not-this-agent` | Another agent than the work agent of the ticket ran it | Report to the work agent that your item is done |
+| `not-supported` | The workspace is remote, or the ticket spans several repositories or projects, has no GitHub repository, or stays on this computer | Open a follow-up ticket for the rest |
+| `issue-closed` | The ticket is closed | Open a follow-up ticket for the rest |
+| `pr-unreadable` | GitHub did not answer | Run the command again in a minute |
+| `part-not-merged` | The pull request of the part is open or missing | Finish the part with `pan done <id>`, and run the command after the merge |
+| `ticket-finished` | The merged pull request does not call itself a part ("Part of #n") | Open a follow-up ticket for the rest |
+| `merge-not-settled` | Overdeck still does its own steps after the merge | Run the command again in a minute |
+| `items-open` | The plan still has open items | Build them, or cancel the ones nobody needs |
+| `planner-running` | The next part is being planned already | Nothing to do |
+| `paused` | Somebody paused the work agent | Who paused it starts it again |
+| `main-conflict` | `origin/main` conflicts with the branch | Run `git merge origin/main`, solve the named files, commit, and run the command again |
+| `not-recorded` | The request could not be written to the journal of the workspace | Run the command again; if it fails twice, report it with `pan ask <id>` |
 
 ## Open a local xBRIEF
 

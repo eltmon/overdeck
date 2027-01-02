@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { Effect } from 'effect';
 
+import { appendPipelineEntry } from '../../cloister/pipeline-journal.js';
 import { composeProjectNameForWorkspace, rebuildWorkspaceStack } from '../rebuild-stack.js';
 
 const mocks = vi.hoisted(() => ({
@@ -35,6 +36,10 @@ vi.mock('../../cloister/issue-closed.js', () => ({
 // PAN-3917: "did this issue's PR merge?" is the forge's answer.
 vi.mock('../../cloister/pr-facts.js', () => ({
   getPrFacts: mocks.getPrFacts,
+}));
+
+vi.mock('../../overdeck/issue-projects.js', () => ({
+  getIssueWorkspacePath: () => tmpRoot && join(tmpRoot, 'workspaces', 'feature-min-831'),
 }));
 
 vi.mock('../../projects.js', () => ({
@@ -145,6 +150,31 @@ describe('rebuildWorkspaceStack terminal-state guard (PAN-2510)', () => {
     expect(result.success).toBe(false);
     expect(result.error).toContain('terminal');
     expect(mocks.ensureDevcontainer).not.toHaveBeenCalled();
+  });
+
+  describe('a ticket in several parts (PAN-8466)', () => {
+    const rebuild = async (recordedPr: number, mergedPr: number, closed = false) => {
+      const workspacePath = makeWorkspace(null);
+      setupProject(workspacePath);
+      mkdirSync(join(workspacePath, '.overdeck'));
+      appendPipelineEntry(workspacePath, {
+        type: 'part.next-requested', issueId: 'MIN-831',
+        data: { part: 2, mergedPart: 1, mergedPr: recordedPr, mergedPrUrl: `https://github.com/o/r/pull/${recordedPr}`, closedItems: [] },
+      });
+      mocks.isIssueClosed.mockResolvedValue(closed);
+      mocks.getPrFacts.mockResolvedValue({ merged: true, number: mergedPr });
+      return Effect.runPromise(rebuildWorkspaceStack('MIN-831'));
+    };
+
+    it('rebuilds the stack for the part after the merged pull request', async () => {
+      expect((await rebuild(8420, 8420)).error).not.toContain('terminal');
+    });
+
+    it('refuses after the merge of another pull request, and for a closed ticket', async () => {
+      expect((await rebuild(8420, 8431)).error).toContain('terminal');
+      rmSync(tmpRoot!, { recursive: true, force: true });
+      expect((await rebuild(8420, 8420, true)).error).toContain('terminal');
+    });
   });
 
   it('proceeds past the guard when neither the issue nor its PR is terminal', async () => {

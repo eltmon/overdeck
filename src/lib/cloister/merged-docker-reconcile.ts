@@ -16,6 +16,7 @@ import { locateIssuePr, previewPrFacts } from './pr-facts-preview.js';
 import { issuesStoredAsMerged } from './stored-merge.js';
 import { reconcileMergedDockerCleanupQueue } from './merged-docker-cleanup-worker.js';
 import { RALLY_ID } from '../issue-id-pattern.js';
+import { goesOnAfterPr } from '../planning/next-part.js';
 import { isIssueOurs } from '../projects/responsible.js';
 
 const execAsync = promisify(exec);
@@ -46,6 +47,7 @@ export async function listFeatureDevnetIssueIds(): Promise<string[] | null> {
 
 /**
  * Queue Docker cleanup for every devnet network whose issue's PR has merged.
+ * PAN-8466: never for an issue that goes on with its next part, because that part runs on them.
  * PAN-7396: found in the local GitHub state; the worker asks GitHub before it removes anything.
  */
 export async function reconcileMergedIssueDocker(): Promise<string[]> {
@@ -62,7 +64,7 @@ export async function reconcileMergedIssueDocker(): Promise<string[]> {
       limit(async () => ({ issueId, facts: await previewPrFacts(issueId) })))));
     // Merged too long ago to be listed: Overdeck has it stored (PAN-7420).
     const stored = await issuesStoredAsMerged(read.filter(({ issueId }) => locateIssuePr(issueId)?.kind === 'not-listed').map(({ issueId }) => issueId));
-    mergedIssueIds = read.filter(({ issueId, facts }) => facts.merged || stored.has(issueId.toUpperCase())).map((entry) => entry.issueId);
+    mergedIssueIds = read.filter(({ issueId, facts }) => (facts.merged || stored.has(issueId.toUpperCase())) && !goesOnAfterPr(issueId, facts.number)).map((entry) => entry.issueId);
     // A failed read is not evidence the issue is unmerged: keep its queued cleanup.
     unreadIssueIds = read.filter((entry) => entry.facts.error).map((entry) => entry.issueId);
   } catch (error) {

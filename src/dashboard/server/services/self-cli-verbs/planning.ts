@@ -1,4 +1,4 @@
-/** PAN-5754 WI-18: plan finalize and plan done. */
+/** PAN-5754 WI-18: plan finalize, plan done and plan next-part. */
 import type { SelfCliVerb } from './types.js';
 
 export const VERBS: readonly SelfCliVerb[] = [
@@ -14,4 +14,7 @@ export const VERBS: readonly SelfCliVerb[] = [
     flags: { workspace: 'workspacePath', json: 'switch', 'no-promote': 'switch', 'no-prd': 'switch', critic: 'switch' }, aliases: { w: 'workspace' },
   },
   { prefix: ['plan', 'done'], roles: ['plan'], positionals: 1, issuePositional: 0, defaultIssuePositional: true, flags: { 'no-prd': 'switch' } },
+  // PAN-8466: the job has the dashboard's rights, so the row binds it to the caller's own ticket. A swarm slot has
+  // role `work` too; the door refuses it by the OVERDECK_AGENT_ID that `selfJobEnv` sets from the token.
+  { prefix: ['plan', 'next-part'], roles: ['work'], positionals: 1, issuePositional: 0, defaultIssuePositional: true, flags: { json: 'switch' } },
 ];

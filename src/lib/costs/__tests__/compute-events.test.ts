@@ -6,6 +6,7 @@ import {
   appendComputeEvent,
   computeEventsPath,
   readComputeEvents,
+  readComputeEventsAsync,
   recordComputeOwner,
   recordFlyLifecycleAction,
   type NewComputeEvent,
@@ -71,6 +72,16 @@ describe('compute event log', () => {
     const events = readComputeEvents();
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ id: 1, kind: 'created' });
+  });
+
+  it('reads the same events without blocking', async () => {
+    await expect(readComputeEventsAsync()).resolves.toEqual([]);
+
+    await appendComputeEvent(event({ machineId: 'late', ts: 3000 }));
+    await appendComputeEvent(event({ machineId: 'early', ts: 1000 }));
+    appendFileSync(computeEventsPath(), '{"broken\n', 'utf8');
+
+    await expect(readComputeEventsAsync()).resolves.toEqual(readComputeEvents());
   });
 
   it('records a lifecycle action as a fly-machine action event at action.at', async () => {

@@ -42,7 +42,7 @@ import {
   generateSmartSummary as mockedGenerateSmartSummary,
   summarizeSerializedText as mockedSummarize,
 } from '../smart-compaction.js';
-import { getTranscriptAdapter } from '../transcript-adapter.js';
+import { getTranscriptAdapter, handoffAuthorHarnesses } from '../transcript-adapter.js';
 import { kimiSessionsRoot } from '../../runtimes/storage/kimi-code.js';
 import {
   resolveAcpTranscriptPath,
@@ -83,6 +83,10 @@ function writeJsonl(name: string, lines: unknown[]): Promise<string> {
 }
 
 describe('ConversationTranscriptAdapter.compactSummary', () => {
+  it('lists the harnesses that can author a handoff', () => {
+    expect(handoffAuthorHarnesses()).toEqual(['claude-code', 'codex']);
+  });
+
   it('registers Codex with its own source capabilities', () => {
     const adapter = getTranscriptAdapter('codex');
 

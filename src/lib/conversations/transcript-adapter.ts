@@ -602,3 +602,8 @@ const REGISTRY: Partial<Record<RuntimeName, ConversationTranscriptAdapter>> = {
 export function getTranscriptAdapter(harness: RuntimeName | undefined): ConversationTranscriptAdapter {
   return REGISTRY[harness ?? 'claude-code'] ?? claudeCodeAdapter;
 }
+
+/** The harnesses whose source agent can write its own handoff document. */
+export function handoffAuthorHarnesses(): RuntimeName[] {
+  return (Object.keys(REGISTRY) as RuntimeName[]).filter((harness) => REGISTRY[harness]?.supportsSourceAuthoredHandoff);
+}

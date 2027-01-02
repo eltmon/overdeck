@@ -108,7 +108,7 @@ async function post(path: string, body: unknown = {}) {
 }
 
 describe('write routes for a ticket without a chosen home (PAN-7807)', () => {
-  it.each(['start-planning', 'deep-wipe', 'close', 'reset', 'reopen', 'complete-planning', 'close-out'])(
+  it.each(['start-planning', 'next-part', 'deep-wipe', 'close', 'reset', 'reopen', 'complete-planning', 'close-out'])(
     'POST /api/issues/ACME-2/%s answers 409 before the first write',
     async (route) => {
       const answer = await post(`/api/issues/ACME-2/${route}`, { deleteWorkspace: true });

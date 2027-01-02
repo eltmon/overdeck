@@ -2653,7 +2653,11 @@ Fly API. It lists only machines named by a local store: `~/.overdeck/fly-machine
 `RemoteAgentState`, or a remote workspace YAML. Owner precedence is the remote agent's issue, then
 the workspace's issue, then the linked machine's label. With all three stores empty it makes no API
 call and `paid` is `null`; a failed read keeps the last machines and records `error`. Prices go
-through the single `priceFlyMachine()` seam, which returns null until PAN-5841. `buildHeldResources`
+through the single `priceFlyMachine()` seam (PAN-8473): the hour is `priceFlyGuest` for the machine's
+size, and its disk price when it is stopped or suspended; this month is `deriveComputeCosts` over the
+compute event log, read with `readComputeEventsAsync`. The price table includes
+`[remote.fly.pricing]`, and `priceSource` says so. A size without a price row, and the month of a
+machine without events, are null and read "not measured". `buildHeldResources`
 in `held-by-issue.ts` is pure: it places every non-exited backend pane exactly once (an issue row's
 live agents, Conversations, Finished, or terminal panes with no agent), attributes a no-agent pane
 to an issue by its `workspaces/feature-<issue>` cwd, and adds stacks, paid machines and remote

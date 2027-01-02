@@ -24,6 +24,9 @@
  * `notices` are words of Overdeck for a conversation, such as why a message did not go out (PAN-8465). The runner
  * delivers one when its conversation is free, so it never lands in the turn of a chat message.
  *
+ * A message is `owed` while its conversation was asked to send the answer itself (PAN-8503). A message that it then
+ * prepares for that thread ends it (`answeredByHand`).
+ *
  * A finished message leaves the store. Its tie remembers the id, the thread, the writer's name and id, and the time of the
  * last 50, and no words, so that its conversation can prepare a later message for one of these threads (PAN-8348).
  */
@@ -52,7 +55,7 @@ export const TIE_HINTED_ANSWERS_MAX = 3;
 export const EARLIER_MAX = 50;
 
 const PROVIDERS = ['slack', 'google-chat'] as const;
-const STATES = ['waiting', 'sending', 'sent', 'answered'] as const;
+const STATES = ['waiting', 'sending', 'sent', 'owed', 'answered'] as const;
 
 export type ChatTieProvider = (typeof PROVIDERS)[number];
 
@@ -116,8 +119,8 @@ export interface TiedMessage extends ChatFileFacts {
   /** The files that were not passed on; absent until that is known, and when the service named none. */
   readonly left?: readonly LeftChatFile[];
   /**
-   * `sending`: written before the delivery, so a restart never sends it again. `answered`: only the post of
-   * `answer` or `closing` is left, and it blocks nothing.
+   * `sending`: written before the delivery, so a restart never sends it again. `owed`: the conversation was asked
+   * to send the answer itself. `answered`: only the post of `answer` or `closing` is left. The last two block nothing.
    */
   readonly state: (typeof STATES)[number];
   readonly at: number;
@@ -134,6 +137,10 @@ export interface TiedMessage extends ChatFileFacts {
   readonly closing: TieLine | null;
   /** Its conversation named files for the answer (`chat-answer-files.ts`), also when all of them were refused. */
   readonly attached?: true;
+  /** Its conversation prepared a message for its thread before the turn ended. */
+  readonly sentByHand?: true;
+  /** Its conversation was reminded once to send the answer. */
+  readonly reminded?: true;
 }
 
 /** A conversation that a place is tied to now, and the message of the place that it works on (PAN-8481). */
@@ -174,6 +181,8 @@ export interface ChatNotice {
   readonly at: number;
   /** Deliveries that certainly did not arrive. */
   readonly attempts: number;
+  /** The id of the message whose answer the words ask for. */
+  readonly about?: string;
 }
 
 interface ChatTiesFile {
@@ -267,15 +276,15 @@ function messageOf(value: unknown): TiedMessage | null {
   const quoted = quotedOf(value['quoted']) ?? quotedOf({ text: quotedText, writer: null });
   if (fileRefs === null || left === null) return null;
   // Nothing could be done with it: no conversation to read, or nothing to post.
-  if ((state === 'sending' || state === 'sent') && (conversation === null || sentAt === null)) return null;
+  if ((state === 'sending' || state === 'sent' || state === 'owed') && (conversation === null || sentAt === null)) return null;
   if (state === 'answered' && answer === null && closing === null) return null;
-  return { id, tieId, eventId, thread, writer: { id: writerId, name, owner, ...(automatic === true ? { automatic } : {}) }, ...(entryId === undefined ? {} : { entryId }), text, ...(asked === undefined ? {} : { asked }), quote, ...(quoted === undefined ? {} : { quoted }), files, ...(fileRefs === undefined ? {} : { fileRefs }), ...(left === undefined ? {} : { left }), state, at, conversation, sentAt, told: told.filter(isToldLine), attempts, answer, closing, ...(value['attached'] === true ? { attached: true as const } : {}) };
+  return { id, tieId, eventId, thread, writer: { id: writerId, name, owner, ...(automatic === true ? { automatic } : {}) }, ...(entryId === undefined ? {} : { entryId }), text, ...(asked === undefined ? {} : { asked }), quote, ...(quoted === undefined ? {} : { quoted }), files, ...(fileRefs === undefined ? {} : { fileRefs }), ...(left === undefined ? {} : { left }), state, at, conversation, sentAt, told: told.filter(isToldLine), attempts, answer, closing, ...(value['attached'] === true ? { attached: true as const } : {}), ...(value['sentByHand'] === true ? { sentByHand: true as const } : {}), ...(value['reminded'] === true ? { reminded: true as const } : {}) };
 }
 
 function noticeOf(value: unknown): readonly ChatNotice[] {
   if (!isObject(value)) return [];
-  const { id, conversation, text, at, attempts } = value;
-  return isText(id) && isText(conversation) && isText(text) && isNumber(at) && isNumber(attempts) ? [{ id, conversation, text, at, attempts }] : [];
+  const { id, conversation, text, at, attempts, about } = value;
+  return isText(id) && isText(conversation) && isText(text) && isNumber(at) && isNumber(attempts) ? [{ id, conversation, text, at, attempts, ...(isText(about) ? { about } : {}) }] : [];
 }
 
 /** The parsed file, or null when it is not a version-1 file. */
@@ -587,22 +596,39 @@ export class ChatTies {
   async remove(messageId: string): Promise<void> {
     await this.deps.store.update((file) => {
       const over = file.messages.find(({ id }) => id === messageId);
-      if (over === undefined) return null;
-      const messages = file.messages.filter((message) => message !== over);
-      const earlier = earlierOf(over);
-      if (earlier === null) return { ...file, messages };
-      return { ...file, messages, ties: file.ties.map((tie) => (tie.id === over.tieId ? { ...tie, recent: [...(tie.recent ?? []), earlier].slice(-EARLIER_MAX) } : tie)) };
+      return over === undefined ? null : finished(file, [over]);
+    });
+  }
+
+  /**
+   * A message that the conversation prepared for the tie went out, or waits for the owner (PAN-8503). It answers the
+   * messages of its thread; one that starts a new message answers the oldest one that is owed. An owed message is
+   * over, and one that the conversation still works on needs no line about a missing answer.
+   */
+  async answeredByHand(tieId: string, thread: string | null): Promise<void> {
+    await this.deps.store.update((file) => {
+      const mine = file.messages.filter((message) => message.tieId === tieId);
+      const owed = mine.filter((message) => message.state === 'owed');
+      const over = thread === null ? owed.slice(0, 1) : owed.filter((message) => message.thread === thread);
+      const working = thread === null ? [] : mine.filter((message) => (message.state === 'sending' || message.state === 'sent') && message.thread === thread);
+      if (over.length === 0 && working.length === 0) return null;
+      const next = finished(file, over);
+      return {
+        ...next,
+        messages: next.messages.map((message) => (working.includes(message) ? { ...message, sentByHand: true as const } : message)),
+        ...(next.notices === undefined ? {} : { notices: next.notices.filter(({ about }) => !over.some(({ id }) => id === about)) }),
+      };
     });
   }
 
   // ---- words for a conversation (PAN-8465) ----
 
   /** Keeps words for the runner to hand to the conversation. The same words for it wait once. */
-  async notify(conversation: string, text: string): Promise<void> {
+  async notify(conversation: string, text: string, about?: string): Promise<void> {
     await this.deps.store.update((file) => {
       const notices = file.notices ?? [];
       if (notices.some((notice) => notice.conversation === conversation && notice.text === text)) return null;
-      return { ...file, notices: [...notices, { id: this.deps.newId(), conversation, text, at: this.deps.now(), attempts: 0 }] };
+      return { ...file, notices: [...notices, { id: this.deps.newId(), conversation, text, at: this.deps.now(), attempts: 0, ...(about === undefined ? {} : { about }) }] };
     });
     this.deps.queued();
   }
@@ -613,6 +639,15 @@ export class ChatTies {
 
   async dropNotice(id: string): Promise<void> {
     await this.deps.store.update((file) => ({ ...file, notices: (file.notices ?? []).filter((notice) => notice.id !== id) }));
+  }
+
+  /** Takes back the words that ask for the answer to a message. */
+  async dropNoticesAbout(messageId: string): Promise<void> {
+    await this.deps.store.update((file) => {
+      const notices = file.notices ?? [];
+      const rest = notices.filter(({ about }) => about !== messageId);
+      return rest.length === notices.length ? null : { ...file, notices: rest };
+    });
   }
 
   /** One that certainly did not arrive waits again. */
@@ -652,6 +687,15 @@ export function fileKeyOf({ provider, installationId }: TiePlace, { eventId }: P
 /** The files that the conversation names for its answer to the message (PAN-8250). */
 export function answerFileKey({ provider, installationId }: Pick<TiePlace, 'provider' | 'installationId'>, messageId: string): string {
   return chatFileKey(provider, installationId, `answer:${messageId}`);
+}
+
+/** The file without finished messages, whose ties remember their threads. */
+function finished(file: ChatTiesFile, over: readonly TiedMessage[]): ChatTiesFile {
+  const ties = file.ties.map((tie) => {
+    const earlier = over.flatMap((message) => (message.tieId === tie.id ? (earlierOf(message) ?? []) : []));
+    return earlier.length === 0 ? tie : { ...tie, recent: [...(tie.recent ?? []), ...earlier].slice(-EARLIER_MAX) };
+  });
+  return { ...file, ties, messages: file.messages.filter((message) => !over.includes(message)) };
 }
 
 function without(file: ChatTiesFile, tieId: string | null): { readonly rest: ChatTiesFile; readonly ended: EndedTie | null } {

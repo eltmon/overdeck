@@ -533,6 +533,27 @@ To change a plan, return the issue to planning and re-finalize: keep the same it
 
 Before spawning a work agent, `pan start` also runs a plan-freshness preflight: it refuses when an item's `files_scope` names a file that a later commit on HEAD deleted. `--skip-freshness` bypasses this check.
 
+## Plan the next part of a ticket
+
+A large ticket can land in several pull requests. A pull request that does not finish the ticket says "Part of #n" in its text, and the ticket stays open after the merge.
+
+The merge ends the work session. Before it, the work agent writes what is left to `.overdeck/next-part.md` in the workspace. Then one command goes on with the ticket:
+
+```bash
+pan plan next-part PAN-123
+```
+
+You, the Flywheel or a work agent that runs again can use it. Nothing runs it by itself after a merge. This happens next:
+
+1. Overdeck merges the newest `main` into the branch and ends the work session.
+2. A planner starts. It knows which parts are merged and with which items, and it plans only the rest.
+3. The new plan takes the place of the old one in `.pan/specs/`. The items of the merged part stay completed in `.pan/continues/`, and the new items have IDs of their own: finalize refuses the ID of a merged item.
+4. A new work agent builds the plan on the same branch.
+
+Meanwhile the issue page says "Part 1 is merged. Part 2 is being planned", then "is being built". If the planner does not start, Overdeck tries twice more and then wakes the work agent, which runs the command again. You see it in Needs you only when that fails too.
+
+The command refuses when there is nothing to go on with, for example while an item is open or the pull request is not merged. [Pipeline commands](/cli/pipeline-commands#refusals-of-pan-plan-next-part) lists every reason with its next step. A ticket over several repositories or on a remote machine has no next part; open a follow-up ticket there.
+
 ## Change lifecycle status with pan scope
 
 ```bash

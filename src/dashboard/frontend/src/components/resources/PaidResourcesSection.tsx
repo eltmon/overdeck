@@ -23,7 +23,9 @@ export function PaidResourcesSection({ paid, now: nowOverride }: PaidResourcesSe
   const priced = paid.machines.filter((machine) => machine.usdPerHour !== null);
   const unpricedCount = paid.machines.length - priced.length;
   const perHour = priced.reduce((sum, machine) => sum + (machine.usdPerHour ?? 0), 0);
-  const month = priced.reduce((sum, machine) => sum + (machine.usdMonthToDate ?? 0), 0);
+  // A machine without a recorded month adds nothing; a total of none is "not measured", not $0.
+  const monthly = priced.filter((machine) => machine.usdMonthToDate !== null);
+  const month = monthly.reduce((sum, machine) => sum + (machine.usdMonthToDate ?? 0), 0);
 
   return (
     <section className="mb-6" aria-label="What you're paying for">
@@ -77,7 +79,7 @@ export function PaidResourcesSection({ paid, now: nowOverride }: PaidResourcesSe
                 {priced.length > 0 && unpricedCount > 0 && <span className="text-muted-foreground"> ({unpricedCount} not measured)</span>}
               </td>
               <td className="px-3 py-2 text-right"><Money usd={priced.length > 0 ? perHour : null} suffix={priced.length > 0 ? '/h' : undefined} empty="not measured" className="font-mono-ui tabular-nums text-signal-cost-foreground" /></td>
-              <td className="px-3 py-2 text-right"><Money usd={priced.length > 0 ? month : null} empty="not measured" className="font-mono-ui tabular-nums text-signal-cost-foreground" /></td>
+              <td className="px-3 py-2 text-right"><Money usd={monthly.length > 0 ? month : null} empty="not measured" className="font-mono-ui tabular-nums text-signal-cost-foreground" /></td>
             </tr>
           </tfoot>
         </table>

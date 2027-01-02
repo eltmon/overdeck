@@ -1,0 +1,111 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T00:00:00Z",
+    "updated": "2027-01-02T04:08:38.397Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8503"
+  },
+  "plan": {
+    "id": "pan-8503",
+    "title": "Chats: no automatic text about a mixed turn",
+    "status": "running",
+    "uid": "7c1f2b6a-9e3d-4c1a-8f52-2b8d0a4e6c13",
+    "created": "2027-01-01T00:00:00Z",
+    "updated": "2027-01-02T04:08:38.397Z",
+    "narratives": {
+      "Problem": "A tied chat place hears TIE_TEXT.mixedAsked, which explains the inside of Overdeck and reads as if the answer was lost.",
+      "Proposal": "Post nothing when the conversation is asked to send its answer. Keep the message as state `owed`; settle it when a prepared message goes out; else remind once and then post one plain sentence. Reword mixed and noAnswer. Decisions and risks are in .pan/drafts/PAN-8503.md. Risk: a conversation that answers by hand without reply_to settles only the oldest owed message of the tie.",
+      "NonGoals": "The words of the approval gate, the To approve card, and STILL_WORKING_RESPONSE."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "silent-ask",
+        "title": "Say nothing when the conversation sends the answer itself, with a safety net",
+        "status": "pending",
+        "narrative": {
+          "Action": "In chat-ties.ts add the state `owed`, `sentByHand`, a notice's `about`, and `answeredByHand`. In chat-tie-runner.ts move an asked message to `owed`, remind once, then close with `noAnswer`. In chat-prepared-messages.ts call `answeredByHand` on success. Remove TIE_TEXT.mixedAsked and add the reminder notice in chat-tie-text.ts. Docs: slack.mdx, google-chat.mdx, to-approve.mdx, docs/CONNECT-SERVICE.md, changelog.d/pan-8503.md. Also: Set TIE_TEXT.mixed, TIE_TEXT.noAnswer and NO_ANSWER_RESPONSE to `No answer came. Please mention Overdeck again.` Docs: docs/CONNECT-SERVICE.md and configuration/linear-agent.mdx."
+        },
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8503",
+          "requiresInspection": false,
+          "files_scope": [
+            "changelog.d/pan-8503.md",
+            "configuration/google-chat.mdx",
+            "configuration/linear-agent.mdx",
+            "configuration/slack.mdx",
+            "configuration/to-approve.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "src/dashboard/server/services/__tests__/chat-prepared-messages.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "src/dashboard/server/services/__tests__/chat-ties.test.ts",
+            "src/dashboard/server/services/chat-prepared-messages.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "src/dashboard/server/services/chat-ties.ts",
+            "src/dashboard/server/services/delegation-conversations.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/chat-tie-runner.test.ts src/dashboard/server/services/__tests__/chat-ties.test.ts src/dashboard/server/services/__tests__/chat-prepared-messages.test.ts src/dashboard/server/services/__tests__/delegation-conversations.test.ts"
+          ],
+          "expected_outputs": [
+            "the test files report no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "subItems": [
+          {
+            "id": "silent-ask.ac1",
+            "title": "Given a mixed turn of a conversation with the chat tools, the place gets no line and the conversation gets the request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "silent-ask.ac2",
+            "title": "Given no answer after the fair time, or a conversation that ended, it is reminded once; an answer that was sent ends it without a line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "silent-ask.ac3",
+            "title": "Given nothing after the reminder, or a conversation that is gone or stopped, the thread gets one sentence: No answer came. Please mention Overdeck again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "silent-ask.ac4",
+            "title": "Given a turn without an answer, every chat service and tracker that says so says: No answer came. Please mention Overdeck again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One behavior change: the runner, its store, its words and the pages that quote them cannot ship apart.",
+      "canonicalFilename": "2027-01-02-PAN-8503-chats-no-automatic-text-about-a-mixed-turn.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

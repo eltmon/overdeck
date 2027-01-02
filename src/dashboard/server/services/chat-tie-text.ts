@@ -16,16 +16,17 @@ import { FILE_TEXT_KB } from './google-chat-file-text.js';
 import { memberText } from './linear-agent-api.js';
 import { WAITS_FOR_OPERATOR } from './question-places.js';
 
+/** A turn that has no answer for the place says only what to do about it, never why (PAN-8503). */
+const NO_ANSWER = 'No answer came. Please mention Overdeck again.';
+
 export const TIE_TEXT = {
   intro: (place: string) =>
     `This ${place} is connected to one conversation in Overdeck. Overdeck reads only messages that mention it, and the answers come from that conversation. Messages of anybody but its owner wait for the owner's approval.`,
   quote: 'The message you quoted was not passed on. Write what matters in your own message.',
   needsOperator: WAITS_FOR_OPERATOR,
-  mixed: 'Something else was written in the conversation during this turn, so the answer is not posted here. Mention Overdeck again if you need it.',
-  /** The conversation is asked to send that answer itself (PAN-8465). */
-  mixedAsked:
-    'Something else was written in the conversation during this turn, so that answer is not posted. The conversation was asked to send it by itself.',
-  noAnswer: 'The conversation finished without a text answer.',
+  /** Something else spoke in the turn, and the conversation cannot send the answer itself. */
+  mixed: NO_ANSWER,
+  noAnswer: NO_ANSWER,
   gaveUp: 'No answer came within a day. Mention Overdeck again if you still need one.',
   stopped: 'The operator stopped this conversation, so your message was not passed on.',
   gone: 'The conversation is archived or gone, so your message was not passed on. Its operator can connect another one.',
@@ -137,6 +138,15 @@ export function mixedNotice(name: ChatName, placeLabel: string, id: string, hasT
     `From Overdeck: something else was written in this conversation while you answered chat message ${id} from the ${name.label} ${name.place} ` +
     `"${memberText(placeLabel)}", so that answer was not posted. Send your answer to that message with the tool prepare_chat_message` +
     `${hasThread ? ` and reply_to "${id}"` : ''}, and write only what everybody there may read.`
+  );
+}
+
+/** Reminds a conversation that was asked to send an answer and did not (PAN-8503). */
+export function mixedReminder(name: ChatName, placeLabel: string, id: string, hasThread: boolean): string {
+  return (
+    `From Overdeck: your answer to chat message ${id} from the ${name.label} ${name.place} "${memberText(placeLabel)}" has not been sent. ` +
+    `Send it now with the tool prepare_chat_message${hasThread ? ` and reply_to "${id}"` : ''}, and write only what everybody there may read. ` +
+    `If you send nothing, Overdeck tells the ${name.place} that no answer came.`
   );
 }
 

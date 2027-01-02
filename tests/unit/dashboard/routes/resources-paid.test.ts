@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { FlyMachineRecord } from '../../../../src/lib/anywhere/fly/machine-store.js';
 import type { OverdeckConfig } from '../../../../src/lib/config.js';
+import type { ComputeEvent } from '../../../../src/lib/costs/compute-events.js';
 import type { FlyMachine } from '../../../../src/lib/remote/fly-api.js';
 import type { RemoteWorkspaceMetadata } from '../../../../src/lib/remote/interface.js';
 import type { RemoteAgentState } from '../../../../src/lib/remote/remote-agents.js';
@@ -79,6 +80,8 @@ interface Fakes {
   machinesByApp?: Record<string, FlyMachine[]>;
   listMachines?: (app: string) => Promise<FlyMachine[]>;
   noToken?: boolean;
+  config?: OverdeckConfig;
+  events?: () => Promise<ComputeEvent[]>;
 }
 
 function makeDeps(fakes: Fakes) {
@@ -88,10 +91,11 @@ function makeDeps(fakes: Fakes) {
     return { listMachines };
   });
   const deps: PaidResourcesDeps = {
-    loadConfig: async () => ({}) as OverdeckConfig,
+    loadConfig: async () => fakes.config ?? ({} as OverdeckConfig),
     listFlyMachineRecords: async () => fakes.records ?? [],
     listRemoteAgentStates: () => fakes.states ?? [],
     listRemoteWorkspaces: () => fakes.workspaces ?? [],
+    readComputeEvents: fakes.events ?? (async () => []),
     createClient,
     now: () => new Date('2026-12-03T09:00:00.000Z'),
   };
@@ -159,19 +163,14 @@ describe('collectPaidResources', () => {
     expect(snapshot?.machines.map((m) => m.id)).toEqual(['m1']);
   });
 
-  it('reads size and memory from the Fly guest, and leaves prices unmeasured', async () => {
+  it('reads size and memory from the Fly guest', async () => {
     const { deps } = makeDeps({
       records: [record({ machineId: 'm1' })],
       machinesByApp: { 'overdeck-linked': [machine({ id: 'm1' })] },
     });
     const snapshot = await collectPaidResources(deps, null);
-    expect(snapshot?.machines[0]).toMatchObject({
-      size: 'shared-cpu-2x',
-      memoryMb: 2048,
-      usdPerHour: null,
-      usdMonthToDate: null,
-    });
-    expect(snapshot?.priceSource).toBeNull();
+    expect(snapshot?.machines[0]).toMatchObject({ size: 'shared-cpu-2x', memoryMb: 2048 });
+    expect(snapshot?.priceSource).toBe("estimates from Fly's price list of 2026-12-03");
     expect(snapshot?.error).toBeNull();
   });
 
@@ -241,6 +240,82 @@ describe('collectPaidResources', () => {
     });
     const snapshot: PaidResourcesSnapshot | null = await collectPaidResources(deps, null);
     expect(snapshot?.machines.map((m) => m.name)).toEqual(['alpha', 'beta', 'zeta']);
+  });
+});
+
+describe('collectPaidResources prices (PAN-8473)', () => {
+  // Fly's price list of 2026-12-03, per month of 30 days (720 hours).
+  const RUNNING_PER_HOUR = 13.39 / 720;
+  const DISK_PER_HOUR = 1.20 / 720;
+
+  async function priced(overrides: Partial<FlyMachine>, fakes: Fakes = {}) {
+    const { deps } = makeDeps({
+      records: [record({ machineId: 'm1' })],
+      machinesByApp: { 'overdeck-linked': [machine({ id: 'm1', ...overrides })] },
+      ...fakes,
+    });
+    const snapshot = await collectPaidResources(deps, null);
+    return { snapshot, row: snapshot!.machines[0]! };
+  }
+
+  const started: ComputeEvent = {
+    id: 1,
+    provider: 'fly-machine',
+    appName: 'overdeck-linked',
+    machineId: 'm1',
+    machineName: null,
+    kind: 'started',
+    region: 'iad',
+    guest: { cpuKind: 'shared', cpus: 2, memoryMb: 2048 },
+    issueId: null,
+    source: 'action',
+    // One hour before the fake clock.
+    ts: Date.parse('2026-12-03T08:00:00.000Z'),
+    recordedAt: Date.parse('2026-12-03T08:00:00.000Z'),
+  };
+  const unknownSize = { config: { image: 'img', guest: { cpu_kind: 'shared' as const, cpus: 8, memory_mb: 16384 } } };
+
+  it('prices a running machine per hour', async () => {
+    const { row } = await priced({});
+
+    expect(row.usdPerHour).toBeCloseTo(RUNNING_PER_HOUR, 10);
+    expect(row.usdMonthToDate).toBeNull();
+  });
+
+  it.each(['stopped', 'suspended'])('prices a %s machine by its disk', async (state) => {
+    expect((await priced({ state })).row.usdPerHour).toBeCloseTo(DISK_PER_HOUR, 10);
+    expect((await priced({ state, ...unknownSize })).row.usdPerHour).toBeCloseTo(DISK_PER_HOUR, 10);
+  });
+
+  it('leaves an unknown size unmeasured', async () => {
+    expect((await priced(unknownSize)).row.usdPerHour).toBeNull();
+  });
+
+  it('takes this month from the event log', async () => {
+    const { row } = await priced({}, { events: async () => [started] });
+
+    expect(row.usdMonthToDate).toBeCloseTo(RUNNING_PER_HOUR, 10);
+  });
+
+  it('keeps the hourly price when the log cannot be read', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { snapshot, row } = await priced({}, { events: async () => { throw new Error('EACCES'); } });
+
+    expect(row.usdPerHour).toBeCloseTo(RUNNING_PER_HOUR, 10);
+    expect(row.usdMonthToDate).toBeNull();
+    expect(snapshot?.error).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it('names your own prices', async () => {
+    const config = {
+      remote: { fly: { pricing: { presets: [{ cpu_kind: 'shared', cpus: 2, memory_mb: 2048, monthly_usd: 7.2 }] } } },
+    } as unknown as OverdeckConfig;
+    const { snapshot, row } = await priced({}, { config });
+
+    expect(row.usdPerHour).toBeCloseTo(0.01, 10);
+    expect(snapshot?.priceSource).toBe("estimates from Fly's price list of 2026-12-03 and your own prices in config.toml");
   });
 });
 

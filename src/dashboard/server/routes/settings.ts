@@ -40,6 +40,7 @@ import { OpenRouterService, includeOpenRouterFavorites } from '../services/openr
 import { httpHandler } from './http-handler.js';
 import { getProviderAuthMode, getProviderEnvForModel } from '../../../lib/agents.js';
 import { buildHarnessPolicyDecisions, parseHarnessPolicyModels } from '../../../lib/harness-policy-decisions.js';
+import { handoffAuthorHarnesses } from '../../../lib/conversations/transcript-adapter.js';
 import {
   detectProviderEnvConflicts,
 } from '../../../lib/claude-settings-overlay.js';
@@ -953,6 +954,14 @@ const getHarnessPolicyRoute = HttpRouter.add(
   })),
 );
 
+// ─── Route: GET /api/settings/handoff-authors ────────────────────────────────
+
+const getHandoffAuthorsRoute = HttpRouter.add(
+  'GET',
+  '/api/settings/handoff-authors',
+  httpHandler(Effect.sync(() => jsonResponse({ harnesses: handoffAuthorHarnesses() }))),
+);
+
 // ─── Route: POST /api/settings/provider-env-conflicts ────────────────────────
 // PAN-6288: a POST because resolving a provider's env can start Ollama or a proxy and probe the provider.
 
@@ -1006,6 +1015,7 @@ export const settingsRouteLayer = Layer.mergeAll(
   putOpenRouterApiKeyRoute,
   postOpenRouterTestKeyRoute,
   getHarnessPolicyRoute,
+  getHandoffAuthorsRoute,
   postProviderEnvConflictsRoute,
 );
 

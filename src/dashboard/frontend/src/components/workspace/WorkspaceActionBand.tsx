@@ -18,6 +18,7 @@ import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNow } from '../../hooks/useNow';
 import { lastSeenText } from '../chat/conversationMachineState';
+import { openInEditor, usePreferredEditor } from '../../lib/openInEditor';
 import { readWorkspaceGitState, targetText, workspaceGitKey, WorkspaceGitRefused } from './workspaceGitState';
 
 export interface WorkspaceActionBandProps {
@@ -29,6 +30,8 @@ export interface WorkspaceActionBandProps {
   runCommandDefault: string | null;
   runCommandOptions: Array<{ name: string; command: string }>;
   openInEditorConfigured: boolean;
+  /** The folder that the found editor opens. */
+  workspacePath: string;
   /** The live run session, lifted so WorkspaceView can host its terminal in the panel area. */
   runSessionName: string | null;
   onRunSessionChange: (sessionName: string | null) => void;
@@ -108,6 +111,7 @@ export function WorkspaceActionBand({
   runCommandDefault,
   runCommandOptions,
   openInEditorConfigured,
+  workspacePath,
   runSessionName,
   onRunSessionChange,
   className = 'px-4 py-2 border-b border-border',
@@ -121,6 +125,8 @@ export function WorkspaceActionBand({
   const [editingCommand, setEditingCommand] = useState<string | null>(null);
   const [runMessage, setRunMessage] = useState<string | null>(null);
   const [openMessage, setOpenMessage] = useState<string | null>(null);
+  // The configured command wins; without it the button names the editor found on this computer.
+  const editor = usePreferredEditor(!openInEditorConfigured);
 
   const { data: git, errorUpdateCount } = useQuery({
     queryKey: workspaceGitKey(workspaceId),
@@ -512,7 +518,7 @@ export function WorkspaceActionBand({
           >
             Files
           </button>
-          {openInEditorConfigured && (
+          {openInEditorConfigured ? (
             <button
               type="button"
               className={ACTION}
@@ -521,6 +527,16 @@ export function WorkspaceActionBand({
               onClick={() => openIn.mutate('editor')}
             >
               Editor
+            </button>
+          ) : editor && (
+            <button
+              type="button"
+              className={ACTION}
+              data-testid="workspace-band-open-editor"
+              title={`Open this folder in ${editor.label}`}
+              onClick={() => openInEditor(workspacePath, editor.id)}
+            >
+              {editor.label}
             </button>
           )}
         </div>
