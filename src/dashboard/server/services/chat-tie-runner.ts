@@ -595,6 +595,7 @@ export class ChatTieRunner {
         await this.close(job, 'interrupted');
         return true;
       case 'none':
+      case 'asked':
         if ((await this.deps.answerFiles.take(job.tie, job.message)) !== null) return this.end(job, { kind: 'answer', text: ONLY_FILES }, turn);
         await this.close(job, 'noAnswer');
         return true;

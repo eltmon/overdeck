@@ -22,7 +22,9 @@ import { tieText, type TieLine } from '../chat-tie-text.js';
 import { ChatTies, ChatTieStore, type ChatTieProvider, type TiedMessage, type TieSaid } from '../chat-ties.js';
 import { googleChatTiePort } from '../google-chat-relay.js';
 import { slackTiePort } from '../slack-thread-relay.js';
+import { summarizeConversationActivity } from '../conversation/activity-summary.js';
 import { parseEntireConversation } from '../conversation/parser.js';
+import { parseCodexConversationMessages } from '../codex-conversation-parser.js';
 import type { ConversationActivity } from '../linear-conversation-activity.js';
 
 const NOW = Date.UTC(2026, 11, 28, 12, 0, 0);
@@ -293,6 +295,40 @@ describe('the round trip', () => {
     await passes(1);
     expect(posts).toEqual(['slack t1: A test is red. The key is [hidden].']);
     expect(await states()).toEqual([]);
+  });
+
+  it('posts nothing for a question that Codex asks its operator, and the later answer once (PAN-8481)', async () => {
+    await tie();
+    await say('when is the shed painted?');
+    await passes(1);
+    const { id } = await only();
+    const file = join(dir, 'rollout.jsonl');
+    const records: object[] = [];
+    const write = async (type: string, payload: object): Promise<void> => {
+      records.push({ type, timestamp: new Date(NOW + records.length * 1000).toISOString(), payload });
+      await writeFile(file, records.map((record) => `${JSON.stringify(record)}\n`).join(''));
+    };
+    const item = (type: string, text: string, more: object = {}) => write('event_msg', { type: 'item_completed', item: { type, content: [{ type: 'text', text }], ...more } });
+    vi.spyOn(doors, 'activity').mockImplementation(async () => {
+      const { isWorking, turnEnded, lastMessageId } = await summarizeConversationActivity(file, { harness: 'codex' });
+      return { kind: 'read', isWorking, turnEnded, lastMessageId };
+    });
+    vi.spyOn(doors, 'answerTo').mockImplementation((name, marker) => readAnswerTo(name, marker, {
+      messages: async () => (await parseCodexConversationMessages(file)).messages, transcript: async () => file, turnEnds: (_name, at) => tieTurnEnds(at, 'codex-rollout-jsonl'),
+    }));
+
+    await item('UserMessage', `(chat message ${id}) when is the shed painted?`);
+    await item('AgentMessage', 'I look at the plan first.', { phase: 'commentary' });
+    await write('response_item', { type: 'function_call', name: 'request_user_input_async', call_id: 'c1', arguments: '{}' });
+    await item('AgentMessage', 'Red or blue?', { phase: 'final_answer', delivery: 'async', questions: [{ title: 'Red or blue?', options: ['red', 'blue'] }] });
+    await passes(4);
+    expect(posts).toEqual([]);
+    expect(await states()).toEqual(['sent']);
+
+    await item('AgentMessage', 'On Friday.', { phase: 'final_answer' });
+    await write('event_msg', { type: 'task_complete' });
+    await passes(4);
+    expect(posts).toEqual(['slack t1: On Friday.']);
   });
 
   it('passes every 5 seconds while a message is there, and not otherwise', async () => {

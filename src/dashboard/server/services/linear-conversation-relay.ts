@@ -15,7 +15,8 @@
  * 4. The turn is answered when it ended, nothing works, and the newest message id differs from the
  *    baseline. Then the last assistant message written since the send (5 s of slack for timestamp
  *    rounding) is posted as the session's `response`, cut to 10 000 characters; with none,
- *    `NO_ANSWER_RESPONSE`.
+ *    `NO_ANSWER_RESPONSE`. A question or note to the operator alone is no answer, so the turn goes on waiting
+ *    (PAN-8481).
  *    When the owner approved the message and wants to see the answer first, `holdAnswer` keeps the answer in
  *    "To approve" and nothing is posted here (PAN-7892). The fixed texts are never held.
  * 5. A posted answer or a permanent failure clears the marker. A transient failure keeps it and
@@ -129,6 +130,7 @@ export function startLinearConversationRelay(deps: LinearConversationRelayDeps):
     const reading = await readTurn(name, turn, now(), { activity, recentMessages });
     switch (reading.kind) {
       case 'waiting':
+      case 'asked':
         return;
       case 'unreadable':
         note(record.sessionId, `${reading.step}_unreadable`);

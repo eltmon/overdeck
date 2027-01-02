@@ -461,6 +461,24 @@ describe('resume.ac2', () => {
     expect(sent()).toBe(3);
   });
 
+  it('never gives the chat what the agent wrote to the operator alone (PAN-8481)', async () => {
+    const home = await open(OWNER, { kind: 'home' });
+    const id = await send(OWNER, home, 'Paint the shed');
+    await settle(1);
+    launch(home);
+    await settle(1);
+    const agent = agentOf(sessionOf(home));
+    agent.rows.push({ ...row('assistant', 'Red or blue?'), aside: true });
+    agent.turnEnded = true;
+    await settle();
+    expect(statusOf(id)).toBe('running');
+    expect(await texts(OWNER, home)).toHaveLength(1);
+    says(home, 'The shed is blue');
+    await settle(1);
+    expect(statusOf(id)).toBe('answered');
+    expect((await messages(OWNER, home)).map(({ text }) => text)).toEqual(['Paint the shed', 'The shed is blue']);
+  });
+
   it('keeps messages in order, one turn after the other, unless a person steers', async () => {
     const [first, second, third] = [await send(OWNER, side, 'One'), await send(OWNER, side, 'Two'), await send(OWNER, side, 'Three')];
     await settle();

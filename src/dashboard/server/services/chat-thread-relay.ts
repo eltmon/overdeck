@@ -204,7 +204,7 @@ export function startChatThreadRelay<R extends ChatThreadRecord>(options: ChatTh
         if (wait === 'unread' && reading.kind !== 'timed_out') return this.note('wait_unreadable');
         if (closedAt !== null && now() - closedAt < CHAT_ASK_SETTLE_MS) return;
       }
-      const fixed = { ended: texts.ended, timed_out: STILL_WORKING_RESPONSE, no_answer: NO_ANSWER_RESPONSE };
+      const fixed = { ended: texts.ended, timed_out: STILL_WORKING_RESPONSE, no_answer: NO_ANSWER_RESPONSE, asked: NO_ANSWER_RESPONSE };
       const what = `turn:${turn.sentAt}`;
       if (reading.kind === 'answered' && turn.entryIds !== undefined && options.holdAnswer(turn.entryIds, what, options.safeAnswer(reading.text))) {
         this.note('answer_held');

@@ -147,6 +147,17 @@ describe('linear conversation relay', () => {
     expect(sessions.records.get('sess-c')?.pendingTurn).toBeDefined();
   });
 
+  it('posts no question to the operator, and the answer that follows once (PAN-8481)', async () => {
+    messages = [messages[0]!, { role: 'assistant', text: 'Red or blue?', createdAt: iso(SENT_AT + 10_000), aside: true }];
+    await relay.reconcileNow();
+    expect(linear.posts).toEqual([]);
+    expect(sessions.records.get('sess-c')?.pendingTurn).toBeDefined();
+    messages = [...messages, { role: 'assistant', text: ANSWER, createdAt: iso(SENT_AT + 26_000) }];
+    await relay.reconcileNow();
+    await relay.reconcileNow();
+    expect(linear.bodies()).toEqual([ANSWER]);
+  });
+
   it("never re-posts an answer written before the reply was sent", async () => {
     messages = [{ role: 'assistant', text: 'the previous answer', createdAt: iso(SENT_AT - 60_000) }];
     await relay.reconcileNow();
