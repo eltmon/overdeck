@@ -152,7 +152,7 @@ const routes = threadManagedBotRoutes(admission, { ...defaultManagedBotChatsDeps
 
 /** As after a start of the server: nothing but the files and the database is left from before. */
 function makeMessengers(): void {
-  gate = makeApprovalGate({ now: () => now, newId: () => `m-${++counter}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), people: { members: async () => null, isOutside: async () => false }, log: (line) => { logs.push(line); } });
+  gate = makeApprovalGate({ showFirst: () => true, saveShowFirst: async () => undefined, now: () => now, newId: () => `m-${++counter}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), people: { members: async () => null, isOutside: async () => false }, log: (line) => { logs.push(line); } });
   messengers = discordManagedBotMessengers({
     api: { ...createDiscordApi(discord), isResting: () => false }, gate, store: new MessengerThreadStore('discord'), files: new ChatFiles(), routes: () => routes, noteEvent: async () => undefined, now: () => now, log: (line) => { logs.push(line); },
     connect: (url) => { sockets.push(new FakeSocket(url)); return socket(); },

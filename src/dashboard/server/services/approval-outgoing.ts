@@ -11,6 +11,8 @@
  * - At most `OUTGOING_PER_HOUR` in 60 minutes for each person, in all places of an account. One above that waits until
  *   the owner decides, also after the hour, or a loop would go on with nobody looking.
  * - At zero the last look (`approval-last-look.ts`) decides.
+ * - Only while the owner wants to see messages of Overdeck first (PAN-8465). Else new ones go out at once, and one that
+ *   waits from before stays with the owner.
  * - The thread hears nothing of a countdown. That an answer waits is told once, when it does.
  *
  * The log carries ids and outcomes only.
@@ -56,6 +58,7 @@ export interface OutgoingDeps {
   newId(): string;
   log(id: string, outcome: string): void;
   door(name: string): LastLookDoor | null;
+  showFirst(): boolean;
   readonly files: Pick<ChatFiles, 'view'>;
   readonly lastLook: LastLook;
   /** Posts in the thread of an answer that it waits. */
@@ -64,7 +67,7 @@ export interface OutgoingDeps {
 
 /** A message of Overdeck that can go out by itself. An answer without files that the owner wanted to see first is none. */
 export const isOutgoing = ({ kind, context }: Pick<ForeignMessageRecord, 'kind' | 'context'>): boolean =>
-  kind === 'answer' && (context.answerFiles !== undefined || context.prepared !== undefined);
+  kind === 'answer' && context.atOnce === undefined && (context.answerFiles !== undefined || context.prepared !== undefined);
 
 /** What the page gets of a countdown, for both directions. */
 export function automaticOf({ status, autoAtMs, autoSeconds, autoOff }: ForeignMessageRecord, rule: { readonly id: string; readonly seconds: number } | null): ToApproveAutomatic {
@@ -129,7 +132,7 @@ export function makeOutgoing(deps: OutgoingDeps) {
 
   /** A countdown sends it, or will as soon as its files are loaded. */
   const willCount = (record: ForeignMessageRecord, rules?: readonly ForeignMessageRecipient[]): boolean =>
-    isOutgoing(record) && record.autoOff === null && ruleOf(record, rules) !== null && !isAutomaticPaused() && waits(record) === null;
+    deps.showFirst() && isOutgoing(record) && record.autoOff === null && ruleOf(record, rules) !== null && !isAutomaticPaused() && waits(record) === null;
 
   const countdown: OutgoingCountdown = {
     ruleOf,
@@ -182,7 +185,7 @@ export function makeOutgoing(deps: OutgoingDeps) {
 
   /** What the page gets of an outgoing message: whom it is for, why it waits, and its countdown. */
   function partOf(record: ForeignMessageRecord, rules?: readonly ForeignMessageRecipient[]): Pick<ToApproveEntry, 'outgoing' | 'automatic'> {
-    if (!isOutgoing(record)) return {};
+    if (!deps.showFirst() || !isOutgoing(record)) return {};
     const person = record.context.outgoing?.person ?? null;
     return {
       outgoing: { person: person === null ? null : { id: person.id, name: person.name }, waits: waits(record) },

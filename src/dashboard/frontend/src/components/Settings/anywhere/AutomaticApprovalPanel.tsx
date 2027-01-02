@@ -3,14 +3,18 @@
  * countdown, and the people for whom messages of Overdeck go out by themselves (PAN-8410). Both are switched on at a
  * message in "To approve"; here the owner changes the seconds, removes a person, or pauses all of them. Names are
  * third-party text and render as React text only.
+ *
+ * Above both stands the one setting of PAN-8465: whether the owner sees messages of Overdeck before they go out. It is
+ * off by default, and the second list is there only while it is on, because else those messages go out at once.
  */
 import { type ReactNode, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AUTOMATIC_SECONDS, type MessageService, settingsPlaceLabel } from '@overdeck/contracts';
 
-import { automaticSecondsOf, changePeople, SERVICE_LABELS, useToApprove, type PeopleChange } from '../../../lib/toApprove';
+import { automaticSecondsOf, changePeople, SERVICE_LABELS, SHOW_FIRST_LABEL, useToApprove, type PeopleChange } from '../../../lib/toApprove';
 import { TO_APPROVE_QUERY_KEY } from '../../../lib/watchedFeedKeys';
 import { RowButton } from '../../home/sheet/RowButton';
+import { Toggle } from '../Shared/Toggle';
 import { settingsPlaceProps } from '../settingsPlace';
 
 const TEXT = 'px-4 py-3 text-xs text-muted-foreground';
@@ -106,7 +110,7 @@ export function AutomaticApprovalPanel() {
   const { feed, loaded, query } = useToApprove();
   const [isBusy, setIsBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const { people, recipients, paused = false } = feed;
+  const { people, recipients, paused = false, showFirst } = feed;
 
   const change = async (wanted: PeopleChange) => {
     setIsBusy(true);
@@ -124,8 +128,21 @@ export function AutomaticApprovalPanel() {
           <RowButton disabled={isBusy} onClick={() => void change({ paused: !paused })}>{paused ? 'Resume' : 'Pause all'}</RowButton>
         )}
       </div>
+      {people !== undefined && showFirst !== undefined && (
+        <div data-testid="show-first" className="flex items-center justify-between gap-4 px-4 py-2 max-sm:min-h-touch">
+          <div className="min-w-0">
+            <p className="break-words text-sm text-foreground">{SHOW_FIRST_LABEL}</p>
+            <p className="break-words text-xs text-muted-foreground">
+              {showFirst
+                ? 'Answers with files and prepared messages wait in To approve, where you send them or let a countdown do it.'
+                : 'Off: what Overdeck writes to Slack, Google Chat and other connected chats goes out at once, with its files. Messages of other people still wait for you.'}
+            </p>
+          </div>
+          <Toggle ariaLabel={SHOW_FIRST_LABEL} checked={showFirst} disabled={isBusy} onChange={(wanted) => void change({ showFirst: wanted })} />
+        </div>
+      )}
       <p className="px-4 pb-1 text-xs text-muted-foreground">
-        Each list has a switch of its own. New seconds count for countdowns that start later.
+        New seconds count for countdowns that start later.
       </p>
       {paused && <p role="status" className="px-4 py-1 text-xs text-foreground">Automatic approval is paused. Every message waits for you until you resume it.</p>}
       {problem !== null && <p role="alert" className="break-words px-4 py-1 text-xs text-destructive">{problem}</p>}
@@ -146,7 +163,7 @@ export function AutomaticApprovalPanel() {
               >
                 Messages of these people go on after a countdown, unless you stop them in To approve. No model reads one before its countdown ends or you approve it.
               </RuleList>
-              {recipients !== undefined && (
+              {recipients !== undefined && showFirst !== false && (
                 <RuleList
                   title="Overdeck’s messages go out to them"
                   rules={recipients}

@@ -1,7 +1,7 @@
 # .mintignore — scopes the Mintlify build to the docs site only.
 #
 # This repo is a monorepo; the Mintlify docs site lives at its root and
-# consists of: docs.json, the *.mdx pages (root + cli/, configuration/,
+# consists of: docs.json, changelog.css, the *.mdx pages (root + cli/, configuration/,
 # features/, guides/, integrations/, reference/), favicon.svg, logo/, and
 # the image assets under images/ and docs/.
 #
@@ -51,11 +51,11 @@ vbrief/
 workspaces/
 
 # --- Stray source files anywhere else ---
-# The docs site ships no custom CSS/JS — every .css/.js found in this
-# repo is application source and must not be injected into the site.
+# Only the root changelog stylesheet belongs on the docs site.
 # All Mintlify pages are .mdx, so internal .md files are excluded too.
 *.md
 *.css
+!/changelog.css
 *.js
 *.mjs
 *.cjs
