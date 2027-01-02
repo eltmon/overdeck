@@ -4,17 +4,17 @@
     "created": "2027-01-02T14:12:34Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8567",
-    "updated": "2027-01-02T14:12:49.978Z"
+    "updated": "2027-01-02T14:13:11.614Z"
   },
   "plan": {
     "id": "pan-8567",
     "title": "Phone app: a conversation shows its model, and can be continued with another one",
-    "status": "proposed",
+    "status": "running",
     "uid": "6d90f2e8-fb66-4869-aca2-d968a98c291c",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2027-01-02T14:12:34Z",
-    "updated": "2027-01-02T14:12:49.978Z",
+    "updated": "2027-01-02T14:13:11.614Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8567",
@@ -488,5 +488,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
