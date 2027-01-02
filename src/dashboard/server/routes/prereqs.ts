@@ -9,6 +9,7 @@ import { httpHandler } from "./http-handler.js";
  *   POST /api/prereqs/install     — install a specific tool by name
  *   GET  /api/prereqs/installs          — the Get set up card's install jobs (PAN-6557)
  *   POST /api/prereqs/installs/:target  — start one of them
+ *   GET  /api/prereqs/ollama            — Ollama and the models that the settings name (PAN-8471)
  *   POST /api/prereqs/terminals/:id     — open a sign-in or setup terminal of the fixed table (PAN-8103)
  */
 
@@ -23,6 +24,7 @@ import {
   type PrereqFeature,
   type PrereqTool,
 } from "../../../lib/prereqs/registry.js";
+import { readOllamaSetup } from "../../../lib/ollama-setup.js";
 import { SETUP_INSTALL_TARGETS, type SetupInstaller } from "../../../lib/setup-installer.js";
 import { sharedSetupInstaller } from "../services/setup-installs.js";
 import { openSetupTerminal, SETUP_TERMINALS } from "../services/setup-terminals.js";
@@ -164,6 +166,12 @@ const startSetupInstallRoute = HttpRouter.add(
   )
 );
 
+const ollamaSetupRoute = HttpRouter.add(
+  "GET",
+  "/api/prereqs/ollama",
+  httpHandler(Effect.promise(async () => jsonResponse(await readOllamaSetup())))
+);
+
 /** Admin only: deliberately absent from ROUTE_SCOPES, so no agent token can open a terminal. */
 const openSetupTerminalRoute = HttpRouter.add(
   "POST",
@@ -188,6 +196,7 @@ export const prereqsRouteLayer = Layer.mergeAll(
   installToolRoute,
   setupInstallsRoute,
   startSetupInstallRoute,
+  ollamaSetupRoute,
   openSetupTerminalRoute
 );
 

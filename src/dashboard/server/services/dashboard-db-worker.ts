@@ -155,7 +155,7 @@ async function runJob(
     case 'enrichSessions':
       return enrichSessions({ ...(payload as EnrichOptions), onProgress: emitProgress });
     case 'embedSessions':
-      return embedSessions({ ...(payload as EmbedSessionsOptions), autoInstall: true, onProgress: emitProgress });
+      return embedSessions({ ...(payload as EmbedSessionsOptions), onProgress: emitProgress });
     case 'getConversationByName':
       return getConversationByName(payload as string);
     case 'parseTranscriptSnapshot': {

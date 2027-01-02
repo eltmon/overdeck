@@ -5,11 +5,17 @@ import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../tests/helpers/eventually.js';
+import type { PipedRunOptions } from '../piped-run.js';
 
 const mocks = vi.hoisted(() => ({
   ensureHerdr: vi.fn(),
   ensureSocatInstalled: vi.fn(),
   installedHarnessProgram: vi.fn(),
+  config: vi.fn(),
+  isOllamaInstalled: vi.fn(),
+  ensureOllamaServeRunning: vi.fn(),
+  checkOllamaHealth: vi.fn(),
+  runPiped: vi.fn(),
 }));
 
 vi.mock('../herdr-setup/ensure.js', async (original) => ({
@@ -24,6 +30,21 @@ vi.mock('../isolation-prereqs/socat.js', async (original) => ({
 vi.mock('../coding-agent-install.js', async (original) => ({
   ...(await original<typeof import('../coding-agent-install.js')>()),
   installedHarnessProgram: mocks.installedHarnessProgram,
+}));
+
+vi.mock('../config-yaml.js', async (original) => ({
+  ...(await original<typeof import('../config-yaml.js')>()),
+  loadConfigSync: () => ({ config: mocks.config() }),
+}));
+vi.mock('../ollama.js', async (original) => ({
+  ...(await original<typeof import('../ollama.js')>()),
+  isOllamaInstalled: mocks.isOllamaInstalled,
+  ensureOllamaServeRunning: mocks.ensureOllamaServeRunning,
+  checkOllamaHealth: mocks.checkOllamaHealth,
+}));
+vi.mock('../piped-run.js', async (original) => ({
+  ...(await original<typeof import('../piped-run.js')>()),
+  runPiped: mocks.runPiped,
 }));
 
 import type { ManagedToolDeps } from '../managed-tools/install.js';
@@ -60,7 +81,8 @@ function harness(overrides: Partial<SetupInstallerDeps> = {}) {
         }),
     );
   const run = { tools: runner('tools'), herdr: runner('herdr'), tmux: runner('tmux'), gh: runner('gh'), socat: runner('socat'),
-    claude: runner('claude'), codex: runner('codex'), pi: runner('pi'), opencode: runner('opencode'), agy: runner('agy') };
+    claude: runner('claude'), codex: runner('codex'), pi: runner('pi'), opencode: runner('opencode'), agy: runner('agy'),
+    ollama: runner('ollama'), 'ollama-model': runner('ollama-model') };
   const onSettled = vi.fn();
   const warn = vi.fn();
   const installer = createSetupInstaller({
@@ -219,15 +241,16 @@ describe('createSetupInstaller without a network (PAN-8103)', () => {
 
 describe('createSetupInstaller blocks (PAN-6557)', () => {
   it('Linux and macOS need neither Homebrew nor an administrator', () => {
-    const none = { tools: null, herdr: null, tmux: null, gh: null, socat: null, claude: null, codex: null, pi: null, opencode: null, agy: null };
+    const none = { tools: null, herdr: null, tmux: null, gh: null, socat: null, claude: null, codex: null, pi: null, opencode: null, agy: null,
+      ollama: null, 'ollama-model': null };
     expect(harness({ platform: 'linux' }).blocks()).toEqual(none);
     expect(harness().blocks()).toEqual({ ...none, socat: 'unsupported-platform' });
   });
 
-  it('Windows gets its tools, Herdr, gh, Claude Code (PAN-8132), Codex (PAN-8322) and Antigravity (PAN-8321), and starting a blocked target runs nothing', async () => {
+  it('Windows gets its tools, Herdr, gh, Claude Code (PAN-8132), Codex (PAN-8322), Antigravity (PAN-8321) and Ollama (PAN-8471), and starting a blocked target runs nothing', async () => {
     const h = harness({ platform: 'win32' });
     const free = Object.entries(h.blocks()).filter(([, block]) => block === null).map(([target]) => target);
-    expect(free).toEqual(['tools', 'herdr', 'gh', 'claude', 'codex', 'agy']);
+    expect(free).toEqual(['tools', 'herdr', 'gh', 'claude', 'codex', 'agy', 'ollama', 'ollama-model']);
     expect(h.installer.start('gh', 'button').job.state).toBe('running');
     expect(h.installer.start('tmux', 'button')).toEqual({ block: 'unsupported-platform', job: { state: 'idle' } });
     await flush();
@@ -399,6 +422,100 @@ describe('Antigravity (PAN-8321)', () => {
   it('needs nothing when an agy is there that starts', async () => {
     mocks.installedHarnessProgram.mockResolvedValue('/home/op/.local/bin/agy');
     expect(await setupInstallMissing('agy', { platform: 'linux', arch: 'x64' })).toBeNull();
+  });
+});
+
+describe('Ollama (PAN-8471)', () => {
+  let home: string;
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'pan-8471-'));
+  });
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  /** A computer without Ollama, with a small stand-in for the pinned file. */
+  function machine(size = 1_000): { deps: ManagedToolDeps; fetchImpl: ReturnType<typeof vi.fn<typeof fetch>> } {
+    const bytes = Buffer.from('#!/bin/sh\necho ollama version is 0.40.26\n'.padEnd(size, '#'));
+    const asset: ManagedToolAsset = {
+      url: 'https://tools.invalid/ollama', bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'),
+      archive: 'none', links: { ollama: 'ollama' },
+    };
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(new Uint8Array(bytes)));
+    const specs = { ...MANAGED_TOOLS, ollama: { ...MANAGED_TOOLS.ollama, assets: { 'linux-x64': asset } } };
+    return { fetchImpl, deps: { home, userHome: home, pathEnv: '', shell: '/bin/false', platform: 'linux', arch: 'x64', specs, fetchImpl } };
+  }
+
+  it('the job installs Ollama and shows how much of it has arrived', async () => {
+    const { deps } = machine(2_000_000);
+    const details: string[] = [];
+    await defaultSetupInstallRunners(deps).ollama((line) => details.push(line));
+    expect(details.at(-1)).toBe('2 MB of 2 MB');
+    expect(readFileSync(join(home, 'tools', 'bin', 'ollama'), 'utf8')).toContain('0.40.26');
+    expect(await setupInstallMissing('ollama', deps)).toBeNull();
+  });
+
+  it('names its real size before the download', async () => {
+    const deps: ManagedToolDeps = { ...machine().deps, specs: MANAGED_TOOLS };
+    expect(await setupInstallMissing('ollama', deps)).toEqual({ names: ['Ollama'], bytes: 1_757_318_934 });
+    expect(await setupInstallMissing('ollama-model', deps)).toBeNull();
+  });
+
+  it('a start never downloads Ollama', async () => {
+    const { deps, fetchImpl } = machine();
+    const ready = async (tool: string) => (tool === 'ollama' ? null : join(home, tool));
+    const run = async () => 'v99.0.0';
+    writeFileSync(join(home, 'npm'), '', { mode: 0o755 });
+    await defaultSetupInstallRunners({ ...deps, findOwn: ready, run }).tools(() => undefined);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  describe('the models', () => {
+    const ollama = { baseUrl: 'http://localhost:11434', contextLength: 65_536 };
+    const download = (onLine: (line: string) => void = () => undefined) => defaultSetupInstallRunners()['ollama-model'](onLine);
+    beforeEach(() => {
+      mocks.config.mockReturnValue({ ollama, roles: { work: { model: 'ollama:one:7b' }, review: { model: 'ollama:two:12b' } } });
+      mocks.isOllamaInstalled.mockResolvedValue(true);
+      mocks.checkOllamaHealth.mockImplementation(async (tag: string) => ({ modelPresent: tag === 'one:7b' }));
+      mocks.runPiped.mockResolvedValue(0);
+    });
+
+    it('the model target pulls only what is missing, from a server with the window of the settings', async () => {
+      mocks.runPiped.mockImplementation(async (_command: string, _args: string[], { onLine }: PipedRunOptions) => {
+        // As Ollama 0.34.4 prints it into a pipe.
+        onLine('\u001b[?2026h\u001b[?25l\u001b[1Gpulling manifest ⠋ \u001b[K');
+        onLine('pulling 797b70c4edf8:  20% ▕███               ▏ 9.3 MB/ 45 MB                  \u001b[K\u001b[?25h');
+        onLine('pulling 548455b72658: 100% ▕██████████████████▏  407 B                         \u001b[K');
+        return 0;
+      });
+      const details: string[] = [];
+      await download((line) => details.push(line));
+      expect(mocks.ensureOllamaServeRunning).toHaveBeenCalledWith(ollama);
+      expect(mocks.runPiped.mock.calls.map(([command, args]) => [command, args])).toEqual([['ollama', ['pull', 'two:12b']]]);
+      expect(mocks.runPiped.mock.calls[0]![2]).toMatchObject({ timeoutMs: 7_200_000, env: { OLLAMA_HOST: ollama.baseUrl } });
+      expect(details).toEqual(['two:12b', 'two:12b: 9.3 MB of 45 MB']);
+    });
+
+    it('without a model in the settings it pulls the one of the docs', async () => {
+      mocks.config.mockReturnValue({ ollama });
+      await download();
+      expect(mocks.runPiped.mock.calls.map(([, args]) => args)).toEqual([['pull', 'gemma4:12b']]);
+    });
+
+    it('fails with the error of Ollama', async () => {
+      mocks.runPiped.mockImplementation(async (_command: string, _args: string[], { onLine }: PipedRunOptions) => {
+        onLine('Error: pull model manifest: file does not exist');
+        return 1;
+      });
+      await expect(download()).rejects.toThrow('Error: pull model manifest: file does not exist');
+    });
+
+    it('starts nothing when Ollama is missing', async () => {
+      mocks.isOllamaInstalled.mockResolvedValue(false);
+      await expect(download()).rejects.toThrow('Install it in Settings → Providers → Ollama.');
+      expect(mocks.ensureOllamaServeRunning).not.toHaveBeenCalled();
+      expect(mocks.runPiped).not.toHaveBeenCalled();
+    });
   });
 });
 

@@ -2,6 +2,7 @@ import type { NormalizedOllamaConfig } from '../config-yaml/ollama.js';
 import {
   checkOllamaHealth,
   ensureOllamaServeRunning,
+  OLLAMA_SETTINGS_PATH,
   OllamaEnsureError,
   stripOllamaPrefix,
   warmOllamaModel,
@@ -72,8 +73,7 @@ async function startOllamaOrExplain(ollama: NormalizedOllamaConfig): Promise<voi
   } catch (cause) {
     if (cause instanceof OllamaEnsureError) throw cause;
     throw new Error(
-      `Ollama could not be started at ${ollama.baseUrl}. Install it from https://ollama.com/download, ` +
-        'then run `ollama serve`.',
+      `Ollama could not be started at ${ollama.baseUrl}. Install it in ${OLLAMA_SETTINGS_PATH}.`,
       { cause },
     );
   }

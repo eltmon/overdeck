@@ -24,6 +24,11 @@ const execFileAsync = promisify(execFile);
 const SILENCE_LIMIT_MS = 60_000;
 const PORTABLE_GIT_LIMIT_MS = 10 * 60_000;
 
+/** `1.8 GB`, or `199 MB` for a smaller file. */
+export function downloadSizeText(bytes: number): string {
+  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
+}
+
 /** Called at most once for each whole percent of the pinned size. */
 export type DownloadProgress = (received: number, total: number) => void;
 

@@ -153,7 +153,7 @@ describe('getOllamaLaunchEnv', () => {
     );
 
     await expect(getOllamaLaunchEnv('ollama:gemma4:12b', OLLAMA)).rejects.toThrow(
-      /https:\/\/ollama\.com\/download/,
+      'Install it in Settings → Providers → Ollama.',
     );
   });
 });

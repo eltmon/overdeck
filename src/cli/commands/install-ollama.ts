@@ -2,6 +2,7 @@ import { execFileSync } from 'child_process';
 import { prompt } from '../prompt.js';
 
 import { loadConfigSync } from '../../lib/config-yaml.js';
+import { downloadSizeText } from '../../lib/managed-tools/download.js';
 import {
   ensureManagedTool,
   managedToolUsable,
@@ -125,11 +126,6 @@ async function defaultConfirmInstall(bytes: number): Promise<boolean> {
     default: false,
   }]);
   return Boolean(answer.install);
-}
-
-/** `1.8 GB`, or `199 MB` for the small file of a Mac. */
-function downloadSizeText(bytes: number): string {
-  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
 }
 
 async function defaultConfirmPull(model: string): Promise<boolean> {

@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process';
-import { platform } from 'node:os';
 
 export const DEFAULT_OLLAMA_BASE_URL = 'http://localhost:11434';
 export const DEFAULT_OLLAMA_MODEL = 'nomic-embed-text';
@@ -38,13 +37,11 @@ const OLLAMA_WARM_TIMEOUT_MS = 120_000;
 export interface EnsureOllamaOptions {
   baseUrl?: string;
   model?: string;
-  autoInstall?: boolean;
   retryDelayMs?: number;
   maxHealthAttempts?: number;
   fetchImpl?: typeof fetch;
   runCommand?: CommandRunner;
   startServer?: () => Promise<void>;
-  installOllama?: () => Promise<void>;
   sleep?: (ms: number) => Promise<void>;
 }
 
@@ -145,7 +142,7 @@ export async function checkOllamaHealth(
       endpointReachable: false,
       versionSupported: false,
       modelPresent: false,
-      message: `Ollama is not reachable at ${normalizedBaseUrl}. Start it with \`ollama serve\`.`,
+      message: `Ollama is not reachable at ${normalizedBaseUrl}. Start it in ${OLLAMA_SETTINGS_PATH}.`,
     };
   }
 
@@ -158,7 +155,7 @@ export async function checkOllamaHealth(
       `Ollama ${version ?? 'of an unknown version'} at ${normalizedBaseUrl} is older than ${MIN_OLLAMA_VERSION}, ` +
       `which is the first release that serves the Anthropic Messages API. Upgrade Ollama to ${MIN_OLLAMA_VERSION} or newer.`;
   } else if (!modelPresent) {
-    message = `Ollama model ${bareTag} is not pulled. Run \`ollama pull ${bareTag}\`.`;
+    message = `Ollama model ${bareTag} is not pulled. Run \`ollama pull ${bareTag}\`, or download it in ${OLLAMA_SETTINGS_PATH} when your settings name it.`;
   }
 
   return { endpointReachable: true, version, versionSupported, modelPresent, message };
@@ -195,7 +192,7 @@ export async function ensureOllamaServeRunning(options: EnsureOllamaServeOptions
 
   throw new OllamaEnsureError(
     `Ollama did not become healthy at ${baseUrl} within ${Math.round(deadlineMs / 1_000)}s. ` +
-      'Start it with `ollama serve` and retry.',
+      `Try again in ${OLLAMA_SETTINGS_PATH}.`,
   );
 }
 
@@ -268,10 +265,8 @@ export async function ensureOllama(options: EnsureOllamaOptions = {}): Promise<E
   if (!alreadyHealthy) {
     const binaryExists = await hasOllamaBinary(runCommand);
     if (!binaryExists) {
-      if (!options.autoInstall) {
-        throw new OllamaEnsureError('Ollama is not installed. Re-run with autoInstall enabled or install it manually from https://ollama.com/download.');
-      }
-      await (options.installOllama ?? installOllamaWithPlatformCommand)();
+      // Never installed from here: the download is large, and nobody was asked (PAN-8471).
+      throw new OllamaEnsureError(`Ollama is not installed. Install it in ${OLLAMA_SETTINGS_PATH}.`);
     }
 
     await startServer();
@@ -402,17 +397,6 @@ function hostFromBaseUrl(baseUrl: string): string {
 
 function defaultSleep(ms: number): Promise<void> {
   return new Promise<void>((resolve) => setTimeout(resolve, ms));
-}
-
-async function installOllamaWithPlatformCommand(): Promise<void> {
-  if (platform() === 'darwin') {
-    await runCommandWithSpawn('brew', ['install', 'ollama']);
-    return;
-  }
-  throw new OllamaEnsureError(
-    'Automatic Ollama installation is only available on macOS via Homebrew. ' +
-      'On this platform, install Ollama manually from https://ollama.com/download and re-run.',
-  );
 }
 
 async function runCommandWithSpawn(command: string, args: string[]): Promise<void> {

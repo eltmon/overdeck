@@ -49,6 +49,7 @@ export const SETTINGS_PLACES = [
   { id: "provider-dashscope", label: "Alibaba DashScope", parent: "providers" },
   { id: "provider-xai", label: "xAI API (Grok)", parent: "providers" },
   { id: "provider-openrouter", label: "OpenRouter", parent: "providers" },
+  { id: "ollama", label: "Ollama", parent: "providers" },
   { id: "custom-gateways", label: "Custom gateways", parent: "providers" },
 
   { id: "permissions", label: "Permissions" },
