@@ -13,9 +13,10 @@ import { createHash } from 'node:crypto';
 
 import type { ManagedBotItemThreadDoor, ManagedBotRouteProvider } from '@overdeck/contracts';
 
-import { createIssueComment, createReviewNotes, GitHubIssueApiError, type GitHubReviewNote, hasBotPost, replyToReviewComment } from '../../../../lib/github-issue-comments.js';
+import { createIssueComment, createReviewNotes, deleteIssueComment, deleteReviewComment, GitHubIssueApiError, type GitHubReviewNote, hasBotPost, replyToReviewComment } from '../../../../lib/github-issue-comments.js';
 import { redactSensitiveText } from '../../../../lib/secret-redaction.js';
 import { chatRoomsOf, type ChatRoomFileSent, type ChatRoomSent } from '../chat-rooms.js';
+import type { ChatStatusPost } from '../chat-status-line.js';
 import { safeGoogleChatText } from '../google-chat-text.js';
 import { isTextName } from '../google-chat-file-text.js';
 import type { IntegrationTokens } from '../integration-tokens.js';
@@ -147,8 +148,27 @@ const comment = ({ discussion, number }: GitHubRoom, owner: string, repo: string
 
 /** One text as the user's own GitHub App, outside the delivery list: a refusal, and an answer that the owner let through. */
 export async function sayOnGitHub(room: GitHubRoom, text: string): Promise<void> {
+  await sayText(room, text);
+}
+
+/** Gives the id of the comment. */
+function sayText(room: GitHubRoom, text: string): Promise<number> {
   const [owner, repo] = room.repository.split('/') as [string, string];
-  await comment(room, owner, repo, `${gitHubMark('text')}\n${safeGitHubText(text)}`);
+  return comment(room, owner, repo, `${gitHubMark('text')}\n${safeGitHubText(text)}`);
+}
+
+/** How the line that a request waits is posted and deleted (PAN-8484). Its `ref` says which of the two kinds of comment it is. */
+export function gitHubStatusPost(room: GitHubRoom): ChatStatusPost {
+  const [owner, repo] = room.repository.split('/') as [string, string];
+  return {
+    post: async (text) => `${room.discussion === null ? 'issue' : 'review'}:${await sayText(room, text)}`,
+    async remove(ref) {
+      const [kind, id] = ref.split(':');
+      await (kind === 'review' ? deleteReviewComment : deleteIssueComment)(owner, repo, Number(id));
+    },
+    // Without an answer nobody knows whether the comment stands there.
+    mayRetry: (error) => error instanceof GitHubIssueApiError && error.status === 429,
+  };
 }
 
 const gitHubRoom: RouteRoomPort = {

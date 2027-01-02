@@ -126,13 +126,13 @@ describe('parseJiraCommand (PAN-6508 D-5)', () => {
 
 describe('Jira comment templates (PAN-6508 WI-5)', () => {
   it('renders the status of a running issue with its pull request, last request, link and marker', () => {
-    const text = renderStatus(run({ note: 'answer_sent' }), { derived: derived('in-review'), planning: false, questions: [], notice: null }, LINK);
+    const text = renderStatus(run({ note: 'message_saved' }), { derived: derived('in-review'), planning: false, questions: [], notice: null }, LINK);
 
     expect(text).toBe([
       '**[Overdeck]** is working on ACME-12: in review.',
       '',
       '- Pull request: [#57](https://github.com/acme/web/pull/57)',
-      '- Last request (Dana Kim): answer sent to the agent.',
+      '- Last request (Dana Kim): the agent could not take the message now, so it is saved in the Overdeck dashboard.',
       '',
       `[Open ACME-12 in Overdeck](${LINK}). Stop with \`/overdeck stop\`, or write to the agent with \`/overdeck <message>\`.`,
       '',
@@ -246,16 +246,16 @@ describe('Jira status of a run whose agent does not run (PAN-7729)', () => {
     expect(renderStatus(run({ note: 'starting' }), facts('starting'), LINK)).toBe([
       '**[Overdeck]** is working on ACME-12: starting.',
       '',
-      '- Last request (Dana Kim): starting the agent.',
       ...footer,
     ].join('\n'));
   });
 
-  it.each(['waiting', 'held', 'not-started'] as const)('with %s leaves out only a request line that says a start happened', (notice) => {
-    for (const note of ['starting', 'resuming', 'already_running'] as const) {
+  it.each(['starting', 'waiting', 'held', 'not-started'] as const)('with %s leaves out only a request line of the normal course (PAN-8484)', (notice) => {
+    const normal = ['starting', 'resuming', 'already_running', 'message_sent', 'answer_sent'] as const;
+    for (const note of normal) {
       expect(renderStatus(run({ note }), facts(notice), LINK)).not.toContain('Last request');
     }
-    for (const note of NOTES.filter((value) => !['starting', 'resuming', 'already_running'].includes(value))) {
+    for (const note of NOTES.filter((value) => !(normal as readonly string[]).includes(value))) {
       expect(renderStatus(run({ note }), facts(notice), LINK)).toContain('Last request');
     }
     expect(renderStatus(run({ note: 'message_failed' }), facts(notice), LINK)).toContain('the message did not reach the agent');

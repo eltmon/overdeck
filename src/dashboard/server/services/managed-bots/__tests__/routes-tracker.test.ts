@@ -12,6 +12,17 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PASSED_OWNER } from '../../../../../../tests/helpers/passed.js';
 import { testGate, type TestGate } from '../../../../../../tests/helpers/test-approval-gate.js';
 
+/** What the real client asks of GitHub. `refuse`: the status of the next delete. */
+const gitHub = vi.hoisted(() => ({ calls: [] as string[], refuse: null as number | null }));
+vi.mock('../../../../../lib/github-app.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../../../lib/github-app.js')>(),
+  async githubApi(path: string, { method = 'GET', body }: RequestInit = {}) {
+    gitHub.calls.push(`${method} ${path}${typeof body === 'string' ? ` ${(JSON.parse(body) as { body: string }).body.split('\n').slice(1).join(' ')}` : ''}`);
+    if (method === 'DELETE' && gitHub.refuse !== null) throw new Error(`GitHub API ${method} ${path} failed: ${gitHub.refuse} x`);
+    return method === 'DELETE' ? undefined : { id: 5_000 + gitHub.calls.length };
+  },
+}));
+
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-8194-tracker-'));
 vi.stubEnv('OVERDECK_HOME', TEST_HOME);
 vi.stubEnv('HOME', TEST_HOME);
@@ -26,6 +37,8 @@ const { defaultManagedBotChatsDeps } = await import('../chats-binding.js');
 const { threadManagedBotRoutes } = await import('../routes-thread.js');
 const { gitHubDoorWithBots, trackerManagedBotRoutes } = await import('../routes-tracker.js');
 const { delegateGitHub, githubDoor } = await import('../../factory-github.js');
+const { ChatStatusLines } = await import('../../chat-status-line.js');
+const { gitHubStatusPost, routeRoomOf } = await import('../routes-rooms.js');
 const { createLinearHandler } = await import('../../factory-linearStart.js');
 
 const HERE = '11111111-1111-4111-8111-111111111111';
@@ -42,6 +55,7 @@ const op = (): string => `operation-${++counter}`;
 let now: number;
 let approval: TestGate;
 let said: string[];
+let lines: InstanceType<typeof ChatStatusLines>;
 let changed: string[][];
 let stopped: string[];
 let permission: Record<string, 'admin' | 'write' | 'read' | 'none'>;
@@ -58,7 +72,8 @@ const tracker = trackerManagedBotRoutes({
   permissionOf: async (_owner, _repo, login) => permission[login] ?? 'none',
   readText: async () => textNow, readIssue: async () => ({ body: '', state: 'open', assignees: ['acme-overdeck'] }), readPullRequest: async () => ({ head: pull.head, title: 'Faster' }),
   knownPullRequest: () => pull, gate: { admit: (message) => approval.gate.admit(message) }, owner: async () => ({ id: String(ADA.id), name: 'Ada' }),
-  projects, say: async ({ repository, number, discussion }, text) => { said.push(`${repository}#${number}${discussion === null ? '' : `/r${discussion}`}: ${text}`); }, changed: (ids) => { changed.push([...ids]); }, log: () => undefined,
+  projects, say: async ({ repository, number, discussion }, text) => { said.push(`${repository}#${number}${discussion === null ? '' : `/r${discussion}`}: ${text}`); },
+  status: { show: (...given) => lines.show(...given), clear: (...given) => lines.clear(...given) }, statusPost: gitHubStatusPost, changed: (ids) => { changed.push([...ids]); }, log: () => undefined,
 });
 
 function github(event: string, top: Body, sender: Body = ADA): Promise<boolean> {
@@ -95,6 +110,8 @@ beforeEach(() => {
   [now, counter, said, changed, stopped] = [T0, 0, [], [], []];
   permission = { ada: 'admin', bob: 'write', eve: 'read' };
   [isDown, textNow] = [false, null];
+  [gitHub.calls, gitHub.refuse, lines] = [[], null, new ChatStatusLines({ now: () => now })];
+  rmSync(join(TEST_HOME, 'integrations'), { recursive: true, force: true });
   pull = { head: HEAD, checks: 'pending' };
   closeOverdeckDatabase();
   for (const file of ['overdeck.db', 'overdeck.db-wal', 'overdeck.db-shm']) rmSync(join(TEST_HOME, file), { force: true });
@@ -386,5 +403,60 @@ describe('Linear', () => {
     const handler = linear();
     expect(await handler.door!.written(command('s1', '@Overdeck bot:ops go'), context())).toMatchObject({ target: { issueId: null, projectKey: 'overdeck', bot: { id: OPS, name: 'Ops' } }, text: '@Overdeck bot:ops go' });
     expect(await handler.door!.written(command('s1', '@Overdeck bot:ops stop'), context())).toMatchObject({ noModel: true });
+  });
+});
+
+describe('the line of a request that waits (PAN-8484)', () => {
+  const WAITS = "Your message waits for Ada's approval. No model has read it.";
+  const ASK = '@overdeck-agent bot:ops look at the cache';
+  const COMMENTS = '/repos/acme/web/issues/42/comments';
+  const answer = { id: 'mbrd_1', mark: 'm1', title: '**Ops**', body: 'Done.' };
+  const toIssue = { installationId: '9001', roomKey: 'acme/web#42' };
+
+  it('is deleted once when the owner approves, and after it comes only the answer', async () => {
+    textNow = ASK;
+    await comment(ASK, BOB);
+    await approval.gate.idle();
+    expect(gitHub.calls).toEqual([`POST ${COMMENTS} ${WAITS}`]);
+    expect((await approval.approve()).status).toBe(200);
+    expect(turns()).toHaveLength(1);
+    expect(await routeRoomOf('github')!.send(toIssue, answer)).toBe('posted');
+    expect(gitHub.calls.slice(1)).toEqual(['DELETE /repos/acme/web/issues/comments/5001', `POST ${COMMENTS} **Ops**  Done.`]);
+    expect(said).toEqual([]);
+  });
+
+  it('is deleted in the discussion of a review too', async () => {
+    textNow = ASK;
+    await reviewComment(ASK, { user: BOB });
+    expect((await approval.approve()).status).toBe(200);
+    expect(gitHub.calls).toEqual([expect.stringMatching(/^POST \/repos\/acme\/web\/pulls\/7\/comments\/\d+\/replies Your message waits/), 'DELETE /repos/acme/web/pulls/comments/5001']);
+  });
+
+  it.each([403, 404])('stays alone when GitHub answers the delete with %i', async (status) => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    [textNow, gitHub.refuse] = [ASK, status];
+    await comment(ASK, BOB);
+    expect((await approval.approve()).status).toBe(200);
+    expect(turns()).toHaveLength(1);
+    expect([gitHub.calls.length, said]).toEqual([2, []]);
+  });
+
+  it('never comes for a message with a countdown', async () => {
+    textNow = ASK;
+    await comment(ASK, BOB);
+    await approval.switchOn();
+    await approval.pass(30);
+    expect([turns().length, gitHub.calls.length]).toEqual([1, 2]);
+    gitHub.calls = [];
+    await comment(ASK, BOB);
+    await approval.pass(30);
+    expect([turns().length, gitHub.calls, said]).toEqual([2, [], []]);
+  });
+
+  it('of a request for the agent of an issue is told through the status comment, and nothing else is', async () => {
+    const base = { tell: vi.fn(async () => undefined) };
+    const door = gitHubDoorWithBots(base as never, () => tracker);
+    for (const status of ['waits', 'countsDown', 'approved'] as const) await door.status!({ issue: 42 } as never, status, status);
+    expect(base.tell.mock.calls).toEqual([[{ issue: 42 }, 'waits']]);
   });
 });

@@ -100,6 +100,16 @@ export async function updateIssueComment(owner: string, repo: string, commentId:
   );
 }
 
+/** Deletes a comment under an issue or pull request. */
+export async function deleteIssueComment(owner: string, repo: string, commentId: number): Promise<void> {
+  await call('comment delete', 'mirror', () => githubApi(`${repoPath(owner, repo)}/issues/comments/${commentId}`, { method: 'DELETE' }));
+}
+
+/** Deletes a comment in a discussion of a review. */
+export async function deleteReviewComment(owner: string, repo: string, commentId: number): Promise<void> {
+  await call('review comment delete', 'mirror', () => githubApi(`${repoPath(owner, repo)}/pulls/comments/${commentId}`, { method: 'DELETE' }));
+}
+
 /** What a request says now; null when GitHub has it no more (404, or 410 for a deleted issue). */
 async function readNow<T>(operation: string, path: string): Promise<T | null> {
   try {
