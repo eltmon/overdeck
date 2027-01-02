@@ -307,8 +307,9 @@ async function verdict(issueId: string, runId: string, status: 'passed' | 'block
   vi.stubEnv('OVERDECK_AGENT_ID', '');
   mocks.ancestors = [];
 }
-const closeTicket = (issueId: string, number: number, by: string) => Effect.runPromise(closeOut(
-  { issueId, projectPath: project, projectName: 'web', github: { owner: 'acme', repo: 'hidden-tickets', number }, auto: true }, { dodAcceptedBy: by },
+const closeTicket = (issueId: string, number: number, by: string, accepted?: Array<'review'>) => Effect.runPromise(closeOut(
+  { issueId, projectPath: project, projectName: 'web', github: { owner: 'acme', repo: 'hidden-tickets', number }, auto: !accepted },
+  { dodAcceptedBy: by, dodAcceptedRows: accepted },
 ));
 
 beforeEach(async () => {
@@ -454,7 +455,12 @@ describe('a private ticket (PAN-8090)', () => {
 
     squash(code.prs[0]!);
     git(project, 'fetch', '-q', 'origin');
-    const closed = await closeTicket(ISSUE, 13, 'deacon-lite:auto-close-out');
+    // Nobody reviewed the direct fix, so the automatic close-out leaves the ticket open (PAN-8472).
+    const held = await closeTicket(ISSUE, 13, 'deacon-lite:auto-close-out');
+    expect(held.steps.filter((step) => !step.success && !step.skipped).map((step) => step.step)).toEqual(['dod:review', 'close-out:dod-gate']);
+    expect(tickets.issue.state).toBe('OPEN');
+    // The operator accepts the missing review, as with `pan close WEB-13 --accept-review`.
+    const closed = await closeTicket(ISSUE, 13, 'operator', ['review']);
     expect(closed.steps.filter((step) => !step.success && !step.skipped), JSON.stringify(closed.dodGate?.rows, null, 1)).toEqual([]);
     expect(tickets.issue.state).toBe('CLOSED');
     expect(code.issue).toMatchObject({ state: 'OPEN', labels: ['bug'], comments: [] });

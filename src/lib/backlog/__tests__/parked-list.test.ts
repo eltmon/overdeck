@@ -19,7 +19,7 @@ import { computeBookProgress, ensureOrderIssueStore } from '../../orders/resolve
 import { startableOrderItems } from '../../orders/startable.js';
 import { deriveIssueState, type IssueStateFacts } from '../../overdeck/derived-issue-state.js';
 import { buildClassifyLookups } from '../lookups.js';
-import { isListedAsParked, parkedIssuesIn, parkedListOf } from '../parked-list.js';
+import { isListedAsParked, parkedByAgent, parkedIssuesIn, parkedListOf, withoutAgentMark } from '../parked-list.js';
 import { classifyIssue } from '../pickup.js';
 
 let root: string;
@@ -111,5 +111,25 @@ describe('one answer for every reader', () => {
     expect(startable()).toEqual([]);
     list('');
     expect(startable()).toEqual(['PAN-1']);
+  });
+});
+
+describe('parkedByAgent (PAN-8472)', () => {
+  const mine = '- PAN-1: waits [parked by agent conv-flywheel on 2026-03-04]';
+
+  it.each<[string, string, string | null]>([
+    ['a line with the mark', mine, 'conv-flywheel'],
+    ['a line with the mark and a carriage return', `${mine}\r`, 'conv-flywheel'],
+    ['a line without the mark', '- PAN-1: waits', null],
+    ['one of two lines without the mark', `${mine}\n- PAN-1: my own reason`, null],
+    ['a mark that does not end the line', `${mine} and more`, null],
+    ['no line', '# Parked', null],
+  ])('%s', (_name, text, expected) => {
+    expect(parkedByAgent(text, 'pan-1')).toBe(expected);
+  });
+
+  it('a person takes the mark off their issue and off no other', () => {
+    const other = '- PAN-2: waits [parked by agent conv-flywheel on 2026-03-04]';
+    expect(withoutAgentMark(`${mine}\n${other}`, 'PAN-1')).toBe(`- PAN-1: waits\n${other}`);
   });
 });

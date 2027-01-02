@@ -22,7 +22,18 @@ const PR_URL = 'https://github.com/eltmon/overdeck/pull/4035';
 const mocks = vi.hoisted(() => ({
   resolveProject: vi.fn(),
   commentOnArtifact: vi.fn(),
+  runGh: vi.fn(async () => ({ stdout: '' })),
+  sendMergeConflict: vi.fn(async () => 'sent'),
 }));
+
+vi.mock('../../../../../src/lib/github-quota/run-gh.js', async (original) => ({ ...(await original<object>()), runGh: mocks.runGh }));
+
+vi.mock('../../../../../src/lib/agents.js', async (original) => ({
+  ...(await original<object>()),
+  transitionIssueToInProgress: vi.fn(async () => undefined),
+}));
+
+vi.mock('../../../../../src/lib/cloister/merge-conflict-feedback.js', () => ({ sendMergeConflict: mocks.sendMergeConflict }));
 
 vi.mock('../../../../../src/lib/projects.js', () => ({
   resolveProjectFromIssueSync: mocks.resolveProject,
@@ -92,6 +103,22 @@ afterEach(async () => {
   delete process.env.OVERDECK_INTERNAL_TOKEN;
   _resetInternalTokenCacheForTests();
   await rm(projectPath, { recursive: true, force: true });
+});
+
+describe('POST /api/specialists/done after a failed merge (PAN-8472)', () => {
+  it('sends a conflict to the work agent through the conflict message door', async () => {
+    const notes = 'CONFLICT in src/a.ts';
+
+    expect(await postDone({ specialist: 'merge', issueId: 'pan-4035', status: 'failed', notes })).toBe(200);
+
+    expect(mocks.sendMergeConflict).toHaveBeenCalledExactlyOnceWith('PAN-4035', notes);
+  });
+
+  it('sends nothing for a merge that failed for another reason', async () => {
+    expect(await postDone({ specialist: 'merge', issueId: 'PAN-4035', status: 'failed', notes: 'branch protection' })).toBe(200);
+
+    expect(mocks.sendMergeConflict).not.toHaveBeenCalled();
+  });
 });
 
 describe('POST /api/specialists/done journals the verdict (#4035)', () => {

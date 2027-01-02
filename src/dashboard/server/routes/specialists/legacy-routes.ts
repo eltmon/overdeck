@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
 
-import { getAgentState, getAgentRuntimeState, messageAgent, transitionIssueToInProgress } from '../../../../lib/agents.js';
+import { getAgentState, getAgentRuntimeState, transitionIssueToInProgress } from '../../../../lib/agents.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
 import { publicNotes } from '../../../../lib/cloister/public-review-text.js';
 import { commentOnArtifact, parseArtifactRef } from '../../../../lib/forge.js';
@@ -19,7 +19,6 @@ import { EventStoreService } from '../../services/domain-services.js';
 import { validateAgentRuntimeEventAuth } from '../agents.js';
 import { refuseAgentAutoComplete } from '../self-or-internal.js';
 import { httpHandler } from '../http-handler.js';
-import { syncBranchSteps } from '../workspaces/merge-agent-sync-steps.js';
 import { killSession } from '../../../../lib/tmux.js';
 import {
   _serverManagedMerges,
@@ -365,27 +364,15 @@ const postSpecialistsDoneRoute = HttpRouter.add(
         }
       });
 
-      // If merge failed due to conflicts, send rebase instructions to the work agent.
+      // A conflict reaches the work agent through the resolver, which also resumes a stopped one (PAN-8472).
       if (notes?.toLowerCase().includes('conflict')) {
         yield* Effect.promise(async () => {
           try {
-            const workAgentId = `agent-${normalizedIssueId.toLowerCase()}`;
-            const { isAlive, isConfirmedDead } = await import('../../../../lib/agents/liveness.js');
-            const { messageAgent, spawnAgent, getAgentState } = await import('../../../../lib/agents.js');
-
-            // PAN-5652: the liveness oracle; tmux has-session misses every Herdr agent.
-            // An unanswered probe still gets the feedback; a stopped agent does not,
-            // because messageAgent would resume it.
-            if (!isConfirmedDead(await isAlive(workAgentId)) && getAgentState(workAgentId)?.status !== 'stopped') {
-              // Agent is running — send rebase instructions directly
-              const rebaseMsg = `MERGE CONFLICT: The merge-agent could not rebase your branch onto main due to conflicts. Please fix this now:\n\n${syncBranchSteps(normalizedIssueId, 'main')}\n\nThen resubmit: curl -s -X POST http://localhost:3011/api/review/${normalizedIssueId}/request -H "Content-Type: application/json" -d "{}"\n\nConflict details: ${notes}`;
-              await messageAgent(workAgentId, rebaseMsg);
-              console.log(`[specialists/done] Sent rebase instructions to ${workAgentId}`);
-            } else {
-              console.log(`[specialists/done] Work agent ${workAgentId} not running — will need manual restart or next pan start dispatch`);
-            }
+            const { sendMergeConflict } = await import('../../../../lib/cloister/merge-conflict-feedback.js');
+            const outcome = await sendMergeConflict(normalizedIssueId, notes);
+            console.log(`[specialists/done] Merge conflict message for ${normalizedIssueId}: ${outcome}`);
           } catch (err: any) {
-            console.warn(`[specialists/done] Failed to send rebase feedback to work agent: ${err.message}`);
+            console.warn(`[specialists/done] Failed to send the merge conflict message: ${err.message}`);
           }
         });
       }

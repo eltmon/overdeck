@@ -13,8 +13,8 @@ import { decideProjectArtifactCommit, keptLocalMessage, type ProjectArtifactComm
 import { getProjectPanPaths } from '../pan-dir/paths.js';
 import { execFileRead } from '../spawn-helper/client.js';
 import { removeParkedLabelOrSay } from './label-ops.js';
-import { parkedIssuesIn, parkedItem, parkedListPath } from './parked-list.js';
-import { LEGACY_PARKED_LABELS } from './pickup.js';
+import { parkedByAgent, parkedIssuesIn, parkedItem, parkedListPath, type Parker } from './parked-list.js';
+import { hasParkedLabel, LEGACY_PARKED_LABELS } from './pickup.js';
 
 export type UnparkResult =
   /** `note`: the line is gone, but its change is not committed or not pushed. */
@@ -59,8 +59,11 @@ export async function commitParkedList(planHome: string, path: string, decision:
   return push.pushed ? null : `${written} and committed, but not pushed: ${push.reason}`;
 }
 
-/** Takes the issue out of parking. `labels` are the ones that the issue has now. */
-export async function unparkIssue(issueId: string, labels: readonly string[]): Promise<UnparkResult> {
+/**
+ * Takes the issue out of parking. `labels` are the ones that the issue has now. An agent takes off only
+ * what an agent parked (PAN-8472).
+ */
+export async function unparkIssue(issueId: string, labels: readonly string[], by: Parker): Promise<UnparkResult> {
   const id = issueId.toUpperCase();
   const stays = (why: string): UnparkResult => ({ unparked: false, reason: `${id} stays parked: ${why}` });
 
@@ -71,6 +74,12 @@ export async function unparkIssue(issueId: string, labels: readonly string[]): P
   const path = projectPath === null ? null : parkedListPath(projectPath);
   const before = path === null ? '' : await readList(path);
   const isListed = parkedIssuesIn(before).has(id);
+  // Refused before the label is touched. With nothing of an agent to take off, an agent changes nothing.
+  if (by.kind === 'agent' && parkedByAgent(before, id) === null) {
+    return isListed || hasParkedLabel(labels)
+      ? stays('a person parked it, so only a person can take it off the list.')
+      : { unparked: true, note: null };
+  }
   const planHome = projectPath === null ? null : dirname(getProjectPanPaths(projectPath).panDir);
   const decision = isListed ? await decideProjectArtifactCommit(planHome!, { project: issueProjectConfig(id) ?? undefined }) : null;
   if (decision?.commit && await hasOwnChanges(planHome!, path!)) {

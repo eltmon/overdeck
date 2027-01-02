@@ -836,7 +836,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   multi-field `-F` reader must pass `-u` (see `listAllPaneRecords` in `src/lib/tmux.ts`).
 - **DoD gate: a failed forge read is not absence** (PAN-4821) — `fetchIssuePullRequest` returns
   `{ pr: null }` for "no PR" and `{ pr: null, error }` for a failed read. The DoD verdict rows must keep
-  them apart: absence may be waived (strike path, tracker-closed settlement), a failed read may not.
+  them apart: absence may be waived (tracker-closed settlement), a failed read may not. The strike path
+  waives no missing review (PAN-8472).
   Never cache an `error` response in the PR-tab cache, and never collapse a read error to `null`.
 - **The supervisor restarts any dashboard it watches** (PAN-4861) — `dist/supervisor/server.js`
   (port `dashboardApiPort + 1`) runs `pan restart --dashboard` after 3 failed `/api/health` polls

@@ -8,6 +8,10 @@
  * at once when the agent cannot be reached. When a repair moved the head and
  * the agent never asked for review, it asks the guarded review door once.
  *
+ * A repair that must wait for memory is journaled as `feedback.waiting`, which
+ * `waiting-feedback.ts` delivers; until then the patrol does not ask GitHub
+ * about that head again (PAN-8472).
+ *
  * Nothing is stored. Each repair and escalation is an action journaled in the
  * workspace's pipeline journal with the head it was for (`data.head`), and
  * the next tick counts those entries, so a dashboard restart never re-sends a
@@ -24,6 +28,7 @@ import { messageAgent, type MessageDeliveryOutcome } from '../agents/messaging.j
 import { listWorkspaces } from '../workspaces/resolver.js';
 import type { WorkspaceRow } from '../workspaces/types.js';
 import { probeBranchConflictPaths } from './conflict-gate.js';
+import { recordFeedbackWaiting } from './feedback-delivery-record.js';
 import {
   resolveIssueFeedbackTarget,
   surfaceIssueFeedbackNeedsYou,
@@ -283,7 +288,7 @@ async function dispatchRepair(
   issueId: string,
   gate: ConflictRepairGateResult,
   head: string,
-): Promise<string> {
+): Promise<string | null> {
   const target = await d.resolveTarget(issueId);
   if ('needsYou' in target) {
     d.log(`[conflict-repair] ${issueId}: no work agent to repair ${head}: ${target.reason}`);
@@ -298,6 +303,14 @@ async function dispatchRepair(
   }
   const prompt = buildConflictRepairPrompt({ issueId, head, conflictPaths, staleApproval: gate.staleApproval === true });
   const dedupKey = `conflict-repair:${issueId.toLowerCase()}:${head}`;
+  const details = { head, conflictPaths, ...(gate.staleApproval ? { staleApproval: true } : {}) };
+  if ('waitsForMemory' in target) {
+    // The waiting entry ends the live checks of this head; without a journal the next pass asks again.
+    const recorded = recordFeedbackWaiting(workspacePath, {
+      issueId, kind: 'conflict', dedupKey, message: prompt, reason: target.reason, source: SOURCE, details,
+    });
+    return recorded ? 'waiting for memory' : null;
+  }
   let failure: string | null = null;
   try {
     const outcome = await d.deliver(target.agentId, prompt, dedupKey);
@@ -314,10 +327,25 @@ async function dispatchRepair(
     type: 'conflict.repair-requested',
     issueId,
     source: SOURCE,
-    data: { head, agentId: target.agentId, conflictPaths, ...(gate.staleApproval ? { staleApproval: true } : {}) },
+    data: { ...details, agentId: target.agentId },
   });
   d.log(`[conflict-repair] ${issueId}: sent a sync-main repair for ${head} to ${target.agentId}${gate.staleApproval ? ' (stale approval)' : ''}`);
   return 'repair-requested';
+}
+
+/**
+ * PAN-8472: whether a conflict message for this head still waits for memory
+ * (`deliverWaitingFeedback` sends it, so no other path may).
+ */
+export function conflictMessageWaits(entries: readonly PipelineJournalEntry[], head: string): boolean {
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const { type, data } = entries[index]!;
+    if (type === 'feedback.waiting' && data?.kind === 'conflict') return data.head === head;
+    if (type === 'conflict.repair-requested' || type === 'conflict.repair-escalated') return false;
+    if (type === 'review.requested' || type === 'verification.started' || type === 'merge.completed') return false;
+    if (type === 'feedback.undelivered' && data?.kind === 'conflict') return false;
+  }
+  return false;
 }
 
 /**
@@ -387,7 +415,7 @@ async function tickIssue(d: Resolved, issueId: string, workspacePath: string): P
 
   const head = gate.facts.headSha.slice(0, 8);
   const { repairs, escalations } = entriesForHead(entries, head);
-  if (escalations.length > 0) return null;
+  if (escalations.length > 0 || conflictMessageWaits(entries, head)) return null;
   const repairedAt = repairs.length === 0 ? null : Date.parse(repairs[repairs.length - 1].at);
   if (repairedAt === null || d.now() - repairedAt >= CONFLICT_REPAIR_GRACE_MS) {
     const now = await confirmed(d, issueId, (fresh) => fresh.conflicting && fresh.facts.headSha === gate.facts.headSha);

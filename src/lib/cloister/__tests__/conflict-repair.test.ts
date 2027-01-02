@@ -252,6 +252,45 @@ describe('tickConflictRepair', () => {
     expect(conflictEntries()[1].data).toEqual({ head: 'aaaa1111', reason: 'conflict survived one repair attempt' });
   });
 
+  it('sends nothing for a head whose conflict message still waits for memory (PAN-8472)', async () => {
+    approve();
+    appendPipelineEntry(workspace, { type: 'feedback.waiting', issueId: ISSUE, data: { kind: 'conflict', head: HEAD_A.slice(0, 8) } });
+    const { deps, deliver, resolveTarget } = makeDeps();
+
+    expect(await tickConflictRepair(deps)).toEqual([]);
+
+    expect(resolveTarget).not.toHaveBeenCalled();
+    expect(deliver).not.toHaveBeenCalled();
+  });
+
+  it('journals the repair as waiting and asks GitHub no more for that head while it waits for memory (PAN-8472)', async () => {
+    approve();
+    const resolveTarget = vi.fn(async () => ({ waitsForMemory: true, reason: 'too little memory' }) as const);
+    let current = gate(true);
+    const evaluateGate = vi.fn(async () => current);
+    const confirmGate = vi.fn(async () => current);
+    const { deps, deliver, surfaceNeedsYou } = makeDeps({ resolveTarget, evaluateGate, confirmGate });
+
+    expect(await tickConflictRepair(deps)).toEqual([`${ISSUE}: waiting for memory`]);
+    expect(await tickConflictRepair(deps)).toEqual([]);
+    expect(await tickConflictRepair(deps)).toEqual([]);
+
+    expect(confirmGate).toHaveBeenCalledTimes(1);
+    expect(resolveTarget).toHaveBeenCalledTimes(1);
+    expect(deliver).not.toHaveBeenCalled();
+    expect(surfaceNeedsYou).not.toHaveBeenCalled();
+    expect(conflictEntries()).toEqual([]);
+    const head = current.facts.headSha!.slice(0, 8);
+    expect(readPipelineJournal(workspace).filter((entry) => entry.type === 'feedback.waiting')).toMatchObject([
+      { data: { kind: 'conflict', head, dedupKey: `conflict-repair:${ISSUE.toLowerCase()}:${head}` } },
+    ]);
+
+    // A new head is a new conflict.
+    current = { ...current, facts: { ...current.facts, headSha: 'f'.repeat(40) } };
+    expect(await tickConflictRepair(deps)).toEqual([`${ISSUE}: waiting for memory`]);
+    expect(confirmGate).toHaveBeenCalledTimes(2);
+  });
+
   it('journals the escalation even when Needs-you cannot be raised', async () => {
     approve();
     const { deps } = makeDeps({

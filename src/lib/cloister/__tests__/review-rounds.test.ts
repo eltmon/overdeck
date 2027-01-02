@@ -170,6 +170,13 @@ describe('automaticReviewHold (PAN-7298)', () => {
     expect(hold('webhook')).not.toBeNull();
   });
 
+  it('holds also while the verdict with the blocker waits for memory (PAN-8472)', () => {
+    round('aaaaaaaa', [RERUN]);
+    round('bbbbbbbb', [RERUN_LATER], { told: false });
+    journal('feedback.waiting', 'review-verdict-feedback', { kind: 'review', repeatedBlockers: [RERUN_LATER] });
+    expect(hold('webhook')).not.toBeNull();
+  });
+
   it('ends with a request of the author, also one made while the reviewer still read the older commit', () => {
     circle();
     journal('review.requested', 'webhook');

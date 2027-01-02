@@ -6,7 +6,7 @@
  * Mockup: screens `working` and `ready` of `docs/design/pan-8158`.
  */
 import { useEffect, useRef, useState } from 'react';
-import { userMessageText, type ThingResult as Result } from '@overdeck/contracts';
+import { answeredQuestions, userMessageText, type ThingResult as Result } from '@overdeck/contracts';
 import { useConversationReadReports } from '../../../lib/conversationReadReports';
 import { useConversationFailed } from '../../../lib/composerStore';
 import { useRenderClock } from '../../../lib/useRenderClock';
@@ -26,21 +26,28 @@ import { CHANGED, CHANGING, THING_WORDS } from './thingWords';
 import { useSimpleSend } from './useSimpleSend';
 import { useSimpleTranscript } from './useSimpleTranscript';
 import { useTurnEnded, useViewerArrival } from './useThingResult';
+import { WorkingDot } from './WorkingDot';
 import { WorkSteps } from './WorkSteps';
 
+const SAID = 'max-w-full self-start whitespace-pre-line rounded-[10px] border border-border bg-card px-3.5 py-2.5 text-foreground [overflow-wrap:anywhere]';
+
+/** What the person said. Of an answer to a question: the question above, and only what they answered (PAN-8537). */
 function Said({ text }: { text: string }) {
-  return (
-    <p className="max-w-full self-start whitespace-pre-line rounded-[10px] border border-border bg-card px-3.5 py-2.5 text-foreground [overflow-wrap:anywhere]">
-      {text}
-    </p>
-  );
+  const answered = answeredQuestions(text);
+  if (!answered) return <p className={SAID}>{text}</p>;
+  return answered.map(({ question, answer }, index) => (
+    <div key={index} className="flex flex-col gap-1.5">
+      {question && <p className="whitespace-pre-line text-muted-foreground [overflow-wrap:anywhere]">{question}</p>}
+      <p className={SAID}>{answer}</p>
+    </div>
+  ));
 }
 
 function Working({ line, turn }: { line: string; turn: SimpleTurn | undefined }) {
   return (
     <div>
       <p role="status" className="flex items-center gap-[11px] text-foreground">
-        <span aria-hidden className="h-[9px] w-[9px] shrink-0 rounded-full bg-activity motion-safe:animate-pulse" />
+        <WorkingDot />
         {line}
       </p>
       <WorkSteps steps={turn ? workSteps(turn, null) : []} />
@@ -124,7 +131,7 @@ export function SimpleConversation({ conversation: row, result }: { conversation
       data-phase={phase}
       className={`relative h-full w-full overflow-y-auto text-[15px] leading-[1.6] text-foreground ${beside ? 'lg:grid lg:grid-cols-[440px_minmax(0,1fr)] lg:overflow-hidden' : ''}`}
     >
-      <ShowEverything {...everything} />
+      <ShowEverything {...everything} wayHome />
       <div className={`flex flex-col gap-[18px] ${beside
         ? 'px-[18px] pt-[62px] lg:min-h-0 lg:border-r lg:border-border lg:px-6 lg:pb-6 lg:pt-7'
         : 'mx-auto h-full w-full max-w-[688px] px-[18px] pb-6 pt-16 lg:px-6 lg:pt-[72px]'}`}

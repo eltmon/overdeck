@@ -42,6 +42,7 @@ afterEach(() => {
 describe('defaultBookmarkLabel (D3)', () => {
   it('strips markdown prefixes, backticks and **, and truncates to 80 chars with …', () => {
     expect(defaultBookmarkLabel('## **Heading** with `code`')).toBe('Heading with code');
+    expect(defaultBookmarkLabel('Operator answered the pending question:\n\nQ: Which color?\nA: Blue')).toBe('Blue');
     const long = 'x'.repeat(90);
     expect(defaultBookmarkLabel(long)).toBe(`${'x'.repeat(80)}…`);
     expect(defaultBookmarkLabel('\n\n  - first real line\nsecond line')).toBe('first real line');

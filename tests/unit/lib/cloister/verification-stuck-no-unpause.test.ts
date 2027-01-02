@@ -54,6 +54,10 @@ vi.mock('../../../../src/lib/agents/agent-state.js', () => ({
 }));
 
 vi.mock('../../../../src/lib/agents/resume.js', () => ({ resumeAgent: h.resumeAgent }));
+// PAN-8472: this machine's free memory must not decide these cases.
+vi.mock('../../../../src/lib/cloister/start-memory.js', () => ({
+  memoryAllowsStart: async () => ({ allows: true, detail: 'band ok' }),
+}));
 
 vi.mock('../../../../src/lib/agents/liveness.js', () => ({
   isAlive: (id: string) => {

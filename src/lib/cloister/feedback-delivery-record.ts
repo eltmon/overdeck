@@ -34,9 +34,10 @@ import {
 
 /**
  * PAN-4773: `coderabbit` findings are keyed per review and have no passing verdict. PAN-7274: `ci`
- * is only ever recorded as undelivered; its deliveries are not journaled.
+ * and `verification` are journaled only when they did not arrive at once: a direct delivery of
+ * them writes nothing.
  */
-export type VerdictFeedbackKind = 'review' | 'uat' | 'coderabbit' | 'ci';
+export type VerdictFeedbackKind = 'review' | 'uat' | 'coderabbit' | 'ci' | 'verification' | 'conflict';
 
 /** How the reason of a review started that PAN-3151 held back. Journals from before PAN-7298 still have it. */
 export const REVIEW_NOT_CONVERGING_PREFIX = 'Review loop not converging';
@@ -139,6 +140,32 @@ export function recordFeedbackUndelivered(
       ...entry.details,
     },
   });
+}
+
+/**
+ * PAN-8472: record feedback that waits until memory is free to start an agent.
+ * The entry holds the message; `waiting-feedback.ts` delivers it later. False
+ * when the issue has no workspace, so no journal: the caller then reports the
+ * feedback as undelivered.
+ */
+export function recordFeedbackWaiting(
+  workspacePath: string | undefined,
+  entry: {
+    issueId: string; kind: VerdictFeedbackKind; dedupKey?: string; message: string; reason: string; source: string;
+    details?: Record<string, unknown>;
+  },
+): boolean {
+  if (!workspacePath || !existsSync(workspacePath)) return false;
+  const dedupKey = entry.dedupKey
+    ?? `${entry.kind}:${entry.issueId.toLowerCase()}:${createHash('sha256').update(entry.message).digest('hex').slice(0, 16)}`;
+  appendPipelineEntry(workspacePath, {
+    type: 'feedback.waiting',
+    issueId: entry.issueId,
+    source: entry.source,
+    data: { kind: entry.kind, dedupKey, message: entry.message, reason: entry.reason, ...entry.details },
+  });
+  console.log(`[waiting-feedback] ${entry.issueId}: ${entry.kind} feedback waits: ${entry.reason}`);
+  return true;
 }
 
 /**

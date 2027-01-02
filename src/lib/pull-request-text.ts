@@ -6,9 +6,13 @@
  * gives the title and the criteria of its plan.
  */
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { closableIssueNumber, codeRepositoryIssueNumber } from './closing-reference.js';
 import { issueReferenceLine } from './issue-pr-reference.js';
+import { NEXT_PART_NOTES } from './planning/next-part.js';
 import { splitProjectOf } from './projects/issues-repo.js';
 import { findTicketText, readTicketFacts } from './projects/ticket-text.js';
 import { formatReviewArtifactTitle, readPlanIssueTitle } from './review-artifact-title.js';
@@ -63,6 +67,19 @@ async function planItems({ workspacePath, planPath }: PullRequestTextInput): Pro
   return readWorkspacePlanSync(workspacePath)?.plan.items ?? [];
 }
 
+/**
+ * "Closes #n" where the merge finishes the issue (PAN-8472), and "Part of #n" where the work agent said that it does
+ * not: `pan plan next-part` and the close-out read a plan pull request without that line as the finishing one.
+ */
+async function closingLine(issueId: string, workspacePath: string): Promise<string | null> {
+  if (existsSync(join(workspacePath, NEXT_PART_NOTES))) {
+    const number = codeRepositoryIssueNumber(issueId);
+    return number === null ? null : `Part of #${number}`;
+  }
+  const number = await closableIssueNumber(issueId);
+  return number === null ? null : `Closes #${number}`;
+}
+
 export async function buildPullRequestText(issueId: string, input: PullRequestTextInput): Promise<PullRequestText> {
   if (splitProjectOf(issueId)) {
     const subjects = await publicSubjects(issueId, input);
@@ -74,12 +91,9 @@ export async function buildPullRequestText(issueId: string, input: PullRequestTe
   const title = formatReviewArtifactTitle(issueId, input.title ?? (input.workspacePath ? await readPlanIssueTitle(input.workspacePath, input.planPath) : null));
   if (!input.workspacePath) return { title, body: `Automated PR for ${issueId}` };
 
-  // Non-closing reference on purpose: a closing keyword ("Closes #N") hands
-  // close authority to GitHub, which fires the moment the PR's head becomes
-  // reachable from main and races the pipeline's verifying_on_main → close-out
-  // lifecycle (the first UAT batch promote closed 2 of 3 member issues
-  // mid-handoff, 2026-06-11). Overdeck's close-out owns issue closing.
   const lines = [input.issueRef ? `**Issue:** ${input.issueRef}` : issueReferenceLine(issueId)];
+  const closing = input.issueRef ? null : await closingLine(issueId, input.workspacePath);
+  if (closing) lines.push('', closing);
   try {
     const items = await planItems(input);
     if (items.length > 0) lines.push('', '## Acceptance Criteria', '', ...items.map((item) => `- [${item.status === 'completed' ? 'x' : ' '}] ${item.title}`));

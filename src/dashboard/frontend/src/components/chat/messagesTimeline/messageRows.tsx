@@ -1,10 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, ClipboardList, GitBranchPlus, Loader2, Pencil, Split } from 'lucide-react';
 import { toast } from 'sonner';
-import { isReviewerContextMessage, isSummaryForkMessage, parseSlashCommandMessage, splitContextEnvelope } from '@overdeck/contracts';
+import { answeredQuestions, isReviewerContextMessage, isSummaryForkMessage, parseSlashCommandMessage, splitContextEnvelope } from '@overdeck/contracts';
 import type { ChatMessage } from '../chat-types';
 import { ChatMarkdown } from '../ChatMarkdown';
 import { MessageSection } from '../headingLevels';
+import { AnsweredQuestions } from './AnsweredQuestions';
 import { TurnChangesCard } from './TurnChangesCard';
 import type { TurnChanges } from './turnChanges';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
@@ -193,8 +194,11 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
   const isCitable = !!citeConversationName && !isPending && !isOptimistic;
   // PAN-6041: notes sent in a context envelope render as collapsed blocks after the text.
   const { text: visibleText, entries: contextEntries } = splitContextEnvelope(message.text);
+  // PAN-8537: an answer to a question is shown as the question and the answer.
+  const answered = answeredQuestions(visibleText);
   // PAN-7143: keep the line breaks the person typed.
-  const userMessageText = visibleText.trim() ? <ChatMarkdown text={visibleText} cwd={cwd} issueId={issueId} softBreaks /> : null;
+  const userMessageText = answered ? <AnsweredQuestions answered={answered} cwd={cwd} issueId={issueId} />
+    : visibleText.trim() ? <ChatMarkdown text={visibleText} cwd={cwd} issueId={issueId} softBreaks /> : null;
   if (message.deliveryState === 'first-message') {
     return (
       <FirstMessageRow message={message}>

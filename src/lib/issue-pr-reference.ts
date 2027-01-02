@@ -1,10 +1,11 @@
 /**
  * How a pull request's text refers to its issue (PAN-7259).
  *
- * Overdeck's own pull requests carry a line that does not close the
- * issue, because GitHub would close it before the pipeline's close-out ran
- * (2026-06-11). Small direct fixes write "Closes #n". So close-out reads that line as "this is the pull
- * request of the issue's plan", next to GitHub's own closing references.
+ * Every pull request that Overdeck opens for an issue's plan carries a reference
+ * line, which close-out reads as "this is the pull request of the issue's plan",
+ * next to GitHub's own closing references. It also says "Closes #n" where that
+ * is safe (`closing-reference.ts`, PAN-8472), and "Part of #n" where the pull
+ * request does not finish the issue.
  */
 import { extractNumber } from './issue-id.js';
 import { isRallyId, RALLY_ID } from './issue-id-pattern.js';

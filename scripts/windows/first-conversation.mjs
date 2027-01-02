@@ -12,6 +12,7 @@
  * PAN-8318: without `~/Projects` the conversation starts in a folder of its own, which Explorer can open.
  * PAN-8319: a wish from the first screen becomes a game, which plays in the browser of Overdeck, changes there, and
  * opens in the browser of Windows too.
+ * PAN-8320: Home lists that game with a picture, and both are there after the app has started again.
  *
  * Usage: node first-conversation.mjs <Overdeck.exe> <output folder>
  *
@@ -128,6 +129,16 @@ const explorerAtThing = ({ close = false } = {}) => Number(powershell(
 const WISH = 'A small game with a spaceship';
 const gameFolder = join(homedir(), 'Overdeck', WISH);
 const result = async () => JSON.parse(await request('GET', conversation('result')));
+/** What Home shows on the next day: the newest thing. */
+const newestThing = async () => JSON.parse(await request('GET', '/api/things')).things[0];
+/** The bytes of its picture, which has to be a JPEG. */
+async function pictureOfGame() {
+  const response = await ask('GET', conversation('result/picture'));
+  const type = response.headers.get('content-type');
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (response.status !== 200 || type !== 'image/jpeg' || bytes.subarray(0, 2).toString('hex') !== 'ffd8') throw new Error(`the picture came with ${response.status}, ${type} and ${bytes.length} bytes`);
+  return bytes;
+}
 const showResult = async () => JSON.parse(await request('POST', conversation('result/tab'))).tabId;
 const titleOf = (tabId, title) => until(`the title "${title}" in the browser of Overdeck`, 60_000, async () => {
   const { navStatus } = JSON.parse(await request('GET', `/api/browser/tabs/${encodeURIComponent(tabId)}`));
@@ -478,6 +489,19 @@ await trial(async () => {
     return titleOf(tab, 'Space game 2');
   });
 
+  let listed;
+  let listedPicture;
+  await step('Home lists the game first, with a picture of it', async () => {
+    listed = await until('the picture of the changed game', 90_000, async () => {
+      const game = await newestThing();
+      return game?.picture && !game.pictureComes && !game.working && game;
+    });
+    const { here } = JSON.parse(await request('GET', '/api/things'));
+    if (listed.conversation !== name || listed.name !== 'Space game 2' || listed.kind !== 'game' || !listed.hasPage || !here) throw new Error(JSON.stringify({ here, listed }));
+    listedPicture = await pictureOfGame();
+    return `"${listed.name}", ${listedPicture.length} bytes`;
+  });
+
   await step('the game opens in the browser of Windows too', async () => {
     // The sign-in left a new Edge on its welcome page. A running Edge takes a page from a process that ends at once,
     // and its window has no title then, so nothing would show the page. A new one keeps it in its command line.
@@ -495,6 +519,19 @@ await trial(async () => {
       return '';
     });
     return browser ? `${browser.split(' ')[0]} got ${page}` : `no browser for ${userInfo().username}, who has no desktop; the request was taken`;
+  });
+
+  await step('after the app has started again, Home shows the same game and picture, and the game opens', async () => {
+    windowsOfApp(DIALOG, { close: true });
+    await until('the end of the dialogs', 30_000, () => windowsOfApp(DIALOG).length === 0);
+    const ended = await closeApp();
+    await startApp();
+    const game = await newestThing();
+    for (const field of ['conversation', 'name', 'startedAt', 'picture']) {
+      if (game?.[field] !== listed[field]) throw new Error(`${field} was ${listed[field]}: ${JSON.stringify(game)}`);
+    }
+    if (!listedPicture.equals(await pictureOfGame())) throw new Error('the picture has other bytes');
+    return `${ended}; ${await titleOf(await showResult(), 'Space game 2')}`;
   });
 
   await step('the first conversation is the one to go on with', async () => {

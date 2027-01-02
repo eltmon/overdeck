@@ -1,5 +1,5 @@
 /** PAN-8319 WI-1: the result of a simple thing over its three routes, with the real guard and the real browser host. */
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -47,6 +47,7 @@ const { closeOverdeckDatabase } = await import('../../../../lib/overdeck/infra.j
 const { createConversation } = await import('../../../../lib/overdeck/conversations.js');
 const { markBeganInSimpleView } = await import('../../../../lib/overdeck/home-view.js');
 const { PanOpen } = await import('../../services/open.js');
+const pictures = await import('../../services/thing-pictures.js');
 const { conversationResultRouteLayer } = await import('../conversation-result.js');
 
 const opener = PanOpen.of({
@@ -61,12 +62,12 @@ const HERE = '127.0.0.1';
 let from = HERE;
 let harness: ReturnType<typeof hostHarness>;
 
-async function call(method: 'GET' | 'POST', path: string, headers: Record<string, string> = {}) {
+async function send(method: 'GET' | 'POST', path: string, headers: Record<string, string> = {}) {
   const browser = await harness.host();
   const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, {
     method, headers: { 'content-type': 'application/json', [INTERNAL_TOKEN_HEADER]: 'result-internal', ...headers },
   })).modify({ remoteAddress: Option.some(from) });
-  const response = HttpServerResponse.toWeb(await Effect.runPromise(Effect.scoped(Effect.flatMap(
+  return HttpServerResponse.toWeb(await Effect.runPromise(Effect.scoped(Effect.flatMap(
     HttpRouter.toHttpEffect(conversationResultRouteLayer),
     (app) => app.pipe(
       Effect.provideService(HttpServerRequest.HttpServerRequest, request),
@@ -74,6 +75,10 @@ async function call(method: 'GET' | 'POST', path: string, headers: Record<string
       Effect.provideService(ServerBrowser, browser),
     ),
   )).pipe(Effect.provideService(PanOpen, opener), Effect.provideService(ServerBrowser, browser))));
+}
+
+async function call(method: 'GET' | 'POST', path: string, headers: Record<string, string> = {}) {
+  const response = await send(method, path, headers);
   const text = await response.text();
   return { status: response.status, text, json: (text ? JSON.parse(text) : null) as ThingResult & { tabId?: string } };
 }
@@ -165,6 +170,49 @@ describe('GET /api/conversations/:name/result', () => {
   ])('ended, when %s', async (_what, state, ended) => {
     Object.assign(host, state);
     expect((await get()).json.ended).toBe(ended);
+  });
+});
+
+describe('GET /api/conversations/:name/result/picture', () => {
+  const picture = (name = 'conv-game', headers?: Record<string, string>) => send('GET', `${at(name)}/picture?v=any`, headers);
+  const store = (path: string) => vi.spyOn(pictures.sharedThingPictures(), 'stored').mockResolvedValue({ version: '1-1', path });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('answers the stored JPEG, and 404 without one', async () => {
+    expect((await picture()).status).toBe(404);
+    const file = join(ROOT, 'picture.jpg');
+    writeFileSync(file, 'the picture');
+    const stored = store(file);
+    const response = await picture();
+    expect([response.status, response.headers.get('content-type'), response.headers.get('x-content-type-options'), response.headers.get('cache-control')])
+      .toEqual([200, 'image/jpeg', 'nosniff', 'private, max-age=3600']);
+    expect(await response.text()).toBe('the picture');
+    expect(stored).toHaveBeenLastCalledWith(folder);
+    rmSync(file);
+    expect((await picture()).status).toBe(404);
+  });
+
+  it('answers 404 for what is no simple thing, and refuses a caller without a credential', async () => {
+    const file = join(ROOT, 'picture.jpg');
+    writeFileSync(file, 'the picture');
+    store(file);
+    conversation('conv-full', join(HOME, 'Overdeck', 'Other'), { simple: false });
+    for (const name of ['conv-full', 'nobody', 'linked@other']) expect((await picture(name)).status, name).toBe(404);
+    expect((await picture('conv-game', { [INTERNAL_TOKEN_HEADER]: '' })).status).toBe(401);
+  });
+
+  it('is asked for when a turn has ended and a page is there, and the answer does not wait for it', async () => {
+    const want = vi.spyOn(pictures.sharedThingPictures(), 'want').mockReturnValue(new Promise(() => undefined));
+    host.turnEnded = false;
+    await get();
+    expect(want).not.toHaveBeenCalled();
+    host.turnEnded = true;
+    const { json } = await get();
+    expect(want).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({ name: 'conv-game' }), json.page!.version);
+    rmSync(join(folder, 'index.html'));
+    await get();
+    expect(want).toHaveBeenCalledOnce();
+    expect(readdirSync(folder)).toEqual([]);
   });
 });
 

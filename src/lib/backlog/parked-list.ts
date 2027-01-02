@@ -30,6 +30,31 @@ export function parkedIssuesIn(text: string): Set<string> {
   return new Set(text.split('\n').flatMap((line) => parkedItem(line)?.ids ?? []));
 }
 
+/** Who parked an issue (PAN-8472). */
+export type Parker = { readonly kind: 'person' } | { readonly kind: 'agent'; readonly name: string };
+
+/** The mark that ends an agent's line: `[parked by agent <name> on <date>]`. Anything without it is a person's. */
+const AGENT_MARK = /\s*\[parked by agent ([^[\]]+) on \d{4}-\d{2}-\d{2}\]\s*$/;
+
+export function agentMark(name: string, date: string): string {
+  return `[parked by agent ${name} on ${date}]`;
+}
+
+/** The agent that parked the issue, when every line that parks it has an agent's mark; else null. */
+export function parkedByAgent(text: string, issueId: string): string | null {
+  const id = issueId.toUpperCase();
+  const names = text.split('\n')
+    .filter((line) => parkedItem(line)?.ids.includes(id))
+    .map((line) => AGENT_MARK.exec(line)?.[1] ?? null);
+  return names.length > 0 && names.every((name) => name !== null) ? names.at(-1)! : null;
+}
+
+/** The text without the agent's mark on the issue's lines, which makes the hold a person's. */
+export function withoutAgentMark(text: string, issueId: string): string {
+  const id = issueId.toUpperCase();
+  return text.split('\n').map((line) => (parkedItem(line)?.ids.includes(id) ? line.replace(AGENT_MARK, '') : line)).join('\n');
+}
+
 export function parkedListPath(projectPath: string): string {
   return join(getProjectPanPaths(projectPath).panDir, 'parked.md');
 }

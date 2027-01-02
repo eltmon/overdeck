@@ -294,10 +294,19 @@ describe('role model configuration', () => {
       harness: 'ohmypi',
       model: 'claude-sonnet-4-6',
       effort: 'medium',
-      minAgents: 4,
       maxAgents: 4,
       scope: 'all-tracked-projects',
     });
+  });
+
+  it('loads a file that still has minAgents, and drops the key (PAN-8472)', () => {
+    const { config } = mergeConfigs({
+      roles: { flywheel: { maxAgents: 2, minAgents: 5 } as never },
+    });
+
+    expect(config.roles?.flywheel?.maxAgents).toBe(2);
+    expect(config.roles?.flywheel).not.toHaveProperty('minAgents');
+    expect(mergeConfigs({}).config.roles?.flywheel).not.toHaveProperty('minAgents');
   });
 
   it('rejects invalid flywheel role fields', () => {

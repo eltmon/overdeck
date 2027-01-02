@@ -1,4 +1,5 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -46,6 +47,7 @@ vi.mock('../../agents.js', () => ({
 }));
 
 import { privateTicketRepo, TICKET, ticketJson, type PrivateTicketRepo } from '../../../../tests/helpers/private-ticket-repo.js';
+import { readPipelineJournal } from '../pipeline-journal.js';
 import { deliverReviewVerdictFeedback } from '../review-verdict-feedback.js';
 
 describe('deliverReviewVerdictFeedback', () => {
@@ -85,6 +87,42 @@ describe('deliverReviewVerdictFeedback', () => {
       specialist: 'review-agent',
       feedbackPath: '/tmp/overdeck/workspaces/feature-pan-1917/.pan/feedback/001-review-agent-blocked.md',
     }));
+  });
+});
+
+describe('the agent waits for memory (PAN-8472)', () => {
+  let workspace: string;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    workspace = mkdtempSync(join(tmpdir(), 'review-waits-'));
+    mocks.resolveProjectFromIssueSync.mockReturnValue(null);
+    mocks.writeFeedbackFile.mockResolvedValue({ success: true, filePath: join(workspace, 'feedback.md') });
+    mocks.resolveIssueFeedbackTarget.mockResolvedValue({ waitsForMemory: true, reason: 'too little memory' });
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(workspace, { recursive: true, force: true });
+  });
+
+  it('journals the message with its key, and reports nothing as undelivered', async () => {
+    const result = await deliverReviewVerdictFeedback({ issueId: 'PAN-1917', verdict: 'blocked', workspacePath: workspace, runId: 'run-1' });
+
+    expect(result).toMatchObject({ agentMessageSent: false, waitingReason: 'too little memory' });
+    expect(result.undeliveredReason).toBeUndefined();
+    expect(mocks.messageAgent).not.toHaveBeenCalled();
+    expect(mocks.markWorkspaceStuck).not.toHaveBeenCalled();
+    expect(readPipelineJournal(workspace)).toEqual([expect.objectContaining({
+      type: 'feedback.waiting',
+      source: 'review-verdict-feedback',
+      data: expect.objectContaining({
+        kind: 'review',
+        dedupKey: expect.stringMatching(/^review-feedback:pan-1917:/),
+        message: expect.stringContaining(`MUST READ: ${join(workspace, 'feedback.md')}`),
+        reason: 'too little memory',
+      }),
+    })]);
   });
 });
 
