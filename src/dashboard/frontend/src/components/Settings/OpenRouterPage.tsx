@@ -206,8 +206,8 @@ export function OpenRouterPage({
               placeholder="sk-or-..."
               className={cn(
                 'w-full bg-card border rounded-md px-3 py-2 pr-10 text-sm font-mono text-foreground placeholder:text-muted-foreground focus:outline-none transition-colors',
-                keyStatus === 'valid' ? 'border-success/50' :
-                keyStatus === 'invalid' ? 'border-destructive/50' :
+                keyStatus === 'valid' ? 'border-success-foreground' :
+                keyStatus === 'invalid' ? 'border-destructive-foreground' :
                 'border-border focus:border-accent-muted'
               )}
             />

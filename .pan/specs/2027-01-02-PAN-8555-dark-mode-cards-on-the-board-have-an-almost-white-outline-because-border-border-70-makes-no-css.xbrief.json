@@ -1,0 +1,106 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T00:00:00Z",
+    "updated": "2027-01-02T12:40:47.054Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8555"
+  },
+  "plan": {
+    "id": "pan-8555",
+    "title": "Faded border and outline colors draw their color, not a light grey",
+    "status": "running",
+    "uid": "7d1f4b2a-8c35-4a69-9e12-5b0c6a3d8555",
+    "created": "2027-01-02T00:00:00Z",
+    "updated": "2027-01-02T12:40:47.054Z",
+    "narratives": {
+      "Problem": "Theme colors in src/dashboard/frontend/tailwind.config.js are plain var(), so border-border/70 and like classes make no CSS and the element keeps the light grey default border color.",
+      "Proposal": "Give borderColor and outlineColor a function per theme color that returns color-mix with transparent for an opacity and the plain var() without one; add 32 to the opacity scale; give fields the full color. Risk: lines in light mode become fainter, as their classes say.",
+      "NonGoals": "Text, background and ring opacities stay without effect: docs/ACCESSIBILITY.md relies on it for text contrast. A border with no color class keeps the Tailwind default."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "line-colors",
+        "title": "Fade the line colors and keep field edges strong",
+        "status": "pending",
+        "narrative": {
+          "Action": "In src/dashboard/frontend/tailwind.config.js give border and outline colors a fading function, and give fields the full edge color (WI-1 of .pan/drafts/PAN-8555.md)."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8555",
+          "requiresInspection": false,
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/tailwind.config.js",
+            "src/dashboard/frontend/src/__tests__/tailwind-line-colors.test.ts",
+            "src/dashboard/frontend/src/components/review/BranchReviewList.tsx",
+            "src/dashboard/frontend/src/components/review/BranchReviewPage.tsx",
+            "src/dashboard/frontend/src/components/DiffCompareBar.tsx",
+            "src/dashboard/frontend/src/components/LinearMcpAuthBanner.tsx",
+            "src/dashboard/frontend/src/components/Settings/OpenRouterPage.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/PermissionsSection.tsx",
+            "docs/ACCESSIBILITY.md",
+            "docs/design/pan-7134/look-baseline.json",
+            "docs/design/pan-8555/README.md",
+            "changelog.d/pan-8555.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/__tests__/tailwind-line-colors.test.ts"
+          ],
+          "expected_outputs": [
+            "tailwind-line-colors.test.ts reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "line-colors.ac1",
+            "title": "Given a border, divide or outline class of a theme color with an opacity step (also /32), Tailwind compiles a color-mix of that color with transparent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "line-colors.ac2",
+            "title": "Given the same classes without an opacity, Tailwind compiles the same var() color as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "line-colors.ac3",
+            "title": "No input, select or textarea of the frontend has a faded edge, and pan-8430-contrast.spec.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "line-colors.ac4",
+            "title": "Given the built dashboard, pan-7134-theme-parity.spec.ts passes against the recorded look baseline, and docs/design/pan-8555/README.md shows the board before and after in dark mode",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2027-01-02-PAN-8555-faded-border-and-outline-colors-draw-their-color-not-a-light-grey.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}
