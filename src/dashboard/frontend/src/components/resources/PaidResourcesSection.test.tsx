@@ -74,6 +74,14 @@ describe('PaidResourcesSection (PAN-5840)', () => {
     expect(screen.getByText('(1 not measured)')).toBeTruthy();
   });
 
+  it('shows no month total when no machine has a recorded month (PAN-8473)', () => {
+    render(<PaidResourcesSection paid={snapshot({ machines: [machine({ id: 'm1', usdPerHour: 0.02 })] })} now={NOW} />);
+
+    expect(screen.queryByText('$0.00')).toBeNull();
+    // The row's month and the total's month.
+    expect(screen.getAllByText('not measured')).toHaveLength(2);
+  });
+
   it('has no Stop or Destroy button and opens the owner issue', () => {
     render(
       <PaidResourcesSection

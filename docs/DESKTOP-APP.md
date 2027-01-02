@@ -469,8 +469,7 @@ apps/desktop/
 │   └── connect.html     # Connect window page
 ├── scripts/
 │   ├── dev-electron.mjs      # Dev watcher (restarts on dist-electron/ changes)
-│   ├── start-electron.mjs    # Production launcher
-│   └── afterPack.cjs         # electron-rebuild for node-pty post-package
+│   └── start-electron.mjs    # Production launcher
 ├── tsdown.config.ts     # Builds main.ts, preload.ts, connect-preload.ts → dist-electron/ (CJS)
 └── vitest.config.ts     # Desktop-local test config
 ```

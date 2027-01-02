@@ -1,0 +1,137 @@
+{
+  "version": "1",
+  "issueId": "PAN-8473",
+  "created": "2027-01-02T04:16:29.847Z",
+  "updated": "2027-01-02T04:58:12.947Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "handoff-authors": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8473",
+      "claimedAt": "2027-01-02T04:16:29.847Z",
+      "doneAt": "2027-01-02T04:17:28.439Z"
+    },
+    "planning-finished": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8473",
+      "claimedAt": "2027-01-02T04:17:16.618Z",
+      "doneAt": "2027-01-02T04:19:30.417Z"
+    },
+    "handoff-authors.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:17:28.439Z"
+    },
+    "handoff-authors.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:17:28.439Z"
+    },
+    "handoff-authors.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:17:28.439Z"
+    },
+    "handoff-authors.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:17:28.439Z"
+    },
+    "planning-finished.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:19:30.417Z"
+    },
+    "planning-finished.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:19:30.417Z"
+    },
+    "planning-finished.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:19:30.417Z"
+    },
+    "planning-finished.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:19:30.417Z"
+    },
+    "planning-finished.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:19:30.417Z"
+    },
+    "whiteboard-retry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8473",
+      "claimedAt": "2027-01-02T04:19:31.005Z",
+      "doneAt": "2027-01-02T04:19:55.344Z"
+    },
+    "whiteboard-retry.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:19:55.344Z"
+    },
+    "whiteboard-retry.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:19:55.344Z"
+    },
+    "whiteboard-retry.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:19:55.344Z"
+    },
+    "fly-prices": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8473",
+      "claimedAt": "2027-01-02T04:19:56.065Z",
+      "doneAt": "2027-01-02T04:21:05.722Z"
+    },
+    "fly-prices.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:21:05.722Z"
+    },
+    "fly-prices.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:21:05.722Z"
+    },
+    "fly-prices.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:21:05.722Z"
+    },
+    "fly-prices.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:21:05.722Z"
+    },
+    "fly-prices.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:21:05.722Z"
+    },
+    "editor-button": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8473",
+      "claimedAt": "2027-01-02T04:21:06.368Z",
+      "doneAt": "2027-01-02T04:22:12.067Z"
+    },
+    "editor-button.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:22:12.067Z"
+    },
+    "editor-button.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:22:12.067Z"
+    },
+    "editor-button.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:22:12.067Z"
+    },
+    "desktop-build": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8473",
+      "claimedAt": "2027-01-02T04:22:12.599Z",
+      "doneAt": "2027-01-02T04:58:12.947Z"
+    },
+    "desktop-build.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:58:12.947Z"
+    },
+    "desktop-build.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T04:58:12.947Z"
+    }
+  }
+}

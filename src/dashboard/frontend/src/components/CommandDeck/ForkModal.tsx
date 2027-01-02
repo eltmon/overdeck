@@ -184,10 +184,19 @@ export function ForkModal({ conversation, initialMode, initialFocus, initialLaun
   const [freshStart, setFreshStart] = useState(parsedComposerArgs.fresh);
   const [handoffAuthor, setHandoffAuthor] = useState<HandoffAuthor>('external');
   // Source-authored handoff requires the harness to support delivering a
-  // prompt to the live agent and watching for a sentinel file. On the
-  // server, ConversationTranscriptAdapter.supportsSourceAuthoredHandoff says
-  // which harnesses do.
-  const sourceSupportsSourceAuthoring = (conversation.harness ?? 'claude-code') === 'claude-code';
+  // prompt to the live agent and watching for a sentinel file. The server
+  // says which harnesses do; until it has, the choice stays off.
+  const { data: handoffAuthorHarnesses } = useQuery({
+    queryKey: ['handoff-authors'],
+    queryFn: async (): Promise<string[]> => {
+      const response = await fetch('/api/settings/handoff-authors');
+      if (!response.ok) throw new Error(`handoff-authors answered ${response.status}`);
+      return ((await response.json()) as { harnesses: string[] }).harnesses;
+    },
+    staleTime: Infinity,
+  });
+  const sourceHarness = conversation.harness ?? 'claude-code';
+  const sourceSupportsSourceAuthoring = handoffAuthorHarnesses?.includes(sourceHarness) === true;
   useEffect(() => {
     if (!sourceSupportsSourceAuthoring && handoffAuthor === 'source') {
       setHandoffAuthor('external');
@@ -575,7 +584,9 @@ export function ForkModal({ conversation, initialMode, initialFocus, initialLaun
                       <span className={formStyles.choiceTitle}>Source agent (uses source's model — pollutes the source conversation)</span>
                       {!sourceSupportsSourceAuthoring && (
                         <span className={formStyles.choiceHint} style={{ fontStyle: 'italic' }}>
-                          — not supported for {conversation.harness} sources
+                          {handoffAuthorHarnesses
+                            ? `— not supported for ${sourceHarness} sources`
+                            : `— not known yet whether ${sourceHarness} can do this`}
                         </span>
                       )}
                     </span>

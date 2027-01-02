@@ -492,3 +492,84 @@ describe('PlanDialog: Escape (PAN-8025)', () => {
     expect(pressEscape()).toBe(false);
   });
 });
+
+describe('PlanDialog: planning is finished (PAN-8473)', () => {
+  function statusFetchMock(status: Record<string, unknown>) {
+    const base = makeFetchMock();
+    return vi.fn((url: string | URL | Request) => {
+      if (!url.toString().includes('/api/planning/PAN-503/status')) return base(url);
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ sessionName: 'planning-pan-503', hasCompletionMarker: false, ...status }),
+      } as Response);
+    });
+  }
+
+  it('says that planning is finished and offers Close', async () => {
+    global.fetch = statusFetchMock({ active: true, finished: true }) as unknown as typeof fetch;
+    const onClose = vi.fn();
+    renderPlanDialog(true, MOCK_ISSUE, onClose);
+
+    expect(await screen.findByText('Planning finished')).toBeInTheDocument();
+    expect(screen.getByText('Planning is finished. The plan is saved with the issue.')).toBeInTheDocument();
+    expect(screen.queryByText('Planning Active')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('xterm')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tasks' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the steps when the planner is gone', async () => {
+    // The window found a planner that runs; the next read says that it handed in and is gone.
+    let reads = 0;
+    const base = makeFetchMock();
+    global.fetch = vi.fn((url: string | URL | Request) => {
+      if (!url.toString().includes('/api/planning/PAN-503/status')) return base(url);
+      reads += 1;
+      const first = reads === 1;
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ sessionName: 'planning-pan-503', active: first, finished: !first }),
+      } as Response);
+    }) as unknown as typeof fetch;
+    renderPlanDialog();
+
+    expect(await screen.findByTestId('tasks-tasks-panel')).toBeInTheDocument();
+    expect(screen.queryByTestId('xterm')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Tasks|Terminal/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+  });
+
+  it('says nothing when the status cannot be read', async () => {
+    const base = makeFetchMock();
+    let reads = 0;
+    const fetchMock = vi.fn((url: string | URL | Request) => {
+      if (!url.toString().includes('/api/planning/PAN-503/status')) return base(url);
+      reads += 1;
+      if (reads === 1) return base(url);
+      return Promise.resolve({ ok: false, json: () => Promise.resolve({ finished: true }) } as Response);
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    renderPlanDialog();
+
+    expect(await screen.findByTestId('xterm')).toBeInTheDocument();
+    await waitFor(() => expect(reads).toBeGreaterThan(1));
+    expect(screen.getByText('Planning Active')).toBeInTheDocument();
+    expect(screen.queryByText('Planning finished')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Stop/ }).length).toBeGreaterThan(0);
+  });
+
+  it('says Finished in the small bar', async () => {
+    global.fetch = statusFetchMock({ active: true, finished: true }) as unknown as typeof fetch;
+    renderPlanDialog();
+    await screen.findByText('Planning finished');
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+
+    const bar = await screen.findByTestId('plan-dialog-minimized');
+    expect(bar).toHaveTextContent('Finished');
+    expect(bar.querySelector('.animate-pulse')).toBeNull();
+  });
+});

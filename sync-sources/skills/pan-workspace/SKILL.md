@@ -132,6 +132,7 @@ worth knowing when you are reasoning about workspace state:
   the project's first `workspace.services[].start_command`. One live session per
   workspace: a second Run re-focuses rather than spawning a duplicate, while
   Restart kills the session and starts a fresh one under the same name.
-- **Open** reveals the directory, and shows an editor entry only when
+- **Open** reveals the directory. A second button opens it in the editor that
+  Overdeck finds on this computer, and names it. When
   `ui.open_in_editor_command` is set in `~/.overdeck/config.yaml`
-  (e.g. `cursor {path}`).
+  (e.g. `cursor {path}`), that button reads **Editor** and runs the command.

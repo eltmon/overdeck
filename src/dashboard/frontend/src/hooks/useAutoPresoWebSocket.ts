@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { DashboardSessionUnauthorizedError } from '../lib/dashboardSessionError';
 import { ensureDashboardSession } from '../lib/wsTransport';
 
 export type AutoPresoMode = 'staging' | 'live';
@@ -23,6 +24,7 @@ type VoiceMessage =
 const MAX_SOCKET_BUFFERED_AUDIO_BYTES = 250_000;
 const VOICE_STOP_TIMEOUT_MS = 6000;
 const MAX_COMMITTED_TURNS = 200;
+const MAX_SIGN_IN_RETRIES = 5;
 
 function websocketUrl(path: string): string {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -47,6 +49,7 @@ export function useAutoPresoWebSocket() {
   const connectGeneration = useRef(0);
   const reconnectTimerRef = useRef<number | null>(null);
   const reconnectAttemptRef = useRef(0);
+  const signInRetryRef = useRef(0);
   const shouldReconnectRef = useRef(true);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -58,23 +61,21 @@ export function useAutoPresoWebSocket() {
   const connectWhiteboard = useCallback(() => {
     whiteboardSocketRef.current?.close();
     const generation = ++connectGeneration.current;
-    // The upgrade requires the session cookie (PAN-1166 ws-auth.ts gate), so the
-    // mint must complete before the socket opens. A failed mint is not
-    // retried yet: the connection store's Retry action only re-mints
-    // via EventRouter.forceReconnect — it never calls connectWhiteboard()
-    // again — so a transient mint failure at page load (e.g. the server
-    // restarting) leaves the whiteboard socket closed until this component
-    // remounts. Before this change the socket's own onclose backoff would
-    // have recovered it; that backoff still runs for a socket that opened and
-    // later dropped, just not for a mint that failed before the socket ever
-    // opened.
+    // The upgrade requires the session cookie (PAN-1166 ws-auth.ts gate), so the sign-in comes first.
+    // A failed sign-in is tried again up to five times (PAN-8473); a refused one never is.
     void (async () => {
       try {
         await ensureDashboardSession();
-      } catch {
+      } catch (error) {
+        if (!shouldReconnectRef.current || generation !== connectGeneration.current) return;
+        if (error instanceof DashboardSessionUnauthorizedError || signInRetryRef.current >= MAX_SIGN_IN_RETRIES) return;
+        const delay = Math.min(1000 * 2 ** signInRetryRef.current, 10000);
+        signInRetryRef.current += 1;
+        reconnectTimerRef.current = window.setTimeout(connectWhiteboard, delay);
         return;
       }
       if (!shouldReconnectRef.current || generation !== connectGeneration.current) return;
+      signInRetryRef.current = 0;
 
       const socket = new WebSocket(websocketUrl('/ws/autopreso'));
       whiteboardSocketRef.current = socket;

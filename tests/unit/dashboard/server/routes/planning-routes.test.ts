@@ -120,6 +120,7 @@ vi.mock('../../../../../src/lib/tmux.js', async (importOriginal) => {
 import { getAgentState, saveAgentStateSync } from '../../../../../src/lib/agents/agent-state.js';
 import { buildGitGuardLines } from '../../../../../src/lib/launcher-git-guard.js';
 import { resolveCommitTrailerOptOut } from '../../../../../src/lib/projects/commit-trailers.js';
+import { recordPlanningFinalized } from '../../../../../src/lib/planning/planner-handoff.js';
 import { planningRouteLayer } from '../../../../../src/dashboard/server/routes/misc/planning.js';
 import { EventStoreService } from '../../../../../src/dashboard/server/services/domain-services.js';
 
@@ -532,6 +533,56 @@ describe('GET /api/planning/:issueId/status (M1)', () => {
     const response = await call('GET', `/api/planning/${ISSUE}/status`);
 
     expect(response.body).toMatchObject({ active: false, sessionName: PLANNER });
+  });
+});
+
+describe('GET /api/planning/:issueId/status: finished (PAN-8473)', () => {
+  const workspace = () => join(mocks.projectPath, 'workspaces', 'feature-pan-3960');
+
+  function plannerLaunchedAt(startedAt: Date): void {
+    saveAgentStateSync({
+      id: PLANNER,
+      issueId: ISSUE,
+      workspace: workspace(),
+      harness: 'claude-code',
+      role: 'plan',
+      model: 'claude-sonnet-5',
+      status: 'running',
+      startedAt: startedAt.toISOString(),
+    });
+  }
+
+  async function writeApprovedPlan(): Promise<void> {
+    await writeFile(join(workspace(), '.pan', 'spec.vbrief.json'), JSON.stringify({
+      xBRIEFInfo: { version: '0.5' },
+      plan: { id: 'pan-3960', title: 'A plan', status: 'approved', items: [], edges: [] },
+    }));
+  }
+
+  const status = async () => (await call('GET', `/api/planning/${ISSUE}/status`)).body;
+
+  beforeEach(() => { mocks.isAlive.mockResolvedValue({ alive: true, paneAlive: true }); });
+
+  it('reports finished after this planner handed in its plan', async () => {
+    plannerLaunchedAt(new Date(Date.now() - 10 * 60_000));
+    recordPlanningFinalized(workspace(), ISSUE, PLANNER);
+
+    expect(await status()).toMatchObject({ finished: true });
+  });
+
+  it('is not finished while the plan is only an approved draft', async () => {
+    plannerLaunchedAt(new Date(Date.now() - 10 * 60_000));
+    await writeApprovedPlan();
+
+    expect(await status()).toMatchObject({ planningCompleted: true, finished: false });
+  });
+
+  it('is not finished on a replan with an older finalize entry', async () => {
+    await writeApprovedPlan();
+    recordPlanningFinalized(workspace(), ISSUE, PLANNER);
+    plannerLaunchedAt(new Date(Date.now() + 60_000));
+
+    expect(await status()).toMatchObject({ planningCompleted: true, finished: false });
   });
 });
 

@@ -14,7 +14,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { appendFile, mkdir } from 'node:fs/promises';
+import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { getOverdeckHome } from '../paths.js';
 
@@ -138,22 +138,10 @@ function parseLine(line: string, id: number): ComputeEvent | null {
 }
 
 /**
- * Read every valid event, sorted by ts, then id (file order).
- *
- * Synchronous: its caller getCostsByIssueSnapshot runs synchronously in the dashboard database worker. The log
- * stays small, about one line per lifecycle change.
- *
- * A missing file reads as []. A line that does not parse or fails validation is skipped, because a crash can
- * truncate the file mid-line (PAN-2623).
+ * Every valid event, sorted by ts, then id (file order). A line that does not parse or fails validation is skipped,
+ * because a crash can truncate the file mid-line (PAN-2623).
  */
-export function readComputeEvents(): ComputeEvent[] {
-  let text: string;
-  try {
-    text = readFileSync(computeEventsPath(), 'utf8');
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    throw err;
-  }
+function parseEvents(text: string): ComputeEvent[] {
   const events: ComputeEvent[] = [];
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i += 1) {
@@ -163,6 +151,39 @@ export function readComputeEvents(): ComputeEvent[] {
     if (event) events.push(event);
   }
   return events.sort((a, b) => a.ts - b.ts || a.id - b.id);
+}
+
+/** A missing log reads as no events; every other read error is thrown. */
+function noLogYet(err: unknown): ComputeEvent[] {
+  if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+  throw err;
+}
+
+/**
+ * Read every event, blocking.
+ *
+ * Synchronous: its caller getCostsByIssueSnapshot runs synchronously in the dashboard database worker. The log
+ * stays small, about one line per lifecycle change. Code on the server's event loop uses readComputeEventsAsync.
+ */
+export function readComputeEvents(): ComputeEvent[] {
+  let text: string;
+  try {
+    text = readFileSync(computeEventsPath(), 'utf8');
+  } catch (err) {
+    return noLogYet(err);
+  }
+  return parseEvents(text);
+}
+
+/** The same events without blocking, for code on the dashboard server's event loop. */
+export async function readComputeEventsAsync(): Promise<ComputeEvent[]> {
+  let text: string;
+  try {
+    text = await readFile(computeEventsPath(), 'utf8');
+  } catch (err) {
+    return noLogYet(err);
+  }
+  return parseEvents(text);
 }
 
 /** Append the `action` event for a successful FlyApiClient lifecycle call. */

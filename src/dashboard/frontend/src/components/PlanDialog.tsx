@@ -14,6 +14,7 @@ import { TasksPanel } from './TasksPanel';
 import { useConfirm } from './DialogProvider';
 import { PlanSetupScreen, type SetupProgressEvent } from './PlanSetupScreen';
 import { PlanStartScreen, type PlanRequest } from './PlanStartScreen';
+import { PlanFinishedNote } from './PlanFinishedNote';
 import { usePlanningModels } from './usePlanningModels';
 
 interface PlanDialogProps {
@@ -34,6 +35,7 @@ interface PlanningStatus {
   hasPromptFile?: boolean;
   hasStateFile?: boolean;
   hasCompletionMarker?: boolean;
+  finished?: boolean;
 }
 
 type Step = 'checking' | 'ready' | 'starting' | 'setting-up' | 'planning' | 'error';
@@ -67,6 +69,8 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
   const onPlanningEvent = (event: PlanningEvent) => {
     switch (event.type) {
       case 'started':
+        // An answer about the planner before this one must not speak for this one.
+        void queryClient.resetQueries({ queryKey: ['planningStatus', issue.identifier] });
         setSetupSteps([]);
         setIsSetUp(false);
         setError(null);
@@ -135,6 +139,11 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
     enabled: step === 'planning',
     refetchInterval: step === 'planning' ? 2000 : false, // Only poll during active session
   });
+
+  // Only the server's word for it: a lost session or a failed read says nothing (PAN-207).
+  const finished = step === 'planning' && statusQuery.data?.finished === true;
+  // A planner that handed in and is gone leaves a dead terminal: the steps of the plan show instead.
+  const plannerGone = finished && statusQuery.data?.active === false;
 
   // Planning state — drives the "tasks need generation" callout in the footer.
   // Polled while the planning step is open so the callout vanishes the moment
@@ -254,8 +263,8 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
       setSessionName(null);
       setRequest(null);
     }
-    // Dialog is opening - invalidate stale cache before checking session status
-    if (isOpen) queryClient.invalidateQueries({ queryKey: ['planningStatus', issue.identifier] });
+    // Dialog is opening - drop the stale answer before checking session status
+    if (isOpen) queryClient.resetQueries({ queryKey: ['planningStatus', issue.identifier] });
   }, [isOpen, issue.identifier, queryClient]);
 
   // Check if planning session already exists when dialog opens
@@ -369,7 +378,10 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
             <span className="px-1.5 py-0.5 badge-bg-signal-review text-signal-review-foreground text-xs rounded">Setting up</span>
           </>
         )}
-        {step === 'planning' && (
+        {finished && (
+          <span className="px-1.5 py-0.5 badge-bg-success text-success-foreground text-xs rounded">Finished</span>
+        )}
+        {step === 'planning' && !finished && (
           <>
             <span className="w-2 h-2 bg-signal-review rounded-full animate-pulse" />
             {statusQuery.data?.isRemote ? (
@@ -422,10 +434,16 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
               <div className="ml-auto flex flex-wrap justify-end items-center gap-2">
                 {step === 'planning' && (
                   <>
-                    <span className="chrome-control flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs text-[color:var(--chrome-live-foreground)]">
-                      <span className="w-2 h-2 bg-[var(--chrome-live)] rounded-full animate-pulse" />
-                      Planning Active
-                    </span>
+                    {finished ? (
+                      <span className="chrome-control rounded-md badge-bg-success px-2 py-1 text-xs text-success-foreground">
+                        Planning finished
+                      </span>
+                    ) : (
+                      <span className="chrome-control flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs text-[color:var(--chrome-live-foreground)]">
+                        <span className="w-2 h-2 bg-[var(--chrome-live)] rounded-full animate-pulse" />
+                        Planning Active
+                      </span>
+                    )}
                     {statusQuery.data?.isRemote ? (
                       <span className="chrome-control rounded-md px-2 py-1 bg-accent text-xs text-primary" title={statusQuery.data.vmName ? `VM: ${statusQuery.data.vmName}` : undefined}>
                         Remote
@@ -435,15 +453,17 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                         Local
                       </span>
                     )}
-                    <button
-                      onClick={handleStopPlanning}
-                      disabled={stopPlanningMutation.isPending}
-                      className={`${form.destructiveButton} chrome-control`}
-                      title="Stop the planning agent"
-                    >
-                      <Square className="w-4 h-4" />
-                      Stop
-                    </button>
+                    {!finished && (
+                      <button
+                        onClick={handleStopPlanning}
+                        disabled={stopPlanningMutation.isPending}
+                        className={`${form.destructiveButton} chrome-control`}
+                        title="Stop the planning agent"
+                      >
+                        <Square className="w-4 h-4" />
+                        Stop
+                      </button>
+                    )}
                   </>
                 )}
                 <button
@@ -511,7 +531,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                 <>
                   {/* Toggle between terminal and tasks panel */}
                   <div className="relative min-h-40 flex-1 overflow-hidden bg-card">
-                    {showTasksPanel ? (
+                    {showTasksPanel || plannerGone ? (
                       <div className="h-full overflow-auto bg-card">
                         <TasksPanel issueId={issue.identifier} />
                       </div>
@@ -561,6 +581,8 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                     </div>
                   )}
 
+                  {finished && <PlanFinishedNote />}
+
                   {/* Footer with controls */}
                   <div className="border-t border-border px-4 py-2 flex items-center justify-end sm:justify-between bg-card">
                     <div className="hidden sm:flex items-center gap-2 text-sm text-muted-foreground">
@@ -568,27 +590,32 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                       Interactive planning session
                     </div>
                     <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => setShowTasksPanel(!showTasksPanel)}
-                        className={`flex items-center gap-1 px-3 py-1 text-sm rounded transition-colors ${
-                          showTasksPanel
-                            ? 'badge-bg-signal-review text-signal-review-foreground hover:bg-signal-review/30'
-                            : 'bg-popover hover:bg-card text-foreground'
-                        }`}
-                        title={showTasksPanel ? 'Back to terminal' : 'View xBRIEF tasks and dependency graph'}
-                      >
-                        <List className="w-4 h-4" />
-                        {showTasksPanel ? 'Terminal' : 'Tasks'}
-                      </button>
-                      <button
-                        onClick={handleAbortPlanning}
-                        disabled={abortPlanningMutation.isPending}
-                        className="flex items-center gap-1 px-3 py-1 badge-bg-warning hover:bg-warning/20 text-state-needs-you text-sm rounded transition-colors disabled:opacity-50"
-                        title="Stop planning and return to Todo"
-                      >
-                        <Square className="w-4 h-4" />
-                        Stop
-                      </button>
+                      {!plannerGone && (
+                        <button
+                          onClick={() => setShowTasksPanel(!showTasksPanel)}
+                          className={`flex items-center gap-1 px-3 py-1 text-sm rounded transition-colors ${
+                            showTasksPanel
+                              ? 'badge-bg-signal-review text-signal-review-foreground hover:bg-signal-review/30'
+                              : 'bg-popover hover:bg-card text-foreground'
+                          }`}
+                          title={showTasksPanel ? 'Back to terminal' : 'View xBRIEF tasks and dependency graph'}
+                        >
+                          <List className="w-4 h-4" />
+                          {showTasksPanel ? 'Terminal' : 'Tasks'}
+                        </button>
+                      )}
+                      {/* Not after the handover: this Stop moves the issue back to Todo. */}
+                      {!finished && (
+                        <button
+                          onClick={handleAbortPlanning}
+                          disabled={abortPlanningMutation.isPending}
+                          className="flex items-center gap-1 px-3 py-1 badge-bg-warning hover:bg-warning/20 text-state-needs-you text-sm rounded transition-colors disabled:opacity-50"
+                          title="Stop planning and return to Todo"
+                        >
+                          <Square className="w-4 h-4" />
+                          Stop
+                        </button>
+                      )}
                       {/* Done appears only when the workspace plan reports completed planning state. Tmux liveness is not consulted — Stop kills the session, Done finalizes the plan. */}
                       {(statusQuery.data && statusQuery.data.hasCompletionMarker) && (
                         <button
@@ -602,6 +629,14 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                         >
                           <CheckCircle2 className="w-4 h-4" />
                           Done
+                        </button>
+                      )}
+                      {finished && (
+                        <button
+                          onClick={onClose}
+                          className="flex items-center gap-1 px-3 py-1 bg-popover hover:bg-card text-foreground text-sm rounded transition-colors"
+                        >
+                          Close
                         </button>
                       )}
                     </div>

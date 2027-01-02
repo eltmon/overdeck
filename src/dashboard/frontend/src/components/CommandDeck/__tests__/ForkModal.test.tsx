@@ -9,12 +9,16 @@ vi.mock('posthog-js', () => ({
   default: { capture: vi.fn() },
 }));
 
+const handoffAuthors = vi.hoisted(() => ({ harnesses: undefined as string[] | undefined }));
+
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: () => ({
-    data: [
-      { key: 'source-key', name: 'Source Project', path: '/tmp/acp-source' },
-      { key: 'target-key', name: 'Target Project', path: '/tmp/target' },
-    ],
+  useQuery: ({ queryKey }: { queryKey: string[] }) => ({
+    data: queryKey[0] === 'handoff-authors'
+      ? handoffAuthors.harnesses
+      : [
+        { key: 'source-key', name: 'Source Project', path: '/tmp/acp-source' },
+        { key: 'target-key', name: 'Target Project', path: '/tmp/target' },
+      ],
   }),
 }));
 
@@ -398,5 +402,50 @@ describe('ForkModal fresh start (PAN-4565)', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Hold — start it myself' }));
 
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  });
+});
+
+describe('ForkModal source-authored handoff (PAN-8473)', () => {
+  afterEach(() => { handoffAuthors.harnesses = undefined; });
+
+  function renderHandoff(harness: Conversation['harness'], onConfirm = vi.fn()) {
+    render(
+      <ForkModal
+        conversation={{ ...ACP_CONVERSATION, model: 'gpt-5.5', harness }}
+        initialMode="handoff"
+        onConfirm={onConfirm}
+        onClose={vi.fn()}
+        isPending={false}
+      />,
+    );
+    return { source: screen.getByRole('radio', { name: /Source agent/ }), onConfirm };
+  }
+
+  it('offers Source agent for a Codex source', () => {
+    handoffAuthors.harnesses = ['claude-code', 'codex'];
+    const { source, onConfirm } = renderHandoff('codex');
+
+    expect(source).toBeEnabled();
+    fireEvent.click(source);
+    expect(source).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(onConfirm.mock.calls[0][10]).toBe('source');
+  });
+
+  it('keeps Source agent off for a tool that is not in the list', () => {
+    handoffAuthors.harnesses = ['claude-code', 'codex'];
+    const { source } = renderHandoff('acp');
+
+    expect(source).toBeDisabled();
+    expect(screen.getByText('— not supported for acp sources')).toBeInTheDocument();
+  });
+
+  it('keeps Source agent off while the list is unknown', () => {
+    const { source } = renderHandoff('codex');
+
+    expect(source).toBeDisabled();
+    expect(screen.getByText('— not known yet whether codex can do this')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /External session/ })).toBeChecked();
   });
 });

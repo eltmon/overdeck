@@ -10,11 +10,16 @@
  * (`RemoteAgentState`), or a legacy remote VM (`~/.overdeck/workspaces/*.yaml`).
  * Other machines on the same Fly app are not this host's to report.
  *
- * Prices go through one seam, `priceFlyMachine()`. It returns null for
- * every price today, so the band reads "not measured".
+ * Prices are estimates through one seam, `priceFlyMachine()`: the Fly price
+ * table (with the operator's own rows from config.toml) for the hour, and the
+ * compute event log for this month. A figure it cannot know is null, and the
+ * band reads "not measured".
  */
 import { listFlyMachines, type FlyMachineRecord } from '../../../../lib/anywhere/fly/machine-store.js';
 import { loadConfig, type OverdeckConfig } from '../../../../lib/config.js';
+import { deriveComputeCosts } from '../../../../lib/costs/compute-cost.js';
+import { readComputeEventsAsync, type ComputeEvent } from '../../../../lib/costs/compute-events.js';
+import { priceFlyGuest, resolveFlyPricing, type FlyPriceTable } from '../../../../lib/costs/compute-pricing.js';
 import { createFlyApiClient, type FlyMachine } from '../../../../lib/remote/fly-api.js';
 import { DEFAULT_FLY_APP } from '../../../../lib/remote/fly-provider.js';
 import type { RemoteWorkspaceMetadata } from '../../../../lib/remote/interface.js';
@@ -56,7 +61,7 @@ export interface PaidRemoteAgent {
 
 export interface PaidResourcesSnapshot {
   machines: PaidMachine[];
-  /** Where prices came from; null while prices are not measured (PAN-5841). */
+  /** Where prices came from; null before the first good read. */
   priceSource: string | null;
   /** Last Fly read error, or null after a good read. */
   error: string | null;
@@ -65,12 +70,32 @@ export interface PaidResourcesSnapshot {
   remoteAgents: PaidRemoteAgent[];
 }
 
+/** A machine in one of these states pays for its disk only; every other state counts as running. */
+const DISK_ONLY_STATES = new Set(['stopped', 'suspended']);
+
 /**
- * Not connected to the price table (`src/lib/costs/compute-pricing.ts`), so
- * every price is null and the band renders "not measured".
+ * The estimated price of one machine. The hour comes from its size and state
+ * (a stopped machine's disk has a price also when the size has no row), the
+ * month from what the event log says it did.
  */
-export function priceFlyMachine(_machine: FlyMachine, _now: Date): { usdPerHour: number | null; usdMonthToDate: number | null } {
-  return { usdPerHour: null, usdMonthToDate: null };
+export function priceFlyMachine(
+  machine: FlyMachine,
+  table: FlyPriceTable,
+  monthByMachineId: ReadonlyMap<string, number | null>,
+): { usdPerHour: number | null; usdMonthToDate: number | null } {
+  const guest = machine.config?.guest;
+  const price = priceFlyGuest(
+    guest ? { cpuKind: guest.cpu_kind, cpus: guest.cpus, memoryMb: guest.memory_mb } : null,
+    machine.region,
+    table,
+  );
+  const perSecond = DISK_ONLY_STATES.has(machine.state)
+    ? price.stoppedUsdPerSecond
+    : price.ok ? price.runningUsdPerSecond : null;
+  return {
+    usdPerHour: perSecond === null ? null : perSecond * 3600,
+    usdMonthToDate: monthByMachineId.get(machine.id) ?? null,
+  };
 }
 
 export interface PaidResourcesDeps {
@@ -78,6 +103,8 @@ export interface PaidResourcesDeps {
   listFlyMachineRecords: () => Promise<FlyMachineRecord[]>;
   listRemoteAgentStates: () => RemoteAgentState[];
   listRemoteWorkspaces: () => RemoteWorkspaceMetadata[];
+  /** What the machines did, for this month's estimate. */
+  readComputeEvents: () => Promise<ComputeEvent[]>;
   /** Throws when no Fly token exists (D7). */
   createClient: (token: string | undefined) => { listMachines(appName: string): Promise<FlyMachine[]> };
   now: () => Date;
@@ -88,6 +115,7 @@ export const defaultPaidResourcesDeps: PaidResourcesDeps = {
   listFlyMachineRecords: listFlyMachines,
   listRemoteAgentStates: listActiveRemoteAgentStates,
   listRemoteWorkspaces: listWorkspaceMetadata,
+  readComputeEvents: readComputeEventsAsync,
   createClient: (token) => createFlyApiClient(token),
   now: () => new Date(),
 };
@@ -145,9 +173,14 @@ function appsToList(
   return [...apps];
 }
 
-function toPaidMachine(machine: FlyMachine, appName: string, owner: PaidOwner, remoteAgentLive: boolean, now: Date): PaidMachine {
+function toPaidMachine(
+  machine: FlyMachine,
+  appName: string,
+  owner: PaidOwner,
+  remoteAgentLive: boolean,
+  price: ReturnType<typeof priceFlyMachine>,
+): PaidMachine {
   const guest = machine.config?.guest;
-  const price = priceFlyMachine(machine, now);
   return {
     provider: 'fly-machine',
     id: machine.id,
@@ -212,6 +245,16 @@ export async function collectPaidResources(
     const apps = appsToList(config, states, workspaces, records);
     const perApp = await Promise.all(apps.map(async (app) => ({ app, machines: await client.listMachines(app) })));
     const now = deps.now();
+    const pricing = resolveFlyPricing(config.remote?.fly?.pricing);
+    const events = await deps.readComputeEvents().catch((error) => {
+      console.warn('[paid-resources] compute event log not read; this month is not measured:', errorMessage(error));
+      return [];
+    });
+    const monthByMachineId = new Map(
+      deriveComputeCosts(events, pricing.table, now.getTime()).map((cost) => [cost.machineId, cost.monthToDateUsd]),
+    );
+    const priceSource = `estimates from Fly's price list of ${pricing.table.checkedOn}`
+      + (pricing.overridden ? ' and your own prices in config.toml' : '');
     const machines: PaidMachine[] = [];
     const seen = new Set<string>();
     for (const { app, machines: appMachines } of perApp) {
@@ -220,11 +263,12 @@ export async function collectPaidResources(
         const resolved = resolveOwner(machine, states, workspaces, records);
         if (!resolved) continue;
         seen.add(machine.id);
-        machines.push(toPaidMachine(machine, app, resolved.owner, resolved.remoteAgentLive, now));
+        const price = priceFlyMachine(machine, pricing.table, monthByMachineId);
+        machines.push(toPaidMachine(machine, app, resolved.owner, resolved.remoteAgentLive, price));
       }
     }
     machines.sort(compareMachines);
-    return { machines, priceSource: null, error: null, refreshedAt: now.toISOString(), remoteAgents };
+    return { machines, priceSource, error: null, refreshedAt: now.toISOString(), remoteAgents };
   } catch (error) {
     return failed(error);
   }
