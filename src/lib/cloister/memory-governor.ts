@@ -429,7 +429,7 @@ export type FootprintRole = 'work' | 'review' | 'test';
 
 // --- PAN-2500 tiered-eviction ------------------------------------------------
 //
-// shed() runs under HARD pressure, reclaiming cheapest-value-first: merged/
+// Nothing calls shed() today. It is meant for HARD pressure, reclaiming cheapest-value-first: merged/
 // closed docker stacks (pure reclaim, no running work lost) before pausing an
 // idle work agent (frees claude RSS, resumable via --resume once RECOVERY is
 // crossed). Never an operator-attached agent or a core service. Never

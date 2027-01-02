@@ -1,8 +1,8 @@
 /**
  * The Settings → Anywhere Account card's routes (PRD PAN-4960 WI-4, WI-6, FR-5, FR-6, FR-8).
  *
- * - `GET /api/account` answers the card's data: admin only (no ROUTE_SCOPES row), and never from
- *   a secure channel, because a linked machine must not read this machine's account. `canSignIn`
+ * - `GET /api/account` answers the card's data: admin only (no ROUTE_SCOPES row), and by
+ *   default not over a secure channel, so a stolen linked machine cannot read the account. `canSignIn`
  *   is true only for a root session from a trusted local request (D-4), so the card never offers
  *   Sign in to a viewer whose browser the loopback callback cannot reach.
  * - `POST /api/account/sign-in` starts the PKCE loopback flow: mutation guard, then root

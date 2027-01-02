@@ -1,0 +1,189 @@
+{
+  "version": "1",
+  "issueId": "PAN-7924",
+  "created": "2027-01-01T23:05:12.803Z",
+  "updated": "2027-01-01T23:37:01.473Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "proof-script": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7924",
+      "claimedAt": "2027-01-01T23:05:12.803Z",
+      "doneAt": "2027-01-01T23:06:22.822Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs"
+      }
+    },
+    "proof-script.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:06:22.822Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs"
+      }
+    },
+    "proof-script.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:06:22.822Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs"
+      }
+    },
+    "proof-script.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:06:22.822Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-7924/.overdeck/review/check.mjs"
+      }
+    },
+    "dashboard-checks": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7924",
+      "claimedAt": "2027-01-01T23:06:24.621Z",
+      "doneAt": "2027-01-01T23:15:47.971Z"
+    },
+    "frontend-comments": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7924",
+      "claimedAt": "2027-01-01T23:15:34.645Z",
+      "doneAt": "2027-01-01T23:15:49.899Z"
+    },
+    "feedback-person-only": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7924",
+      "claimedAt": "2027-01-01T23:15:35.727Z",
+      "doneAt": "2027-01-01T23:15:48.897Z"
+    },
+    "dashboard-checks.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:15:47.971Z"
+    },
+    "dashboard-checks.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:15:47.971Z"
+    },
+    "dashboard-checks.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:15:47.971Z"
+    },
+    "dashboard-checks.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:15:47.971Z"
+    },
+    "feedback-person-only.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:15:48.897Z"
+    },
+    "feedback-person-only.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:15:48.897Z"
+    },
+    "feedback-person-only.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:15:48.897Z"
+    },
+    "frontend-comments.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:15:49.899Z"
+    },
+    "frontend-comments.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:15:49.899Z"
+    },
+    "frontend-comments.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:15:49.899Z"
+    },
+    "server-comments": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7924",
+      "claimedAt": "2027-01-01T23:15:50.987Z",
+      "doneAt": "2027-01-01T23:18:26.482Z"
+    },
+    "server-comments.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:18:26.482Z"
+    },
+    "server-comments.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:18:26.482Z"
+    },
+    "lib-comments": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7924",
+      "claimedAt": "2027-01-01T23:18:27.028Z",
+      "doneAt": "2027-01-01T23:22:03.956Z"
+    },
+    "lib-comments.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:22:03.956Z"
+    },
+    "lib-comments.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:22:03.956Z"
+    },
+    "lib-comments.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:22:03.956Z"
+    },
+    "documents": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7924",
+      "claimedAt": "2027-01-01T23:22:04.659Z",
+      "doneAt": "2027-01-01T23:23:38.005Z"
+    },
+    "documents.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:23:38.005Z"
+    },
+    "documents.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:23:38.005Z"
+    },
+    "documents.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:23:38.005Z"
+    },
+    "pull-request-text": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7924",
+      "claimedAt": "2027-01-01T23:23:38.795Z",
+      "doneAt": "2027-01-01T23:37:01.473Z",
+      "evidence": {
+        "kind": "result",
+        "text": "PR #8483 holds the table of 119 rules, the guard of D-2, the removed sentence of D-7 and the ideas not built; check.mjs --comments-only reports no changed code outside the planned files"
+      }
+    },
+    "pull-request-text.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:37:01.473Z",
+      "evidence": {
+        "kind": "result",
+        "text": "PR #8483 holds the table of 119 rules, the guard of D-2, the removed sentence of D-7 and the ideas not built; check.mjs --comments-only reports no changed code outside the planned files"
+      }
+    },
+    "pull-request-text.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:37:01.473Z",
+      "evidence": {
+        "kind": "result",
+        "text": "PR #8483 holds the table of 119 rules, the guard of D-2, the removed sentence of D-7 and the ideas not built; check.mjs --comments-only reports no changed code outside the planned files"
+      }
+    },
+    "pull-request-text.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-01T23:37:01.473Z",
+      "evidence": {
+        "kind": "result",
+        "text": "PR #8483 holds the table of 119 rules, the guard of D-2, the removed sentence of D-7 and the ideas not built; check.mjs --comments-only reports no changed code outside the planned files"
+      }
+    }
+  }
+}

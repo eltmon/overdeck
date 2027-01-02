@@ -1,17 +1,11 @@
 /**
  * The Stall Sweeper (PAN-3485 phase 2) — the pipeline's stall DETECTOR.
  *
- * ─── OBSERVABILITY ONLY — OPERATOR DIRECTIVE (2026-08-05) ───────────────────
- * This module detects parked/stalled work and reports it with a recommended
- * action. It must NEVER act. Do not re-add spawn/stop/kill/message/dispatch/
- * clear/reset capability here — not behind a flag, not as "just this one safe
- * case", not as an opt-in. The kill-and-re-drive incarnation killed a
- * completed PAN-3511 review parent on a lost verdict and re-dispatched on
- * phantom stuck flags (2026-08-05): every failure was the sweeper ACTING on
- * state that had drifted. Detection is trustworthy because it reads; action
- * was not, because it wrote. The operator (or a deliberately invoked door)
- * executes recommendations.
- * ───────────────────────────────────────────────────────────────────────────
+ * This watcher only reports stuck work, with a recommended action. On
+ * 2026-08-05 it acted on states that had drifted: it stopped a finished review
+ * (PAN-3511) and started others again that were not stuck (PAN-3551). The
+ * operator, or a door that somebody opens on purpose, carries out a
+ * recommendation. Other routines may repair things.
  *
  * Every failure path in the pipeline parks the issue somewhere autonomous
  * motion stops (the orbits in src/lib/parked/resolver.ts). This patrol walks

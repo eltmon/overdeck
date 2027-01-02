@@ -829,8 +829,9 @@ async function pathExistsAsync(path: string): Promise<boolean> {
 
 /**
  * Reassign a conversation's project — sets only the project_key override.
- * Deliberately never touches cwd, the tmux session, or the backing session
- * file; those stay put so the sacred JSONL is never relocated (PAN-1577).
+ * The cwd, the tmux session and the backing session file stay where they are, so
+ * the sacred JSONL is not relocated (PAN-1577). Changing the folder at the next
+ * start is not built yet.
  */
 export async function handleConversationMove(
   name: string,

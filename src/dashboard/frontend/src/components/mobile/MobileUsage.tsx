@@ -3,9 +3,9 @@
  *
  * The tightest limit first (`tightestLimit`, the same rule the desktop tray
  * and `GET /api/plan-usage/tightest` use), then each provider's windows,
- * banked reset credits and accounts. Read-only: switching accounts and using
- * reset credits stay on the dashboard on a computer (phone tokens never hold
- * the admin scope those routes need).
+ * banked reset credits and accounts. Switching accounts and using reset
+ * credits are not built here yet: those routes need the admin scope, which
+ * keeps agents out and which a phone token does not have either.
  */
 import { tightestLimit } from '@overdeck/contracts';
 

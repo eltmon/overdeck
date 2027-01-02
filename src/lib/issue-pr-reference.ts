@@ -1,9 +1,9 @@
 /**
  * How a pull request's text refers to its issue (PAN-7259).
  *
- * Overdeck's own pull requests carry a non-closing line on purpose: a closing
- * keyword hands close authority to GitHub, which races the pipeline's
- * close-out (2026-06-11). So close-out reads that line as "this is the pull
+ * Overdeck's own pull requests carry a line that does not close the
+ * issue, because GitHub would close it before the pipeline's close-out ran
+ * (2026-06-11). Small direct fixes write "Closes #n". So close-out reads that line as "this is the pull
  * request of the issue's plan", next to GitHub's own closing references.
  */
 import { extractNumber } from './issue-id.js';

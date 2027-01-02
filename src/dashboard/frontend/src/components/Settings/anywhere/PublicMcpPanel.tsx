@@ -1,7 +1,7 @@
 /**
  * Settings → Anywhere → Public MCP for hosted bots (PAN-4947 FR-7). The switch
- * opens `/mcp` and the OAuth sign-in pages to Tailscale Funnel; the operator
- * runs the shown `tailscale funnel` commands, Overdeck never does.
+ * opens `/mcp` and the OAuth sign-in pages to Tailscale Funnel and shows
+ * the `tailscale funnel` commands for it.
  */
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';

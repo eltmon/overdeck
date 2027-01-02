@@ -158,7 +158,7 @@ The exit codes are in [CLI: core commands](../cli/core-commands.mdx).
 
 ## Non-goals
 
-- Stats criteria c3–c7 (pass rate, MTTR, intervention rate, time consistency, flake). Their inputs were the run telemetry that PAN-3917 deleted.
+- Stats criteria c3–c7 (pass rate, MTTR, intervention rate, time consistency, flake). Their inputs were the run telemetry that PAN-3917 deleted; reading them from the later delivery history is not built yet.
 - A run record, a run id, a `flywheel_runs` table, a telemetry service, or `POST /api/flywheel/status`.
 - Boot reconciliation, the Recover button, the orphan-test-agent surface, the VerifyingOnMain badge, and the reset/restart-from-plan buttons.
 - Changing the loop's phases or the `pan start` launch path.

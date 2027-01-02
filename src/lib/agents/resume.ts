@@ -414,8 +414,8 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
       : runtimeState;
     const resumeDriftReasons = sessionResumeDriftReasons(sessionOrigin, model, effectiveHarness);
     if (legacyHarnessMigrated) {
-      // PAN-1797: force a fresh session so the re-defaulted harness takes effect;
-      // never reuse a session across a harness change.
+      // PAN-1797: a harness change counts as drift, because the saved session belongs
+      // to the other harness. While rotation is off (PAN-1980) the resume is refused.
       resumeDriftReasons.push(`legacy harness ${priorHarness}→${effectiveHarness} (PAN-1797 re-default)`);
     }
     const expectedClaudeJsonl = sessionFilePath(agentState.workspace, sessionId);

@@ -27,7 +27,10 @@ export const INBOX_BODY_MAX_BYTES = 262_144
 export const INBOX_HOLD_MS = 86_400_000
 /** How long an approval request stays live (D-2356-9). */
 export const APPROVAL_TTL_MS = 600_000
-/** Phones (directory clients) one account may register (PAN-4823 D-2, NFR-3). Clients never count as machines. */
+/**
+ * Phones (directory clients) one account may register. The cap bounds abuse; the plan gives no
+ * reason for the number 5 (PAN-4823 D-2, NFR-3). Clients never count as machines.
+ */
 export const CLIENT_LIMIT = 5
 /** PAN-4927 D-18: connectors are counted apart from phones. */
 export const CONNECTOR_LIMIT = 10

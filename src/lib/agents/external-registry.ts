@@ -2,9 +2,9 @@
  * External agent registry (PAN-3920 W18, D20, D21).
  *
  * An external agent is one another tool launched (for example the Codex
- * plugin's detached `codex` job). Overdeck did not launch it and cannot stop
- * or message it; it can only show it. A registration records facts, never
- * status:
+ * plugin's detached `codex` job). Overdeck did not launch it and has no channel for
+ * a message to it, so it only shows it. Stopping it is not built yet. A registration records facts,
+ * never status:
  *
  *   ~/.overdeck/agents/ext-<source>-<slug>/registration.json  write-once
  *   ~/.overdeck/agents/ext-<source>-<slug>/sessions.json      append-only index

@@ -94,8 +94,9 @@ export async function expandMemoryQuery(input: QueryExpansionInput): Promise<Que
   }
 
   try {
-    // PAN-4374: a background provider (process spawn, seconds) never serves
-    // query expansion on any surface, as primary or as fallback.
+    // PAN-4374: a background provider needs seconds (process spawn), too long
+    // while somebody types. By default it serves no query expansion, also not at
+    // the start of an agent, where the delay would matter less.
     let selection: ExtractionProviderSelection | undefined;
     if (!input.expand) {
       const interactive = interactiveExtractionSelection(await resolveExtractionProviderSelection(input.settings ?? null));

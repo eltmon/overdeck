@@ -76,7 +76,7 @@ check depends on `door`:
   (PAN-7858, below). `writable` is `true` exactly when the file is
   inside a write root, so `writeFileAtPath` will accept it (PAN-4583).
 - It must already exist as a regular file, or the call rejects with
-  `FILE_NOT_FOUND`. **The write door never creates files** — writing to a
+  `FILE_NOT_FOUND`. **Creating a file is not built for this editor yet**: writing to a
   path that doesn't exist fails the same way reading it would.
 
 `readFileAtPath` additionally rejects files over 1 MiB with `FILE_TOO_LARGE`

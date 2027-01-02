@@ -2485,8 +2485,9 @@ Deft hold; a held row stays `pending` and merges on the first tick after the
 hold is cleared. Batch auto-promote reports `action: 'held'`,
 `detail: 'release-hold'`. Manual merges and the merge gate are unchanged, so a
 fix can land. Only `pan rollout clear-hold <project> --reason "…"` clears a
-hold; it logs the reason and the OS user. Overdeck never clears a hold by
-itself, and never rolls back.
+hold; it logs the reason and the OS user. By default a hold stays after a
+later check passes, because that does not prove that the cause is gone. A rollback
+from here is not built yet.
 
 **Deploy chip (D-18).** `withReleaseHolds` in
 [`deploy-progress.ts`](../src/dashboard/server/services/deploy-progress.ts)
@@ -3846,8 +3847,9 @@ Auto-resume is intentionally suppressible:
   from their tickets as before.
 - **Runaway processes (PAN-4311):** the runaway patrol
   (`cloister/runaway-process-patrol.ts`, classifier `runaway-classify.ts`)
-  runs every 30 s in the dashboard main process and is observe-only: it
-  never kills, pauses, or messages anything. It reads `/proc` for every
+  runs every 30 s in the dashboard main process and by default only
+  reports, because stopping a process can lose work. A message to the agent that
+  started the process is not built yet. It reads `/proc` for every
   process in the Overdeck cgroups (the Herdr unit, the tmux server and
   `tmux-spawn-*` scopes) and flags a process group whose CPU sustained over
   the last 10 minutes is at least half a core and which is `orphaned` (age

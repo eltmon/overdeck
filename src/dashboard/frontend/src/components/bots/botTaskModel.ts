@@ -53,7 +53,7 @@ export function botDisplayName(clientName: string): string {
   return knownMcpClient(clientName)?.product ?? clientName.trim();
 }
 
-/** D-12: badge tone (a BADGE_CLASS key of BotRow.tsx) and text per status. A live task is never green. */
+/** D-12: badge tone (a BADGE_CLASS key of BotRow.tsx) and text per status. */
 export const STATUS_BADGE: Record<BotTaskStatus, { tone: 'neutral' | 'done' | 'bad'; text: string }> = {
   queued: { tone: 'neutral', text: 'Queued' },
   claimed: { tone: 'neutral', text: 'Claimed' },

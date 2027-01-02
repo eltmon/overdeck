@@ -4,9 +4,9 @@
  * A *voluntary* dashboard restart — one asked for by `pan reload`, bare
  * `pan restart`, or the post-merge deploy script — must never interrupt the
  * operator mid-work. Every voluntary requester registers itself with the
- * dashboard's restart gate and then blocks until the operator approves, either
- * by clicking "Restart now" in the dashboard banner or by running
- * `pan restart --now`. There is no approval timeout.
+ * dashboard's restart gate and then blocks until an approval: "Restart now"
+ * in the dashboard banner, `pan restart approve` or `pan restart --now`. By
+ * default it waits without a limit, because a restart disconnects open pages.
  *
  * One approval satisfies every request that was pending at that moment: exactly
  * one requester is granted the claim and performs the restart, and every other

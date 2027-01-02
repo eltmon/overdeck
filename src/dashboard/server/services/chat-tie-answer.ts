@@ -4,9 +4,10 @@
  * that holds it. Time never decides: the operator talks in the same conversation, and an answer chosen by
  * time could post their private exchange to everybody in the place.
  *
- * `unseen`: no user row holds the marker. `mixed`: something else also spoke to the model, so nobody can say
- * whose answer the text is. The messages show what a person wrote; `chat-tie-turn.ts` finds the rest. Its `text` is
- * for the owner alone, who may send it (PAN-8023 D-8). There time picks the text, because a wrong one reaches nobody.
+ * `unseen`: no user row holds the marker. `mixed`: something else also spoke to the model, so the text
+ * can answer that instead, and it is not posted by itself. The messages show what a person wrote; `chat-tie-turn.ts`
+ * finds the rest. Its `text` is for the owner alone, who may send it (PAN-8023 D-8). There time picks the text,
+ * because a wrong one reaches nobody.
  * `interrupted`: a person stopped the turn, or it ended on an API error. `none`: the turn wrote no text.
  * Nothing here logs or keeps message text.
  */

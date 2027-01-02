@@ -1,7 +1,8 @@
 /**
  * An issue's plan in the document viewer (PAN-7198). The Plan tab reads it, and the
- * full-screen viewer edits it; both show the same draft. An edit is never written to
- * the spec, because a finalized spec must not change: the user exports it.
+ * full-screen viewer edits it; both show the same draft. An edit stays in the draft,
+ * and the user exports it: saving to the spec is not built yet, because the
+ * `plan-integrity` check compares the spec with its finished version.
  *
  * Load this with `lazy()`: it brings the viewer and the plan model.
  */

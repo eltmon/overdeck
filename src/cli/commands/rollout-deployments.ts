@@ -6,9 +6,10 @@
  *
  * They read and write the release store (factory-release-store.ts) directly,
  * with no HTTP route. They are separate from `pan rollout status|retry`, which
- * serve the `release.components` engine. Overdeck never rolls back: these
- * commands show the evidence and the recovery link; the operator rolls back
- * with their own deploy access and clears the hold with a reason.
+ * serve the `release.components` engine. A rollback from here is not
+ * built yet, because it needs a permission of its own (FR-2): these commands
+ * show the evidence and the recovery link; the operator rolls back with their
+ * own deploy access and clears the hold with a reason.
  */
 
 import { userInfo } from 'node:os';

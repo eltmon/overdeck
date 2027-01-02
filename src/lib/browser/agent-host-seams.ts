@@ -1,6 +1,6 @@
 /**
- * The agent browser control seams in the browser host (PAN-6042 D-27): kept here so
- * server-browser.ts stays under its file-size ceiling, as design/host-seam.ts does for P4.
+ * The agent browser control seams in the browser host (PAN-6042 D-27), as
+ * design/host-seam.ts holds those of P4.
  *
  * - `installAgentTabHooks`: every page's console/network diagnostics, its per-tab address
  *   blocks (navigation policy layer 2) and the dashboard hand-off script (PAN-6219,

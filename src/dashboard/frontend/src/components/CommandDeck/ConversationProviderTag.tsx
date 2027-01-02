@@ -3,10 +3,10 @@
  * of a conversation row's title line (PAN-6564). Every row shows it, Claude
  * Code included, so the harness and model are never hidden in a tooltip.
  *
- * The glyph is monochrome: it inherits the tag's muted `currentColor` and never
- * takes a brand colour (one coloured signal per row; design brief decision 8).
- * An unknown harness id falls back to a generic chip glyph. The tag is
- * information, not a control, so it takes no focus stop (decision 10).
+ * By default the glyph has the tag's muted `currentColor`, so that the status
+ * stays the one coloured signal of the row (design brief decision 8).
+ * An unknown harness id falls back to a generic chip glyph. A click on
+ * the tag does nothing yet, so it takes no focus stop (decision 10).
  */
 
 import { Cpu } from 'lucide-react';

@@ -4,9 +4,9 @@
  * Jira, Linear and Rally have their own workflow: a team's deploy pipeline
  * moves the ticket and QA closes it. When Overdeck gathered a ticket's work
  * from existing PRs (the membership record has an adopted member, PAN-6983),
- * Overdeck never writes that ticket's status: not at adoption, not when a
- * member PR merges, not when the last one merges and not at close-out, and
- * it posts no close comment. The issue page shows the merge facts and the
+ * by default Overdeck leaves that ticket's status as it is, because the team's
+ * workflow owns it: at adoption, when a member PR merges, when the last one
+ * merges and at close-out. It posts no close comment. The issue page shows the merge facts and the
  * tracker's own status side by side instead.
  *
  * GitHub and GitLab issues keep closing as before. A per-project setting for

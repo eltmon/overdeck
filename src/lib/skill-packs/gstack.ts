@@ -10,8 +10,8 @@
  * per-skill `on`.
  *
  * A skill name that is not in the map (a newer trusted commit added it) is
- * excluded as unreviewed and never mounted, so a pack update mounts nothing
- * new until the map is reviewed.
+ * not mounted by default, so a pack update brings no skill that nobody read.
+ * Asking the operator about a new one is not built yet.
  *
  * Leaf module: nothing here imports from `src/lib/`.
  */

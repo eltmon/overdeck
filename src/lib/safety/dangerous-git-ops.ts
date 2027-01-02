@@ -10,10 +10,10 @@
  * found `.devcontainer/` was being silently destroyed by an automatic
  * `git clean -fd -e .pan -e .beads`):
  *
- *   - `git clean` is HARD-FAILED for any non-user caller. Agents and dashboard
- *     auto-flows can never trigger it. There is no `userToken`, no override,
- *     no escape hatch. The only way to run it is via `pan workspace deep-clean
- *     <id>` from an interactive TTY.
+ *   - `git clean` is refused for a caller that is not a person, because an
+ *     automatic clean deleted setup files. A person runs it with `pan workspace
+ *     deep-clean <id>` at an interactive TTY. "Revert files too" of a conversation
+ *     runs it after a safety copy (`checkpoint/checkpoint-restore.ts`).
  *   - Other dangerous ops (`git reset --hard`, `git checkout -- .`) are
  *     allowed but routed through this module so every call site is logged with
  *     a justification and a giant banner. This makes regressions visible.

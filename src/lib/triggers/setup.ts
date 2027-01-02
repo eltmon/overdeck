@@ -4,7 +4,7 @@
  *
  * - The Funnel command: Tailscale Funnel on port 8443, mounted at `/hooks`
  *   only, so a dashboard served by Tailscale Serve on 443 stays private.
- *   Overdeck prints this command; it never runs `tailscale` itself.
+ *   Overdeck prints this command.
  * - The Funnel base URL: `https://<host>:8443` when a trusted origin's host
  *   ends in `.ts.net`, else null (callers show the placeholder).
  * - Target resolution: a conversation is accepted by name or numeric id and

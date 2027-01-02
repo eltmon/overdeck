@@ -49,7 +49,7 @@ const DESTRUCTIVE = 'var(--destructive)';
 const OUTSIDE_SESSION_TEXT = "This output file is outside the session's task directory, so it is not shown.";
 const MISSING_TEXT = 'The output file no longer exists.';
 
-/** D11/D12: the header's status text and its color. Running is never green. */
+/** D11/D12: the header's status text and its color. */
 export function backgroundTaskStatusText(task: BackgroundTaskOutput): { text: string; color: string } {
   switch (task.status) {
     case 'running':

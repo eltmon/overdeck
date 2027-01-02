@@ -1,9 +1,9 @@
 /**
  * What each pipeline role starts with on Claude Code (PAN-7457).
  *
- * A pipeline agent sees the descriptions of the core skills and of its role's
- * list only. Every other skill is `name-only`: the Skill tool still loads it,
- * but its description costs no tokens. It is never `off`, because an `off` skill
+ * By default a pipeline agent sees the descriptions of the core skills and of its
+ * role's list only, because each one costs tokens. Every other skill is `name-only`: the Skill tool
+ * still loads it, but its description costs no tokens. It is never `off`, because an `off` skill
  * answers a call with an error.
  *
  * A leaf without Overdeck imports: `./launcher-lines.ts` imports it.

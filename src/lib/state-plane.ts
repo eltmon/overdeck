@@ -85,8 +85,9 @@ export function isProjectMemoryPath(relativePath: string): boolean {
 
 /**
  * PAN-3245 / PAN-3042: anything under the Overdeck workspace runtime
- * directories (`.pan/`, `.overdeck/`) is pipeline-owned, never operator or
- * agent work product. Dirty-workspace gates use the blanket prefix; the
+ * directories (`.pan/`, `.overdeck/`) does not block finishing, because the
+ * pipeline writes there too. The clean-up still counts drafts and notes there as
+ * work (`workspaces/uncommitted-work.ts`). Dirty-workspace gates use the blanket prefix; the
  * narrow STATE_PLANE_PATHS allowlist above exists for diff classification
  * (isStatePlanePath / isStatePlaneOnlyDiff) and must stay narrow.
  * PAN-3957 D17: curated facts under `.overdeck/memory/` are carved out — they

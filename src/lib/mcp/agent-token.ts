@@ -8,8 +8,8 @@
  * `<OVERDECK_HOME>/agent-tokens/<kind>/<id>/mcp-token` (mode 0600, PAN-5754 D-4),
  * outside the owner's state dir, so an isolated agent's sandbox can hide every
  * other owner's token by denying `agent-tokens/` and re-allowing its own. The
- * scopes come from `AGENT_TOKEN_SCOPES` and never include `admin`, `forward`,
- * `read:settings` or `read:costs`.
+ * scopes come from `AGENT_TOKEN_SCOPES`, by default without `admin`, `forward`,
+ * `read:settings` and `read:costs`.
  *
  * `ensureAgentMcpToken` and `ensureIsolationToken` are the only helpers that throw. The revoke helpers run
  * on stop paths, so they log one warning and resolve on any failure. Log lines
@@ -42,7 +42,10 @@ export type AgentTokenRole = Role | 'conversation';
 const OPERATE_SCOPES: readonly AccessTokenScope[] = ['read:events', 'read:state', 'read:conversations', 'tell', 'operate'];
 const REVIEW_SCOPES: readonly AccessTokenScope[] = ['read:events', 'read:state', 'read:conversations', 'tell'];
 
-/** PAN-4927 D-8: scopes by role. Never admin, forward, read:settings or read:costs. */
+/**
+ * PAN-4927 D-8: scopes by role. By default an agent gets only what its job needs, so admin,
+ * forward, read:settings and read:costs are not among them.
+ */
 export const AGENT_TOKEN_SCOPES: Readonly<Record<AgentTokenRole, readonly AccessTokenScope[]>> = {
   work: OPERATE_SCOPES,
   worker: OPERATE_SCOPES,

@@ -3,8 +3,9 @@
  * Pure functions, and nothing here knows a provider: `askView` and `closedAskView` say what there is to
  * show, and the provider writes its message from it.
  *
- * The buttons carry the ask's id and indexes, never a label. Allow is offered only when the whole request
- * is in the message (PAN-6602 D-9).
+ * The buttons carry the ask's id and indexes, never a label. Allow is left out when the request is too
+ * long for the message, because nobody should allow what they cannot read (PAN-6602 D-9). Sending a long
+ * request in parts is not built yet.
  *
  * The message of a closed ask keeps the question or the command and says what was answered (PAN-7905).
  *

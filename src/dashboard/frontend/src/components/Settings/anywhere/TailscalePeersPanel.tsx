@@ -2,8 +2,7 @@
  * Overdeck on your tailnet (PAN-1254 W-15): the other tailnet machines whose
  * environment descriptor answered. Probing every peer costs a few seconds, so
  * the panel fetches `GET /api/tailscale/peers` on mount and on Refresh only,
- * never on a timer. Linking machines arrives with machine links (#4645); until
- * then there is no Link action.
+ * never on a timer.
  */
 import { useCallback, useEffect, useState } from 'react';
 
@@ -72,7 +71,6 @@ export function TailscalePeersPanel() {
               {others} other tailnet {others === 1 ? 'device does' : 'devices do'} not run Overdeck
             </p>
           )}
-          <p className="text-xs text-muted-foreground px-4 pt-1">Linking machines arrives with machine links (#4645).</p>
         </>
       )}
     </div>

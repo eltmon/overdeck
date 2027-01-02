@@ -23,7 +23,7 @@ export function AgentPane({ pane, ctx }: PaneWrapperProps) {
   const data = ctx.resolveAgentPane?.(pane)
 
   if (data?.session) {
-    // SessionPanel owns its own view toggle + persistence; do not modify it.
+    // SessionPanel owns its own view toggle + persistence.
     return <SessionPanel session={data.session} issueId={pane.issueId ?? ctx.workspaceId} />
   }
 

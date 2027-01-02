@@ -1363,7 +1363,9 @@ Overdeck runs `agy acp`. Overdeck keeps three rules:
   or deletes any `agy` file.
 - **R2:** Overdeck never runs `agy` as a raw model proxy: `agy` keeps its own
   agent loop over ACP.
-- **R3:** one operator's sign-in is never used for another person's agents.
+- **R3:** Google's terms do not allow sharing one person's sign-in with another
+  person's agents. A machine link does not prove yet that both machines are yours,
+  so your own linked machines are refused too.
   While this machine uses Google sign-in, Overdeck refuses Antigravity work that
   a linked machine starts here (the work doors, lanes, and forwarded
   switch-model and resume) with `409` and code `antigravity-sign-in-local-only`.

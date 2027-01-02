@@ -5,10 +5,11 @@
  * Safety (NFR-2): a `continue` rule calls `route.fallback`, never `route.continue()`, and never
  * changes the URL, method or body, so P6's context route (`makeContextBlocks`) still sees and
  * blocks every request a rule lets through. Header overrides pass the D-8 deny-list. Rules are
- * per tab (D-4: never `context.route`), at most 20 per tab; the newest 100 hits are kept. Agents
- * may not change request handling on a tab of another profile (D-3). Enabling claims the tab;
- * disabling is teardown (D-17: no claim, works while a person controls the tab) and an agent
- * removes only its own rules. Rules live in a WeakMap keyed by the tab.
+ * per tab (D-4: never `context.route`), at most 20 per tab; the newest 100 hits are kept. By default
+ * agents do not change requests on a tab of another profile (D-3), which can hold the operator's
+ * sign-ins. Enabling claims the tab; disabling is teardown (D-17: no claim, works while a person
+ * controls the tab) and an agent removes only its own rules. Rules live in a WeakMap keyed by the
+ * tab.
  */
 import type { Request, Route } from 'playwright-core';
 

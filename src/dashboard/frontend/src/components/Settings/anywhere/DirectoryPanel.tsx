@@ -4,8 +4,8 @@
  * removed on the overdeck.ai account page, so its row links there (PAN-5888). Polls
  * `GET /api/directory` every 5 s while mounted, like MachinesPanel.
  *
- * Badge tones follow the style guide: an online machine uses the machine-working blue (`--info`),
- * never green; offline stays neutral.
+ * Badge tones follow the style guide: an online machine uses the machine-working blue (`--info`);
+ * offline stays neutral.
  */
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';

@@ -5,9 +5,9 @@
  * `sync-sources/` over a frozen deployment generation's (PAN-3327). When that
  * checkout is behind its upstream, or sits on a feature branch, every sync
  * silently distributes an old tree: merged deletions come back and merged rule
- * changes revert. This check says so. It only warns — it never pulls, resets,
- * or switches branches, because the checkout may hold unpushed or uncommitted
- * work that only the operator can reconcile.
+ * changes revert. This check says so. By default it only warns, because the
+ * checkout may hold unpushed or uncommitted work that only the operator can
+ * reconcile. Updating a clean checkout that is only behind is not built yet.
  */
 import { execFile } from 'child_process';
 import { promisify } from 'util';

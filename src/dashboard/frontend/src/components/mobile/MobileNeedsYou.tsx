@@ -7,8 +7,7 @@
  * `?subject=` row, or else the first answerable question, opens as a card. A card answers through
  * `pendingInputAnswer.ts`, the same transports the desktop dialog uses, so an
  * agent, a pi conversation, any other conversation and a Codex approval each
- * reach their own endpoint. Every other kind is read-only here: a conversation
- * gets **Open**, an agent says to answer on the desktop.
+ * reach their own endpoint.
  *
  * PAN-6220 FR-3–FR-5: until the decision feeds have answered after the subject
  * opened, a missing subject or an empty list shows a skeleton, never "This

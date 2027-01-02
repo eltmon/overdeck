@@ -49,8 +49,7 @@ import {
 } from './proc-memory.js';
 
 // PAN-4267: readProcMemory/parseMemoryPsi/ProcMemorySnapshot moved to
-// proc-memory.ts to keep this file under the god-file line cap; re-exported
-// here since memory-governor.ts and tests import them from this module.
+// proc-memory.ts; re-exported here since memory-governor.ts and tests import them from this module.
 export { parseMemoryPsi, readProcMemory, type ProcMemorySnapshot };
 import {
   createSystemHealthSampler,

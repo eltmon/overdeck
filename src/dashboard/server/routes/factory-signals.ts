@@ -7,9 +7,12 @@
  * - `GET /api/projects/:projectKey/feedback` and
  *   `GET …/feedback/sources/:sourceId/preview` (scope `approve`): excerpts
  *   are private customer text, and every pipeline agent token holds
- *   `read:conversations`, so the reads need `approve`, which no agent holds.
+ *   `read:conversations`, so the reads need `approve`. The agent of a
+ *   conversation holds that too, so it can read them.
  * - Six POSTs (scope `approve`): import, manual, purge, split, dismiss and
- *   approve. An agent can never import feedback or create an issue from it.
+ *   approve. They answer only a person (403 `person-only`): an issue from
+ *   customer feedback is a person's choice, and the agent of a conversation
+ *   holds `approve` as well.
  *
  * Each handler runs the per-route dashboard guard before any read
  * (`rejectUnauthorizedDashboardRequest` for GETs,
@@ -30,6 +33,7 @@ import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/h
 import { FEEDBACK_TEXT_MAX, resolveFeedbackConfig } from '../../../lib/cloister/factory-signals-model.js';
 import { getProjectSync, loadProjectsConfigSync } from '../../../lib/projects.js';
 import { jsonResponse } from '../http-helpers.js';
+import { isPersonCredential } from '../person-credential.js';
 import {
   dismissProposal,
   importFeedback,
@@ -334,6 +338,9 @@ function postRoute(path: HttpRouter.PathInput, handle: (params: Readonly<Record<
     const request = yield* HttpServerRequest.HttpServerRequest;
     const guard = rejectUnsafeDashboardMutationRequest(request);
     if (guard) return guard;
+    if (!isPersonCredential(resolveRequestCredential(request))) {
+      return jsonResponse({ error: 'person-only', message: 'Only a person imports customer feedback or makes an issue from it, in the dashboard.' }, { status: 403 });
+    }
     const params = yield* HttpRouter.params;
     const body = yield* readBody;
     return yield* Effect.promise(() => handle(params, body, {

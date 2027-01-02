@@ -63,7 +63,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/epics/:key/answers', scope: 'operate' },
   // PAN-6515 D-7: the Work UI's acceptance results (structured, already-redacted receipts).
   { method: 'GET', path: '/api/projects/:projectKey/acceptance', scope: 'read:state' },
-  // PAN-6515 D-7: a replay writes a newer receipt, so agent tokens (never `approve`) cannot replay their own result.
+  // PAN-6515 D-7: a replay writes a newer receipt, so a work or review agent, whose token has no `approve`, cannot replay its own result. The agent of a conversation can.
   { method: 'POST', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay', scope: 'approve' },
   // PAN-6515 D-7: raw evaluator output reads like a transcript.
   { method: 'GET', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence', scope: 'read:conversations' },
@@ -72,13 +72,13 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up', scope: 'tell' },
   // PAN-6519 D-12: delivery metrics carry cost totals.
   { method: 'GET', path: '/api/projects/:projectKey/delivery-metrics', scope: 'read:costs' },
-  // PAN-6519 D-12: only a person adds human review minutes; agent tokens never carry `approve`.
+  // PAN-6519 D-12: these are a person's review minutes, so this needs `approve`. Of the agents, only the one of a conversation holds it.
   { method: 'POST', path: '/api/projects/:projectKey/delivery-metrics/review-activity', scope: 'approve' },
   // PAN-6887: which tracker new issues of a project go to (names and a link only).
   { method: 'GET', path: '/api/projects/:projectKey/issue-tracker', scope: 'read:state' },
   // PAN-6887: only a person moves a project to GitHub Issues; it writes projects.yaml.
   { method: 'POST', path: '/api/projects/:projectKey/issue-tracker', scope: 'approve' },
-  // PAN-6887: only a person creates a tracker issue from the dashboard; agent tokens never carry `approve`.
+  // PAN-6887: creating a tracker issue from the dashboard needs `approve`. Of the agents, only the one of a conversation holds it.
   { method: 'POST', path: '/api/projects/:projectKey/issues', scope: 'approve' },
   // PAN-6669 D7: timelapse data carries daily spend.
   { method: 'GET', path: '/api/projects/:projectKey/timelapse', scope: 'read:costs' },
@@ -94,7 +94,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-6522 D-18: excerpts are private customer text and every pipeline agent token holds read:conversations, so reads need approve.
   { method: 'GET', path: '/api/projects/:projectKey/feedback', scope: 'approve' },
   { method: 'GET', path: '/api/projects/:projectKey/feedback/sources/:sourceId/preview', scope: 'approve' },
-  // PAN-6522 D-18: agent tokens never hold approve, so an agent cannot import feedback or create an issue from it.
+  // PAN-6522 D-18: the agent of a conversation holds approve as well, so these routes also ask for a person's credential.
   { method: 'POST', path: '/api/projects/:projectKey/feedback/import', scope: 'approve' },
   { method: 'POST', path: '/api/projects/:projectKey/feedback/manual', scope: 'approve' },
   { method: 'POST', path: '/api/projects/:projectKey/feedback/sources/:sourceId/purge', scope: 'approve' },

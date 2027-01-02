@@ -3,14 +3,16 @@
  *
  * - `POST /api/plan-usage/reset-credits/redeem` `{ accountKey: 'codex:native',
  *   idempotencyKey }`: consume one banked Codex reset credit for the native
- *   login (D-3: Overdeck never redeems Claude credits or a pool account's).
+ *   login (D-3). Claude documents no request for this, and a pool account's
+ *   credit is not offered yet.
  *   The browser mints the UUID once per confirmed click and reuses it on a
  *   retry, so a retry never spends a second credit. Answers
  *   `{ outcome, message, snapshot }`; 409 when the Codex login changed since
  *   the count was read; 504 `retryable` when Codex did not answer.
  *
- * Admin-only: deliberately absent from ROUTE_SCOPES (D-9), so no agent,
- * phone or connector token can spend a credit. A peer dashboard answers 409
+ * Admin-only by default: absent from ROUTE_SCOPES (D-9), which keeps agents
+ * and connectors out. A paired phone is a person, but its token has no admin
+ * scope, so a button there is not built yet. A peer dashboard answers 409
  * (D-2a). Fixture mode answers from the fixture and never starts the
  * app-server (D-12).
  */

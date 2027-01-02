@@ -4,8 +4,9 @@
  *
  * The drop handler snapshots the dropped items synchronously, because a
  * DataTransfer's items are unreadable once the handler returns. A folder is
- * recognized by `webkitGetAsEntry().isDirectory` and skipped; nothing walks
- * its contents. Files over 100 MiB are skipped before sending. Each file
+ * recognized by `webkitGetAsEntry().isDirectory` and skipped: uploading
+ * a folder is not built yet. Files over 100 MiB are skipped before sending,
+ * because the server refuses them (`EXPLORER_UPLOAD_MAX_BYTES`). Each file
  * uploads through `runWrite`, one at a time; an existing name is refused, never
  * overwritten. The successful uploads form one undo op.
  */
