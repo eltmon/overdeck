@@ -1,0 +1,579 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T13:18:31Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8429: Accessibility: buttons inside buttons, and wrong roles",
+    "updated": "2027-01-02T13:25:09.900Z"
+  },
+  "plan": {
+    "id": "pan-8429",
+    "title": "Accessibility: buttons inside buttons, and wrong roles",
+    "status": "proposed",
+    "uid": "244dfd79-c823-45ea-8228-83ffc8d509bc",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2027-01-02T13:18:31Z",
+    "updated": "2027-01-02T13:25:09.900Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8429",
+        "label": "PAN-8429",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "accessibility",
+      "frontend"
+    ],
+    "narratives": {
+      "Problem": "Rows, cards and tabs are buttons that hold more buttons, and several elements have a role that does not fit, so a screen reader leaves controls out or reads them as one.",
+      "Proposal": "Make the title the control of each row, put tabs and suggestions beside their extra button, correct the remaining roles, and let the structure test refuse these faults on every desktop page.",
+      "NonGoals": "- No arrow keys between tabs and no `tabpanel` are added to the pane bar or the browser tabs.\n- The issue list does not become a real table with cells.\n- The phone pages and `phone:/shell/statuses` stay as they are; PAN-8435 covers the phone.\n- The size of small targets (`target-size`) is not repaired.\n- `CommandDeck/GeneralSection.tsx` holds nested buttons, but nothing imports it; it is neither repaired nor deleted here.\n- The address field of the browser gets no `aria-activedescendant`.\n- Overdeck is not tested with a screen reader by hand in this ticket."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The title link becomes the control of an issue row, and the row itself is no longer a Tab stop.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The head of the issue table becomes a group of sort buttons; the list does not become a real table.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Tab lists and the suggestion list name their tabs and options with aria-owns, so the close and remove buttons stand beside them.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Section headers in the conversation tree become tree items that the arrow keys skip; a screen reader no longer finds them as headings.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "A board card becomes a group that can be dragged, and its title becomes one more Tab stop.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "The same fault is repaired in the browser tabs, the address suggestions, the crews in Settings and the cockpit agent rows, which the ticket does not name, because its result covers every button, link and tab.",
+        "rationale": "PRD \"What was measured\" and D-6"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One finding group of one audit: each component gets a small edit of its roles, about half of the files are tests and documentation, and the shared browser test allows no fault, so a part alone would leave it red.",
+      "expectedBehaviors": [
+        {
+          "id": "no-nested-controls",
+          "expected": "No button, link or tab holds another control, on any desktop page or in a part that no test page shows.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No button, link or tab holds another control."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "guard-and-docs",
+            "criterion": "guard-and-docs.ac1"
+          }
+        },
+        {
+          "id": "roles-hold-what-fits",
+          "expected": "Lists of tabs, suggestions, conversations and definitions, and the head of the issue table, hold only what their role allows.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Lists of tabs, tables and definition lists contain only what their role allows."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "guard-and-docs",
+            "criterion": "guard-and-docs.ac1"
+          }
+        },
+        {
+          "id": "buttons-have-names",
+          "expected": "The two nameless buttons in an issue have a name.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "two buttons without a name in an issue"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "agent-rows",
+            "criterion": "agent-rows.ac2"
+          }
+        },
+        {
+          "id": "name-field-combobox",
+          "expected": "The field for a workspace name is a combobox.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`aria-expanded` on a text field"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "fitting-roles",
+            "criterion": "fitting-roles.ac3"
+          }
+        },
+        {
+          "id": "known-rows-gone",
+          "expected": "The list of known accessibility problems loses its rows for these rules.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`scripts/a11y-baseline.txt`: all rows `nested-interactive`, `aria-required-children`, `aria-command-name`, `definition-list`, and `aria-required-parent` except `phone:/shell/statuses`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "guard-and-docs",
+            "criterion": "guard-and-docs.ac2"
+          }
+        },
+        {
+          "id": "rows-work-as-before",
+          "expected": "A click anywhere on a row, a right-click, a drag and a middle click still do what they did, and every row still opens with Tab and Enter or Space.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "A row is a button and holds more buttons, so a screen reader may leave out the inner ones or read all as one."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issue-rows",
+            "criterion": "issue-rows.ac2"
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-02-PAN-8429-accessibility-buttons-inside-buttons-and-wrong-roles.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "issue-rows",
+        "title": "Issue rows, the table head and board cards hold no button in a button",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T13:18:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "implementation",
+          "issueLabel": "pan-8429",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/list/IssueRow.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/IssueTableHead.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/issueTable.module.css",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/IssueRow.test.tsx",
+            "src/dashboard/frontend/src/components/primitives/IssueRow.tsx",
+            "src/dashboard/frontend/src/components/primitives/IssueRow.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/RecentChanges.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/RecentChanges.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/__tests__/KanbanCards.links.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/BacklogPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/backlog/list/__tests__/IssueRow.test.tsx src/components/primitives/IssueRow.test.tsx src/components/Stage/HomePane/RecentChanges.test.tsx src/components/KanbanBoard/cards/__tests__/KanbanCards.links.test.tsx src/components/Pipeline/PipelineView.test.tsx src/components/backlog/list/__tests__/BacklogPanel.test.tsx src/components/CommandDeck/__tests__/ProjectOverview.test.tsx src/components/issue-times/sameWords.test.tsx"
+          ],
+          "expected_outputs": [
+            "The named test files pass"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8429.md: make the title the control of each issue row, the table head a group of sort buttons and the board card a named group."
+        },
+        "items": [
+          {
+            "id": "issue-rows.ac1",
+            "title": "`IssueRow` renders a lane row, a backlog row and a Work list row, and `RecentChanges` renders its row, without `role` and `tabindex`; each row contains exactly one link or button that has the name of the row and is a Tab stop besides the action buttons",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-rows.ac2",
+            "title": "A click on the row, a click on its title, and Enter or Space on its title each call the open handler exactly once, and a right-click on the row opens its menu",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-rows.ac3",
+            "title": "`IssueTableHead` renders a group named `Sort the issues` without `role=\"row\"`, `columnheader` or `aria-sort`, and the active sort button has the name of its column followed by `, in order` or `, reversed`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-rows.ac4",
+            "title": "A board card renders as a focusable group named with the number and the title, and its title link is a Tab stop while its number is not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tab-strips",
+        "title": "Tabs and suggestions stand beside their extra button",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T13:18:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "implementation",
+          "issueLabel": "pan-8429",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/PaneBar.tsx",
+            "src/dashboard/frontend/src/components/Stage/stage.module.css",
+            "src/dashboard/frontend/src/components/Stage/PaneBar.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserTabStrip.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserTabStrip.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserTabStrip.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserOmnibox.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserOmnibox.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserOmnibox.test.tsx",
+            "src/dashboard/frontend/tests/pan-6610-navigation-history.spec.ts",
+            "src/dashboard/frontend/tests/pan-5295-conversation-turn.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/PaneBar.test.tsx src/components/Stage/__tests__/Stage.allProjects.test.tsx src/components/Stage/panes/browser/BrowserTabStrip.test.tsx src/components/Stage/panes/browser/BrowserOmnibox.test.tsx"
+          ],
+          "expected_outputs": [
+            "The named test files pass"
+          ],
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8429.md: give the pane bar, the browser tabs and the address suggestions an owner element that names its tabs or options with aria-owns."
+        },
+        "items": [
+          {
+            "id": "tab-strips.ac1",
+            "title": "In the pane bar and the browser tab strip the element with `role=\"tablist\"` has an `aria-owns` that lists the id of every tab in order, and no element with `role=\"tab\"` contains a `button`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-strips.ac2",
+            "title": "`BrowserOmnibox` renders a listbox whose `aria-owns` contains every option id; the button `Remove … from history` stands outside every option, and a press on it removes the entry and does not open it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-strips.ac3",
+            "title": "A click, a middle click, a right-click and a drag on a pane tab call the same handlers as before, and the close button closes the tab without selecting it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-strips.ac4",
+            "title": "The page shows a conversation tab in the pane bar with a width between 120 and 230 px, and a long title is displayed with an ellipsis",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-rows",
+        "title": "Agent rows and crews hold no button in a button",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T13:18:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "implementation",
+          "issueLabel": "pan-8429",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-view/AgentStepRow.tsx",
+            "src/dashboard/frontend/src/components/issue-view/AgentStepRow.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/SessionNode.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/Stage/cockpit/agentsLane.module.css",
+            "src/dashboard/frontend/src/components/Settings/sections/CrewRow.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/TieredExecutionSection.test.tsx",
+            "src/dashboard/frontend/tests/pan-7606-settings-width.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-view/AgentStepRow.test.tsx src/components/CommandDeck/ProjectTree/SessionNode.test.tsx src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx src/components/Settings/sections/__tests__/TieredExecutionSection.test.tsx"
+          ],
+          "expected_outputs": [
+            "The named test files pass"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8429.md: make the caret and the label of an agent row real buttons side by side, and move the remove button of a crew out of its summary."
+        },
+        "items": [
+          {
+            "id": "agent-rows.ac1",
+            "title": "In both densities an agent row that can unfold, and one that waits for an answer, renders no `button` or `role=\"button\"` inside another",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-rows.ac2",
+            "title": "`AgentStepRow` renders the caret as a button named `Details of <label>` with `aria-expanded`; a press on it calls `onToggleExpand` and does not call `onClick`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-rows.ac3",
+            "title": "A press on the label or on any free part of an agent row calls `onClick` exactly once, and a right-click opens its menu",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-rows.ac4",
+            "title": "A closed crew shows its remove button outside the `summary`, on one line with its price at 1656, 976 and 480 px, and a press on it does not open the crew",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fitting-roles",
+        "title": "Conversation tree, facts, window and field have a role that fits",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T13:18:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "implementation",
+          "issueLabel": "pan-8429",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/conversationProjectGroups.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectGroupHeader.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/ShipProgress.tsx",
+            "src/dashboard/frontend/src/components/issue-view/ShipProgress.test.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/BottomStrip.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.tsx",
+            "src/dashboard/frontend/src/components/workspace/new/SmartWorkspaceField.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/NewWorkspacePage.parity.test.tsx",
+            "src/dashboard/frontend/tests/pan-7480-left-side.spec.ts",
+            "eslint-a11y-allowlist.json"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/__tests__/ConversationList.test.tsx src/components/CommandDeck/__tests__/ProjectGroupHeader.test.tsx src/components/issue-view/ShipProgress.test.tsx src/components/GodView/confluence/__tests__/bottom-strip.test.tsx src/components/drawer/IssueDrawer.test.tsx src/pages/__tests__/NewWorkspacePage.parity.test.tsx",
+            "npx eslint src/dashboard/frontend/src/components/workspace/new/SmartWorkspaceField.tsx src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx"
+          ],
+          "expected_outputs": [
+            "The named test files pass",
+            "ESLint prints no error"
+          ],
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8429.md: turn the section headers of the conversation tree into tree items, and correct the roles of the ship facts, the role counts, the issue window and the workspace name field."
+        },
+        "items": [
+          {
+            "id": "fitting-roles.ac1",
+            "title": "The conversation tree with Needs you, project groups and an opened Settled section contains no heading and no button outside a `treeitem`, and the arrow keys move from conversation to conversation as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fitting-roles.ac2",
+            "title": "`ShipProgress` renders one `dt` and one `dd` for each of Pull request, Checks and Mergeable, and `BottomStrip` renders the role counts as a group with a name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fitting-roles.ac3",
+            "title": "The field `Workspace name` is a combobox whose `aria-activedescendant` names the suggestion that the arrow keys chose, and is absent while no suggestion shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fitting-roles.ac4",
+            "title": "ESLint prints no error for `SmartWorkspaceField.tsx`, and `eslint-a11y-allowlist.json` does not contain it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guard-and-docs",
+        "title": "A browser test refuses these faults, and the documentation says so",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T13:18:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "implementation",
+          "issueLabel": "pan-8429",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8432-structure.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/axe.ts",
+            "scripts/a11y-baseline.txt",
+            "docs/ACCESSIBILITY.md",
+            "docs/audits/pan-7927-accessibility.md",
+            "features/accessibility.mdx",
+            "changelog.d/pan-8429.md",
+            "docs/ISSUE-VIEW.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8432-structure.spec.ts tests/pan-7927-axe.spec.ts tests/pan-8430-contrast.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8431-keyboard.spec.ts tests/pan-8027-issue-drawer.spec.ts tests/pan-5294-project-home.spec.ts tests/pan-6610-navigation-history.spec.ts tests/pan-5295-conversation-turn.spec.ts tests/pan-7606-settings-width.spec.ts tests/pan-8031-small-panels.spec.ts tests/pan-7480-left-side.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The browser tests pass",
+            "lint:docs finishes without an error"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8429.md: add the nine rules to the structure test, delete the repaired rows of the list, and describe the patterns, the two findings and the change for users."
+        },
+        "items": [
+          {
+            "id": "guard-and-docs.ac1",
+            "title": "`tests/pan-8432-structure.spec.ts` checks the nine added rules on every desktop page, exits 0, and reports a button inside a `role=\"button\"` and a menu button inside a tablist on a test page; the keyboard, contrast and other browser tests of the plan exit 0 too",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-and-docs.ac2",
+            "title": "`scripts/a11y-baseline.txt` contains no row for `nested-interactive`, `aria-required-children`, `aria-command-name` or `definition-list`, and for `aria-required-parent` only `phone:/shell/statuses`; no count is higher than before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-and-docs.ac3",
+            "title": "`docs/ACCESSIBILITY.md` shows how to build a row, a tab and a suggestion with a button beside it, and `docs/ISSUE-VIEW.md` names the title link as the Tab stop of a row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-and-docs.ac4",
+            "title": "The report shows A11Y-21 and A11Y-33 with **Repaired.** and the old text after *Before:*, and `features/accessibility.mdx` contains no row for #8429 under `What does not work yet`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-and-docs.ac5",
+            "title": "`changelog.d/pan-8429.md` shows an entry under `#### Fixed` that says what changed for a person with a screen reader",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "issue-rows",
+        "to": "guard-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-strips",
+        "to": "guard-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-rows",
+        "to": "guard-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "fitting-roles",
+        "to": "guard-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
