@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8428",
   "created": "2027-01-02T08:33:42.199Z",
-  "updated": "2027-01-02T09:33:12.294Z",
+  "updated": "2027-01-02T09:33:13.687Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,6 +92,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-8428",
       "claimedAt": "2027-01-02T09:33:12.294Z"
+    },
+    "shorter-lists": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8428",
+      "claimedAt": "2027-01-02T09:33:13.686Z"
     }
   }
 }
