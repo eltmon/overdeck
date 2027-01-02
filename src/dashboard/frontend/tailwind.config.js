@@ -118,6 +118,17 @@ export default {
         'phone-danger': 'var(--phone-danger, var(--destructive-foreground))',
         'overlay-scrim': 'var(--overlay-scrim)',
       },
+      // PAN-8430 — a signal color is a fill and too faint as text, so `text-success` and its like
+      // (also `hover:` and `group-hover:`) draw the text shade. `bg-*` and `border-*` keep the fill.
+      // Each needs `foreground` too, or `text-primary-foreground` is not generated.
+      textColor: {
+        // A page without the dashboard's index.css may have no --primary-ink.
+        primary: { DEFAULT: 'var(--primary-ink, var(--primary))', foreground: 'var(--primary-foreground)' },
+        ...Object.fromEntries(['success', 'warning', 'destructive', 'info', 'signal-review', 'signal-cost'].map((name) => [
+          name, { DEFAULT: `var(--${name}-foreground)`, foreground: `var(--${name}-foreground)` },
+        ])),
+        activity: 'var(--state-live-foreground)',
+      },
       spacing: {
         // PAN-7942 — the smallest tap target: 48 px on the phone, 44 px where the desktop reuses a phone component.
         touch: 'var(--phone-target, 2.75rem)',

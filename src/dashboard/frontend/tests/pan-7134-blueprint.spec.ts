@@ -59,18 +59,18 @@ for (const { id, skip } of PAGES) {
   });
 }
 
-test('action buttons are readable in Blueprint, and those on a solid color keep their text color elsewhere', async ({ browser }) => {
+test('action buttons and solid signal buttons are readable in Blueprint, Ledger and Broadsheet', async ({ browser }) => {
   const ratioOf = (locator: Locator) => locator.evaluate((el) => {
     const { over, layers, ratio } = window.__paint;
     return ratio(over(layers(el)), over([...layers(el), getComputedStyle(el).color]));
   });
+  const THEMES = ['blueprint', 'ledger', 'broadsheet'];
   for (const [id, label] of [['issue-ready', 'Merge to main'], ['issue-planned', 'Start work']] as const) {
     await inBlueprint(browser, id, async (page, mode) => {
       const button = page.getByRole('button', { name: label, exact: true });
-      expect(await ratioOf(button), `${label}, ${mode}`).toBeGreaterThanOrEqual(4.5);
-      for (const theme of ['ledger', 'broadsheet']) {
+      for (const theme of THEMES) {
         await setLook(page, theme, mode === 'dark');
-        expect(await painted(button, 'color'), `${label}, ${theme} ${mode}`).toEqual([255, 255, 255]);
+        expect(await ratioOf(button), `${label}, ${theme} ${mode}`).toBeGreaterThanOrEqual(4.5);
       }
     });
   }
@@ -82,13 +82,40 @@ test('action buttons are readable in Blueprint, and those on a solid color keep 
         document.body.insertAdjacentHTML('beforeend', `<button id="solid" class="bg-${name} text-${name}-foreground">Stop</button>`);
       }, signal);
       const button = page.locator('#solid');
-      await setLook(page, 'blueprint', mode === 'dark');
-      expect(await ratioOf(button), `${signal}, ${mode}`).toBeGreaterThanOrEqual(4.5);
-      for (const theme of ['ledger', 'broadsheet']) {
+      for (const theme of THEMES) {
         await setLook(page, theme, mode === 'dark');
-        expect(await painted(button, 'color'), `${signal}, ${theme} ${mode}`).toEqual(await token(page, `--${signal}-foreground`));
+        expect(await ratioOf(button), `${signal}, ${theme} ${mode}`).toBeGreaterThanOrEqual(4.5);
+        expect(await painted(button, 'color'), `${signal}, ${theme} ${mode}: the ink`).toEqual(await token(page, `--${signal}-ink`));
       }
     }
+  });
+});
+
+test('text utilities draw the text shade, fills keep their color, and hint text is readable', async ({ browser }) => {
+  await inBlueprint(browser, 'simple-home', async (page, mode) => {
+    await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', `<div id="probe">
+      <b class="text-success"></b><b class="bg-success"></b><b class="text-primary-foreground"></b><input placeholder="Hint">
+      <i class="chrome-control bg-chrome"><b class="text-primary"></b><b class="text-success"></b><b class="text-destructive"></b></i></div>`));
+    const probe = page.locator('#probe');
+    for (const theme of ['blueprint', 'ledger', 'broadsheet']) {
+      await setLook(page, theme, mode === 'dark');
+      const look = `${theme} ${mode}`;
+      expect(await painted(probe.locator('> .text-success'), 'color'), look).toEqual(await token(page, '--success-foreground'));
+      expect(await painted(probe.locator('.bg-success'), 'background-color'), look).toEqual(await token(page, '--success'));
+      expect(await painted(probe.locator('.text-primary-foreground'), 'color'), look).toEqual(await token(page, '--primary-foreground'));
+      const hint = await probe.locator('input').evaluate((el) => {
+        const { color, opacity } = getComputedStyle(el, '::placeholder');
+        return { color: window.__paint.over([color]), opacity };
+      });
+      expect(hint, look).toEqual({ color: await token(page, '--muted-foreground'), opacity: '1' });
+      for (const [name, color] of [['primary', '--chrome-primary-ink'], ['success', '--chrome-success-foreground'], ['destructive', '--chrome-destructive-foreground']] as const) {
+        const text = probe.locator(`.chrome-control .text-${name}`);
+        expect(await painted(text, 'color'), `${name} in the header, ${look}`).toEqual(await token(page, color));
+        const ratio = await text.evaluate((el) => window.__paint.ratio(window.__paint.over(window.__paint.layers(el)), window.__paint.over([getComputedStyle(el).color])));
+        expect(ratio, `${name} in the header, ${look}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    await probe.evaluate((el) => el.remove());
   });
 });
 

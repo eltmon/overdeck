@@ -180,6 +180,7 @@
 
   /* Interactive */
   --primary: oklch(0.488 0.217 264);
+  --primary-ink: oklch(0.42 0.19 264);
   --primary-foreground: #ffffff;
   --secondary: color-mix(in srgb, black 4%, transparent);
   --secondary-foreground: #1f2937;
@@ -188,7 +189,7 @@
 
   /* Muted */
   --muted: color-mix(in srgb, black 4%, transparent);
-  --muted-foreground: #6b7280;
+  --muted-foreground: #5f6673;
 
   /* Borders & inputs */
   --border: color-mix(in srgb, black 8%, transparent);
@@ -196,18 +197,19 @@
   --ring: oklch(0.488 0.217 264);
 
   /* Semantic signal colors */
-  --destructive: #ef4444;
+  --destructive: #dc2626;
+  --destructive-ink: #ffffff;
   --destructive-foreground: #b91c1c;
   --info: #3b82f6;
   --info-foreground: #1d4ed8;
   --success: #10b981;
-  --success-foreground: #047857;
+  --success-foreground: #065f46;
   --warning: #f59e0b;
-  --warning-foreground: #b45309;
+  --warning-foreground: #92400e;
   --signal-review: #a855f7;
   --signal-review-foreground: #7e22ce;
   --signal-cost: #06b6d4;
-  --signal-cost-foreground: #0e7490;
+  --signal-cost-foreground: #155e75;
   /* PAN-4197: agent state colors — one per state. */
   --state-live: #2563eb;
   --state-live-foreground: #1d4ed8;
@@ -218,7 +220,7 @@
   --state-waiting: #78716c;
   --state-waiting-foreground: #57534e;
   --state-done: #059669;
-  --state-done-foreground: #047857;
+  --state-done-foreground: #065f46;
 
   /* Legacy dashboard aliases still used by a few surfaces. Keep them mapped to
      semantic tokens so light mode does not fall back to invalid CSS values. */
@@ -267,7 +269,8 @@
   --popover-foreground: #e5e7eb;
 
   /* Interactive */
-  --primary: oklch(0.588 0.217 264);
+  --primary: oklch(0.57 0.217 264);
+  --primary-ink: oklch(0.7 0.19 264);
   --primary-foreground: #ffffff;
   --secondary: color-mix(in srgb, white 6%, transparent);
   --secondary-foreground: #e5e7eb;
@@ -281,30 +284,31 @@
   /* Borders & inputs */
   --border: color-mix(in srgb, white 6%, transparent);
   --input: color-mix(in srgb, white 8%, transparent);
-  --ring: oklch(0.588 0.217 264);
+  --ring: oklch(0.7 0.19 264);
 
   /* Semantic signal colors — foreground lightens for dark mode */
   --destructive: #f87171;
+  --destructive-ink: #04120c;
   --destructive-foreground: #fca5a5;
   --info: #3b82f6;
-  --info-foreground: #60a5fa;
+  --info-foreground: #84b6ff;
   --success: #10b981;
   --success-foreground: #34d399;
   --warning: #f59e0b;
   --warning-foreground: #fbbf24;
   --signal-review: #a855f7;
-  --signal-review-foreground: #c084fc;
+  --signal-review-foreground: #cf9dff;
   --signal-cost: #06b6d4;
   --signal-cost-foreground: #22d3ee;
   /* PAN-4197: agent state colors — one per state. */
   --state-live: #3b82f6;
-  --state-live-foreground: #60a5fa;
+  --state-live-foreground: #84b6ff;
   --state-needs-you: #f59e0b;
   --state-needs-you-foreground: #fbbf24;
   --state-stuck: #ef4444;
-  --state-stuck-foreground: #f87171;
+  --state-stuck-foreground: #fca5a5;
   --state-waiting: #78716c;
-  --state-waiting-foreground: #a8a29e;
+  --state-waiting-foreground: #b8b2ad;
   --state-done: #10b981;
   --state-done-foreground: #34d399;
 
@@ -407,7 +411,7 @@
   --secondary: color-mix(in srgb, black 4%, transparent);
   --secondary-foreground: #1f2937;
   --muted: color-mix(in srgb, black 4%, transparent);
-  --muted-foreground: #6b7280;
+  --muted-foreground: #5f6673;
   --border: color-mix(in srgb, black 8%, transparent);
   --input: color-mix(in srgb, black 10%, transparent);
 
@@ -417,7 +421,7 @@
      gray-500) so a shared component consuming them under Ledger gets a
      value in the same family instead of an unset/invalid color. */
   --body-foreground: #4b5563; /* gray-600 — between foreground (gray-800) and muted (gray-500) */
-  --faint-foreground: #9ca3af; /* gray-400 — one step past muted, toward background */
+  --faint-foreground: var(--muted-foreground); /* a fainter grey than muted does not reach 4.5 to 1 (PAN-8430) */
   --primary-ink: oklch(0.42 0.19 264); /* darkened --primary, ~8.9:1 on Ledger's #ffffff */
   /* PAN-4650 D-4650-19: title bar and banner surface of a conversation another machine owns. */
   --surface-remote: color-mix(in srgb, var(--card), var(--foreground) 5%);
@@ -439,12 +443,13 @@
   --secondary: hsl(30 8% 94.5%);
   --secondary-foreground: hsl(35 10% 14%);
   --muted: hsl(30 8% 94.5%);
-  --muted-foreground: hsl(35 5% 42%);
+  --muted-foreground: hsl(35 5% 39%);
   --border: hsl(30 4% 88.5%);
   --input: hsl(30 4% 88.5%);
 
-  /* F-8: four-tier text ramp (foreground > body-foreground > muted-foreground
-     > faint-foreground, each step lighter, approaching --background) plus a
+  /* F-8: three-tier text ramp (foreground > body-foreground > muted-foreground,
+     each step lighter, approaching --background; faint is muted, because a
+     fainter grey does not reach 4.5 to 1, PAN-8430) plus a
      darkened, text-safe variant of --primary. Hue 264 is unchanged from
      --primary itself (the lime-accent swap is an explicitly deferred
      decision, not part of this token) — only lightness and chroma drop so
@@ -452,7 +457,7 @@
      contrasts ~8.3:1 against this theme's hsl(0 0% 96.5%) background, well
      past the ~4.5:1 body-text floor. */
   --body-foreground: hsl(35 8% 28%);
-  --faint-foreground: hsl(35 3% 62%);
+  --faint-foreground: var(--muted-foreground);
   --primary-ink: oklch(0.42 0.19 264);
   /* PAN-4650 D-4650-19: title bar and banner surface of a conversation another machine owns. */
   --surface-remote: color-mix(in srgb, var(--card), var(--foreground) 5%);
@@ -478,7 +483,7 @@
      gray ramp so they resolve to a value in-family rather than being left
      undefined. */
   --body-foreground: #d1d5db; /* gray-300 — between foreground (gray-200) and muted (gray-400) */
-  --faint-foreground: #4b5563; /* gray-600 — one step past muted, toward background */
+  --faint-foreground: var(--muted-foreground);
   --primary-ink: oklch(0.7 0.19 264); /* lightened --primary, ~6.9:1 on Ledger's #080b10 */
   /* PAN-4650 D-4650-19: title bar and banner surface of a conversation another machine owns. */
   --surface-remote: color-mix(in srgb, var(--card), var(--foreground) 5%);
@@ -501,17 +506,17 @@
   --secondary: hsl(0 0% 17.3%);
   --secondary-foreground: hsl(30 8% 94%);
   --muted: hsl(0 0% 15%);
-  --muted-foreground: hsl(30 2% 66%);
+  --muted-foreground: hsl(30 2% 69%);
   --border: hsl(0 0% 22.7%);
   --input: hsl(0 0% 22.7%);
 
-  /* oklch(0.7 0.19 264) contrasts ~5.8:1 against this theme's
-     hsl(0 0% 12.5%) background — a lightened blue, not the same value as
-     light mode's darkened one, so --primary-ink stays readable across the
-     theme's own dark/light toggle. */
+  /* A lightened blue, not the same value as light mode's darkened one, so
+     --primary-ink stays readable across the theme's own dark/light toggle.
+     Lighter than Ledger's: it also has 4.5:1 on a hovered row over the lighter
+     surfaces of this theme (PAN-8430). */
   --body-foreground: hsl(30 2% 88%);
-  --faint-foreground: hsl(30 1% 48%);
-  --primary-ink: oklch(0.7 0.19 264);
+  --faint-foreground: var(--muted-foreground);
+  --primary-ink: oklch(0.78 0.12 264);
   /* PAN-4650 D-4650-19: title bar and banner surface of a conversation another machine owns. */
   --surface-remote: color-mix(in srgb, var(--card), var(--foreground) 5%);
 }
@@ -826,18 +831,19 @@
   --accent: color-mix(in srgb, black 4%, transparent);
   --accent-foreground: #1f2937;
   --ring: oklch(0.488 0.217 264);
-  --destructive: #ef4444;
+  --destructive: #dc2626;
+  --destructive-ink: #ffffff;
   --destructive-foreground: #b91c1c;
   --info: #3b82f6;
   --info-foreground: #1d4ed8;
   --success: #10b981;
-  --success-foreground: #047857;
+  --success-foreground: #065f46;
   --warning: #f59e0b;
-  --warning-foreground: #b45309;
+  --warning-foreground: #92400e;
   --signal-review: #a855f7;
   --signal-review-foreground: #7e22ce;
   --signal-cost: #06b6d4;
-  --signal-cost-foreground: #0e7490;
+  --signal-cost-foreground: #155e75;
   --state-live: #2563eb;
   --state-live-foreground: #1d4ed8;
   --state-needs-you: #d97706;
@@ -847,38 +853,39 @@
   --state-waiting: #78716c;
   --state-waiting-foreground: #57534e;
   --state-done: #059669;
-  --state-done-foreground: #047857;
+  --state-done-foreground: #065f46;
 }
 
 .dark[data-theme="ledger"],
 .dark [data-theme="ledger"],
 .dark[data-theme="broadsheet"],
 .dark [data-theme="broadsheet"] {
-  --primary: oklch(0.588 0.217 264);
+  --primary: oklch(0.57 0.217 264);
   --primary-foreground: #ffffff;
   --accent: color-mix(in srgb, white 8%, transparent);
   --accent-foreground: #e5e7eb;
-  --ring: oklch(0.588 0.217 264);
+  --ring: oklch(0.7 0.19 264);
   --destructive: #f87171;
+  --destructive-ink: #04120c;
   --destructive-foreground: #fca5a5;
   --info: #3b82f6;
-  --info-foreground: #60a5fa;
+  --info-foreground: #84b6ff;
   --success: #10b981;
   --success-foreground: #34d399;
   --warning: #f59e0b;
   --warning-foreground: #fbbf24;
   --signal-review: #a855f7;
-  --signal-review-foreground: #c084fc;
+  --signal-review-foreground: #cf9dff;
   --signal-cost: #06b6d4;
   --signal-cost-foreground: #22d3ee;
   --state-live: #3b82f6;
-  --state-live-foreground: #60a5fa;
+  --state-live-foreground: #84b6ff;
   --state-needs-you: #f59e0b;
   --state-needs-you-foreground: #fbbf24;
   --state-stuck: #ef4444;
-  --state-stuck-foreground: #f87171;
+  --state-stuck-foreground: #fca5a5;
   --state-waiting: #78716c;
-  --state-waiting-foreground: #a8a29e;
+  --state-waiting-foreground: #b8b2ad;
   --state-done: #10b981;
   --state-done-foreground: #34d399;
 }
@@ -903,15 +910,18 @@
   --chrome-muted: var(--muted);
   --chrome-ring: var(--ring);
   --chrome-mark: var(--primary);
+  --chrome-primary-ink: var(--primary-ink, var(--primary));
   --chrome-live: var(--state-live);
   --chrome-live-foreground: var(--state-live-foreground);
   --chrome-waiting-foreground: var(--state-waiting-foreground);
   --chrome-needs-you: var(--state-needs-you);
   --chrome-success: var(--success);
+  --chrome-success-foreground: var(--success-foreground);
   --chrome-warning: var(--warning);
   --chrome-warning-foreground: var(--warning-foreground);
-  --chrome-warning-ink: initial;
+  --chrome-warning-ink: #04120c;
   --chrome-destructive: var(--destructive);
+  --chrome-destructive-foreground: var(--destructive-foreground);
   --chrome-lockup: initial;
   --chrome-lockup-mark: initial;
   --nav: var(--card);
@@ -921,10 +931,9 @@
   --selection-rail: initial;
   --selection-rail-width: initial;
   --bubble-user: initial;
-  --success-ink: initial;
-  --destructive-ink: initial;
-  --warning-ink: initial;
-  --info-ink: initial;
+  --success-ink: #04120c;
+  --warning-ink: #04120c;
+  --info-ink: #04120c;
   --step-done: initial;
   --extension-badge-ink: initial;
   --viewer-done: initial;
@@ -950,15 +959,18 @@
   --chrome-muted: var(--muted);
   --chrome-ring: var(--ring);
   --chrome-mark: var(--primary);
+  --chrome-primary-ink: var(--primary-ink, var(--primary));
   --chrome-live: var(--state-live);
   --chrome-live-foreground: var(--state-live-foreground);
   --chrome-waiting-foreground: var(--state-waiting-foreground);
   --chrome-needs-you: var(--state-needs-you);
   --chrome-success: var(--success);
+  --chrome-success-foreground: var(--success-foreground);
   --chrome-warning: var(--warning);
   --chrome-warning-foreground: var(--warning-foreground);
-  --chrome-warning-ink: initial;
+  --chrome-warning-ink: #04120c;
   --chrome-destructive: var(--destructive);
+  --chrome-destructive-foreground: var(--destructive-foreground);
   --chrome-lockup: initial;
   --chrome-lockup-mark: initial;
   --nav: var(--card);
@@ -968,10 +980,9 @@
   --selection-rail: initial;
   --selection-rail-width: initial;
   --bubble-user: initial;
-  --success-ink: initial;
-  --destructive-ink: initial;
-  --warning-ink: initial;
-  --info-ink: initial;
+  --success-ink: #04120c;
+  --warning-ink: #04120c;
+  --info-ink: #04120c;
   --step-done: initial;
   --extension-badge-ink: initial;
   --viewer-done: initial;
@@ -1064,6 +1075,13 @@
 }
 
 @layer base {
+  /* PAN-8430: Tailwind's own grey for hint text has 2.5:1. Its rule names the elements too. */
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--muted-foreground);
+    opacity: 1;
+  }
+
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-sans), system-ui, sans-serif;
@@ -1433,14 +1451,17 @@ body::after {
     --muted: var(--chrome-muted);
     --ring: var(--chrome-ring);
     --primary: var(--chrome-mark);
+    --primary-ink: var(--chrome-primary-ink);
     --state-live: var(--chrome-live);
     --state-live-foreground: var(--chrome-live-foreground);
     --state-waiting-foreground: var(--chrome-waiting-foreground);
     --state-needs-you: var(--chrome-needs-you);
     --success: var(--chrome-success);
+    --success-foreground: var(--chrome-success-foreground);
     --warning: var(--chrome-warning);
     --warning-foreground: var(--chrome-warning-foreground);
     --destructive: var(--chrome-destructive);
+    --destructive-foreground: var(--chrome-destructive-foreground);
     --lockup-ink: var(--chrome-lockup);
     --lockup-mark: var(--chrome-lockup-mark);
   }

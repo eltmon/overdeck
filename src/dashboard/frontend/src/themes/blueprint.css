@@ -70,6 +70,7 @@
   --chrome-muted: #243e50;
   --chrome-ring: #97edd3;
   --chrome-mark: #97edd3;
+  --chrome-primary-ink: var(--chrome-mark);
   --chrome-lockup-mark: #97edd3;
   --chrome-lockup: #ffffff;
   --chrome-live: #7ab3ff;
@@ -77,7 +78,9 @@
   --chrome-waiting-foreground: #a9bccb;
   --chrome-needs-you: #fbbf24;
   --chrome-success: #8fcf4c;
+  --chrome-success-foreground: var(--chrome-success);
   --chrome-destructive: #f87171;
+  --chrome-destructive-foreground: #fca5a5; /* the mark has 4.0:1 on --chrome-hover */
   --chrome-warning: #fbbf24;
   --chrome-warning-foreground: #fbbf24;
   --chrome-warning-ink: #102535;

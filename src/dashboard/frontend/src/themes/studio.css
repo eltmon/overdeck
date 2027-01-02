@@ -30,6 +30,7 @@
   --chrome-control: transparent;
   --chrome-muted: var(--chrome-hover);
   --chrome-ring: var(--chrome-mark);
+  --chrome-primary-ink: var(--chrome-mark);
   --chrome-lockup-mark: var(--chrome-mark);
   --chrome-lockup: var(--chrome-foreground);
   --chrome-live: #9acaff;
@@ -37,7 +38,9 @@
   --chrome-waiting-foreground: var(--chrome-muted-foreground);
   --chrome-needs-you: var(--chrome-warning);
   --chrome-success: #b1e384;
+  --chrome-success-foreground: var(--chrome-success);
   --chrome-destructive: #ff9b98;
+  --chrome-destructive-foreground: var(--chrome-destructive);
   --chrome-warning: #ffce74;
   --chrome-warning-foreground: var(--chrome-warning);
   --chrome-warning-ink: var(--chrome);
