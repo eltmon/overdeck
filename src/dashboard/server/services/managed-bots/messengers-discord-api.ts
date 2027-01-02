@@ -47,6 +47,7 @@ export interface DiscordApi {
   send(token: string, to: MessengerAddress, text: string): Promise<string>;
   sendFile(token: string, to: MessengerAddress, file: { readonly name: string; readonly bytes: Buffer; readonly words: string }, signal: AbortSignal): Promise<string>;
   react(token: string, channel: string, message: string, emoji: string): Promise<void>;
+  deleteMessage(token: string, to: MessengerAddress, id: string): Promise<void>;
   file(url: string): Promise<{ readonly bytes: Buffer } | { readonly why: 'not_loaded' }>;
   isResting(): boolean;
 }
@@ -145,6 +146,10 @@ export function createDiscordApi(fetchFn: typeof fetch = fetch): DiscordApi {
 
     async react(token, channel, message, emoji) {
       await call(token, `/channels/${channel}/messages/${message}/reactions/${encodeURIComponent(emoji)}/@me`, { method: 'PUT', isWrite: true });
+    },
+
+    async deleteMessage(token, { chat }, id) {
+      await call(token, `/channels/${chat}/messages/${id}`, { method: 'DELETE', isWrite: true });
     },
 
     async file(url) {

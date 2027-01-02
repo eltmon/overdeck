@@ -463,7 +463,8 @@ async function deliverToAgent(
   if (resolvedMethod === 'auto' && !isHostTarget) {
     const appServerSocketPath = join(overdeckHomeForSockets(), 'sockets', `appserver-${normalizedId}.sock`);
     if (existsSync(appServerSocketPath)) {
-      // Codex app-server steer is PAN-4303; never deliver a steer as a plain turn.
+      // Steering a running Codex app-server turn is not built yet (PAN-4303), so a steer is refused
+      // instead of starting a second turn.
       if (steer) return steerUnsupported('app-server');
       const appServerToken = readAppServerTokenSync(normalizedId);
       if (!appServerToken) {

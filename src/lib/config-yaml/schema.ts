@@ -410,10 +410,8 @@ export interface RoleConfig {
   /** PAN-4433: minutes a dispatched reviewer may stay silent before recovery (review role only; default 15). */
   stallMinutes?: number;
   /**
-   * Target minimum concurrent agents the role should keep launched. The
-   * orchestrator MUST be aggressive about reaching this number — if the active
-   * count is below `minAgents`, launching new agents is the tick's primary
-   * action, not optional. For the flywheel role only.
+   * Minimum number of concurrent agents, for the flywheel role. Only the check
+   * of this file reads it.
    */
   minAgents?: number;
   /**
@@ -721,7 +719,7 @@ export interface YamlConfig {
 }
 
 /**
- * Experimental, opt-in feature flags. All default to false.
+ * Switches for features that are still tried out. Each is off until it is set.
  *
  * Flags here gate research-preview features that may break or be removed in future
  * releases. Code paths gated by these flags must always degrade silently to the

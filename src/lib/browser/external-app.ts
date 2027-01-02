@@ -4,7 +4,7 @@
  * server browser has no app to launch and the person is at the viewer, so the controller is
  * asked "This page wants to open a <scheme> link"; Open makes the viewer open the URL on its own
  * device, Cancel drops it. Schemes a page may never open (`DENIED_POPUP_SCHEMES`, plus `blob:`)
- * are refused with no prompt. Decisions are not remembered per site (P8).
+ * are refused with no prompt. Each link asks.
  *
  * Overdeck code: Orca's version is bound to Electron (`browser-external-app-launch.ts`). The
  * request is seen through `Page.frameRequestedNavigation` on the tab's CDP session (checkpoint

@@ -2,8 +2,7 @@
  * Launch-time admission for `spawnRun` (PAN-6944). Every agent launch ends in
  * `spawnRun`, which calls `assertSpawnAdmitted` first, so a check added here
  * covers every entry point (CLI, dashboard route, webhook, Deacon, reactive
- * spawns). Keep new launch checks in this module, never in `spawn.ts`, which
- * has no file-size headroom.
+ * spawns). New launch checks go here, so that all of them are in one place.
  *
  * It refuses Overdeck review and test agents on a Deft issue
  * (`assertRoleRunsOnPipeline`), then a plan or work agent for an issue whose

@@ -126,9 +126,13 @@ export function googleChatApi() {
     const body = init.body === undefined ? {} : (JSON.parse(String(init.body)) as Json);
     if (kind === undefined) return Response.json({ name: `spaces/DM-${url.searchParams.get('name')?.slice('users/'.length)}` });
     if (kind === 'members') return Response.json({ memberships: [{ state: 'JOINED', member: person(BO) }], nextPageToken: 'more' });
-    if (method === 'PATCH') {
-      const message = [...messages.values()].find((m) => m.id === id && m.space === space);
-      if (message === undefined) return Response.json({ error: { code: 404, status: 'NOT_FOUND' } }, { status: 404 });
+    if (method === 'PATCH' || method === 'DELETE') {
+      const [key, message] = [...messages].find(([, m]) => m.id === id && m.space === space) ?? [];
+      if (key === undefined || message === undefined) return Response.json({ error: { code: 404, status: 'NOT_FOUND' } }, { status: 404 });
+      if (method === 'DELETE') {
+        messages.delete(key);
+        return Response.json({});
+      }
       Object.assign(message.body, body);
       return Response.json({ name: `spaces/${space}/messages/${id}` });
     }

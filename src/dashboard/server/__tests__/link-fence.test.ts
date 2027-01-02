@@ -588,14 +588,14 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up': 'refused',
   // PAN-6519 D-12: review minutes are a person's active review; no agent records them, including a linked machine's.
   'POST /api/projects/:projectKey/delivery-metrics/review-activity': 'refused',
-  // PAN-6522 D-18: customer feedback writes need approve; no agent imports feedback or creates an issue from it.
+  // PAN-6522 D-18: only a person imports customer feedback or creates an issue from it, in the dashboard.
   'POST /api/projects/:projectKey/feedback/import': 'refused',
   'POST /api/projects/:projectKey/feedback/manual': 'refused',
   'POST /api/projects/:projectKey/feedback/sources/:sourceId/purge': 'refused',
   'POST /api/projects/:projectKey/feedback/proposals/:proposalId/split': 'refused',
   'POST /api/projects/:projectKey/feedback/proposals/:proposalId/dismiss': 'refused',
   'POST /api/projects/:projectKey/feedback/proposals/:proposalId/approve': 'refused',
-  // PAN-6887: creating a tracker issue or connecting a tracker needs approve; no agent does it, including a linked machine's.
+  // PAN-6887: creating a tracker issue or connecting a tracker needs approve; the fence refuses both to a linked machine's agent.
   'POST /api/projects/:projectKey/issue-tracker': 'refused',
   'POST /api/projects/:projectKey/issues': 'refused',
   // PAN-7679, PAN-7684: stars, use, tags, sleep and saved filters are a person's; no agent writes them.
@@ -617,6 +617,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/conversations/:name/read-state': 'refused',
   // PAN-8317: a sign-in is the operator's, also of a conversation that its machine started.
   'POST /api/conversations/:name/sign-in': 'refused',
+  // PAN-8318: opening a folder puts a window on the screen.
+  'POST /api/conversations/:name/files/open': 'refused',
 };
 
 describe('every write a machine token can reach is classified for an agent actor (PAN-6231)', () => {

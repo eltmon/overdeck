@@ -29,7 +29,7 @@
 .close:hover { background: var(--accent); color: var(--foreground); }
 .close:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
-/* Badges: square, tinted from the state tokens. Running is blue, never green. */
+/* Badges: square, tinted from the state tokens. */
 .badge {
   height: 20px;
   display: inline-flex;

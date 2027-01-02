@@ -37,6 +37,7 @@ import { type ApprovalGate, approvalGate } from '../approval-gate.js';
 import { type ChatFiles, chatFiles, ChatFileTryLater } from '../chat-files.js';
 import { registerChatRooms } from '../chat-rooms.js';
 import { tellManagedBotRules } from '../chat-rule-events.js';
+import { chatStatusLines } from '../chat-status-line.js';
 import { splitMessage } from '../google-chat-text.js';
 import type { ManagedBotIncomingEvent } from './automation-event-port.js';
 import { type MessagesChat, type MessagesContent, type MessagesDb, type MessagesHead, readMessagesFile, withMessagesDb } from './localchat-messages-db.js';
@@ -67,6 +68,7 @@ export interface MessagesLocalchatDeps {
   readonly home: string;
   readonly run: RunProcess;
   readonly gate: Pick<ApprovalGate, 'admit' | 'register'>;
+  readonly status: MessengerDoorDeps['status'];
   readonly store: MessengerDoorDeps['store'];
   readonly files: Pick<ChatFiles, 'load' | 'read' | 'forget'>;
   readonly routes: MessengerDoorDeps['routes'];
@@ -81,7 +83,7 @@ export interface MessagesLocalchatDeps {
 }
 
 const defaultDeps = (): MessagesLocalchatDeps => ({
-  platform: process.platform, home: homedir(), run: runProcess, gate: approvalGate, store: new MessengerThreadStore(PROVIDER), files: chatFiles, routes: currentManagedBotRoutes,
+  platform: process.platform, home: homedir(), run: runProcess, gate: approvalGate, status: chatStatusLines, store: new MessengerThreadStore(PROVIDER), files: chatFiles, routes: currentManagedBotRoutes,
   selfId: async () => (await ensureEnvironmentIdentity()).environmentId, pairedMacs: async () => [], noteEvent: tellManagedBotRules, pollMs: POLL_MS, now: Date.now, log: (line) => console.info(line),
 });
 
@@ -226,7 +228,7 @@ export function messagesManagedBotLocalchat(given: Partial<MessagesLocalchatDeps
   }
 
   const door = messengerDoor({
-    provider: PROVIDER, name: { source: PROVIDER, label: 'Messages', place: 'group' }, store: deps.store, files: deps.files, gate: deps.gate, routes: deps.routes, noteEvent: deps.noteEvent, now, log: deps.log,
+    provider: PROVIDER, name: { source: PROVIDER, label: 'Messages', place: 'group' }, store: deps.store, files: deps.files, gate: deps.gate, status: deps.status, routes: deps.routes, noteEvent: deps.noteEvent, now, log: deps.log,
     async mayWrite({ installationId, person }) {
       const ref = { provider: PROVIDER, installationId } as const;
       await verify(ref);

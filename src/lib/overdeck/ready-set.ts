@@ -3,8 +3,8 @@
  * green and mergeable, by issue. Batches are assembled from it and the merge
  * queue orders it.
  *
- * Moved out of `derived-issue-state.ts` (PAN-4753 WI-4) so the GitLab and
- * polyrepo readers can grow here without pushing that file past its size cap.
+ * Moved out of `derived-issue-state.ts` (PAN-4753 WI-4), with the GitLab and
+ * polyrepo readers.
  * This module imports from `derived-issue-state.ts`, never the reverse; the
  * server adapter (`services/derived-issue-state.ts`) re-exports it.
  *

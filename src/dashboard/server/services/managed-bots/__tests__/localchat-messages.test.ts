@@ -52,6 +52,7 @@ const { forgetMessengerAccount, MessengerThreadStore } = await import('../messen
 const { makeApprovalGate } = await import('../../approval-gate.js');
 const { ChatFiles } = await import('../../chat-files.js');
 const { chatReactions } = await import('../../chat-reactions.js');
+const { ChatStatusLines } = await import('../../chat-status-line.js');
 
 const HERE = '11111111-1111-4111-8111-111111111111';
 const T0 = Date.parse('2027-01-01T12:00:00.000Z');
@@ -153,7 +154,7 @@ const routes = threadManagedBotRoutes(admission, { ...defaultManagedBotChatsDeps
 function makeMessages(): void {
   gate = makeApprovalGate({ showFirst: () => true, saveShowFirst: async () => undefined, now: () => now, newId: () => `m-${++counter}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), people: { members: async () => null, isOutside: async () => false }, log: (line) => { logs.push(line); } });
   messages = messagesManagedBotLocalchat({
-    platform, home: TEST_HOME, run: osascript, gate, store: new MessengerThreadStore('imessage'), files: new ChatFiles(), routes: () => routes, selfId: async () => HERE, pairedMacs: async () => macs, noteEvent: async () => undefined, pollMs: 5,
+    platform, home: TEST_HOME, run: osascript, gate, status: new ChatStatusLines({ now: () => now }), store: new MessengerThreadStore('imessage'), files: new ChatFiles(), routes: () => routes, selfId: async () => HERE, pairedMacs: async () => macs, noteEvent: async () => undefined, pollMs: 5,
     now: () => now, log: (line) => { logs.push(line); },
   });
 }
@@ -708,5 +709,70 @@ describe('the reactions on a message (PAN-8485)', () => {
     expect(turns()).toHaveLength(1);
     expect(register).not.toHaveBeenCalled();
     register.mockRestore();
+  });
+});
+
+describe('the normal course (PAN-8484)', () => {
+  const WAITS = expect.stringContaining("approval. No model has read it.") as string;
+  const first = async () => (await gate.feed()).entries[0]!;
+  async function approve(): Promise<void> {
+    const { id, revision } = await first();
+    expect((await gate.approve(OWNER, id, { revision })).status).toBe(200);
+    await gate.idle();
+  }
+  /** The operator lets everything of this person through by itself from now on. */
+  async function switchOn(): Promise<void> {
+    await gate.tick();
+    expect((await gate.switchOn(OWNER, (await first()).id, { seconds: 30 })).status).toBe(200);
+  }
+  const words = (): string[] => sent.map(({ what }) => what);
+
+  /** Seconds go by at the gate. One jump would count as sleep. */
+  async function pass(seconds: number): Promise<void> {
+    for (let second = 0; second < seconds; second += 1) {
+      now += 1_000;
+      await gate.tick();
+    }
+    await gate.idle();
+    await settled();
+  }
+
+  async function bobAsked(): Promise<void> {
+    await ready('separate');
+    store(GROUP, `link ${await codeFor('person')}`, { from: BOB });
+    await settled();
+    expect((await routeTo(DOCS, BOB)).status).toBe(201);
+    sent = [];
+    store(GROUP, '@docs look at it', { from: BOB });
+    await settled();
+    await gate.idle();
+    expect(words()).toEqual([WAITS]);
+  }
+  const threads = (): string[] => Object.keys((JSON.parse(readFileSync(join(TEST_HOME, 'integrations', 'imessage-threads.json'), 'utf8')) as { records: object }).records);
+
+  it('leaves the line of a message that is approved, and says nothing but the answer', async () => {
+    await bobAsked();
+    await approve();
+    await settled();
+    expect(turns()).toHaveLength(1);
+    expect(words()).toEqual([WAITS]);
+    const roomKey = threads().find((key) => key.includes(GROUP))!;
+    expect(await room().send({ installationId: ID, roomKey }, answer)).toBe('posted');
+    expect(words()).toEqual([WAITS, expect.stringContaining('Done.')]);
+  });
+
+  it('a message with a countdown gets nothing but the answer', async () => {
+    await bobAsked();
+    await switchOn();
+    await pass(30);
+    expect(turns()).toHaveLength(1);
+    sent = [];
+    store(GROUP, '@docs and the rest', { from: BOB });
+    await settled();
+    await pass(30);
+    expect(turns()).toHaveLength(2);
+    const roomKey = threads().find((key) => key.includes(GROUP))!;
+    expect(await room().send({ installationId: ID, roomKey }, answer)).toBe('posted');
+    expect(words()).toEqual([expect.stringContaining('Done.')]);
   });
 });

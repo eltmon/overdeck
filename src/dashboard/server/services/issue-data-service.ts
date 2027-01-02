@@ -1462,7 +1462,7 @@ export class IssueDataService {
 
     // Build filter conditions
     const filterConditions: string[] = [];
-    // Scope to active cycle only — completed/canceled filtering is handled
+    // Completed/canceled filtering is handled
     // by getIssues() post-filter, NOT here. The GraphQL query must fetch
     // completed issues so that: (1) the "Include completed" toggle works,
     // (2) incremental updates correctly reflect state transitions, and

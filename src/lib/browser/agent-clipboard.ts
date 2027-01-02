@@ -7,8 +7,9 @@
  * `read` on Linux pastes into a helper page in the tab's context and reads it back: new headless
  * Chromium on Linux keeps its own clipboard, so this never reaches the operator's. On macOS and
  * Windows, until that is verified there (CP-7C), `read` answers only the tab's clipboard record
- * (what the page copied or an agent wrote), never the system clipboard. Agents may not use the
- * clipboard of a tab of another profile (D-3). `read` is on the observe lane; `write` claims.
+ * (what the page copied or an agent wrote), never the system clipboard. By default agents do not
+ * use the clipboard of a tab of another profile (D-3), which can hold the operator's sign-ins.
+ * `read` is on the observe lane; `write` claims.
  */
 import {
   BROWSER_CLIPBOARD_MAX_TEXT,

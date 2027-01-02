@@ -419,8 +419,8 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
     if (isHomeless(workspaceId) && !(workspaceId in get().panesByWorkspace)) get().ensureHome(workspaceId)
     touchWorkspace(workspaceId)
     const previous = get().panesByWorkspace[workspaceId]?.find(p => p.paneId === get().activePaneByWorkspace[workspaceId])
-    // Opening a pane that already exists must focus it, never add a duplicate
-    // (PAN-1561). Agent panes key on the conversation; issue tabs on the issue;
+    // By default, opening a pane that already exists focuses it, so that a click
+    // does not fill the deck with copies (PAN-1561). Agent panes key on the conversation; issue tabs on the issue;
     // the issue-scoped singleton panes (files/commits/plan/docs) key on
     // (type, issueId) so each issue gets at most one. Browser panes of a
     // conversation or an issue key on that owner (PAN-6038 D-11); floating ones

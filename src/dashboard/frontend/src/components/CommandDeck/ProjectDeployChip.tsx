@@ -3,7 +3,7 @@ import { useNow } from '../../hooks/useNow';
 import { selectProjectDeploy, useDashboardStore } from '../../lib/store';
 import styles from './styles/command-deck.module.css';
 
-// Style guide: in-flight work is info blue, never green; operator-needed is warning.
+// Style guide: in-flight work is info blue; operator-needed is warning.
 const PHASE_COLOR: Record<ProjectDeployPhase, string> = {
   building: 'var(--info)',
   'awaiting-approval': 'var(--warning)',

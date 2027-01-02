@@ -230,6 +230,9 @@ property cascades by DOM proximity and doesn't. Full mechanics: guide §4a.
 Mnemonic: **amber = human, blue = machine, emerald = outcome, red = broken,
 purple = specialist verb, cyan = money, neutral = everything else.**
 
+A running state is blue, because green is for an outcome;
+`npm run lint:running-color` checks it.
+
 **State tokens (PAN-4197).** Agent-state UI (Agents page badges, Live view rows, glyphs, left
 rails) uses `--state-*`; every other signal use stays on `--info`/`--warning`/`--destructive`/`--success`.
 Each has a `-foreground` text variant (≥ 4.5:1 on every surface, enforced by
@@ -238,7 +241,7 @@ Each has a `-foreground` text variant (≥ 4.5:1 on every surface, enforced by
 
 | Token | Always means | Never |
 |---|---|---|
-| `--state-live` (blue) | A machine is working now | green, ever — **live is blue, never green** |
+| `--state-live` (blue) | A machine is working now | an outcome (`--state-done`) |
 | `--state-needs-you` (amber) | The operator must act — blocked input, operator pause, ready to merge | machine waits |
 | `--state-stuck` (red) | Stuck or broken — stale, API error, CI failed | idle agents |
 | `--state-waiting` (warm neutral) | Waiting on the pipeline or idle | anything a human must answer |

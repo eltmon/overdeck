@@ -46,7 +46,8 @@ defend, and what they do not. User-facing guide:
   `POST /api/phones/exchange`. It authenticates only from `Authorization:
   Bearer odk_…` inside a secure channel whose handshake proved `phoneKey`; the
   resolved shape is `{ kind: 'phone', tokenId, clientId, phoneKey, scopes }`.
-  Carries `PHONE_TOKEN_SCOPES` (eight scopes, never `admin` or `forward`).
+  Carries `PHONE_TOKEN_SCOPES` (eight scopes, without `admin` and `forward`, so a stolen
+  phone gets no full rights).
   See "Phone credentials (PAN-4835)" below.
 - **Connector credential** (PAN-4927) — an Overdeck connector's `odk_<64 hex>`
   token: a `kind: 'connector'` record bound to the connector's link key
@@ -218,8 +219,8 @@ Every registry credential (device or token) carries scopes from
   (`scopeSatisfies`), so a hand-edited record fails closed.
 
 An agent token (PAN-4927 D-8) carries `AGENT_TOKEN_SCOPES[role]`
-(`src/lib/mcp/agent-token.ts`), never `admin`, `forward`, `read:settings` or
-`read:costs`:
+(`src/lib/mcp/agent-token.ts`). By default an agent gets only what its job needs,
+so `admin`, `forward`, `read:settings` and `read:costs` are not among them:
 
 | Role | Scopes |
 | --- | --- |

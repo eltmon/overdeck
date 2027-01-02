@@ -488,7 +488,7 @@ async function messageAgentNow(
       console.warn(`[agents] Resume succeeded for ${normalizedId} but message not delivered (ready signal timed out) — falling back to fresh launch`);
     }
 
-    // PAN-1980: session rotation is disabled — do NOT fresh-launch a new session
+    // PAN-1980: session rotation is off for now, so no new session is launched
     // as a fallback (that rotates the transcript and hides the resume failure).
     // Leave the agent stopped and surface it; the feedback was already queued in
     // the mail queue above, so it is not dropped.

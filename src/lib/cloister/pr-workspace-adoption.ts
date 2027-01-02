@@ -7,8 +7,9 @@
  * `no-workspace` and the PR was never verified or reviewed. Adoption gives it
  * one — but only when that is provably safe:
  *
- *   - Only the exact pipeline branch `feature/<issue>` is adopted, and only at
- *     the head the PR reports (fetched and compared first).
+ *   - By default only a branch named `feature/<issue>` is adopted, because the
+ *     pipeline finds its work by that name, and only at the head the PR
+ *     reports (fetched and compared first).
  *   - Every check runs in git BEFORE `createWorkspace`. A mismatch refuses
  *     with an operator fix; nothing is ever cleaned up afterwards, because
  *     `removeWorktree`/`removeWorkspace` run `git branch -D`, which would

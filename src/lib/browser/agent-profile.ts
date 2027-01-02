@@ -3,8 +3,8 @@
  *
  * P8 (PAN-6044) resolves a profile per owner: a binding, the project's or workspace's managed
  * profile under `browser.profile_scope`, or the configured default. Agents use that profile
- * when it is not the operator's `default`; otherwise the built-in `agents` profile, so an agent
- * never shares the operator's cookie jar by accident. A tab in another profile is a
+ * when it is not the operator's `default`; otherwise the built-in `agents` profile, so by
+ * default an agent does not get the operator's sign-ins by accident. A tab in another profile is a
  * foreign-profile tab: an agent may use it only while a person has it open.
  */
 import { AGENT_BROWSER_PROFILE_ID, DEFAULT_BROWSER_PROFILE_ID, type BrowserTabOwner } from '@overdeck/contracts';

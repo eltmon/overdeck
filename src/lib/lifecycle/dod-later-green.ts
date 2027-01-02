@@ -1,9 +1,7 @@
 /**
  * PAN-3202 / PAN-4618 / PAN-5663: the later-green-default-branch-run fallback
  * evidence form for DoD row 6 (main verification), serving both the named
- * required-check-list mode and the all-checks mode. Split out of dod-gate.ts
- * to keep it under the file-size guard (never raise
- * `scripts/file-size-allowlist.txt`).
+ * required-check-list mode and the all-checks mode. Split out of dod-gate.ts.
  */
 import type { CommitCheckRuns } from '../overdeck/pull-requests.js';
 import type { LifecycleContext } from './types.js';

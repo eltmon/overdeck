@@ -365,11 +365,9 @@ export const defaultDeps: DodStatusRowDeps = {
 };
 
 /**
- * PAN-3180: a strike dispatches neither a review nor a test specialist — that
- * bypass is the whole point of the path. So for a strike-landed issue these rows
- * are `skip` (deliberately not run), never `pass` (ran and succeeded) and never
- * `miss` (outstanding). A reader of the close-out record still sees the real
- * verdict and the reason it was never produced.
+ * PAN-3180: for a strike-landed issue without a verdict or green checks these rows
+ * are `skip`, not `pass` (ran and succeeded) and not `miss` (outstanding). A reader of the
+ * close-out record still sees the real verdict and the reason it was never produced.
  */
 const STRIKE_BYPASS_NOTE: Record<'review' | 'tests', string> = {
   review: 'no review specialist is dispatched for a strike',

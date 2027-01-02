@@ -59,9 +59,8 @@ export function useAutoPresoWebSocket() {
     whiteboardSocketRef.current?.close();
     const generation = ++connectGeneration.current;
     // The upgrade requires the session cookie (PAN-1166 ws-auth.ts gate), so the
-    // mint must complete before the socket opens. On any mint rejection, do not
-    // open the socket and do not retry (spec'd behavior for this item). Note
-    // this is a real gap: the connection store's Retry action only re-mints
+    // mint must complete before the socket opens. A failed mint is not
+    // retried yet: the connection store's Retry action only re-mints
     // via EventRouter.forceReconnect — it never calls connectWhiteboard()
     // again — so a transient mint failure at page load (e.g. the server
     // restarting) leaves the whiteboard socket closed until this component

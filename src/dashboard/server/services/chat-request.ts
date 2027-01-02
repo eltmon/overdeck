@@ -6,8 +6,9 @@
  * `readChatRequest` decides from the message of the person who asked, never from the thread or from a
  * message they quote:
  * 1. Issue ids come from the words without the links, plus the issue links. An id counts only when a
- *    project claims its prefix, so "utf-8" is none. Two different issues start nothing, and neither
- *    does a link to an issue that no project owns.
+ *    project claims its prefix, so "utf-8" is none. Two different issues start nothing by default,
+ *    because starting both, or asking which one, is not built yet. A link to an issue that no project
+ *    owns starts nothing either.
  * 2. A message that asks for nothing, such as "thanks", is `nothing`.
  * 3. Else the project: one the text names, then the default of the place. `unresolved` when neither
  *    gives a registered project; the handler then asks with buttons.
@@ -47,11 +48,8 @@ export const CHAT_TEXT = {
   severalIssues: 'Nothing started: the message names more than one issue. Name one.',
   unknownLink: 'Nothing started: no project on this machine owns that issue.',
   noProjects: 'Nothing started: this machine has no Overdeck project.',
-  works: 'Overdeck works on it. The answer comes here.',
   botStopped: (name: string) => `${memberText(name) || 'The bot'} stopped.`,
   botIdle: (name: string) => `${memberText(name) || 'The bot'} does nothing for you in this thread now.`,
-  botWorks: (name: string) => `${memberText(name) || 'The bot'} works on it. The answer comes here.`,
-  worksOn: (id: string) => `Overdeck works on ${id}. The result is posted here.`,
   choose: 'Which project is this about?',
   notYours: 'Only the person who asked can choose the project.',
   choiceClosed: 'That question is closed.',
@@ -60,7 +58,6 @@ export const CHAT_TEXT = {
   textLost: 'Overdeck restarted and no longer has your message. Mention it again.',
   closed: (id: string) => `Nothing started: ${id} is closed.`,
   blocked: (id: string) => `Nothing started: ${id}'s agent is held. Open it in Overdeck.`,
-  joined: (id: string) => `${id} is already running. Your message goes to its agent.`,
   startFailed: (id: string) => `${id} did not start. Open it in Overdeck to see why.`,
   conversationFailed: 'The conversation did not start. Open Overdeck to see why.',
   threadNotRead: 'Overdeck could not read the earlier messages and works from yours alone.',

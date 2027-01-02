@@ -1,6 +1,6 @@
 /**
  * PAN-7796: a start in which no look finds a place, and one request from each source in it. A person waits for each: the
- * permission is asked, the agent starts, the answer is there, and nothing on the way is refused.
+ * permission is asked, the agent starts, and nothing on the way is refused.
  *
  * Only GitHub has the limit. For Jira, Linear, Slack, Google Chat and Rally this shows that no step of theirs waits for it.
  */
@@ -59,16 +59,15 @@ describe('requests from outside while a start has no place left (PAN-7796)', () 
     expect(new Set(reads.map(({ call }) => call?.class))).toEqual(new Set(['deliberate']));
   });
 
-  it('starts one agent for each source and answers it', () => {
+  it('starts one agent for each source', () => {
     expect([...happened.launched.keys()].sort()).toEqual(['ENG-42', 'JIR-1', `STA-${TICKET}`, 'STB-3', 'STB-4', 'US100']);
     expect(happened.receipts).toEqual({
       github: 200, linear: { kind: 'ack' }, slack: { kind: 'ack' }, 'google-chat': { kind: 'ack' }, jira: { status: 202, body: { outcome: 'started', issue: 'JIR-1' } }, rally: 'read',
     });
-    expect([...happened.answers.keys()].sort()).toEqual(['google-chat', 'jira', 'linear', 'rally', 'slack']);
+    // A chat and Rally hear nothing of a start that went through (PAN-8484). Linear gets its sign of life, and Jira its status comment.
+    expect([...happened.answers.keys()].sort()).toEqual(['jira', 'linear']);
     expect(happened.answers.get('jira')).toEqual([expect.stringMatching(/JIR-1.*starting/)]);
-    // A chat says that work began, and then only what went wrong. Its message is with the agent.
-    expect(happened.answers.get('slack')).toEqual(['Overdeck works on STB-3. The result is posted here.']);
-    expect(happened.answers.get('google-chat')).toEqual(['Overdeck works on STB-4. The result is posted here.']);
+    // The message of a chat is with its agent.
     expect([...happened.told].sort()).toEqual(['agent-stb-3', 'agent-stb-4']);
   });
 

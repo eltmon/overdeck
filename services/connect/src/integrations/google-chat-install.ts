@@ -52,7 +52,7 @@ import { plain } from './google-chat-api.ts';
 import { chatCallOf } from './google-chat-call.ts';
 import { openTicket, sealFiles, sealTicket } from './google-chat-files.ts';
 import type { ChatFailure, ChatRest, PostContent } from './google-chat-rest.ts';
-import { addReaction, downloadPiece, findDirect, listPeople, postMessage, updateMessage } from './google-chat-rest.ts';
+import { addReaction, deleteMessage, downloadPiece, findDirect, listPeople, postMessage, updateMessage } from './google-chat-rest.ts';
 import { callSharedFile, SHARED_FILE_KEPT_MS, sharedFileUrl } from './google-chat-shared-file.ts';
 import type { InstallRow } from './install-base.ts';
 import { ACCOUNT_DO_ID_RE, BadRequest, field, ID_RE, InstallHostBase, name, parseJsonObject, readAnswer, readBody, user } from './install-base.ts';
@@ -456,6 +456,10 @@ export class GoogleChatInstallHost extends InstallHostBase {
         if (res.ok) return { ok: true, answer: { op: 'react' } };
         // A 403 or 404 is about reactions, so the space stays on the list, and the machine hears one fixed no.
         return res.reason === 'try_later' ? refusal('try_later', res.retryAfterSeconds) : refusal('refused');
+      }
+      case 'delete': {
+        const res = await deleteMessage(rest, call);
+        return res.ok ? { ok: true, answer: { op: 'delete' } } : this.refused(res, { missing: 'unknown_message' });
       }
       case 'people': {
         const res = await listPeople(rest, call.space, call.page);

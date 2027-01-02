@@ -2,8 +2,9 @@
  * `pan share <conversation>` — share a conversation by link (PRD PAN-4480 WI-3, FR-1–FR-3, D-3).
  *
  * Resolves the conversation id or name, calls `POST /api/shares` on the running dashboard with the
- * internal token and prints the join link, the join code and both join commands. It never starts a
- * dashboard: the host hub must run in the full `pan up` stack. The host token never reaches the CLI.
+ * internal token and prints the join link, the join code and both join commands. The host
+ * hub must run in the full `pan up` stack, and starting that from here is not built yet. The host token
+ * never reaches the CLI.
  */
 import { SHARE_NO_RELAY_NOTE, type ShareView } from '@overdeck/contracts';
 

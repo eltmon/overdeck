@@ -2,8 +2,8 @@
  * Gate lines (PAN-7892): what the approval gate tells a writer through the status comment of GitHub or Jira.
  * Pure.
  *
- * They are a field of their own on the delegation record and no `note`, because the gate tells "approved" after
- * the run has written its note, and one would erase the other. A writer has one line, the newest one.
+ * They are a field of their own on the delegation record and no `note`, because the gate can tell something after
+ * the run has written its note, and one would erase the other. A run takes the line of its writer out. A writer has one line, the newest one.
  *
  * A record that has the field, even with no line left, has a status comment that said a request waits.
  */

@@ -82,7 +82,8 @@ export function resolveBootGates(
   // the deacon-lite routine resumeCrashedWorkAgents (PAN-5354). `--no-resume` /
   // OVERDECK_NO_RESUME=1 marks a human-driven boot: that routine resumes nothing,
   // no autonomous backlog sequencer pass runs, and `pan status` reports it. Conversations a terminal-backend restart stopped
-  // are offered, never resumed, as one Needs-you row (PAN-5091).
+  // are offered as one Needs-you row (PAN-5091), because many starts at once can fill
+  // the memory again. Resuming them by itself is not built yet.
   const resume = options.resume === true
     ? { enabled: true, source: 'flag' as const }
     : explicitNoResume

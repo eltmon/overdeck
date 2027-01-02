@@ -17,7 +17,8 @@
  * - The plan is the top-level xBRIEF items, mapped by the D-8 status table and sent only when its
  *   hash changed. A progress op is an ephemeral `action`, at most once a minute and never while a
  *   question is open (D-7). A keepalive is an ephemeral thought after 20 minutes without a post
- *   while work runs (D-9). A state thought marks each pipeline move (D-10).
+ *   while work runs (D-9). A state thought marks each pipeline move (D-10); the ones that only say that
+ *   work goes on are ephemeral too (PAN-8484).
  * - Terminal (D-11): a live `merge.completed`, or derived `merged` / `closed`, posts one final
  *   `response`. Derived triggers apply only when the ledger saw the issue unfinished first, so a
  *   session that starts on an already-merged issue gets no false "done".
@@ -33,7 +34,7 @@ import type { AgentEnrichmentChangedEvent, DerivedIssueState, DerivedPrState } f
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { readWorkspacePlanSync } from '../../../lib/xbrief/io.js';
 import type { XBriefDocument } from '../../../lib/xbrief/types.js';
-import type { LinearActivity, LinearExternalUrl, LinearPlanStep } from './linear-agent-api.js';
+import { type LinearActivity, type LinearExternalUrl, type LinearPlanStep, passing } from './linear-agent-api.js';
 import type { MirrorEntry } from './linear-mirror-ledger.js';
 
 export const PLAN_MAX_STEPS = 50;
@@ -144,6 +145,9 @@ export function stateThought(state: string, id: string, pr: PrLike | null): stri
       return null;
   }
 }
+
+/** The states whose thought only says that work goes on (PAN-8484). */
+const WORK_GOES_ON: ReadonlySet<string> = new Set(['working', 'changes-requested']);
 
 /** The terminal response after a merge (D-11 a and b). */
 export function terminalResponse(id: string, pr: PrLike | null): string {
@@ -332,8 +336,9 @@ export function mirrorLinear(input: {
   let posted = errorPosted;
 
   if (facts.derived !== null && facts.derived.state !== entry.lastState) {
-    const thought = stateThought(facts.derived.state, id, pr);
-    ops.push({ kind: 'state', state: facts.derived.state, activity: thought === null ? null : { type: 'thought', body: thought } });
+    const { state } = facts.derived;
+    const thought = stateThought(state, id, pr);
+    ops.push({ kind: 'state', state, activity: thought === null ? null : WORK_GOES_ON.has(state) ? passing(thought) : { type: 'thought', body: thought } });
     if (thought !== null) posted = true;
   }
 

@@ -6,9 +6,11 @@
  * -T -`), so no name is ever parsed as an option. `tar` never gets `-h`:
  * symlinks are archived as links and never followed out of the root.
  *
- * The heavy, regenerable folders in WATCHER_IGNORE_DIRS are left out at any
- * depth, except the requested folder's own name (GNU tar would otherwise match
- * the leading component of every member and produce an empty archive).
+ * By default the folders in WATCHER_IGNORE_DIRS are left out at any depth,
+ * because most of them are heavy and can be built again (the list was made for
+ * the file watcher, and the page does not name them yet), except the requested
+ * folder's own name (GNU tar would otherwise match the leading component of
+ * every member and produce an empty archive).
  * `workspaces/` is also left out at the top of a project root.
  */
 import { spawn as nodeSpawn } from 'node:child_process';

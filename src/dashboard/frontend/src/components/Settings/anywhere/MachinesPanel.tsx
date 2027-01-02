@@ -5,7 +5,7 @@
  * every 5 s while mounted (D-4645-20).
  *
  * Badge tones follow the style guide: `online` is the machine-working blue
- * (`--info`), never green; `connecting` and `offline` stay neutral;
+ * (`--info`); `connecting` and `offline` stay neutral;
  * `revoked` and `unsupported` are amber because a person must act.
  *
  * SSH machines (PAN-4404): an **Add an SSH machine** button opens
@@ -55,7 +55,7 @@ const STATE_LABEL: Record<LinkState, string> = {
   revoked: 'Revoked',
 };
 
-/** 8 % background / 32 % border badge formula; one tone per state, never green. */
+/** 8 % background / 32 % border badge formula; one tone per state. */
 const STATE_TONE: Record<LinkState, string> = {
   online: 'bg-info/8 border-info/32 text-info-foreground',
   connecting: 'bg-muted border-border text-muted-foreground',

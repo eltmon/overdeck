@@ -184,11 +184,9 @@ export function ForkModal({ conversation, initialMode, initialFocus, initialLaun
   const [freshStart, setFreshStart] = useState(parsedComposerArgs.fresh);
   const [handoffAuthor, setHandoffAuthor] = useState<HandoffAuthor>('external');
   // Source-authored handoff requires the harness to support delivering a
-  // prompt to the live agent and watching for a sentinel file. Today only
-  // Claude Code does that — Pi (and other future harnesses without
-  // hook-equivalent signaling) can only do external authoring. Keep this in
-  // sync with ConversationTranscriptAdapter.supportsSourceAuthoredHandoff
-  // on the server.
+  // prompt to the live agent and watching for a sentinel file. On the
+  // server, ConversationTranscriptAdapter.supportsSourceAuthoredHandoff says
+  // which harnesses do.
   const sourceSupportsSourceAuthoring = (conversation.harness ?? 'claude-code') === 'claude-code';
   useEffect(() => {
     if (!sourceSupportsSourceAuthoring && handoffAuthor === 'source') {

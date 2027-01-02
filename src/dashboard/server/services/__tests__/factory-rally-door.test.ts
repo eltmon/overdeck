@@ -71,7 +71,7 @@ beforeEach(async () => {
     port: () => port,
     derivedState: () => null,
     handler: {
-      resolveProject: () => ({ projectKey: 'web', projectName: 'Web', projectPath: '/projects/web', rallyProject: '/project/67890' }),
+      resolveProject: () => ({ projectKey: 'web', projectPath: '/projects/web', rallyProject: '/project/67890' }),
       missingHome: () => null,
       trackerOf: () => 'rally',
       pipelineReady: () => true,
@@ -111,7 +111,7 @@ it("starts the owner's at once", async () => {
   await post(OWNER);
   expect(launch).toHaveBeenCalledExactlyOnceWith(START, expect.anything());
   expect(await approval.entries()).toEqual([]);
-  expect(replies).toEqual([expect.stringContaining('Overdeck started US100 in Web.')]);
+  expect(replies).toEqual([]);
 });
 
 it('waits when Rally does not say whose key it is', async () => {
@@ -132,15 +132,15 @@ it('starts once when an approval and a tick meet', async () => {
   expect(logs.filter((line) => /started|attached/.test(line)).map((line) => line.split(' ').at(-1)).sort()).toEqual(['attached', 'started']);
 });
 
-it('posts one answer per outcome', async () => {
+it('says that a request waits and that it was declined, and not that it was approved (PAN-8484)', async () => {
   await post();
   expect((await approval.approve()).status).toBe(200);
   expect(launch).toHaveBeenCalledOnce();
-  expect(replies).toEqual([WAITS, 'The owner approved your message. Overdeck works on it now.']);
+  expect(replies).toEqual([WAITS]);
 
   await post();
   await approval.decline('Not <now>');
-  expect(replies.slice(2)).toEqual([WAITS, 'The owner declined your message. They wrote: &quot;Not &lt;now&gt;&quot;']);
+  expect(replies.slice(1)).toEqual([WAITS, 'The owner declined your message. They wrote: &quot;Not &lt;now&gt;&quot;']);
 });
 
 it('goes on after the countdown, and starts once (PAN-8246)', async () => {
@@ -150,9 +150,7 @@ it('goes on after the countdown, and starts once (PAN-8246)', async () => {
   expect(launch).not.toHaveBeenCalled();
   await approval.pass(31);
   expect(launch).toHaveBeenCalledExactlyOnceWith(START, expect.anything());
-  expect(replies).toEqual([
-    WAITS, 'Your message goes on in 30 seconds unless the owner stops it. No model has read it.', 'Your message went on automatically. Overdeck works on it now.',
-  ]);
+  expect(replies).toEqual([WAITS]);
 });
 
 it('tells the writer and the owner why an approved request started nothing', async () => {

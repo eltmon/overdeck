@@ -17,7 +17,7 @@
  *   every agent of the issue; any other thread stops following it.
  * - `recorded`: the opt-in is off, and the thread is told that nothing runs.
  *
- * PAN-8000: when the owner's message starts work, the thread hears so. Nothing waits for that post.
+ * PAN-8484: nothing tells the thread that work began or that its message was passed on. It hears what went wrong, and the result.
  *
  * In a place that is tied to a conversation (`chat-ties.ts`, PAN-7880) what names no issue and no project
  * goes to that conversation. The thread's record gets no work from it. No earlier message of the thread goes along.
@@ -506,7 +506,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     // The answer is posted over this record (`chat-rooms.ts`).
     await deps.store.update(ask.key, (current) => current ?? this.port.newRecord(ask, now), now);
     const text = botRequest(this.port.name, { ...this.inputOf(ask, null, NO_CHAT_FILES), threadLost: true });
-    const { turnId, replayed, needsThread } = await bots.accept(match, { eventId: ask.eventId, entryId: ask.passed?.entryId ?? null, roomKey: ask.key, title: this.port.plainText(ask), text });
+    const { turnId, needsThread } = await bots.accept(match, { eventId: ask.eventId, entryId: ask.passed?.entryId ?? null, roomKey: ask.key, title: this.port.plainText(ask), text });
     this.beginsWith(ask, { kind: 'turn', turnId });
     this.queue(ask, async () => {
       const set = firstFiles(await this.filesOf(ask), MANAGED_BOT_CHAT_MAX_FILES);
@@ -515,7 +515,6 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
       const failed = await bots.deliver(turnId, botRequest(this.port.name, this.inputOf(ask, thread, set)), files.flatMap(({ bytes, ...file }) => (bytes === null ? [] : [{ ...file, bytes }])));
       if (failed !== null) return this.tell(ask, 'bot_not_asked', failed);
       this.log(ask, 'bot_asked');
-      if (!replayed) this.saysWorkBegan(ask, this.port.texts.botWorks(match.botName));
       return this.tellLeftOut(ask, set);
     });
     return this.done(ask, 'bot_claimed');
@@ -712,11 +711,9 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
 
     const startedBy = action === 'running' ? null : { user: ask.requester, at: deps.now() };
     let runId = deps.newId();
-    let hadRun = false;
     await this.change(ask, (current) => {
       // The same run goes on after a resume, so its pull request is not posted again.
       const issue = current.issue?.issueId === issueId ? current.issue : null;
-      hadRun = issue !== null;
       runId = issue?.runId ?? runId;
       return {
         // D-3 of PAN-6602: a thread that only joins an agent did not start it.
@@ -728,7 +725,6 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     if (action === 'running') {
       this.log(ask, 'attached');
       if (running !== undefined) this.beginsWith(ask, { kind: 'agent', issueId });
-      if (!hadRun) await this.post(ask, 'attached', this.port.texts.joined(issueId));
       return { runId, completion: running?.completion ?? Promise.resolve(), started: running !== undefined };
     }
     const resume = action === 'resume';
@@ -736,7 +732,6 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     try {
       ({ completion } = await deps.launch(resume ? ['resume', issueId] : ['start', issueId, '--plan', 'auto'], { issueId, cwd: project.projectPath }));
       this.log(ask, resume ? 'resumed' : 'started');
-      this.saysWorkBegan(ask, this.port.texts.worksOn(issueId));
     } catch (error) {
       completion = Promise.reject(error);
     }
@@ -771,7 +766,6 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const conversation = { name, startedBy: ask.requester, turn: { sentAt, baselineMessageId: null, attempts: 0, ...entriesOf(ask, null) } };
     await this.change(ask, (current) => ({ conversation, starting: current.starting?.id === startId ? null : current.starting }));
     this.log(ask, 'conversation');
-    this.saysWorkBegan(ask, this.port.texts.works);
     await this.tellLeftOut(ask, passed);
   }
 
@@ -965,11 +959,6 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   private tell(ask: A, outcome: string, text: string): Promise<void> {
     this.log(ask, outcome);
     return this.post(ask, outcome, text);
-  }
-
-  /** Says that the owner's message started work. An approved message has its own line. */
-  private saysWorkBegan(ask: A, text: string): void {
-    if (ask.passed?.by === 'owner') this.follow(this.post(ask, 'works_on_it', text));
   }
 
   /** Only the person who clicked sees it. */

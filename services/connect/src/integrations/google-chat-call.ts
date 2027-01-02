@@ -28,7 +28,7 @@ const LINE_CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]+/g;
 // eslint-disable-next-line no-control-regex -- a value must not carry control characters
 const VALUE_RE = /^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]+$/;
 
-/** The call in a frame's `call`, or null when it is not one of the eight calls. */
+/** The call in a frame's `call`, or null when it is not one of the nine calls. */
 export function chatCallOf(value: unknown): IntegrationChatCall | null {
   if (!isObject(value)) return null;
   switch (value['op']) {
@@ -42,6 +42,10 @@ export function chatCallOf(value: unknown): IntegrationChatCall | null {
     case 'update': {
       const target = messageTarget(value, messageOf(value['message']));
       return target === null ? null : { op: 'update', ...target };
+    }
+    case 'delete': {
+      const { postId, space } = value;
+      return matches(POST_ID_RE, postId) && isSpace(space) ? { op: 'delete', postId, space } : null;
     }
     case 'people': {
       const { space, page } = value;

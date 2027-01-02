@@ -99,8 +99,8 @@ export async function resolveHarness(input: ResolveHarnessInput): Promise<Runtim
   // (Settings → Providers) else the built-in default — which kills the class of
   // harness↔model mismatch bugs (e.g. Pi+GPT-5.5 selected when Codex is
   // GPT-5.5's real provider default) and the stale-harness-on-resume bug.
-  // `input.role` is accepted for signature compatibility but INTENTIONALLY
-  // IGNORED.
+  // `input.role` is accepted for signature compatibility and has no effect: the
+  // provider decides, also when the settings name a harness for the role.
   //
   // `input.explicit` IS honored: surfaces that let the operator choose the
   // harness directly (the model picker's harness-labeled rows — "Kimi K3 (1M)

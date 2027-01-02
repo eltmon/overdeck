@@ -115,7 +115,8 @@ export function renderSupervisorUnit(options: RenderSupervisorUnitOptions = {}):
     `RestartSec=${restartSec}`,
     '',
     // PAN-4656: lets `pan connect` enable the unit so a connected server starts
-    // at boot. `pan up` never enables it (PAN-2253: no boot start elsewhere).
+    // at boot. `pan up` does not: starting with the computer is not
+    // built yet there (PAN-2253).
     '[Install]',
     'WantedBy=default.target',
     '',

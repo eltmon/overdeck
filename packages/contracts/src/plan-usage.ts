@@ -108,7 +108,7 @@ export type PlanUsageResetCreditOption = typeof PlanUsageResetCreditOption.Type
 export const PlanUsageResetCredits = Schema.Struct({
   availableCount: Schema.Number,
   nextExpiresAt: Schema.NullOr(Schema.String),
-  /** True only for codex:native: Overdeck redeems Codex credits and never Claude's (D-1). */
+  /** True only for codex:native: Claude documents no request that redeems a credit (D-1). */
   redeemable: Schema.Boolean,
   /** ISO time of the reading. */
   checkedAt: Schema.String,

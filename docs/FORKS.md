@@ -113,7 +113,7 @@ The pipeline lives in `src/lib/overdeck/conversation-forks.ts` and its seed help
 - No handoff document is authored and no summary is generated.
 - The source transcript is never read — a fresh start succeeds even when the source has no session file on disk, and even when `conversations.handoff_author_model` is unset.
 - The successor gets no parent link: `parentConversationId`/`parentConversationName` are null, it is a root conversation, and it shows no source caption in the Command Deck or Agents History.
-- The successor does not inherit the source's issue: `issueId` is only explicit (`--issue`) or detected from the effective cwd's git branch, never carried over from the source.
+- By default the successor starts without the source's issue, as it starts without its context: `issueId` is explicit (`--issue`) or detected from the effective cwd's git branch.
 
 **Focus = first message:**
 - The `--focus` text (if any) is delivered verbatim as the successor's first message — it is never handed to an author or summarizer.

@@ -1,6 +1,6 @@
 /**
  * PAN-8405: what goes out through the door belongs to one connection. The records are a real database; the service, the routes and the
- * gate are made up, and the gate only keeps the door that registers at it.
+ * gate are made up, and the gate only keeps the door that registers at it. PAN-8484: the line that a message waits is deleted once.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,7 +10,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { GateDoor } from '../../approval-gate.js';
 import type { ReactionPort, ReactionTarget, StartSign } from '../../chat-reactions.js';
-import type { MessengerMessage } from '../messengers-door.js';
+import type { MessengerDoorDeps, MessengerMessage } from '../messengers-door.js';
 import type { ManagedBotRoutePort } from '../routes-port.js';
 
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-8405-door-'));
@@ -19,8 +19,9 @@ vi.stubEnv('HOME', TEST_HOME);
 
 const { closeOverdeckDatabase } = await import('../../../../../lib/overdeck/infra.js');
 const { endManagedBotMessenger, getManagedBotMessenger, saveManagedBotMessenger } = await import('../../../../../lib/overdeck/managed-bot-messenger-records.js');
-const { messengerDoor, MessengerThreadStore } = await import('../messengers-door.js');
+const { messengerDoor, MessengerError, MessengerThreadStore } = await import('../messengers-door.js');
 const { ChatFiles } = await import('../../chat-files.js');
+const { ChatStatusLines } = await import('../../chat-status-line.js');
 
 const REF = { provider: 'telegram', installationId: '777000111' } as const;
 const IDENTITY = { ...REF, username: '@helper_bot', name: 'Helper', link: '', checks: [], binding: null };
@@ -30,6 +31,9 @@ const ROOM = `${REF.installationId}|dm|1001|`;
 let now: number;
 let counter: number;
 let sent: string[];
+let ids: string[];
+let removed: string[];
+let whileRemoving: () => void;
 /** Runs while a post is on its way. */
 let whileSending: (what: string) => void | Promise<void>;
 let door: ReturnType<typeof messengerDoor>;
@@ -68,16 +72,26 @@ const messageOf = (more: Partial<MessengerMessage> = {}): MessengerMessage => ({
 const post = async (what: string): Promise<string> => {
   sent.push(what);
   await whileSending(what);
-  return `p-${++counter}`;
+  ids.push(`p-${++counter}`);
+  return ids.at(-1)!;
 };
 const routes: Pick<ManagedBotRoutePort, 'resolve' | 'accept' | 'deliver' | 'stop'> = {
   resolve: async (message) => ({ kind: 'bot', routeId: 'r1', botId: 'b1', botName: 'Ops', projectKey: null, chatId: null, isStop: false, message }),
   accept: async () => ({ turnId: 't1', replayed: true, needsThread: false }), deliver: async () => null, stop: async () => false,
 };
 
+beforeEach(() => {
+  [admission, isResting, marks, reactionPort, react] = [{ by: 'owner' }, false, [], null, vi.fn(async () => undefined)];
+  [now, counter, sent, ids, removed, whileSending, whileRemoving] = [Date.parse('2027-01-02T12:00:00.000Z'), 0, [], [], [], () => undefined, () => undefined];
+  closeOverdeckDatabase();
+  rmSync(TEST_HOME, { recursive: true, force: true });
+  makeDoor();
+  connect();
+});
 /** The real door over the made-up service. */
-function makeDoor(canReact: boolean, mayWrite = true): ReturnType<typeof messengerDoor> {
-  return messengerDoor({
+function makeDoor(api: Partial<MessengerDoorDeps['api']> = {}, mayWrite = true): void {
+  door = messengerDoor({
+    status: new ChatStatusLines({ now: () => now }),
     provider: 'telegram', name: { source: 'telegram', label: 'Telegram', place: 'group' }, store: new MessengerThreadStore('telegram'), files: new ChatFiles(), routes: () => routes, mayWrite: async () => mayWrite, now: () => now, log: () => undefined,
     gate: {
       admit: async () => admission as never,
@@ -97,20 +111,16 @@ function makeDoor(canReact: boolean, mayWrite = true): ReturnType<typeof messeng
     },
     api: {
       split: (markdown) => markdown.split('\n'), safe: (text) => text, isResting: () => isResting, loadFile: async () => ({ why: 'not_loaded' }),
-      send: (_ref, _to, part) => post(part), sendFile: (_ref, _to, { name }) => post(name), ...(canReact ? { react } : {}),
+      send: (_ref, _to, part) => post(part), sendFile: (_ref, _to, { name }) => post(name), react,
+      async remove(_ref, { chat }, id) {
+        removed.push(`${chat}/${id}`);
+        whileRemoving();
+      },
+      ...api,
     },
   });
-}
-
-beforeEach(() => {
-  [admission, isResting, marks, reactionPort, react] = [{ by: 'owner' }, false, [], null, vi.fn(async () => undefined)];
-  [now, counter, sent, whileSending] = [Date.parse('2027-01-02T12:00:00.000Z'), 0, [], () => undefined];
-  closeOverdeckDatabase();
-  rmSync(TEST_HOME, { recursive: true, force: true });
-  door = makeDoor(true);
   door.register();
-  connect();
-});
+}
 afterAll(() => {
   closeOverdeckDatabase();
   vi.unstubAllEnvs();
@@ -198,7 +208,8 @@ describe('the reactions of a message (PAN-8485)', () => {
     const resolve = vi.spyOn(routes, 'resolve').mockResolvedValue(null);
     await door.receive(messageOf({ isReply: true }));
     resolve.mockRestore();
-    await makeDoor(true, false).receive(messageOf());
+    makeDoor({}, false);
+    await door.receive(messageOf());
     expect(marks).toEqual([]);
   });
 
@@ -216,8 +227,7 @@ describe('the reactions of a message (PAN-8485)', () => {
 
   it('registers nothing for a service without reactions, and its bots still get every message', async () => {
     reactionPort = null;
-    door = makeDoor(false);
-    door.register();
+    makeDoor({ react: undefined });
     expect(reactionPort).toBeNull();
     const accept = vi.spyOn(routes, 'accept');
     await door.receive(messageOf());
@@ -225,5 +235,79 @@ describe('the reactions of a message (PAN-8485)', () => {
     expect(accept).toHaveBeenCalledOnce();
     accept.mockRestore();
     expect(sent).toEqual([]);
+  });
+});
+
+describe('the line of a message that waits (PAN-8484)', () => {
+  const WAITS = "Your message waits for Ada's approval.";
+  const waits = async (message: MessengerMessage): Promise<void> => atGate.status!(message, 'waits', WAITS);
+  const goesOn = async (message: MessengerMessage): Promise<void> => atGate.status!(message, 'approved', 'Ada approved your message.');
+  const ofNow = (): MessengerMessage => messageOf({ connectedAtMs: connectedAt() });
+
+  it('is posted once and deleted once, and nothing else is said', async () => {
+    const message = ofNow();
+    await waits(message);
+    await atGate.status!(message, 'countsDown', 'It goes on in 30 seconds.');
+    await atGate.status!(message, 'waits', 'The countdown was stopped.');
+    expect([sent, removed]).toEqual([[WAITS], []]);
+    // After a start of the server the line is still known.
+    makeDoor();
+    await goesOn(message);
+    await goesOn(message);
+    expect([sent, removed]).toEqual([[WAITS], [`1001/${ids[0]}`]]);
+  });
+
+  it('a message that never waited gets no line and no delete', async () => {
+    const message = ofNow();
+    await atGate.status!(message, 'countsDown', 'It goes on in 30 seconds.');
+    await goesOn(message);
+    expect([sent, removed]).toEqual([[], []]);
+  });
+
+  it('stays when the service refuses the delete, which is tried once, and the answer still arrives', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    whileRemoving = () => { throw new MessengerError('refused', 'too old'); };
+    const message = ofNow();
+    await waits(message);
+    await goesOn(message);
+    await goesOn(message);
+    await atGate.postAnswer!(message, 'Done.');
+    expect([sent, removed]).toEqual([[WAITS, 'Done.'], [`1001/${ids[0]}`]]);
+  });
+
+  it('stays where the adapter cannot delete, and the answer still arrives', async () => {
+    makeDoor({ remove: undefined });
+    const message = ofNow();
+    await waits(message);
+    await goesOn(message);
+    await atGate.postAnswer!(message, 'Done.');
+    expect([sent, removed]).toEqual([[WAITS, 'Done.'], []]);
+  });
+
+  it.each([['ended', () => { endManagedBotMessenger(REF, getManagedBotMessenger(REF)!.version, op(), now, () => undefined); }], ['ended and made again', connectAgain]] as const)('is not deleted through a connection that was %s', async (_how, happens) => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const message = ofNow();
+    await waits(message);
+    happens();
+    await goesOn(message);
+    expect([sent, removed]).toEqual([[WAITS], []]);
+  });
+
+  it('from before this version is not posted a second time', async () => {
+    const message = ofNow();
+    await atGate.tell(message, WAITS);
+    await waits(message);
+    await goesOn(message);
+    expect([sent, removed]).toEqual([[WAITS], []]);
+  });
+
+  it('comes later when the service was not reached', async () => {
+    const message = ofNow();
+    whileSending = () => { throw new MessengerError('offline', 'no way there'); };
+    await expect(waits(message)).rejects.toMatchObject({ code: 'offline' });
+    whileSending = () => undefined;
+    await waits(message);
+    await goesOn(message);
+    expect([sent, removed]).toEqual([[WAITS, WAITS], [`1001/${ids[0]}`]]);
   });
 });

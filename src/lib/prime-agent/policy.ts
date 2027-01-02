@@ -18,7 +18,10 @@ export const PRIME_AGENT_MANAGED_POLICY = `You are a Prime Agent root session ma
 - Canonical issue, agent, conversation, and pipeline state uses Overdeck's single state write door. Never write its SQLite cache, state.json, or tracker status directly.
 - Continual refinement is session-local. Do not modify bundled, machine, project, workspace, or rendered Overdeck context artifacts, including prime-agent-context.md.`;
 
-/** RPC commands with an exact name that an Overdeck-managed session may never send. */
+/**
+ * RPC commands with an exact name that a managed session does not send by default, because Overdeck
+ * keeps its schedules, messages and sessions.
+ */
 const FORBIDDEN_MANAGED_COMMANDS = new Set([
   'send_message',
   'list_schedules',

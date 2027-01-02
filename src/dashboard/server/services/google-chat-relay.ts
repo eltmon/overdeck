@@ -41,22 +41,24 @@ function posting(api: Pick<GoogleChatApi, 'isOnline'>) {
   };
 }
 
-/** The post id follows from the question and this word, so nothing else has to be kept to change the line. */
+/** What the post id of a status line follows from, with the line's key. Before PAN-8484 a record had this word in place of the key. */
 const STATUS = 'status';
 
-/** How the status line of a question is posted in its thread and changed there (PAN-8249). */
+/** How the status line of a question is posted in its thread and deleted there (PAN-8249). */
 export function googleChatStatusPost(
-  api: Pick<GoogleChatApi, 'post' | 'updateText'>,
+  api: Pick<GoogleChatApi, 'post' | 'deleteText'>,
   { installationId, space, thread, eventId }: { readonly installationId: string; readonly space: string; readonly thread: string | null; readonly eventId: string },
   options?: GoogleChatCallOptions,
 ): ChatStatusPost {
-  const line = (markdown: string) => ({ key: `${STATUS}|${eventId}`, what: STATUS, markdown });
+  const first = `${STATUS}|${eventId}`;
   return {
-    post: async (text) => {
-      await api.post(installationId, { space, thread, viewer: null }, line(text), options);
-      return STATUS;
+    post: async (text, nth) => {
+      // Google may refuse the id of a deleted message.
+      const key = nth === 0 ? first : `${first}|${nth}`;
+      await api.post(installationId, { space, thread, viewer: null }, { key, what: STATUS, markdown: text }, options);
+      return key;
     },
-    change: (_ref, text) => api.updateText(installationId, space, line(text), options),
+    remove: (ref) => api.deleteText(installationId, space, { key: ref === STATUS ? first : ref, what: STATUS }),
     mayRetry: (error) => isGoogleChatTransient(error) || isGoogleChatOffline(error),
   };
 }
@@ -85,7 +87,7 @@ export function googleChatReactionPort(api: Pick<GoogleChatApi, 'react'>, now: (
 }
 
 /** How the tied spaces are posted to (PAN-7880). */
-export function googleChatTiePort(api: Pick<GoogleChatApi, 'isOnline' | 'post' | 'updateText' | 'file'>): ChatTiePort {
+export function googleChatTiePort(api: Pick<GoogleChatApi, 'isOnline' | 'post' | 'deleteText' | 'file'>): ChatTiePort {
   return {
     ...posting(api),
     name: GOOGLE_CHAT_NAME,

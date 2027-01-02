@@ -8,9 +8,9 @@
  *   here, so it can hold no link, mention or channel notice. `markdown` is sent as `markdown_text`,
  *   and the caller cleans it (`safeAnswer`); its single line breaks are marked here (`keepLineBreaks`),
  *   within Slack's limit. Buttons are a `section` and one `actions` block.
- * - `postLine` is `post` for one line of text that is changed later: it returns the message's `ts`, or null when
- *   Slack names none. `updateLine` is `chat.update` of that message, with empty `blocks`, because without them Slack
- *   may keep what it shows (PAN-8249).
+ * - `postLine` is `post` for one line of text that is deleted later: it returns the message's `ts`, or null when
+ *   Slack names none. `deleteLine` is `chat.delete` of that message, which `chat:write` allows for the app's own
+ *   messages (PAN-8484).
  * - `react` is `reactions.add` on a person's message (PAN-8485). Slack's `already_reacted` counts as done.
  * - `postEphemeral` is `chat.postEphemeral`: only `user` sees it. Slack shows one in a thread only when the
  *   thread already has replies, so without `threadTs` it stands in the channel (PAN-7895).
@@ -155,8 +155,8 @@ export interface SlackWebApi {
   postFiles(teamId: string, to: InPlace, files: readonly { readonly name: string; readonly bytes: Buffer }[], signal: AbortSignal, comment?: string): Promise<void>;
   /** Returns the message's `ts`; null when Slack names none, so that nobody posts it again. */
   postLine(teamId: string, message: InThread & { readonly text: string }): Promise<string | null>;
-  /** Replaces the text of a message that `postLine` made. */
-  updateLine(teamId: string, at: { readonly channel: string; readonly ts: string }, text: string): Promise<void>;
+  /** Deletes a message that `postLine` made. */
+  deleteLine(teamId: string, at: { readonly channel: string; readonly ts: string }): Promise<void>;
   /** Adds the app's reaction to a message; `name` is Slack's name of the emoji. */
   react(teamId: string, at: { readonly channel: string; readonly ts: string; readonly name: string }): Promise<void>;
   postEphemeral(teamId: string, message: { readonly channel: string; readonly threadTs: string | null; readonly user: string; readonly text: string }): Promise<void>;
@@ -395,9 +395,8 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
       });
     },
 
-    async updateLine(teamId, { channel, ts }, text) {
-      const json = { channel, ts, text: escapeText(text), blocks: [] };
-      await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'chat.update', { write: true, json }));
+    async deleteLine(teamId, { channel, ts }) {
+      await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'chat.delete', { write: true, json: { channel, ts } }));
     },
 
     async react(teamId, { channel, ts, name }) {

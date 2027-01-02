@@ -163,13 +163,13 @@ describe('linear conversation relay', () => {
     expect(body.endsWith('\n\nThe full answer is in the Overdeck dashboard on this machine.')).toBe(true);
   });
 
-  it('gives up after 30 minutes with the still-working response, and reports an ended conversation', async () => {
+  it('gives up after 30 minutes and says where the answer will be, and reports an ended conversation', async () => {
     clock = SENT_AT + ANSWER_TIMEOUT_MS + 1;
     activity = { kind: 'read', isWorking: true, turnEnded: false, lastMessageId: 'm2' };
     await relay.reconcileNow();
     expect(linear.bodies()).toEqual([STILL_WORKING_RESPONSE]);
     expect(STILL_WORKING_RESPONSE).toBe(
-      'The conversation is still working after 30 minutes. Its answer will be in the Overdeck dashboard on this machine.',
+      'The answer does not come here, because the conversation needs more than 30 minutes. You will find it in the Overdeck dashboard on this machine.',
     );
     expect(sessions.records.get('sess-c')?.pendingTurn).toBeUndefined();
 

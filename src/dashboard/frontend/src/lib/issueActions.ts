@@ -489,15 +489,16 @@ const isMerged = (state: IssueActionState) =>
 const derivedState = (state: IssueActionState) => state.derived?.state;
 const canPlan = (state: IssueActionState) => !state.isEpic && hasStoppedAgent(state) && !state.hasPlan && !isMerged(state) && !isDoneOrCanceled(state);
 const canFinalizePlanning = (state: IssueActionState) => state.hasPlan && state.agent?.role === 'plan' && hasStoppedAgent(state) && !isMerged(state);
-// Once review is running, approved, or merge-ready, the work agent's job is
-// done — "Start agent" must not reappear (C-ACTIONS: contradictory verbs are
-// never co-enabled). Review 'skipped' counts as approved here (PAN-1862).
+// Once review is running, approved, or merge-ready, the menu leaves out "Start
+// agent" by default, so that it stays short and no two verbs contradict each
+// other (C-ACTIONS). Review 'skipped' counts as approved here (PAN-1862).
 const reviewSettledOrRunning = (state: IssueActionState) => {
   const derived = derivedState(state);
   return derived === 'in-review' || derived === 'changes-requested' || derived === 'ready' || derived === 'merged';
 };
-// PAN-4198: once the code is out for review or approved, restarting or resuming
-// the work agent is not the next step — re-running review is. 'changes-requested'
+// PAN-4198: once the code is out for review or approved, the menu leaves out
+// restarting and resuming the work agent by default, to stay short: the usual
+// next step is to re-run review. 'changes-requested'
 // is deliberately absent: that is exactly when the agent goes back to work.
 const reviewOrLater = (state: IssueActionState) => ['in-review', 'ready'].includes(derivedState(state) ?? '');
 const canStartAgent = (state: IssueActionState) => !state.isEpic && hasStoppedAgent(state) && state.hasPlan && state.hasTasks && !isMerged(state) && !isDoneOrCanceled(state) && !reviewSettledOrRunning(state);

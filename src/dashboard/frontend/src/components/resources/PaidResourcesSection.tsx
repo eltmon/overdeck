@@ -7,7 +7,7 @@ import { Money } from '../shared/Money';
 /**
  * PAN-5840 WI-4: "What you're paying for" — the Fly machines this host
  * started, with a total line. Absent unless there is a machine or a read
- * error to show (D8). Prices stay "not measured" until PAN-5841 lands (D3).
+ * error to show (D8).
  * No Stop or Destroy here: every action belongs to PAN-5845 (D2).
  */
 interface PaidResourcesSectionProps {

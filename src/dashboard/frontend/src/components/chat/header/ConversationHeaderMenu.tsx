@@ -6,6 +6,7 @@ import type { Conversation } from '../../CommandDeck/ConversationList';
 import type { useConversationMutations } from '../../CommandDeck/useConversationMutations';
 import { PullRequestMenuItems } from '../../CommandDeck/PullRequestMenuItems';
 import { LinkIssueMenuItem } from '../LinkIssueDialog';
+import { ShowFilesMenuItem } from '../ShowFilesDialog';
 import { ChatTieMenuItem } from '../chatTies/ChatTieDialog';
 import { useConfirm } from '../../DialogProvider';
 import { MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../../shared/ContextMenu';
@@ -348,6 +349,7 @@ export function ConversationHeaderMenu({
 
         {/* Group 2 — copy and open (visible in the phone app too). */}
         <MenuSeparator />
+        {!native && <ShowFilesMenuItem conversation={conversation} onDone={onClose} />}
         {!native && <OpenFolderMenuItems conversation={conversation} onDone={onClose} />}
         <MenuItemButton onClick={() => { copyText(conversation.name, 'Copied conversation id'); onClose(); }}>
           <Hash size={14} />

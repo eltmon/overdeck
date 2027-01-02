@@ -472,7 +472,7 @@ during the handshake.
 A phone that changes network (Wi-Fi to cellular, or a cell handover) keeps its link: after 2
 seconds without a path it restarts ICE on the same connection, and the dashboard logs
 `rtc session <id> ice restart from <phone>` instead of replacing the session. Messages typed while
-the link was down show "Waiting to send" and send as soon as it recovers.
+the link was down show "Goes out when the connection is back" and send as soon as it recovers.
 
 ## Sharing conversations
 
@@ -750,7 +750,7 @@ machines. The other machine must have a project for the same repository (the sam
 (see [Projects across machines](#projects-across-machines)).
 
 The other machine chooses the working directory: its own copy of the project, or its
-default working directory (`~/Projects`, else home; a Windows machine makes `Projects`) when no project is chosen. With any
+default working directory (`~/Projects`, else home; a Windows machine without `Projects` gives the conversation a folder of its own below `Overdeck`) when no project is chosen. With any
 machine but **This machine** chosen, the dialog's **Working directory** field is empty
 and reads, for example, "Set by desk: its copy of Overdeck". A directory you typed
 applies only to this machine and is kept if you switch back.

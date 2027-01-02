@@ -10,10 +10,10 @@
  * The globs and patterns are consumed by `scanStubUi()` in
  * `src/lib/cloister/lint-stub-ui.ts`, which restricts inspection to added (+)
  * lines in frontend UI affordance files. Reviewers see the emitted findings on
- * the review context manifest and must block unless the diff also shows one of
- * the three valid mitigations: a feature flag guarding the affordance off,
- * removal of the affordance from the user-facing surface, or a non-stub
- * implementation calling real data.
+ * the review context manifest and block by default, because a screen that only
+ * looks finished misleads its user. `review-requirements.md` accepts three ways out: a feature flag
+ * guarding the affordance off, removal of the affordance from the user-facing surface, or a
+ * non-stub implementation calling real data.
  */
 
 export type StubUiSeverity = 'block' | 'advisory';

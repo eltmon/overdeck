@@ -3,11 +3,12 @@
  * (PAN-4941, PAN-4927 W-SEC1, FR-7, D-9; PAN-4942 W-LINK1, D-9).
  *
  * An agent asked the operator for a secret with `request_secret` and is
- * parked in `secret_wait`. Only a root-session viewer (a browser on this
- * machine) can answer: it gets a masked input, Send and Decline. Every other
+ * parked in `secret_wait`. By default a root-session viewer (a browser on
+ * this machine) answers: it gets a masked input, Send and Decline. Every other
  * viewer (a phone, a paired device, another machine's browser) reads where to
  * answer instead (D10, `agentRequestElsewhereText`), because the answer
- * routes accept only root credentials.
+ * routes accept only root credentials, which keeps bots out. An answer from a
+ * paired phone, which is the operator too, is not built yet.
  *
  * The value lives only in `AgentRequestAnswer`'s state until Send posts it.
  * The input is cleared whatever the answer, the value never goes into a URL,

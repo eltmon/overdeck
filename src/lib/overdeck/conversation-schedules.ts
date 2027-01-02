@@ -4,8 +4,7 @@
  * The only module that reads or writes `conversation_schedules`. A schedule
  * holds one prompt, a 5-field cron and an IANA time zone; the dashboard sweep
  * claims a due row (compare-and-set on `next_run_at`) before it fires, so each
- * occurrence fires at most once. Every name lookup joins `conversations` here
- * so `conversations.ts` never grows (it sits at its file-size cap).
+ * occurrence fires at most once. Every name lookup joins `conversations` here.
  */
 
 import { getOverdeckDatabase } from './infra.js';

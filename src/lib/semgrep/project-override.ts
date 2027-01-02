@@ -1,7 +1,6 @@
 /**
  * Per-project `verification.sast` setter and view (PAN-4594, FR-4). Built on
- * `updateProjectsConfigAsync` (src/lib/projects.ts); never edits src/lib/projects.ts
- * itself (D10 — it is already at its file-size allowlist cap).
+ * `updateProjectsConfigAsync` (src/lib/projects.ts).
  */
 import { resolveSastGateMode } from '../cloister/sast-gate.js';
 import type { NormalizedSemgrepConfig, SemgrepGateMode } from '../config-yaml/semgrep.js';

@@ -27,8 +27,7 @@
  * launches `pan start <ID> --plan auto` or `pan resume <ID>`, or joins a running agent. It never
  * waits for the launched command: a follower posts a start failure later.
  *
- * Replies are HTML. They never carry post text, question text or a name other than the Overdeck
- * project (escaped), and no reply begins with `@overdeck`, so a reply read back is never a command.
+ * Replies are HTML. They never carry post text, question text or a name, and no reply begins with `@overdeck`, so a reply read back is never a command.
  * Log lines are `[rally-delegation] <post id> <code>`: never text, names or keys (NFR-2).
  */
 import { decodeDelegation, delegationKey, type DelegationEffect, type DelegationLedger } from '@overdeck/contracts';
@@ -84,15 +83,12 @@ export type RallyDelegation =
       readonly ok: true;
       readonly outcome: 'started' | 'resumed' | 'attached';
       readonly runRef: { readonly issueId: string; readonly runId: string; readonly projectKey: string };
-      readonly projectName: string;
-      readonly discussion: { readonly artifactRef: string; readonly objectId: string };
     }
   | { readonly ok: false; readonly reason: Exclude<RallyRefusal, 'no_home'> }
   | { readonly ok: false; readonly reason: 'no_home'; readonly message: string };
 
 export interface ResolvedRallyProject {
   readonly projectKey: string;
-  readonly projectName: string;
   readonly projectPath: string;
   /** The project's `rally_project` setting (`/project/67890`), or null. */
   readonly rallyProject: string | null;
@@ -152,27 +148,17 @@ export function rallyIssueLink(issueId: string, url: string): string {
 }
 
 export type RallyReplyCase =
-  | 'started'
-  | 'resumed'
-  | 'attached'
   | 'unsupported'
   | 'not_allowed'
   | 'identity_unproven'
   | RallyRefusal
   | 'start_failed';
 
-/** The reply for one case (PRD “The handler” table). `detail` is the project's name for a start reply, and the message for `no_home`. */
+/** The reply for one case (PRD “The handler” table). `detail` is the message for `no_home`. A start that went through has none (PAN-8484). */
 export function rallyReplyText(kind: RallyReplyCase, issueId: string, url: string, detail = ''): string {
   const id = escapeHtml(issueId);
-  const project = escapeHtml(detail);
   const link = rallyIssueLink(issueId, url);
   switch (kind) {
-    case 'started':
-      return `Overdeck started ${id} in ${project}. Updates appear here. ${link}`;
-    case 'resumed':
-      return `Overdeck resumed ${id} in ${project}. Updates appear here. ${link}`;
-    case 'attached':
-      return `Overdeck is already working on ${id} in ${project}. ${link}`;
     case 'unsupported':
       return `Overdeck only accepts "@overdeck start" here. Use Overdeck for anything else. ${link}`;
     case 'not_allowed':
@@ -272,8 +258,6 @@ async function delegateNow(request: RallyRequest, deps: RallyDelegationDeps): Pr
     ok: true,
     outcome,
     runRef: { issueId: id, runId: run.runId, projectKey: project.projectKey },
-    projectName: project.projectName,
-    discussion: { artifactRef: run.artifactRef, objectId: run.objectId },
   });
   if (action === 'running') return ok('attached');
 
@@ -431,8 +415,8 @@ export async function receiveRallyPost(
       await postReply(deps, post.id, artifact.ref, rallyRefusalText(delegation, id, url));
       return 'handled';
     }
+    // No reply: nobody has to act (PAN-8484).
     log(delegation.outcome);
-    await postReply(deps, post.id, delegation.discussion.artifactRef, rallyReplyText(delegation.outcome, id, url, delegation.projectName));
     return 'handled';
   });
 }

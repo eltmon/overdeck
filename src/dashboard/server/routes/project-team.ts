@@ -1,7 +1,7 @@
 /**
  * A project's Team routes (PRD PAN-2608 "Routes", D-10). They act as this machine's overdeck.ai account, so:
  *
- * - every route refuses a secure-channel request (a linked machine) with 403, as `routes/account.ts` does;
+ * - by default every route refuses a secure-channel request (a linked machine, which can be stolen) with 403;
  * - reads take any admin credential (`rejectUnauthorizedDashboardRequest`); they have no ROUTE_SCOPES row,
  *   and an unlisted route needs `admin` (fail closed);
  * - mutations pass the dashboard mutation guard and then need a `root-session` credential (the operator's

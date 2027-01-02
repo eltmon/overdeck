@@ -4,9 +4,9 @@
  * Overdeck sets Herdr's `resume_agents_on_restore = false` because Overdeck
  * owns resume, so a Herdr restart (a crash, an OOM stop, a service restart)
  * leaves every conversation stopped. This service turns that into one
- * Needs-you offer; it never resumes anything by itself, because relaunching
- * dozens of harnesses into a host that just ran out of memory can cause the
- * same OOM again.
+ * Needs-you offer by default: relaunching dozens of harnesses at once into a
+ * host that just ran out of memory can cause the same OOM again. Resuming by
+ * itself when memory allows is not built yet.
  *
  * 1. **Lost.** When the backend's event stream ends (`backend-inventory.ts`
  *    `onBackendConnectionChange`), record the operator conversations (`conv-`

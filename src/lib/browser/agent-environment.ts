@@ -6,10 +6,10 @@
  * (D-4: `context.setOffline` and friends would change every tab of the profile, the operator's
  * included). Media goes through `applyAppearance`, its owner, so the operator's
  * `prefers-color-scheme` and the agent's features share one `setEmulatedMedia` call. Header names
- * pass the D-8 deny-list. Agents may not change the environment of a tab of another profile
- * (D-3). Setting claims the tab; a `reset` alone is teardown (D-17: no claim, works while a
- * person controls the tab). `endEnvironment` undoes everything when the claim ends or a person
- * takes control.
+ * pass the D-8 deny-list. By default agents do not change the environment of a tab of another
+ * profile (D-3), which can hold the operator's sign-ins. Setting claims the tab; a `reset` alone is
+ * teardown (D-17: no claim, works while a person controls the tab). `endEnvironment` undoes
+ * everything when the claim ends or a person takes control.
  */
 import { readFile, realpath as fsRealpath, stat } from 'node:fs/promises';
 import path from 'node:path';

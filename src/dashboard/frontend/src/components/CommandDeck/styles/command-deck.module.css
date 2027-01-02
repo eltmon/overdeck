@@ -2090,7 +2090,7 @@
    right end. */
 
 /* Harness glyph + model name (design brief decisions 7, 8 and 10): muted,
-   monochrome, right-aligned, never a control. */
+   monochrome and right-aligned by default. */
 .conversationProviderTag {
   display: inline-flex;
   align-items: center;
@@ -2164,8 +2164,7 @@
   width: 10px;
 }
 
-/* Idle: the session is alive and waiting. Neutral, never green (--success
-   means an outcome). */
+/* Idle: the session is alive and waiting. Neutral. */
 .conversationDotIdle {
   fill: var(--state-waiting);
   color: var(--state-waiting);

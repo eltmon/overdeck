@@ -1,0 +1,915 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-01T21:12:30Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8318: First hour 4/6: every thing a person makes has its own folder",
+    "updated": "2027-01-01T21:17:57.854Z"
+  },
+  "plan": {
+    "id": "pan-8318",
+    "title": "First hour 4/6: every thing a person makes has its own folder",
+    "status": "running",
+    "uid": "95e364a6-1122-42ba-b5d1-3225c21a0d8d",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2027-01-01T21:12:30Z",
+    "updated": "2027-01-01T21:17:57.854Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8318",
+        "label": "PAN-8318",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "home",
+      "first-hour",
+      "conversation-create",
+      "files"
+    ],
+    "narratives": {
+      "Problem": "A conversation without a project starts in the whole home folder of the person and puts its files there.",
+      "Proposal": "The server makes a folder Overdeck/<name> for each message from the first screen, puts the files of the message into it, and \"Show the files\" lists and opens it.",
+      "NonGoals": "- No fence: nothing stops a conversation from changing files outside its folder, and no text promises it\n- No view of the result, no \"Play\" and no panel beside the conversation (#8319)\n- No list \"Made so far\" (#8320)\n- No rename, move or deletion of a folder, also when its conversation is renamed, archived or deleted\n- No move of conversations that already started in the home folder or in Projects\n- No change of where the full view starts on macOS and Linux\n- No registered project, prefix or tracker for a thing\n- No preview or download of a file from the list\n- No change of the native phone app\n- No setting, environment variable or flag for the folder\n- No raised row in a baseline or allowlist, and no skipped check\n- No release with 0.104.0"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The live text of the issue counts: the pull request is merged when its review and checks are good, and no draft waits for the operator",
+        "rationale": "PRD WI-7: the issue was changed on 2027-01-01 after the planning prompt was made, in the words \"Nobody waits for the operator's look at the pictures\""
+      },
+      {
+        "summary": "On Windows a conversation without a project gets a folder below Overdeck in every view when there is no Projects; Overdeck never makes Projects",
+        "rationale": "PRD D-1: the comment asks for one rule and one folder, Codex cannot protect the whole home folder there, and a Projects that a person has is still used"
+      },
+      {
+        "summary": "The files of the first message are copied, and the message keeps its paths; files of later messages stay where they are",
+        "rationale": "PRD D-6: previews, checks and clean-up read today's place, and a move would break them"
+      },
+      {
+        "summary": "Attached pictures go to Pictures and other files to Files, never to the top level",
+        "rationale": "PRD D-6: the mockup shows Pictures, and step 5 will take an index.html at the top level for the result"
+      },
+      {
+        "summary": "A thing is recognised by its path, without a new column",
+        "rationale": "PRD D-7: successors and forks copy the folder, so they belong to the thing by themselves"
+      },
+      {
+        "summary": "A text without letters or digits, or with a name that Windows reserves, gives the folder \"My thing\"",
+        "rationale": "PRD D-3: the issue asks for a good folder and names no words for this case"
+      },
+      {
+        "summary": "\"Show the files\" always shows the list, and also opens the folder when the person sits at this computer",
+        "rationale": "PRD D-9: the mockup shows the list at 1440 px too, and the issue wants the folder in the file manager"
+      },
+      {
+        "summary": "On another computer the line says \"Kept on the computer that Overdeck runs on\"",
+        "rationale": "PRD D-10: the mockup's words would be false there"
+      },
+      {
+        "summary": "The item is not in the native phone app, nor for linked and vault conversations",
+        "rationale": "PRD D-11: the issue names the browser on a phone, and the folder of those conversations is on another computer"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The folder, its two routes and the menu item only work together, and the issue is already step 4 of 6 of its epic. Many of the files are single rows in route lists, their contract tests, and pages of documentation. Eight more files change only when PR #8418 is merged first.",
+      "expectedBehaviors": [
+        {
+          "id": "own-folder",
+          "expected": "Each thing has its own folder below Overdeck in the home folder, named after the words of the person",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one folder for each thing, named after their words"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-folder",
+            "criterion": "start-folder.ac1"
+          }
+        },
+        {
+          "id": "good-names",
+          "expected": "Names with emoji, only signs, 200 letters, CON and .. give a good folder",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Names with emoji, only signs, 200 letters, `CON` and `..` give a good folder."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "folder-rule",
+            "criterion": "folder-rule.ac1"
+          }
+        },
+        {
+          "id": "home-untouched",
+          "expected": "Two messages make two folders, and the home folder itself stays as it was",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Two messages make two folders, and the home folder itself stays untouched."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "journeys",
+            "criterion": "journeys.ac1"
+          }
+        },
+        {
+          "id": "not-a-project",
+          "expected": "A thing is no registered project",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "no prefix, no tracker, no row in the lists of projects"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-folder",
+            "criterion": "start-folder.ac1"
+          }
+        },
+        {
+          "id": "full-view-stays",
+          "expected": "In the full view a conversation starts where it starts today",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Conversations of people who chose \"Show everything\" start where they start today."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-folder",
+            "criterion": "start-folder.ac2"
+          }
+        },
+        {
+          "id": "other-name",
+          "expected": "A file or a repository named Overdeck leads to Overdeck things",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If a folder `Overdeck` exists that is a Git repository, or a file has that name, use `Overdeck things`."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "folder-rule",
+            "criterion": "folder-rule.ac2"
+          }
+        },
+        {
+          "id": "files-go-along",
+          "expected": "The files of the message are in the folder",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The files of a message (pictures the person attached) go with it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-folder",
+            "criterion": "start-folder.ac5"
+          }
+        },
+        {
+          "id": "show-the-files",
+          "expected": "\"Show the files\" opens the right folder on each system and shows the list on a phone",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "\"Show the files\" opens the right folder in Explorer, Finder and the Linux file manager, and shows the list in the browser on a phone."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "show-files",
+            "criterion": "show-files.ac1"
+          }
+        },
+        {
+          "id": "no-fence-promise",
+          "expected": "No page promises that nothing outside the folder can be changed",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The documentation must not promise that nothing outside the folder can be changed."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        },
+        {
+          "id": "one-rule",
+          "expected": "Overdeck makes folders in one place on all three systems",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "there must be one rule for all three systems and not two folders with the same job"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-folder",
+            "criterion": "start-folder.ac3"
+          }
+        },
+        {
+          "id": "pictures",
+          "expected": "The pull request has pictures of every state at both widths",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "pictures at 1440 and 390 px of every state named here, taken in the running dashboard"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "journeys",
+            "criterion": "journeys.ac4"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "thing folder",
+          "owner": "journeys",
+          "check": "A conversation that the first screen started has \"Show the files\", and its list names the folder that the server made"
+        },
+        {
+          "interface": "thing files",
+          "owner": "journeys",
+          "check": "The dialog shows the picture of the first message under Pictures, and its click opens exactly the folder of the row"
+        },
+        {
+          "interface": "start folder",
+          "owner": "windows-trial",
+          "check": "On Windows the folder of the row exists with both files, and the POST opens Explorer at it"
+        }
+      ],
+      "canonicalFilename": "2027-01-01-PAN-8318-first-hour-4-6-every-thing-a-person-makes-has-its-own-folder.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "folder-rule",
+        "title": "One rule gives the parent, the name and the new folder of a thing",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T21:12:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8318",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "start-folder",
+            "files-routes",
+            "show-files"
+          ],
+          "files_scope": [
+            "packages/contracts/src/thing-folder.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/thing-folder.test.ts",
+            "src/lib/overdeck/thing-folder.ts",
+            "src/lib/overdeck/__tests__/thing-folder.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/thing-folder.test.ts src/lib/overdeck/__tests__/thing-folder.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "thing folder",
+              "expects": "thingOf({ cwd, projectKey }) from packages/contracts/src/thing-folder.ts returns { parent, name } for <home>/Overdeck/<name> or <home>/Overdeck things[ n]/<name> without a project key, else null"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8318.md: add the pure path rule to the contracts and the name, the parent and the mkdir to the server."
+        },
+        "items": [
+          {
+            "id": "folder-rule.ac1",
+            "title": "Given names with emoji, only signs, 200 letters, CON, COM¹ and .., when thingName reads them, then it returns a name of 1 to 50 code points that is valid on Windows, macOS and Linux",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "folder-rule.ac2",
+            "title": "Given an Overdeck that is a file, a broken link, a Git repository or a worktree, when a folder is made, then it is created below \"Overdeck things\" and the existing Overdeck keeps its content",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "folder-rule.ac3",
+            "title": "Given twenty calls at once with the same text in a home folder with a space and an umlaut, when they end, then twenty different folders exist, numbered from 2 on",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "folder-rule.ac4",
+            "title": "Given the folder of an older conversation was deleted, when the same text comes again, then the new folder gets another name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "folder-rule.ac5",
+            "title": "Given a path with / or \\, when thingOf reads it, then it returns parent and name only directly below Overdeck or \"Overdeck things\" and only without a project key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-folder",
+        "title": "A message from the first screen starts in its own folder, with its files",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T21:12:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8318",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "journeys",
+            "windows-trial"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/start-folder.ts",
+            "src/lib/overdeck/__tests__/start-folder.test.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/__tests__/conversation-create-folder.test.ts",
+            "src/lib/default-cwd.ts",
+            "src/lib/__tests__/default-cwd.test.ts",
+            "src/lib/overdeck/conversation-create-input.ts",
+            "tests/unit/lib/overdeck/conversation-create-input.test.ts",
+            "scripts/windows/codex-conversation.mjs"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/start-folder.test.ts src/lib/overdeck/__tests__/conversation-create-folder.test.ts src/lib/overdeck/__tests__/home-view.test.ts src/lib/overdeck/__tests__/conversation-create-draft.test.ts tests/unit/lib/overdeck/conversation-create-input.test.ts"
+          ],
+          "expected_outputs": [
+            "the five test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "start folder",
+              "expects": "cwd of the new conversation row is the native path <home>/Overdeck/<name>, with the first message's pictures in Pictures and its other files in Files"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8318.md: choose the folder after the checks of the message, copy its files, and do the checkpoint for PR #8418 first."
+        },
+        "items": [
+          {
+            "id": "start-folder.ac1",
+            "title": "Given the simple view, when two messages are sent, then two conversations start in two folders below Overdeck and no project is registered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-folder.ac2",
+            "title": "Given \"Show everything\" was chosen, when a message without a project is sent on macOS or Linux, then the conversation starts in getDefaultCwd() and no folder Overdeck is created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-folder.ac3",
+            "title": "Given Windows without a folder Projects in the home folder, when a message without a project is sent from any view, then it starts below Overdeck and no Projects is created; with an existing Projects it starts there in the full view",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-folder.ac4",
+            "title": "Given a message that is refused, or a move of its files that fails, when the create answers, then no new folder is left below Overdeck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-folder.ac5",
+            "title": "Given a first message with a picture and a text file, when the conversation starts, then the folder contains Pictures/Picture 1.png and Files/<name of the text file>, and the message still names today's paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "files-routes",
+        "title": "The server lists the files of a thing and opens its folder",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T21:12:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8318",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/thing-folder.ts",
+            "src/dashboard/server/routes/conversation-files.ts",
+            "src/dashboard/server/routes/__tests__/conversation-files.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/services/__tests__/open.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/conversation-files.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-scopes.test.ts src/dashboard/server/services/__tests__/open.test.ts",
+            "npx vitest run tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the eight test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "thing folder",
+              "expects": "thingOf({ cwd, projectKey }) from packages/contracts/src/thing-folder.ts returns { parent, name } for <home>/Overdeck/<name> or <home>/Overdeck things[ n]/<name> without a project key, else null"
+            },
+            {
+              "name": "thing files",
+              "expects": "GET /api/conversations/:name/files returns ThingFiles { place, state: 'there' | 'gone', files: { name, folder }[], more, here, opens }; POST /api/conversations/:name/files/open answers 204, 404 or 409"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8318.md: add the two routes with their types and their rows in the route lists."
+        },
+        "items": [
+          {
+            "id": "files-routes.ac1",
+            "title": "Given a thing with files, when the list is read, then it returns the top level without dot files, at most 200 names and the number of the rest, and no path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "files-routes.ac2",
+            "title": "Given a conversation without a thing folder, when either route is called, then it returns 404 and opens nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "files-routes.ac3",
+            "title": "Given a caller on another computer, no screen, or no file manager, when the list is read, then opens is false, and the POST returns 409 and starts no program",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "files-routes.ac4",
+            "title": "Given a folder with a space and an umlaut in its path, when the POST opens it, then explorer, open and xdg-open each receive exactly that path as one argument",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "files-routes.ac5",
+            "title": "Given a link to another place stands where the folder was, when the list is read, then the state is gone and no name from that place is returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "show-files",
+        "title": "The menu of a conversation has \"Show the files\"",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T21:12:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8318",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ShowFilesDialog.tsx",
+            "src/dashboard/frontend/src/components/chat/ThingFiles.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ShowFilesDialog.test.tsx",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx",
+            "src/dashboard/frontend/src/main.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/ShowFilesDialog.test.tsx"
+          ],
+          "expected_outputs": [
+            "the test file passes"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "thing folder",
+              "expects": "thingOf({ cwd, projectKey }) from packages/contracts/src/thing-folder.ts returns { parent, name } for <home>/Overdeck/<name> or <home>/Overdeck things[ n]/<name> without a project key, else null"
+            },
+            {
+              "name": "thing files",
+              "expects": "GET /api/conversations/:name/files returns ThingFiles { place, state: 'there' | 'gone', files: { name, folder }[], more, here, opens }; POST /api/conversations/:name/files/open answers 204, 404 or 409"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8318.md: add the menu item, the dialog with its states, and the list that step 5 can use again."
+        },
+        "items": [
+          {
+            "id": "show-files.ac1",
+            "title": "Given a conversation in a thing folder, when \"Show the files\" is pressed, then the dialog shows \"Overdeck › <name>\", the files and \"Kept on this computer\", and the menu is closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-files.ac2",
+            "title": "Given opens is true, when \"Show the files\" is pressed, then the folder is opened once and the preferred editor of the person keeps its value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-files.ac3",
+            "title": "Given a page on another computer, when the dialog opens, then it shows the list and \"Kept on the computer that Overdeck runs on\", has no button \"Open the folder\", and sends no POST",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-files.ac4",
+            "title": "Given a conversation in a project, in the home folder, from a linked machine or from a vault, or the native phone app, when its menu opens, then it has no \"Show the files\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-files.ac5",
+            "title": "Given an empty folder, a folder that is gone, or a failed read or open, when the dialog shows it, then it renders the words of WI-4 for that state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "journeys",
+        "title": "Browser journeys and the pictures for the pull request",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-01T21:12:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8318",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8318-own-folder.spec.ts",
+            "src/dashboard/frontend/tests/pan-8318-pictures.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/stand-in-accounts.ts",
+            "docs/design/pan-8158/step-4/README.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8318-own-folder.spec.ts tests/pan-8315-first-screen.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8318-pictures.spec.ts",
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts"
+          ],
+          "expected_outputs": [
+            "the journeys pass against the built dashboard",
+            "the pictures are in docs/design/pan-8158/step-4",
+            "the test of the Playwright list passes"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "thing folder",
+              "expects": "thingOf({ cwd, projectKey }) from packages/contracts/src/thing-folder.ts returns { parent, name } for <home>/Overdeck/<name> or <home>/Overdeck things[ n]/<name> without a project key, else null"
+            },
+            {
+              "name": "start folder",
+              "expects": "cwd of the new conversation row is the native path <home>/Overdeck/<name>, with the first message's pictures in Pictures and its other files in Files"
+            },
+            {
+              "name": "thing files",
+              "expects": "GET /api/conversations/:name/files returns ThingFiles { place, state: 'there' | 'gone', files: { name, folder }[], more, here, opens }; POST /api/conversations/:name/files/open answers 204, 404 or 409"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8318.md: walk the journeys with stand-in programs and a stand-in file manager, and take the pictures."
+        },
+        "items": [
+          {
+            "id": "journeys.ac1",
+            "title": "Given a new fake home, when two messages are sent from the first screen, one with a picture, then two folders with their names exist below Overdeck and the home folder itself contains no file of either",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journeys.ac2",
+            "title": "Given the stand-in file manager, when \"Show the files\" is pressed at 1440 px, then it receives the folder of that conversation exactly once, and the real one never starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journeys.ac3",
+            "title": "Given a page at 390 px and the page /m, when \"Show the files\" is pressed, then the list and the place are readable without cut text, and on /m no folder is opened",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journeys.ac4",
+            "title": "Given the running dashboard, when the pictures are taken, then docs/design/pan-8158/step-4 contains each state of WI-5 at 1440 and 390 px, and its README names every difference from the mockup",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "windows-trial",
+        "title": "The packed app on Windows makes the folder and Explorer opens it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:12:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8318",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/windows/first-conversation.mjs",
+            ".github/workflows/windows-conversation.yml"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "node --check scripts/windows/first-conversation.mjs",
+            "gh workflow run windows-conversation.yml --ref feature/pan-8318",
+            "pan ci wait feature/pan-8318 --timeout 90m"
+          ],
+          "expected_outputs": [
+            "the syntax check exits 0",
+            "the jobs packed-app of windows-conversation.yml pass for both users"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "start folder",
+              "expects": "cwd of the new conversation row is the native path <home>/Overdeck/<name>, with the first message's pictures in Pictures and its other files in Files"
+            },
+            {
+              "name": "thing files",
+              "expects": "GET /api/conversations/:name/files returns ThingFiles { place, state: 'there' | 'gone', files: { name, folder }[], more, here, opens }; POST /api/conversations/:name/files/open answers 204, 404 or 409"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8318.md: check the folder, the files and the Explorer window in the trial of the packed app."
+        },
+        "items": [
+          {
+            "id": "windows-trial.ac1",
+            "title": "Given the packed app and the users runneradmin and \"Jörg Test\", when the first message is sent, then its conversation starts in <home>\\Overdeck\\first message and no Projects is created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-trial.ac2",
+            "title": "Given the first message with a picture and a text file, when the trial looks into the folder, then it contains both in Pictures and Files",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-trial.ac3",
+            "title": "Given the POST that opens the folder, when it is sent as the user of the runner, then an Explorer window opens at that folder, and the trial closes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The documentation says where things are kept and that the folder is no fence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-01T21:12:30Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8318",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "features/conversations.mdx",
+            "quickstart.mdx",
+            "docs/WINDOWS.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-8318.md",
+            "configuration/harnesses.mdx",
+            "features/desktop-app.mdx",
+            "changelog.d/pan-8322.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8318.md: write the user pages, the two developer pages and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/dashboard-views.mdx names the folder Overdeck, how a thing gets its name, and \"Show the files\", and contains \"The folder is a place to start, not a fence\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given a reader of features/conversations.mdx, when they look for the folder of a conversation without a project, then the page shows it for the simple view, for the full view, and for Windows without Projects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given a reader of docs/WINDOWS.md, when they read the trial of the packed app, then the page contains the new steps with the run that proved them, and names the user for whom an Explorer window opened",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-8318.md contains one entry under \"#### New\" that links #8318, and no page says that files outside the folder are safe",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "folder-rule",
+        "to": "start-folder",
+        "type": "blocks"
+      },
+      {
+        "from": "folder-rule",
+        "to": "files-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "files-routes",
+        "to": "show-files",
+        "type": "blocks"
+      },
+      {
+        "from": "start-folder",
+        "to": "journeys",
+        "type": "blocks"
+      },
+      {
+        "from": "show-files",
+        "to": "journeys",
+        "type": "blocks"
+      },
+      {
+        "from": "start-folder",
+        "to": "windows-trial",
+        "type": "blocks"
+      },
+      {
+        "from": "files-routes",
+        "to": "windows-trial",
+        "type": "blocks"
+      },
+      {
+        "from": "windows-trial",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

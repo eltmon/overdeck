@@ -277,7 +277,8 @@ describe('mirrorLinear', () => {
 
   it('posts state thoughts, errors, and a keepalive only when nothing else was posted', () => {
     const working = run({ facts: { derived: derived('working') }, entry: { lastState: 'planned' } });
-    expect(working).toEqual([{ kind: 'state', state: 'working', activity: { type: 'thought', body: 'Working on ENG-42.' } }]);
+    expect(working).toEqual([{ kind: 'state', state: 'working', activity: { type: 'thought', body: 'Working on ENG-42.', ephemeral: true } }]);
+    expect(run({ facts: { derived: derived('changes-requested') }, entry: { lastState: 'in-review' } }).at(-1)).toMatchObject({ kind: 'state', activity: { type: 'thought', ephemeral: true } });
 
     const quiet = run({ facts: { derived: derived('working') }, entry: { lastState: 'working', lastPostAt: NOW - 20 * 60_000 } });
     expect(quiet).toEqual([{ kind: 'keepalive', activity: { type: 'thought', body: 'Still working on ENG-42.', ephemeral: true } }]);

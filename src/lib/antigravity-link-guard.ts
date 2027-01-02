@@ -1,8 +1,9 @@
 /**
- * Rule R3 for Antigravity's Google sign-in (PAN-6434 D11): one operator's sign-in is never
- * used for another person's agents.
+ * Rule R3 for Antigravity's Google sign-in (PAN-6434 D11): Google's terms do not
+ * allow sharing one person's sign-in with another person's agents.
  *
- * Overdeck has no verified "same owner" fact on a machine link, so while this machine runs
+ * Overdeck has no verified "same owner" fact on a machine link yet, so it refuses the operator's
+ * own machines too. While this machine runs
  * Antigravity on Google sign-in, every launch path a linked machine can reach refuses work
  * that would run the `antigravity` harness here. The guard runs before anything is created,
  * so it never races the ACP host. With `antigravity_auth: api-key` or `agent-platform`,

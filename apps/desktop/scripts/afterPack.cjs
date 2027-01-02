@@ -26,6 +26,5 @@ exports.default = async function afterPack(context) {
     console.log("[afterPack] Native addon rebuild complete");
   } catch (err) {
     console.error("[afterPack] Native addon rebuild failed:", err.message);
-    // Don't throw — rebuild failure shouldn't block packaging
   }
 };

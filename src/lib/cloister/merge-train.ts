@@ -2,10 +2,9 @@
  * Merge-train entry point (PAN-1691, PAN-1696).
  *
  * Called once per merge from `postMergeLifecycle` (merge-agent.ts), which every
- * merge door reaches (PAN-4801), after a feature lands on main. Gated by the
- * default-off `merge_train.enabled` flag (or per-project override in projects.yaml)
- * — when off this is a no-op, so nothing git-mutating runs until an operator
- * deliberately enables it.
+ * merge door reaches (PAN-4801), after a feature lands on main. The global
+ * `merge_train.enabled` flag switches it on. It is off by default, and then this
+ * does nothing. A project can only opt out (`merge_train: disabled`).
  *
  * The real git/spawn deps are lazy-loaded only when the flag is on, so importing
  * this module (and unit-testing the gating) stays light and never pulls in the

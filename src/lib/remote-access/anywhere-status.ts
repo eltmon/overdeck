@@ -5,8 +5,7 @@
  * problems the dashboard renders with a fix button.
  *
  * Problems are computed here, on the server, so every client shows the same
- * list. Each carries an `action` the UI maps to a button; a message never
- * tells the operator to run a `pan` command.
+ * list. Each carries an `action` the UI maps to a button.
  */
 import type { DirectoryPlan } from '@overdeck/contracts';
 

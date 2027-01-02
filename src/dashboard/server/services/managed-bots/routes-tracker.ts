@@ -35,10 +35,11 @@ import type { WebhookPayload } from '../../../../lib/webhook-handlers.js';
 import { type ApprovalGate, approvalGate, type GateDoor, isPassed, NO_MODEL, type RunResult, type WrittenMessage } from '../approval-gate.js';
 import { type ChatReactions, chatReactions, type ReactionTarget } from '../chat-reactions.js';
 import { BOT_ANSWER_RULE, BOT_REQUEST_DATA } from '../chat-request.js';
+import { type ChatStatusLines, chatStatusLines, type ChatStatusPost, showGateStatus } from '../chat-status-line.js';
 import { githubProjectLookups, gitHubReactionTarget, type GitHubProjectLookups, type GitHubWaiting, mapGitHubIssue } from '../factory-github.js';
 import { githubOwner } from '../gate-owners.js';
 import { asOutsideRequest } from '../outside-request.js';
-import { type GitHubRoom, gitHubRoomKey, gitHubRoomOf } from './routes-rooms.js';
+import { type GitHubRoom, gitHubRoomKey, gitHubRoomOf, gitHubStatusPost } from './routes-rooms.js';
 import { changedSinceCard, currentManagedBotRoutes, type LinearBotRequest, type ManagedBotRouteMatch, type ManagedBotRouteMessage, type ManagedBotRoutePort, type ManagedBotRouteRefusal, type ManagedBotRouteRevision, type ManagedBotTrackerPort, setCurrentManagedBotTracker, targetOfManagedBot } from './routes-port.js';
 
 /** The most of a comment that reaches the bot, as for the agent of an issue. */
@@ -86,6 +87,9 @@ export interface TrackerManagedBotRoutesDeps {
   readonly reactions: Pick<ChatReactions, 'seen' | 'startsWhen'>;
   /** Writes as the App. */
   readonly say: (room: GitHubRoom, text: string) => Promise<void>;
+  readonly status: Pick<ChatStatusLines, 'show' | 'clear'>;
+  /** How the line that a request waits is posted there and deleted. */
+  readonly statusPost: (room: GitHubRoom) => ChatStatusPost;
   /** Something changed in what is shown of these requests. */
   readonly changed: (turnIds: readonly string[]) => void;
   readonly log: (line: string) => void;
@@ -306,6 +310,11 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
     name: 'github',
     account: () => 'github',
     tell: (waiting, text) => within(waiting, () => deps.say(waiting.room, text)),
+    status: (waiting, status, text) => within(waiting, () => {
+      const { room, eventId, bot } = waiting;
+      // One comment can ask two bots, and each request waits for itself.
+      return showGateStatus(deps.status, { provider: 'github', installationId: room.installationId, eventId: `${eventId}:${bot.id}` }, status, text, deps.statusPost(room));
+    }),
     allowed: (waiting) => within(waiting, () => mayWrite(waiting)),
     current: (waiting) => within(waiting, () => textNow(waiting)),
     run: (waiting, as, passed) => within(waiting, () => runApproved(waiting, as.text, as.target, passed.entryId ?? null)),
@@ -353,7 +362,8 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
 
     async askLinear(match, { issueId, sessionId, text, labels, url, context, eventId, entryId }) {
       const bots = deps.bots()!;
-      if (text === '' && labels.length > 0 && bots.hasJob(match)) return `${match.botName} works on ${issueId} already.`;
+      // The answer comes in the session that asked first, so this one keeps the line.
+      if (text === '' && labels.length > 0 && bots.hasJob(match)) return { body: `${match.botName} works on ${issueId} already.`, ephemeral: false };
       const envelope = (kind: string, words: string): string => buildTrackerTextEnvelope({ source: 'linear', kind, text: words });
       const request = [
         `A person ${text === '' ? 'gave you' : 'wrote to you on'} the issue ${issueId} in Linear${url === null ? '' : ` (${url})`}. The last message of your turn is posted there as your answer, where everybody in the workspace can read it. Write it for them in Markdown, in no more than about 400 words.`,
@@ -362,7 +372,8 @@ export function trackerManagedBotRoutes(deps: TrackerManagedBotRoutesDeps): Trac
         envelope('request', text.slice(0, REQUEST_MAX_CHARS) || `Take on ${issueId}.`),
       ].join('\n');
       const { turnId } = await bots.accept(match, { eventId, entryId, roomKey: sessionId, subject: issueId, head: null, title: `${issueId}: ${text.slice(0, 80)}`, text: request });
-      return await bots.deliver(turnId, request, []) ?? `${match.botName} works on it. The answer comes here.`;
+      const failed = await bots.deliver(turnId, request, []);
+      return failed === null ? { body: `${match.botName} works on it. The answer comes here.`, ephemeral: true } : { body: failed, ephemeral: false };
     },
   };
 }
@@ -387,6 +398,8 @@ export function defaultTrackerManagedBotRoutesDeps(say: TrackerManagedBotRoutesD
     projects: githubProjectLookups,
     reactions: chatReactions,
     say,
+    status: chatStatusLines,
+    statusPost: gitHubStatusPost,
     changed,
     log: (line) => console.log(line),
   };
@@ -412,6 +425,11 @@ export function gitHubDoorWithBots(base: GateDoor<GitHubWaiting>, bots: () => Pi
     name: 'github',
     account: base.account as () => string,
     tell: async (payload, text) => (isBot(payload) ? door().tell(payload, text) : base.tell(payload, text)),
+    async status(payload, status, text) {
+      if (isBot(payload)) await door().status!(payload, status, text);
+      // The run takes its own "waits" line out of the status comment.
+      else if (status === 'waits') await base.tell(payload, text);
+    },
     allowed: async (payload) => (isBot(payload) ? door().allowed(payload) : base.allowed(payload)),
     current: async (payload) => (isBot(payload) ? door().current(payload) : base.current(payload)),
     run: async (payload, as, passed) => (isBot(payload) ? door().run(payload, as, passed) : base.run(payload, as, passed)),

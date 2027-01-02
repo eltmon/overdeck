@@ -1,8 +1,9 @@
 /**
  * PAN-2354: the optional ntfy provider. It publishes a title-only message —
  * the kind plus an issue id or "a conversation" (`publicTitle`) — because an
- * ntfy server is a third party that sees plaintext. It never sends the Web
- * Push title, the body or a preview (D-1, D-8). Same timeout and single retry
+ * ntfy server is a third party that sees plaintext. By default it
+ * leaves out the Web Push title, the body and a preview (D-1, D-8); a setting
+ * for a self-hosted server is not built yet. Same timeout and single retry
  * as Web Push (D-10).
  */
 import { loadConfigSync } from '../config-yaml.js';

@@ -82,7 +82,7 @@ import type {
 } from './integration-handlers.js';
 import type { IntegrationTokens } from './integration-tokens.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
-import { createLinearAgentApi, isTransient, type LinearAgentApi } from './linear-agent-api.js';
+import { createLinearAgentApi, isTransient, type LinearAgentApi, passing } from './linear-agent-api.js';
 import {
   LINEAR_RETRY_AFTER_SECONDS,
   LinearCommandRun,
@@ -212,7 +212,7 @@ async function passToBot(run: Run, record: LinearSessionRecord | null, labels: r
   run.needsModel();
   const said = await bots.askLinear(match, { ...request, eventId: command.event.id, entryId: passed.entryId ?? null, context, url: command.subject?.url ?? null });
   run.handedOn = true;
-  await run.postBestEffort({ type: 'thought', body: said });
+  await run.postBestEffort(said.ephemeral ? passing(said.body) : { type: 'thought', body: said.body });
   return run.done('bot_asked');
 }
 
@@ -614,7 +614,7 @@ async function startMapped(
   );
   if (action === 'running') {
     run.handedOn = true;
-    await run.postBestEffort({ type: 'thought', body: alreadyRunningThought(id, project.projectName) });
+    await run.postBestEffort(passing(alreadyRunningThought(id, project.projectName)));
     // PAN-6149 D-18: a comment that mentions Overdeck reaches the agent that already runs.
     const text = run.command.action === 'start' ? run.command.text : undefined;
     if (text !== undefined) {
@@ -624,7 +624,7 @@ async function startMapped(
     return run.done('attached');
   }
   const resume = action === 'resume';
-  await run.postBestEffort({ type: 'thought', body: resume ? resumingThought(id, project.projectName) : startingThought(id, project.projectName) });
+  await run.postBestEffort(passing(resume ? resumingThought(id, project.projectName) : startingThought(id, project.projectName)));
   let launched: LaunchedCommand;
   try {
     launched = await run.deps.launch(resume ? ['resume', id] : ['start', id, '--plan', 'auto'], { issueId: id, cwd: project.projectPath });

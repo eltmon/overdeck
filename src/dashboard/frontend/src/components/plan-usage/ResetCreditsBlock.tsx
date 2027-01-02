@@ -10,7 +10,8 @@
  * unanswered key is kept in sessionStorage per account, so closing the
  * popover or going Back and clicking again reuses it too; only a success or a
  * definite refusal clears it.
- * Claude: the count and expiry only; Overdeck never redeems Claude credits.
+ * Claude: the count and expiry only, because Claude documents no request that
+ * redeems a credit.
  */
 import type { PlanUsageAccount, PlanUsageProvider } from '@overdeck/contracts';
 import { Ticket } from 'lucide-react';

@@ -475,8 +475,8 @@ parsing in the import-free leaf `src/lib/sharing/share-code.ts` (the dashboard r
 
 - **`pan share <conversation>`** resolves a conversation id or name, calls `POST /api/shares` on the
   running dashboard with the internal token (`callDashboard`) and prints the join link, the join
-  code (`BCDF-GHJK`) and both join commands. It never starts a dashboard: the host hub needs the
-  full `pan up` stack (D-3).
+  code (`BCDF-GHJK`) and both join commands. The host hub needs the full `pan up` stack
+  (D-3), and starting that from here is not built yet.
 - **`pan join <link-or-code>`** runs in this order: parse the target (`parseJoinTarget`, no network
   or file write on a bad one); sign in with `loginCommand` when `account.json` is missing;
   `ensureLocalDashboard()`; `POST /api/joins { code }`; poll `GET /api/joins/<code>` every 500 ms

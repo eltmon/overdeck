@@ -1,8 +1,7 @@
 /**
  * PAN-5093 disk alert threshold keys: fold one config layer's `resources.*`
- * disk keys onto the resolved values, split out of merge.ts (a god file that
- * must not grow). An out-of-range value is ignored (the value so far stays)
- * rather than clamped.
+ * disk keys onto the resolved values, split out of merge.ts. An out-of-range value is ignored (the
+ * value so far stays) rather than clamped.
  */
 
 import type { DiskResourcesConfig, DiskResourcesYamlConfig } from './schema-disk.js';

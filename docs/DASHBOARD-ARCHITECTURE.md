@@ -559,6 +559,18 @@ The server decides it for all pages (`src/lib/overdeck/home-view.ts`, `GET` and 
   `conversations.began_in_simple_view = 1`, so the first message does not end the view. Every other one
   keeps 0. `answered` in the same answer means that some conversation has tokens; the desktop app asks its
   own questions only after that ([DESKTOP-APP.md](DESKTOP-APP.md#nag-flow)).
+- **The folder** (PAN-8318): a new conversation without a project that begins in the simple view (every system),
+  or runs on Windows without `~/Projects`, starts in `~/Overdeck/<name>`; every other one starts in
+  `getDefaultCwd()`. That holds for every caller of `handleConversationCreate` (`src/lib/overdeck/start-folder.ts`).
+  `thing-folder.ts` there names it: the parent is `Overdeck`, or `Overdeck things`, `Overdeck things 2`, … when
+  that is no folder or holds a Git repository; the name comes from the message, 50 code points at most, else
+  `My thing`; a name that exists, or that a stored conversation has, gets a number. The folder is made after every
+  check that can refuse, and removed when no row comes of it. The first message's files are copied into `Pictures`
+  and `Files`; the message keeps its own paths. Whether a conversation has such a folder is read from the path
+  (`thingOf`, `packages/contracts/src/thing-folder.ts`), not stored. `GET /api/conversations/:name/files` and
+  `POST …/files/open` (`routes/conversation-files.ts`) take only the name. The folder opens only for a local caller
+  of a computer with a screen and a file manager, and never from `/m`. The page is
+  `components/chat/ShowFilesDialog.tsx` with the list of `ThingFiles.tsx`.
 - **The first paint:** the server writes `data-home-view="simple"` on `<html>` of `index.html`, so no frame
   flashes. Later changes come with the page status `homeView`. `useHomeView()` (`lib/homeView.ts`) reads the
   pushed answer, then the attribute, else `everything`.
@@ -1540,8 +1552,10 @@ door that does not exist; a real record read door would be a separate change.
   `subagent` ("Delivered to subagent · `<description>`" — Claude Code routed the message
   into a running subagent instead of this conversation; PAN-4247), `held` ("Waiting:
   the agent needs a permission answer first"; see "Terminal permission prompts and held
-  messages" below, PAN-4278), or `scheduled` (a server-held message waiting for a usage
-  limit to reset; see "Scheduled messages: send when limits reset" below, PAN-4641).
+  messages" below, PAN-4278), `held-offline` (a message that waits for the server; see
+  "Held composer messages" below, PAN-4279, PAN-8450), or `scheduled` (a server-held message
+  waiting for a usage limit to reset; see "Scheduled messages: send when limits reset" below,
+  PAN-4641).
   A prompt Send clears the composer and its `conv-draft:<name>` key at once; the bubble
   carries the text (PAN-5184). The composer stays editable, so the operator can send again
   while earlier sends are in flight. `lib/composerSendQueue.ts` runs a conversation's
@@ -1567,8 +1581,8 @@ door that does not exist; a real record read door would be a separate change.
   has no receipts, so it can be cancelled only while queued or held. A cancelled message's text
   goes back into the mounted composer when it is empty (blank text, no pending attachments or
   citations; `useComposerRestoreTarget`); otherwise it stays in the outbox as **Cancelled**,
-  whose **Resend** sends it with a fresh `clientMessageId` as a normal message. An offline-held
-  outbox entry has **Cancel** too, which stops the reconnect send the same way. Before pasting, the
+  whose **Resend** sends it with a fresh `clientMessageId` as a normal message. A message that
+  waits for the server has **Cancel** too, which stops the reconnect send the same way. Before pasting, the
   composer route checks Claude Code's agent selector and switches input back to the main
   agent (PAN-4268); if that cannot be confirmed the route answers 409
   `input-target-not-main`, the toast shows the reason, and the message moves to the
@@ -1892,10 +1906,10 @@ The dashboard store is a Zustand 5 store, so a `useDashboardStore(selector)` cal
 - **"To approve" is a list of its own (PAN-7881).** What somebody other than the owner writes waits there until the owner approves it or a countdown that the owner switched on for the writer ends, and no model reads it before that. It is never an item of "Needs you": `needs-you-list.ts` does not read the feed `toApprove`, so the two numbers do not mix.
   - **Messages of Overdeck go out at once (PAN-8465).** `services/approval-at-once.ts` sends them, unless `integrations.outgoing.show_first` is on or the owner ticked "Show me the answer first" for that message. Each is still a row of `foreign_messages`, marked `context.atOnce`, which is no card: not in the feed, not under "Decided", no countdown. What cannot go out ends `expired`, and words for the conversation wait in `chat-ties.json` (`notices`) until the tie runner can deliver them. A failed post is tried once more only when `GateDoor.mayRepeat` says a second post cannot double. At most 60 rows of one conversation go out within an hour. The setting is written through `POST /api/to-approve/people` `{ showFirst }`, which takes a person's sign-in only.
   - **The gate.** `services/approval-gate.ts` stands in front of every door that hands words from a service to an agent or a conversation. A door registers a `GateDoor` and asks `admit`. Only this module makes a `Passed`, and `IntegrationHandler.handle` takes one, so code that skips the gate does not compile. The rows are in `overdeck.db` (`src/lib/overdeck/foreign-message-records.ts`).
-  - **One status line (PAN-8249).** `GateDoor.status` is optional: a door that has it shows "waits", the countdown (PAN-8246) and "approved" or "went on automatically" as one message, changed in place. Slack and Google Chat have it, through `HandlerDoor.status` and `services/chat-status-line.ts`. A door without it gets each of these texts through `tell`, and `intakeDoor` passes `status` on only when the handler has one. Every other text of the gate is a post of its own.
+  - **One status line (PAN-8249, PAN-8484).** The gate tells each door three states through the optional `GateDoor.status`: `waits`, `countsDown` and `approved`. A chat or tracker shows only the first, and deletes the line at `approved`; `countsDown` changes nothing there. Slack, Google Chat, the messengers and the GitHub threads of bots do this with `showGateStatus` of `services/chat-status-line.ts`, and `intakeDoor` passes `status` on only when the handler has one. A door without `status` gets `waits` through `tell` and hears nothing of the other two. `sharedSessionDoor` shows all three to the guest, and `/team` reads the records, so the texts of the countdown and the approval live on there (`approval-writer-status.ts`). Every other text of the gate is a post of its own. A message whose files still load and whose countdown starts after that gets no `waits` line.
   - **Which doors.** All six services (PAN-7892). Slack, Google Chat and Linear pass through the intake, which registers `intakeDoor` for each handler (`factory-intake.ts`). GitHub, Jira and Rally do not, so each registers a door of its own (`githubDoor`, `jiraDoor`, `rallyDoor`) and asks `admit` after the ledger's claim and the access checks. Shared sessions and teams have doors too (PAN-7885): `sharedSessionDoor` (`shared-session-door.ts`, registered by `ShareManager`; its account is the short code, so the end of a share is `forgetAccount`) and `teamDoor` (`team-door.ts`, registered by `routes/team-door-layer.ts`, which keeps the Effect services that a start needs). A message for a service without a registered door throws, and nothing runs. Linked machines and apps do not wait yet ([#7886](https://github.com/eltmon/overdeck/issues/7886)).
   - **Who the owner is.** Always an id, never a name: the installer in Slack, Google Chat and Linear, and `services/gate-owners.ts` for the others. That is the GitHub account of overdeck.ai, else of `gh`; the Jira account of the trigger's project; the user of the Rally key. A Jira or Rally id is kept for one hour. When it cannot be read, everybody waits.
-  - **Gate lines.** In GitHub and Jira the gate tells the writer through the status comment (`services/gate-lines.ts`): `gateLines` on the delegation record, one line per writer, at most five. They are no `note`, because the gate tells "approved" after the run has written its note. While `gateLines` is set, the status comment of that request goes on as the comment of the run.
+  - **Gate lines.** In GitHub and Jira the gate tells the writer through the status comment (`services/gate-lines.ts`): `gateLines` on the delegation record, one line per writer, at most five. They are no `note`, because the gate can tell something after the run has written its note. A run takes the line of its writer out, and the comment has no "Last request" line for a request that went its normal way (`NORMAL_REQUEST_NOTES`). While `gateLines` is set, the status comment of that request goes on as the comment of the run.
   - **Questions of a run** show in Linear, GitHub and Jira only when `startedByOwner` is true on the run. It is written when the run opens and never changes. Otherwise the tracker says "A decision is waiting in Overdeck.", and that line never counts as a shown question, so a reply to it is a message.
   - **The list of doors.** `DOORS` in `tests/unit/lib/agents/delivery-no-loss-audit.test.ts` names every line that hands text to a conversation or starts an agent, with who can reach it: `owner`, `system`, `gated`, `not-held` or `open: <issue>`. A new line fails the test until it is listed.
   - **Comments in prompts (PAN-7937).** A comment that the gate took is in no prompt that Overdeck builds. `GateDoor.comments` names the comments of a message, and `admit` keeps their keys in `foreign_message_comments`, also for a repeated message and for one that had no room; `sweep` adds those of older entries. The table has no text and no name, and its rows outlive the entry: `was_approved` then says whether the comment is left out or still held. The key comes from `trackerCommentRef` (`src/lib/tracker/foreign-comments.ts`) on both sides, and it must be the tracker's own number: `gh … --json comments` gives a node id, so read it with `gitHubCommentId(url)`.
@@ -1920,7 +1934,7 @@ The dashboard store is a Zustand 5 store, so a `useDashboardStore(selector)` cal
     - **From outside** is decided in Slack only, with `users.info` for members who were not there when the rule was made. Google Chat gives the Worker no such fact, so `PlacePeople.members` is null there and the card says so.
     - **The limit:** `OUTGOING_PER_HOUR` (6) for each person, over all places of an account, counted from `auto_person` with those that count now. One above it gets `limit` and waits until the owner decides, or a loop would go on at 6 an hour with nobody looking.
     - **A newer prepared message** keeps `owner`, `limit` and `failed` of the one that it replaces, so a conversation cannot undo a stop. It does not keep `look`, because nothing was sent then.
-    - **The thread hears nothing of the countdown.** "The answer has files, so it waits for Ed." is posted once, when the answer does wait. The texts for the conversation never say whether there is a rule.
+    - **The thread hears nothing of the countdown.** "The answer waits for Ed's approval." stands there only while the answer does wait (PAN-8484, `services/approval-answer-line.ts`). The texts for the conversation never say whether there is a rule.
     - **The rules of a place end** when it is disconnected or tied to another conversation (`forgetPlace`).
   - **Notifications** come from `approval-gate-boot.ts` through `pushToApprove`; `lib/push/classify.ts` decides when a browser may offer Approve. An item may have a `wave`: a pending key with a new wave notifies again under the same tag, so every countdown, and a try that failed, has a notification of its own.
 - **One list, one set of rules (PAN-7283).** `buildNeedsYouList()` in `packages/contracts/src/needs-you-list.ts` is the only code that decides what needs the operator and what stands for what. Never merge or add items anywhere else.
@@ -2596,8 +2610,8 @@ the same shutdown path. Every 30 s it reads `/proc` with async
 `fs/promises` calls only (no child processes, no `*Sync` reads): one `stat`
 per process in the Overdeck cgroups, and `environ`, `cmdline` and `cwd` once
 per process identity. Its latest sample feeds `/api/resources`
-`hostProcesses` and the load-spike sampler. It only reports: it never kills,
-pauses or messages anything (see "Runaway processes" in
+`hostProcesses` and the load-spike sampler. By default it only reports,
+because stopping a process can lose work (see "Runaway processes" in
 [PIPELINE-GATES.md](PIPELINE-GATES.md)).
 
 **Resources paid band and Held by issue (PAN-5840).** The Fly read is
@@ -3354,10 +3368,23 @@ stops and starts a server and compares every position.
   HTTP works. Mutations outside the issue-action registry keep failing with
   their own error toasts.
 - **Held composer messages.** A prompt submitted while `unreachable` or
-  `restarting` is not POSTed. `holdSend` keeps it in the composer outbox as
-  "Waiting to send — will send when the server reconnects", and it is sent
-  once, oldest first, when the phase returns to `live`, keeping its
-  `clientMessageId`. A `/pan` command is not held: it shows "Can't reach the
+  `restarting` is not POSTed. `holdSend` keeps it in the composer outbox, and it
+  is sent once, oldest first, when the phase returns to `live`, keeping its
+  `clientMessageId`. The conversation draws it as a row of the timeline, in the
+  normal user bubble (`lib/heldMessages.ts`, PAN-8450): after every other entry,
+  in the order the messages were written, under the id of the bubble it becomes
+  (`optimistic-<clientMessageId>`), so it stays where it is when it goes out.
+  The same row alone is not enough in a long conversation: from the moment the
+  server is back until the transcript has something new, a timeline that is
+  pinned to the end keeps the row's place on screen instead of scrolling for the
+  "Working…" row (`messagesTimeline/heldHandover.ts`), and a bubble whose
+  waiting line took two lines keeps its height.
+  Under the text it says "Goes out when Overdeck is back, in a few seconds"
+  (`restarting`) or "Goes out when the connection is back" (every other phase but
+  `live`, where it reads "Sending…" while it waits its turn). **Cancel** is its
+  only button. An issue's message box has no timeline, so `IssueMessageDock`
+  draws the same row above the box. A cancelled message is not red; only a
+  message that failed is. A `/pan` command is not held: it shows "Can't reach the
   Overdeck server — commands need a live connection" and keeps the draft. Held
   messages live in the in-memory composer store, so a full page reload drops
   them; drafts already persist in localStorage.
@@ -3610,9 +3637,11 @@ WI-7`) — never the agent's raw pane output; there is no output subscription on
 A row's `since` (and its quiet age) is the newest activity across the row and every one of its
 subagents, not just its own: an orchestrator with a working subagent is never quiet just because
 it made no tool call itself. `quiet <age>` replaces the age in the stuck tone past five silent
-minutes — the two never render together. Tones are the `--state-*` tokens in `index.css` (live blue and
-never green, needs-you amber, stuck red, waiting warm neutral, done emerald); see the style
-guide's "State Tokens". The same tokens tone the History row badge.
+minutes — the two never render together. Tones are the `--state-*` tokens in `index.css` (live blue, because
+green is for an outcome, needs-you amber, stuck red, waiting warm neutral, done emerald); see the style
+guide's "State Tokens". The same tokens tone the History row badge. Two lint checks keep the rules for
+what the dashboard shows: `npm run lint:running-color` fails on a new green color for a running state,
+and `npm run lint:anywhere-commands` fails on a new command in the texts of Settings → Anywhere.
 
 A conversation entry is keyed in the directory by `conv:<name>`, but its runtime facts
 (`agentRuntimeById`) are keyed by its tmux session — `DirectoryEntry.runtimeId` carries that
@@ -7360,7 +7389,7 @@ request gate lets loopback peers through without a credential.
 | Route | Scope | Answers |
 | --- | --- | --- |
 | `GET /api/projects/:projectKey/acceptance?issues=A,B` | `read:state` | `{ projectKey, enabled, issues }`; every `ready` issue view carries `replays`. At most 25 IDs. |
-| `POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay` | `approve` | `202 { status: 'started', job }`, or `409` refused (`disabled`, `not-replayable`, `in-flight`). Agent tokens never hold `approve`, so an agent cannot replay its own failing result here. |
+| `POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay` | `approve` | `202 { status: 'started', job }`, or `409` refused (`disabled`, `not-replayable`, `in-flight`). Of the agents, only the one of a conversation holds `approve`, so a pipeline agent cannot replay its own failing result here. |
 | `GET /api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence?name=<name>` | `read:conversations` | One evidence file the receipt lists, as `text/plain` with `nosniff` and `no-store`; the path must stay inside the evidence directory after `realpath`; 1 MiB cap. |
 | `GET /api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up?target=<agent>` | `read:conversations` | The preview: owner and its state, other agents, message, earlier follow-ups with their answers, and why a send would be refused. Sends nothing. `403` for a sender that may not see it. |
 | `POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up` | `tell` | Body `{ target, after }`. `200 { status: 'sent' \| 'existing', followUp }`, `409` refused with `reason` and `detail`, `403` for `sender-not-allowed`, `400` for a wrong body. |
@@ -7608,7 +7637,7 @@ guard before any read.
 | Route | Scope | Answers |
 | --- | --- | --- |
 | `GET /api/projects/:projectKey/delivery-metrics?days=7\|30\|90` | `read:costs` | `DeliveryMetricsResponse` (`@overdeck/contracts` `delivery-metrics.ts`): `ready` with up to 500 attempts (newest activity first, `truncated` beyond) and `unavailableSources` (`merges`, `tracker`, `release`: sources that could not be read, named on the panel's coverage line), `building` while the first answer is worked out, or `unavailable` / `unsupported-layout` for a polyrepo project. A `ready` answer also has `refreshing`, `refreshFailed` and `timelinesPending` (merges of the project whose timeline the recorder has still to build); they are optional, for a page or server of another version. `400 invalid-days`, `404 unknown-project`, `500 delivery-metrics-unavailable` (logs only the project key). |
-| `POST /api/projects/:projectKey/delivery-metrics/review-activity` | `approve` | Body `{ issueId }`; records one `review-minute` fact with actor `operator`; `{ recorded }` (`false`: this minute is already recorded). `400 invalid-issue`, `404 not-in-project`, `403 phone-not-captured` (a phone credential holds `approve` but phones never record review minutes). Agent tokens never hold `approve`. |
+| `POST /api/projects/:projectKey/delivery-metrics/review-activity` | `approve` | Body `{ issueId }`; records one `review-minute` fact with actor `operator`; `{ recorded }` (`false`: this minute is already recorded). `400 invalid-issue`, `404 not-in-project`, `403 phone-not-captured` (a phone credential holds `approve` but phones never record review minutes). Of the agents, only the one of a conversation holds `approve`. |
 
 **Builder** (`src/dashboard/server/services/delivery-attempts.ts`, `buildDeliveryAttempts`, an
 Effect with every source injectable). Membership: an issue is an attempt when it has a cost event,
@@ -7767,8 +7796,9 @@ work.
 | `POST /api/projects/:projectKey/feedback/proposals/:proposalId/approve` | `approve` |
 
 The reads need `approve` too: excerpts are private customer text and every pipeline agent token holds
-`read:conversations`. No agent token holds `approve`, so no agent can read, import or convert
-feedback; the link fence table classes the six POSTs `refused`.
+`read:conversations`. Of the agents, only the one of a conversation holds `approve`, so it can
+read feedback. The six POSTs answer only a person (`isPersonCredential`): an agent token and the internal
+token get `403 person-only`. The link fence table classes them `refused`.
 
 **Redaction (D-3).** Cut to 20,000 characters, `redactSensitiveText`, e-mail addresses → `[email]`,
 digit runs with at least 9 digits → `[phone]`, URL query and fragment dropped, whitespace collapsed,
@@ -8008,7 +8038,7 @@ The server side is `routes/project-issues.ts` over `services/project-issues.ts`.
 | `POST /api/projects/:projectKey/issue-tracker` | `approve` | `{ githubRepo }` saves `github_repo`, starts a GitHub poll and answers the new view. 409 `origin-changed` or `not-offered`. |
 | `POST /api/projects/:projectKey/issues` | `approve` | `{ title, description? }` creates one issue and answers `{ issueId, url }`. |
 
-Agent tokens never hold `approve`, so no agent can use the two POST routes. A create answers:
+Of the agents, only the one of a conversation holds `approve`, so it can use the two POST routes and a pipeline agent cannot. A create answers:
 
 | Case | Status | Body |
 | --- | --- | --- |

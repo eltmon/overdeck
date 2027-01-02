@@ -3,8 +3,8 @@
  * Integrations and `pan integrations`, for the Linear and Slack apps (PAN-6603), the connected Google
  * Chat accounts (PAN-7720) and the Jira sign-in.
  *
- * Admin only (no `route-scopes.ts` row, D-1), and never from a channel: one machine must not edit
- * the account's installs through another machine's dashboard. Every answer, refusals included,
+ * Admin only (no `route-scopes.ts` row, D-1), and by default not over a channel, so a stolen
+ * linked machine cannot edit the account's installs. Every answer, refusals included,
  * carries `Cache-Control: no-store` (NFR-1).
  *
  * `GET /api/anywhere/integrations` reads the installs cache (D-3; `?fresh=1` sends one

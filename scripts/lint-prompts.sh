@@ -80,12 +80,12 @@ check_item_order_file() {
 
 check_item_loop_order() {
   check_item_order_file "roles/work.md" "## Per-Task Workflow"
-  check_item_order_file "src/lib/cloister/prompts/work.md" "## MANDATORY: One Item At A Time"
+  check_item_order_file "src/lib/cloister/prompts/work.md" "## One Item At A Time"
 }
 
 check_single_workflow_copy() {
   local count
-  count="$(count_fixed "src/lib/cloister/prompts/work.md" "MANDATORY: One Item At A Time")"
+  count="$(count_fixed "src/lib/cloister/prompts/work.md" "One Item At A Time")"
   [[ "$count" == "1" ]] || fail "single-workflow-copy: work.md has $count workflow headings"
   return 0
 }
@@ -227,7 +227,7 @@ EOF
 ## Verdict: APPROVED / CHANGES REQUESTED — <when CHANGES REQUESTED: one-line top blocker>
 EOF
   cat > "$root/src/lib/cloister/prompts/work.md" <<'EOF'
-## MANDATORY: One Item At A Time
+## One Item At A Time
 1. pan task next ISSUE
 2. pan task claim ISSUE item
 3. implement
@@ -289,7 +289,7 @@ p = Path(sys.argv[1])
 p.write_text(p.read_text().replace('5. git push\n6. pan task done ISSUE item', '5. pan task done ISSUE item\n6. git push'))
 PY"
   expect_self_test_failure "single-workflow-copy" \
-    "printf '%s\n' '## MANDATORY: One Item At A Time' >> \"\$tmp/src/lib/cloister/prompts/work.md\""
+    "printf '%s\n' '## One Item At A Time' >> \"\$tmp/src/lib/cloister/prompts/work.md\""
   expect_self_test_failure "schema-key-agreement" \
     "python3 - <<'PY' \"\$tmp/docs/XBRIEF.md\"
 from pathlib import Path

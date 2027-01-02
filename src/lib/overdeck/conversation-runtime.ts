@@ -11,7 +11,7 @@ import { BLANKED_PROVIDER_ENV } from '../child-env.js';
 import { adoptsSuccessor, chosenModelId, launchModelId, MODEL_ID_PATTERN } from '../model-validation.js';
 import { getClaudePermissionFlagsString, ensureClaudePermissionFlag } from '../claude-permissions.js';
 import { ensureAutoApproveHookReady } from '../agents/hook-readiness.js';
-import { newConversationFolder } from '../default-cwd.js';
+import { getDefaultCwd } from '../default-cwd.js';
 import {
   listConversations,
   getConversationByName,
@@ -48,6 +48,7 @@ import { cwdRefusal } from './cwd-containment.js';
 import { conversationWriteRefusal } from './conversation-release.js';
 import { readHomeViewState } from './home-view.js';
 import { createKeptConversation, retryStart, wakeKeptStart } from './kept-start.js';
+import { copyFirstFiles, leaveStartFolder, startFolder } from './start-folder.js';
 import { readStartWait } from './start-wait-registry.js';
 import { shutdownDrainingRefusal } from '../shutdown/refusal.js'; import { startFailureMessage } from '../deploy/deployment-coherence.js';
 import { closeConversationPane, conversationHarnessAlive, conversationSessionAlive, waitForConversationSession } from './conversation-liveness.js';
@@ -1043,22 +1044,27 @@ export async function handleConversationCreate(
     if (model && !SAFE_MODEL_PATTERN.test(model)) return jsonResponse({ error: 'Invalid model' }, { status: 400 });
     if (effort && !isValidConversationEffort(effort, harness)) return jsonResponse({ error: 'Invalid effort' }, { status: 400 });
     const launchEffort = effort ? resolveConversationEffort({ effort, model, harness, issueId }) : undefined;
-    const { cwd, projectKey: canonicalProjectKey } = await resolveConversationCreateTarget({ projectKey, cwd: body['cwd'] }, newConversationFolder);
+    const target = await resolveConversationCreateTarget({ projectKey, cwd: body['cwd'] }, getDefaultCwd()), canonicalProjectKey = target.projectKey;
     if (message && message.length > 50_000) {
       return jsonResponse({ error: 'message exceeds maximum length of 50000 characters' }, { status: 400 });
     }
     let name = generateConversationName();
     for (let i = 0; i < 5 && getConversationByName(name); i++) name = generateConversationName();
-    const first = await prepareFirstMessage({ body, conversationName: name, harness, model, skillScope: { cwd, issueId, skillOverrides: launchContext.skillOverrides } }); if (!first.ok) return first.response; // PAN-6034
-    const moved = await first.moveDraft?.(); // before the row: a failed move leaves no row and the draft intact
+    const first = await prepareFirstMessage({ body, conversationName: name, harness, model, skillScope: { cwd: target.cwd, issueId, skillOverrides: launchContext.skillOverrides } }); if (!first.ok) return first.response; // PAN-6034
+    const beganInSimpleView = body['homeView'] === 'simple' && (await readHomeViewState()).view === 'simple'; // PAN-8315: the caller claims it, the server checks it
+    // PAN-8318: made after every check that can refuse, and taken away again when no row comes of it.
+    const folder = canonicalProjectKey ? { cwd: target.cwd, made: false } : await startFolder({ simple: beganInSimpleView, text: first.titleText }), { cwd } = folder;
+    const leave = async (error: unknown): Promise<never> => { await leaveStartFolder(folder); throw error; };
+    const moved = await first.moveDraft?.().catch(leave); // before the row: a failed move leaves no row and the draft intact
     const tmuxSession = `conv-${name}`;
     const claudeSessionId = randomUUID();
     console.log(`[conversations] Creating conversation "${name}" with model=${model ?? 'default'} effort=${effort ?? 'default'} cwd=${cwd}`);
     const MAX_TITLE_LEN = 60;
     const { titleText } = first;
     const title = titleText ? titleText.slice(0, MAX_TITLE_LEN) + (titleText.length > MAX_TITLE_LEN ? '…' : '') : 'New conversation';
-    const beganInSimpleView = body['homeView'] === 'simple' && (await readHomeViewState()).view === 'simple'; // PAN-8315: the caller claims it, the server checks it
-    const conv = createKeptConversation({ name, tmuxSession, cwd, issueId, claudeSessionId, title, titleSource: titleText ? 'auto' : 'default', titleSeed: title, model, effort: launchEffort, harness, projectKey: canonicalProjectKey, ...launchContext, ...(deps.startOrigin ? { startOrigin: deps.startOrigin } : {}) }, first.message, beganInSimpleView); // PAN-8169: stored first, launched second
+    let conv: ReturnType<typeof createKeptConversation>;
+    try { conv = createKeptConversation({ name, tmuxSession, cwd, issueId, claudeSessionId, title, titleSource: titleText ? 'auto' : 'default', titleSeed: title, model, effort: launchEffort, harness, projectKey: canonicalProjectKey, ...launchContext, ...(deps.startOrigin ? { startOrigin: deps.startOrigin } : {}) }, first.message, beganInSimpleView); } catch (error) { return await leave(error); } // PAN-8169: stored first, launched second
+    if (folder.made && moved) await copyFirstFiles(cwd, moved);
     getEventStore().emitOnly({ type: 'conversation.created', timestamp: new Date().toISOString(), payload: { conversationName: name } });
     if (deps.startRuntime) void deps.startRuntime({ conv, tmuxSession, cwd, claudeSessionId, model, effort: launchEffort, issueId, harness, launchContext, message: first.message });
     else wakeKeptStart(name);

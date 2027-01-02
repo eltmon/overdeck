@@ -3,8 +3,9 @@
  * link files unless the project opted in to committing them.
  *
  * Overdeck places a project's SageOx binding into a worktree and hides it
- * from git, so the link files should never reach a PR by accident. The rule
- * runs for every issue in every project (AD-19): a PR whose diff touches any
+ * from git, so the link files should never reach a PR by accident. By default
+ * the rule runs for every issue in every project (AD-19), also where SageOx is
+ * off; a warning instead is not built yet. A PR whose diff touches any
  * path under `.sageox/` is refused unless the project has a committed binding
  * (`sageox_binding: committed` in `projects.yaml`, or the default branch
  * already tracks `.sageox/config.json`).

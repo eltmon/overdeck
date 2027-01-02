@@ -9,8 +9,9 @@
  *
  * Status lifecycle: `pending` → `sending` (atomic claim) → `sent` (pasted) →
  * `delivered` (outcome confirmed). A `sent` row that hits the limit again is
- * re-armed back to `pending`. `failed` and `unknown` are terminal until the
- * operator cancels them; `unknown` is never re-pasted automatically.
+ * re-armed back to `pending`. By default `failed` and `unknown` hold the later
+ * rows until the operator cancels them, so the order stays. `unknown` is not
+ * pasted again by itself, because the first paste may have arrived.
  */
 
 import { harnessSupportsScheduledMessages } from '@overdeck/contracts';

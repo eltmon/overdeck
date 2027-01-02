@@ -350,6 +350,11 @@ describe('findStreamingAssistantRowId', () => {
     expect(findStreamingAssistantRowId(rowsOf([u1, open, scheduled, held]), true)).toBe('a1');
   });
 
+  it('skips a message that waits for the server (PAN-8450)', () => {
+    const waiting = msg({ id: 'optimistic-1', role: 'user', createdAt: '2024-01-01T00:00:05Z', deliveryState: 'held-offline' });
+    expect(findStreamingAssistantRowId(rowsOf([u1, open, waiting]), true)).toBe('a1');
+  });
+
   it('skips trailing work and system rows to find the incomplete assistant row', () => {
     const system = msg({ id: 's1', role: 'system', createdAt: '2024-01-01T00:00:04Z' });
     const rows = rowsOf([u1, open, system], [work({ id: 'w1', createdAt: '2024-01-01T00:00:03Z' })]);

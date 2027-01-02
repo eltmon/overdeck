@@ -17,7 +17,7 @@ import type { AnswerSource, KeptAnswer } from '../approval-answer-files.js';
 import { AnswerFiles } from '../chat-answer-files.js';
 import { ChatFiles } from '../chat-files.js';
 import { ChatStatusLines } from '../chat-status-line.js';
-import { ChatTieRunner, TIE_CONFIRM_MS, TIE_FIRST_SIGN_MS, TIE_GIVE_UP_MS, TIE_MAX_ATTEMPTS, TIE_STILL_WORKING_MS, TIE_TICK_MS, type ChatTiePort } from '../chat-tie-runner.js';
+import { ChatTieRunner, TIE_CONFIRM_MS, TIE_GIVE_UP_MS, TIE_MAX_ATTEMPTS, TIE_TICK_MS, type ChatTiePort } from '../chat-tie-runner.js';
 import { tieText, type TieLine } from '../chat-tie-text.js';
 import { ChatTies, ChatTieStore, type ChatTieProvider, type TiedMessage, type TieSaid } from '../chat-ties.js';
 import { googleChatTiePort } from '../google-chat-relay.js';
@@ -64,8 +64,10 @@ let answer: TieAnswer | Error;
 let answerReads: number;
 /** `<provider> <thread>: <text>` */
 let posts: string[];
-/** The changes of the status lines, in order. `posts` has each line as it reads now. */
-let changes: string[];
+/** The status lines that were deleted, in order. `posts` has what stands. */
+let deleted: string[];
+/** The provider refuses to delete. */
+let keepsLines: boolean;
 let status: ChatStatusLines;
 let failure: Record<ChatTieProvider, Error | null>;
 let resting: boolean;
@@ -144,12 +146,15 @@ const port = (provider: ChatTieProvider): ChatTiePort => ({
   statusPost: ({ thread }) => ({
     async post(text) {
       if (failure[provider]) throw failure[provider];
-      return String(posts.push(`${provider} ${thread}: ${text}`) - 1);
+      posts.push(`${provider} ${thread}: ${text}`);
+      return posts.at(-1)!;
     },
-    async change(ref, text) {
+    async remove(ref) {
       if (failure[provider]) throw failure[provider];
-      posts[Number(ref)] = `${provider} ${thread}: ${text}`;
-      changes.push(text);
+      if (keepsLines) throw new Error('cant_delete_message');
+      expect(posts).toContain(ref);
+      posts.splice(posts.indexOf(ref), 1);
+      deleted.push(ref);
     },
     mayRetry: (error) => error instanceof Later || error instanceof Offline,
   }),
@@ -240,7 +245,8 @@ beforeEach(async () => {
   slow = new Map();
   gone = new Set();
   posts = [];
-  changes = [];
+  deleted = [];
+  keepsLines = false;
   failure = { slack: null, 'google-chat': null };
   resting = false;
   rulesEnded = [];
@@ -966,16 +972,16 @@ describe('rule 4: the answer', () => {
     conversations['otter']!.activity = idle('u9');
     await passes(2);
     door.mockRestore();
-    expect(posts).toEqual([line('mixedHeld')]);
+    expect(posts).toEqual([]);
     expect(mixed.map(({ answer, text }) => [answer, text])).toEqual([[id, when === 'joins our turn' ? 'Our margin is 40%. On Friday.' : 'On Friday.']]);
   });
 
-  it('offers the whole post of a mixed turn to the owner, and the place hears only that they look at it (PAN-8023)', async () => {
+  it('offers the whole post of a mixed turn to the owner, and posts nothing itself (PAN-8023)', async () => {
     conversations['otter']!.activity = idle('m1');
     answer = { kind: 'mixed', text: 'On Friday. The key is sk-1.' };
     const { id, eventId, at } = await only();
     await passes(3);
-    expect(posts).toEqual([line('mixedHeld')]);
+    expect(posts).toEqual([]);
     expect(await states()).toEqual([]);
     expect(mixed).toEqual([{
       answer: id, text: 'On Friday. The key is [hidden].',
@@ -1008,7 +1014,7 @@ describe('rule 4: the answer', () => {
     await passes(2);
     const notice = tieText('quote', 'space');
     expect(mixed.map(({ from, text }) => [from, text])).toEqual([[{ entryId: 'm-1' }, `Bob asked: "please answer"\n\n${notice}\n\nWhich one?`]]);
-    expect(posts.at(-1)).toBe(`google-chat null: Bob asked: "please answer"\n\n${notice}\n\n${tieText('mixedHeld', 'space')}`);
+    expect(posts.join()).not.toContain('Bob asked');
     expect(offered).toEqual([]);
   });
 
@@ -1068,54 +1074,21 @@ describe('rule 4: the answer', () => {
     expect(posts).toEqual([line('needsOperator')]);
   });
 
-  it('says once after 30 minutes that it is still at work, and gives up after a day', async () => {
+  it('says nothing while it works, however long, and gives up after a day (PAN-8484)', async () => {
     conversations['otter']!.activity = working;
-    clock += TIE_STILL_WORKING_MS;
-    await passes(2);
-    expect(posts).toEqual([line('stillWorking')]);
+    await passes(12);
+    clock += 30 * 60_000;
+    await passes(3);
+    clock += 3_600_000;
+    await passes(3);
+    expect(posts).toEqual([]);
     clock += TIE_GIVE_UP_MS;
     await passes(1);
-    expect(posts).toEqual([line('stillWorking'), line('gaveUp')]);
+    expect(posts).toEqual([line('gaveUp')]);
     expect(await states()).toEqual([]);
   });
 
-  /** The passes until the next one is the first at 30 seconds after the delivery. */
-  const UNTIL_FIRST_SIGN = TIE_FIRST_SIGN_MS / TIE_TICK_MS - 1;
-
-  it('says after 30 seconds that it still works, and nothing when the answer came before', async () => {
-    conversations['otter']!.activity = working;
-    await passes(UNTIL_FIRST_SIGN);
-    expect(posts).toEqual([]);
-    await passes(3);
-    expect(posts).toEqual([line('stillWorking')]);
-    finishTurn('done');
-    await passes(2);
-    await say('and again', 'slack', { thread: 't2' });
-    await passes(1);
-    finishTurn('at once');
-    await passes(UNTIL_FIRST_SIGN + 3);
-    expect(posts).toEqual([line('stillWorking'), 'slack t1: done', 'slack t2: at once']);
-  });
-
-  it('says nothing when the turn ended just before the 30 seconds', async () => {
-    conversations['otter']!.activity = working;
-    await passes(UNTIL_FIRST_SIGN);
-    finishTurn('just in time');
-    await passes(2);
-    expect(posts).toEqual(['slack t1: just in time']);
-  });
-
-  it('says it after 30 minutes behind a usage limit', async () => {
-    conversations['otter']!.limit = 'now';
-    finishTurn('You have hit your limit');
-    await passes(UNTIL_FIRST_SIGN + 3);
-    expect(posts).toEqual([]);
-    clock += TIE_STILL_WORKING_MS;
-    await passes(1);
-    expect(posts).toEqual([line('stillWorking')]);
-  });
-
-  it('after an approval only after 30 minutes', async () => {
+  it('says nothing behind a usage limit, nor of an approved message', async () => {
     finishTurn('the first');
     await passes(2);
     await say('why is CI red?', 'slack', { thread: 't2', requester: 'bob', name: 'Bob', passed: passedByApproval('m-1') });
@@ -1123,11 +1096,13 @@ describe('rule 4: the answer', () => {
     answer = { kind: 'unseen' };
     await passes(1);
     conversations['otter']!.activity = working;
-    await passes(UNTIL_FIRST_SIGN + 3);
+    clock += 30 * 60_000;
+    await passes(3);
+    conversations['otter']!.limit = 'now';
+    finishTurn('You have hit your limit');
+    clock += 30 * 60_000;
+    await passes(3);
     expect(posts).toEqual(['slack t1: the first']);
-    clock += TIE_STILL_WORKING_MS;
-    await passes(1);
-    expect(posts).toEqual(['slack t1: the first', line('stillWorking', 'slack', 't2')]);
   });
 
   it('is not posted after the place was disconnected', async () => {
@@ -1152,7 +1127,7 @@ describe('one status line for a question (PAN-8249)', () => {
   const asksOperator = (): void => void Object.assign(conversations['otter']!, { pending: 1, activity: working });
   const operatorAnswers = (): void => void Object.assign(conversations['otter']!, { pending: 0, activity: working });
 
-  it('the line goes from the operator to still working in place', async () => {
+  it('the line goes when the conversation goes on, and comes again when it waits again (PAN-8484)', async () => {
     await tie();
     await ask({ requester: 'bob', name: 'Bob', passed: passedByApproval('m-1') });
     asksOperator();
@@ -1160,8 +1135,7 @@ describe('one status line for a question (PAN-8249)', () => {
     expect(posts).toEqual([line('needsOperator')]);
     operatorAnswers();
     await passes(3);
-    expect(posts).toEqual([line('stillWorking')]);
-    expect(changes).toEqual([tieText('stillWorking', 'channel')]);
+    expect(posts).toEqual([]);
     asksOperator();
     await passes(2);
     expect(posts).toEqual([line('needsOperator')]);
@@ -1169,19 +1143,61 @@ describe('one status line for a question (PAN-8249)', () => {
     await passes(1);
     finishTurn('A test is red.');
     await passes(2);
-    expect(posts).toEqual([line('stillWorking'), 'slack t1: A test is red.']);
+    expect(posts).toEqual(['slack t1: A test is red.']);
+    expect(deleted).toEqual([line('needsOperator'), line('needsOperator')]);
   });
 
-  it('stays at the operator when the answer comes right after it', async () => {
+  it('the line is gone before the answer is posted', async () => {
     await tie();
     await ask();
     asksOperator();
     await passes(1);
     operatorAnswers();
     finishTurn('A test is red.');
+    await passes(1);
+    expect(posts).toEqual([]);
+    await passes(1);
+    expect(posts).toEqual(['slack t1: A test is red.']);
+    expect(deleted).toEqual([line('needsOperator')]);
+  });
+
+  it('a line that cannot be deleted stays, and the answer comes all the same', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    await tie();
+    await ask();
+    asksOperator();
+    await passes(1);
+    keepsLines = true;
+    operatorAnswers();
+    await passes(3);
+    finishTurn('A test is red.');
     await passes(2);
     expect(posts).toEqual([line('needsOperator'), 'slack t1: A test is red.']);
-    expect(changes).toEqual([]);
+    expect(refused).toEqual([]);
+  });
+
+  it('the line stays while nobody can read whether the conversation still waits', async () => {
+    await tie();
+    await ask();
+    asksOperator();
+    await passes(1);
+    conversations['otter']!.pending = new Error('unreadable');
+    await passes(2);
+    expect(posts).toEqual([line('needsOperator')]);
+    asksOperator();
+    await passes(2);
+    expect([posts, deleted]).toEqual([[line('needsOperator')], []]);
+  });
+
+  it('the line is deleted after a restart too', async () => {
+    await tie();
+    await ask();
+    asksOperator();
+    await passes(1);
+    restart();
+    operatorAnswers();
+    await passes(2);
+    expect([posts, deleted]).toEqual([[], [line('needsOperator')]]);
   });
 
   const ends = (kind: TieAnswer): void => {
@@ -1196,17 +1212,16 @@ describe('one status line for a question (PAN-8249)', () => {
     ['interrupted', () => undefined, () => Object.assign(conversations['otter']!, { alive: false, activity: working })],
     ['noAnswer', () => undefined, () => ends({ kind: 'none' })],
     ['mixed', () => undefined, () => ends({ kind: 'mixed' })],
-    ['mixedHeld', () => undefined, () => ends({ kind: 'mixed', text: 'A test is red.' })],
     ['gaveUp', () => { conversations['otter']!.activity = idle('m0'); }, () => { conversations['otter']!.activity = working; clock += TIE_GIVE_UP_MS; }],
   ])('"%s" is a post of its own below the line', async (closing, before, after) => {
     await tie();
-    await status.show(QUESTION, 'approved', 'approved', port('slack').statusPost({ installationId: 'T1', place: 'C1', thread: 't1', messageId: 'none', ...EVENT }));
+    await status.show(QUESTION, 'waits', 'waits', port('slack').statusPost({ installationId: 'T1', place: 'C1', thread: 't1', messageId: 'none', ...EVENT }));
     before();
     await ask();
     after?.();
     await passes(2);
-    expect(posts).toEqual(['slack t1: approved', line(closing)]);
-    expect(changes).toEqual([]);
+    expect(posts).toEqual(['slack t1: waits', line(closing)]);
+    expect(deleted).toEqual([]);
     expect(await states()).toEqual([]);
   });
 
@@ -1217,7 +1232,7 @@ describe('one status line for a question (PAN-8249)', () => {
     await passes(1);
     await runner.disconnected((await ties.end(id))!);
     expect(posts).toEqual([line('intro'), line('files'), line('needsOperator'), line('disconnected')]);
-    expect(changes).toEqual([]);
+    expect(deleted).toEqual([]);
   });
 
   it('a refused status is reported once', async () => {
@@ -1229,7 +1244,6 @@ describe('one status line for a question (PAN-8249)', () => {
     expect(refused).toEqual(['slack otter']);
     failure.slack = null;
     operatorAnswers();
-    clock += TIE_STILL_WORKING_MS;
     await passes(3);
     expect([posts, refused]).toEqual([[], ['slack otter']]);
     finishTurn('A test is red.');
@@ -1237,25 +1251,25 @@ describe('one status line for a question (PAN-8249)', () => {
     expect(posts).toEqual(['slack t1: A test is red.']);
   });
 
-  it('a change that fails for now 20 times is reported once, and one after an outage is made', async () => {
+  it('a line that fails for now 20 times is reported once, and one after an outage is posted', async () => {
     await tie();
     await ask();
     asksOperator();
-    await passes(1);
-    operatorAnswers();
     failure.slack = new Offline();
     await passes(TIE_MAX_ATTEMPTS + 5);
     expect(refused).toEqual([]);
     failure.slack = null;
     await passes(1);
-    expect(posts).toEqual([line('stillWorking')]);
+    expect(posts).toEqual([line('needsOperator')]);
+    operatorAnswers();
+    await passes(1);
     asksOperator();
     failure.slack = new Later();
     await passes(TIE_MAX_ATTEMPTS + 5);
     expect(refused).toEqual(['slack otter']);
     failure.slack = null;
     await passes(2);
-    expect(posts).toEqual([line('stillWorking')]);
+    expect(posts).toEqual([]);
   });
 
   it.each(['stillWorking', 'needsOperator'] as const)('a stored message that heard "%s" before the update hears nothing more', async (heard) => {
@@ -1266,7 +1280,6 @@ describe('one status line for a question (PAN-8249)', () => {
     asksOperator();
     await passes(2);
     operatorAnswers();
-    clock += TIE_STILL_WORKING_MS;
     await passes(2);
     expect(posts).toEqual([]);
   });
@@ -1293,12 +1306,11 @@ describe('the end of a message that opened its thread (PAN-7990)', () => {
     await passes(1);
     conversations['otter']!.activity = idle('m0');
     await passes(1);
-    conversations['otter']!.activity = working;
-    clock += TIE_STILL_WORKING_MS;
+    Object.assign(conversations['otter']!, { pending: 1, activity: working });
     await passes(1);
     clock += TIE_GIVE_UP_MS;
     await passes(1);
-    const before = (['intro', 'stillWorking'] as const).map((what) => line(what, 'google-chat'));
+    const before = (['intro', 'needsOperator'] as const).map((what) => line(what, 'google-chat'));
     expect(posts).toEqual([...before, `google-chat null: ${ASKED}${tieText('gaveUp', 'space')}`]);
     expect(await states()).toEqual([]);
   });

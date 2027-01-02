@@ -3,7 +3,7 @@
  * The switch is `mcp.public.enabled` in the operator's global config.yaml only (a
  * project .pan.yaml can never turn it on). The gate reads it on every Funnel request,
  * so the value is cached until `invalidatePublicMcpConfig()`; a missing or broken
- * file reads as off. Overdeck prints the Funnel commands and never runs `tailscale`.
+ * file reads as off. Overdeck prints the Funnel commands.
  *
  * PAN-5492 W-1: the cache holds the whole `mcp.public` block, relay switch and hostname
  * included, and `isPublicIngressOpen` is the one admission rule for Funnel and relay.

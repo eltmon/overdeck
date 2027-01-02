@@ -74,6 +74,7 @@ export interface LarkApi {
   sendFile(token: string, to: MessengerAddress, file: { readonly name: string; readonly bytes: Buffer }, signal: AbortSignal): Promise<string>;
   /** `emoji`: a name from the list of the service. */
   react(token: string, message: string, emoji: string): Promise<void>;
+  deleteMessage(token: string, id: string): Promise<void>;
   file(token: string, ref: string): Promise<{ readonly bytes: Buffer } | { readonly why: 'not_loaded' }>;
   isResting(): boolean;
 }
@@ -256,6 +257,10 @@ export function createLarkApi(region: LarkRegion, fetchFn: typeof fetch = fetch,
 
     async react(token, message, emoji) {
       await call(token, `/im/v1/messages/${message}/reactions`, { method: 'POST', isWrite: true }, { reaction_type: { emoji_type: emoji } });
+    },
+
+    async deleteMessage(token, id) {
+      await call(token, `/im/v1/messages/${id}`, { method: 'DELETE', isWrite: true });
     },
 
     async file(token, ref) {

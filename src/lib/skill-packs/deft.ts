@@ -4,8 +4,8 @@
  * mounts, and the host notice the mount inserts into each mounted SKILL.md.
  *
  * This replaces the PAN-791 mapping (Deft v0.20.0-rc.3). A skill name that is
- * not in the map (a newer pinned commit added it) is excluded as unreviewed
- * and never mounted.
+ * not in the map (a newer pinned commit added it) is not mounted by default,
+ * so a new version brings no skill that nobody read.
  *
  * Nothing here imports `src/lib/skill-overrides/` or `src/lib/deft/`: the
  * adapter and the mount depend on this module (PAN-3943 NFR-7).

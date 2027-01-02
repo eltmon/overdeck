@@ -3,9 +3,9 @@
  * user data (epic D7). Built-in profiles (`default`, `incognito`) are never rows: code
  * synthesizes them. Cookie counts, tab counts and "in use" are read live, never stored.
  *
- * `infra.ts` is at its size cap, so this module creates its tables itself, once per database
- * handle, with the idempotent `runSchemaTopUp` (the pattern of `tab-store.ts`). Rows decode one
- * at a time; a damaged row is skipped with one warning per read (as `stored-tabs.ts` does).
+ * This module creates its tables itself, once per database handle, with the idempotent
+ * `runSchemaTopUp` (the pattern of `tab-store.ts`). Rows decode one at a time; a damaged row is
+ * skipped with one warning per read (as `stored-tabs.ts` does).
  */
 import type { BrowserProfileBindingScope, BrowserProfileSource } from '@overdeck/contracts';
 import { getOverdeckDatabase, runSchemaTopUp } from '../overdeck/infra.js';

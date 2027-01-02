@@ -3,7 +3,7 @@ import chalk from 'chalk';
 /** `inline` (PAN-7326) is the small path: the work agent writes and finalizes its own short plan. */
 export type PlanningMode = 'interactive' | 'auto' | 'skip' | 'inline';
 
-/** What `planning.default_mode` accepts: `inline` is never a standing default. */
+/** What `planning.default_mode` accepts. `inline` fits only very small issues, so it is chosen per issue (PAN-7326 D-4). */
 const CONFIG_MODES: readonly PlanningMode[] = ['interactive', 'auto', 'skip'];
 const PLANNING_MODES: readonly PlanningMode[] = [...CONFIG_MODES, 'inline'];
 
