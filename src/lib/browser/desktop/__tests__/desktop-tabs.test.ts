@@ -6,6 +6,7 @@ import { browserErrorAnswer } from '../../../../dashboard/server/routes/browser.
 import { toOperationError } from '../../agent-actions.js';
 import { BrowserRenderError } from '../../host-errors.js';
 import { hostHarness, settle, stopServerBrowser, type HostHarness } from '../../__tests__/browser-host-fakes.js';
+import { buildNavigationPolicyInput, partitionBlockPatterns } from '../../navigation-policy.js';
 import { desktopPages, fakeDesktop } from './desktop-fakes.js';
 import {
   decideRender,
@@ -17,12 +18,16 @@ import {
 
 // PAN-6050 WI-8 (D-1, D-2, D-4, FR-6): the host's native tab seam, on a fake desktop channel.
 
+const POLICY = buildNavigationPolicyInput({
+  env: {}, trustedOrigins: [], dashboardPort: 3010, dashboardApiPort: 3011, traefikDomain: 'overdeck.localhost', cliproxyPort: 8317, keyProxyPort: 12436, privateNetwork: 'loopback',
+});
+
 function setup(options: { autoAttach?: boolean; hostReady?: boolean; nativeRender?: boolean } = {}) {
   const desktop = fakeDesktop(options);
   const pages = desktopPages();
   const h: HostHarness = hostHarness({
     config: { desktop: { nativeRender: options.nativeRender ?? true, previewTunnel: true, previewTunnelSet: false } },
-    deps: { desktopChannel: desktop.channel, connectDesktopPage: pages.connect as never },
+    deps: { desktopChannel: desktop.channel, connectDesktopPage: pages.connect as never, navigationPolicy: async () => POLICY },
   });
   return { h, desktop, pages };
 }
@@ -68,6 +73,17 @@ describe('opening a native tab (D-1)', () => {
     expect(pages.connect).toHaveBeenCalledWith(`ws://127.0.0.1:1/${opened.tabId}`);
     expect(pages.context.pagesOpened[0]!.gotos).toEqual(['https://example.com/a']);
     expect(h.createContexts).not.toHaveBeenCalled();
+  });
+
+  it("sends the address blocks of the tab's profile with every createTab (PAN-8474)", async () => {
+    const { h, desktop } = setup();
+    const host = await h.host();
+    for (const profileId of ['default', 'agents']) {
+      await Effect.runPromise(host.openTab({ owner: OWNER, profileId, url: 'https://example.com/a' }));
+      await settle();
+      const created = desktop.commands.filter((command) => command.type === 'createTab').at(-1);
+      expect(created).toMatchObject({ partition: { profileId, blockedUrls: partitionBlockPatterns(POLICY, profileId) } });
+    }
   });
 
   it('opens streamed when a person asks for it, or native render is off', async () => {

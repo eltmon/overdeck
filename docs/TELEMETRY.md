@@ -511,6 +511,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/conversations/:name/restart`
 - `/api/conversations/:name/result`
 - `/api/conversations/:name/result/open`
+- `/api/conversations/:name/result/picture`
 - `/api/conversations/:name/result/tab`
 - `/api/conversations/:name/resume`
 - `/api/conversations/:name/rewind`
@@ -809,6 +810,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/specialists/:name/auto-complete`
 - `/api/start-account`
 - `/api/telemetry/client-config`
+- `/api/things`
 - `/api/tickets/:key/work`
 - `/api/to-approve`
 - `/api/to-approve/:id/answer-first`
@@ -975,6 +977,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `team`
 - `telemetry`
 - `terminals`
+- `things`
 - `tickets`
 - `tiered`
 - `to-approve`

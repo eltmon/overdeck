@@ -387,7 +387,7 @@ pan workspace reap --apply
 pan workspace destroy ISSUE-123
 ```
 
-The **Resources** page at `/resources` (experimental: turn on Settings → Experimental → **Experimental features** to show it) shows what is using the disk. Starts resume when you retry them after space returns; nothing needs to be reset.
+The **Resources** page at `/resources` shows what is using the disk. Starts resume when you retry them after space returns; nothing needs to be reset.
 
 ## Docker Issues
 
@@ -680,8 +680,7 @@ docker system prune -a
 
 ### Health page
 
-The dashboard's **Health** page (experimental: turn on Settings → Experimental →
-**Experimental features** to show it) shows host health (CPU and memory), the
+The dashboard's **Health** page shows host health (CPU and memory), the
 Overdeck Anywhere and Deacon status, agent health counts, and reclaimable
 sessions. Use it when the running fleet looks unhealthy. A measurement it can't
 read shows as unavailable, never as zero.

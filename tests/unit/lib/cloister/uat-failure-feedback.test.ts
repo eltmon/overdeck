@@ -86,6 +86,28 @@ describe('relayUatFailureFeedback', () => {
     );
   });
 
+  it('journals the message and raises nothing while the agent waits for memory (PAN-8472)', async () => {
+    const workspacePath = mkdtempSync(join(tmpdir(), 'uat-waits-'));
+    mocks.resolveIssueFeedbackTarget.mockResolvedValue({ waitsForMemory: true, reason: 'too little memory' });
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    const result = await relayUatFailureFeedback({ issueId: 'PAN-3575', anchor: 'head-one', workspacePath });
+
+    expect(result).toMatchObject({ agentMessageSent: false, needsYouSurfaced: false, waitingReason: 'too little memory' });
+    expect(mocks.messageAgent).not.toHaveBeenCalled();
+    expect(mocks.surfaceIssueFeedbackNeedsYou).not.toHaveBeenCalled();
+    expect(readPipelineJournal(workspacePath)).toEqual([expect.objectContaining({
+      type: 'feedback.waiting',
+      data: expect.objectContaining({
+        kind: 'uat',
+        dedupKey: uatFeedbackDedupKey('PAN-3575', 'head-one'),
+        message: expect.stringContaining('UAT FAILED for PAN-3575'),
+        feedbackPath,
+      }),
+    })]);
+    rmSync(workspacePath, { recursive: true, force: true });
+  });
+
   it('surfaces needs-you instead of silently returning when no feedback target is available', async () => {
     mocks.resolveIssueFeedbackTarget.mockResolvedValue({
       needsYou: true,

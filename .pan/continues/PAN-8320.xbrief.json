@@ -1,0 +1,153 @@
+{
+  "version": "1",
+  "issueId": "PAN-8320",
+  "created": "2027-01-02T07:02:35.311Z",
+  "updated": "2027-01-02T08:37:11.817Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "things-list": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8320",
+      "claimedAt": "2027-01-02T07:02:35.311Z",
+      "doneAt": "2027-01-02T07:05:53.090Z"
+    },
+    "things-list.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:05:53.090Z"
+    },
+    "things-list.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:05:53.090Z"
+    },
+    "things-list.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:05:53.090Z"
+    },
+    "things-list.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:05:53.090Z"
+    },
+    "things-list.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:05:53.090Z"
+    },
+    "thing-pictures": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8320",
+      "claimedAt": "2027-01-02T07:05:54.145Z",
+      "doneAt": "2027-01-02T07:10:16.924Z"
+    },
+    "thing-pictures.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:10:16.924Z"
+    },
+    "thing-pictures.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:10:16.924Z"
+    },
+    "thing-pictures.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:10:16.924Z"
+    },
+    "thing-pictures.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:10:16.924Z"
+    },
+    "thing-pictures.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:10:16.924Z"
+    },
+    "made-so-far": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8320",
+      "claimedAt": "2027-01-02T07:10:17.427Z",
+      "doneAt": "2027-01-02T07:12:39.520Z"
+    },
+    "made-so-far.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:12:39.520Z"
+    },
+    "made-so-far.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:12:39.520Z"
+    },
+    "made-so-far.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:12:39.520Z"
+    },
+    "made-so-far.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:12:39.520Z"
+    },
+    "made-so-far.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:12:39.520Z"
+    },
+    "first-hour": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8320",
+      "claimedAt": "2027-01-02T07:12:40.447Z",
+      "doneAt": "2027-01-02T07:52:37.278Z"
+    },
+    "windows-trial": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8320",
+      "claimedAt": "2027-01-02T07:30:52.827Z",
+      "doneAt": "2027-01-02T08:36:56.777Z"
+    },
+    "first-hour.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:52:37.278Z"
+    },
+    "first-hour.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:52:37.278Z"
+    },
+    "first-hour.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:52:37.278Z"
+    },
+    "first-hour.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:52:37.278Z"
+    },
+    "first-hour.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:52:37.278Z"
+    },
+    "windows-trial.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:36:56.777Z"
+    },
+    "windows-trial.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:36:56.777Z"
+    },
+    "windows-trial.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:36:56.777Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8320",
+      "claimedAt": "2027-01-02T08:36:57.321Z",
+      "doneAt": "2027-01-02T08:37:11.817Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:37:11.817Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:37:11.817Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:37:11.817Z"
+    }
+  }
+}

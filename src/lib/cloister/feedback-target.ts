@@ -10,12 +10,15 @@ import { resolveProjectFromIssueSync } from '../projects.js';
 import { listSessionNames } from '../tmux.js';
 import { readSwarmSlotAssignments } from './deacon-swarm-record.js';
 import { findCommitAuthorConversation } from './feedback-commit-author.js';
+import { memoryAllowsStart, type StartMemoryAnswer } from './start-memory.js';
 import { isAlive, isConfirmedDead } from '../agents/liveness.js';
 import type { RuntimeName } from '../runtimes/types.js';
 
 export type IssueFeedbackTarget =
   | { agentId: string }
-  | { needsYou: true; reason: string };
+  | { needsYou: true; reason: string }
+  /** PAN-8472: an agent could be started, but not with this little memory. Ask again later. */
+  | { waitsForMemory: true; reason: string };
 
 export interface ResolveIssueFeedbackTargetOptions {
   itemId?: string;
@@ -32,6 +35,8 @@ export interface ResolveIssueFeedbackTargetOptions {
    * escalation that lands while this delivery is resolving is still honored.
    */
   keepPause?: (pausedReason: string) => boolean;
+  /** Test hook: whether there is memory enough to start an agent. */
+  memoryAllowsStart?: () => Promise<StartMemoryAnswer>;
 }
 
 // PAN-3849 (W32): liveness is the single oracle, not a bare has-session. A
@@ -164,9 +169,15 @@ export async function resolveIssueFeedbackTarget(
   let pauseKept = false;
   /** An agent that a pause holds: a plain start refuses it. */
   let heldAgent: string | undefined;
+  /** The agent that only memory kept from starting. */
+  let waiting: string | undefined;
+  // Asked once for each call, and only when a start is the next step (PAN-8472).
+  let memory: Promise<StartMemoryAnswer> | undefined;
+  const askMemory = () => memory ??= (opts.memoryAllowsStart ?? memoryAllowsStart)();
   const revive = opts.revivePipelinePausedAgent
     ?? (async (agentId: string, reviveIssueId: string) => {
-      const outcome = await resurrectAgentForFeedback(agentId, reviveIssueId, workspacePath, opts.keepPause);
+      const outcome = await resurrectAgentForFeedback(agentId, reviveIssueId, workspacePath, askMemory, opts.keepPause);
+      if (outcome === WAITS_FOR_MEMORY) waiting = agentId;
       if (outcome === PAUSE_KEPT) pauseKept = true;
       if (outcome === PAUSE_KEPT || outcome === OPERATOR_PAUSED) heldAgent ??= agentId;
       return outcome === true;
@@ -184,7 +195,13 @@ export async function resolveIssueFeedbackTarget(
     if (attempted.has(candidate)) continue;
     attempted.add(candidate);
     if (await revive(candidate, normalizedIssue)) return { agentId: candidate };
-    if (pauseKept) break;
+    if (pauseKept || waiting) break;
+  }
+  if (waiting) {
+    return {
+      waitsForMemory: true,
+      reason: `Too little memory is free to start ${waiting} for ${normalizedIssue} (${(await askMemory()).detail})`,
+    };
   }
 
   const suffix = requestedItemId ? ` for item ${requestedItemId}` : '';
@@ -209,12 +226,15 @@ export async function resolveIssueFeedbackTarget(
  * - Missing registry row + healthy workspace continue state → canonical start.
  * - OPERATOR pauses (pan pause, any non-pipeline pausedReason) are never overridden,
  *   nor is a pipeline pause the caller's `keepPause` names.
+ * - Too little free memory → nothing is started and nothing is lifted (PAN-8472);
+ *   the answer is `waitsForMemory`.
  */
 async function startAgentForFeedback(
   agentId: string,
   issueId: string,
   workspacePath: string | undefined,
-): Promise<boolean> {
+  askMemory: () => Promise<StartMemoryAnswer>,
+): Promise<boolean | typeof WAITS_FOR_MEMORY> {
   if (agentId !== `agent-${issueId.toLowerCase()}`) return false;
   if (!workspacePath) {
     console.warn(`[feedback-target] Cannot start ${agentId} for ${issueId} feedback: no configured project workspace`);
@@ -229,6 +249,7 @@ async function startAgentForFeedback(
     );
     return false;
   }
+  if (!(await askMemory()).allows) return WAITS_FOR_MEMORY;
 
   console.warn(`[feedback-target] Starting ${agentId} for ${issueId} feedback through the canonical work-agent start path`);
   const { spawnWorkAgentThroughAgentsEndpoint } = await import('./work-agent-start.js');
@@ -252,6 +273,8 @@ async function startAgentForFeedback(
 const PAUSE_KEPT = 'pause-kept' as const;
 /** Resurrection refused because the operator paused the agent. */
 const OPERATOR_PAUSED = 'operator-paused' as const;
+/** Resurrection put off because too little memory is free to start an agent. */
+const WAITS_FOR_MEMORY = 'waits-for-memory' as const;
 
 type PausedFacts = { paused?: boolean; pausedBy?: 'operator'; pausedReason?: string; yieldedByScheduler?: boolean };
 
@@ -280,14 +303,15 @@ async function resurrectAgentForFeedback(
   agentId: string,
   issueId: string,
   workspacePath: string | undefined,
+  askMemory: () => Promise<StartMemoryAnswer>,
   keepPause?: (pausedReason: string) => boolean,
-): Promise<boolean | typeof PAUSE_KEPT | typeof OPERATOR_PAUSED> {
+): Promise<boolean | typeof PAUSE_KEPT | typeof OPERATOR_PAUSED | typeof WAITS_FOR_MEMORY> {
   try {
     const { getAgentState, clearAgentPausedSync, clearAgentTroubled } = await import('../agents/agent-state.js');
     const state = getAgentState(agentId);
     if (!state) {
       console.warn(`[feedback-target] Cannot resume ${agentId} for ${issueId} feedback: agent registry row is missing; trying the start path`);
-      return startAgentForFeedback(agentId, issueId, workspacePath);
+      return startAgentForFeedback(agentId, issueId, workspacePath, askMemory);
     }
 
     const pause = classifyPause(state, keepPause);
@@ -300,6 +324,8 @@ async function resurrectAgentForFeedback(
       console.log(`[feedback-target] ${agentId} holds a pause this delivery must keep (${reason}) — not resuming it for ${issueId} feedback`);
       return PAUSE_KEPT;
     }
+    // PAN-8472: before a pause or a trouble mark is lifted, so a wait leaves the agent as it is.
+    if (!(await askMemory()).allows) return WAITS_FOR_MEMORY;
     if (pause === 'pipeline') {
       console.log(`[feedback-target] ${agentId} is pipeline-paused (${reason || 'scheduler yield'}) — unpausing to deliver feedback for ${issueId}`);
       // Compare-and-clear: the pause is re-classified on the state read inside
@@ -330,12 +356,12 @@ async function resurrectAgentForFeedback(
     const result = await resumeAgent(agentId);
     if (!result.success) {
       console.warn(`[feedback-target] Failed to resume ${agentId} for ${issueId} feedback: ${result.error}; trying the start path`);
-      return startAgentForFeedback(agentId, issueId, workspacePath);
+      return startAgentForFeedback(agentId, issueId, workspacePath, askMemory);
     }
     if (await isLiveSession(agentId)) return true;
 
     console.warn(`[feedback-target] Resume reported success for ${agentId}, but no live tmux session appeared; trying the start path`);
-    return startAgentForFeedback(agentId, issueId, workspacePath);
+    return startAgentForFeedback(agentId, issueId, workspacePath, askMemory);
   } catch (err) {
     console.warn(`[feedback-target] resurrectAgentForFeedback(${agentId}) failed: ${err instanceof Error ? err.message : String(err)}`);
     return false;

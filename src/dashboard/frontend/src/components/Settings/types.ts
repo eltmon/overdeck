@@ -323,18 +323,6 @@ export interface SettingsConfig {
       cost_confirm_threshold?: number;
     };
   };
-  experimental?: {
-    /** Show experimental dashboard surfaces in navigation and direct routes. */
-    experimentalFeatures?: boolean;
-    /** Use Claude Code Channels delivery for conversations/messages. */
-    claudeCodeChannels?: boolean;
-    /** Enable legacy Claude Code Channels MCP wiring for new eligible work agents. */
-    claudeCodeChannelsMcp?: boolean;
-    /** Render dashboard chat markdown with Streamdown instead of ReactMarkdown. */
-    streamdownRenderer?: boolean;
-    /** Show explicit harness/model permutations in dashboard model pickers. */
-    showHarnessModelPermutations?: boolean;
-  };
   /**
    * Permission mode for spawned Claude Code agents.
    *

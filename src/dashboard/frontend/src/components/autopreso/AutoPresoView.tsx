@@ -6,8 +6,7 @@ import { useAutoPresoWebSocket, type ExcalidrawElementLike } from '../../hooks/u
 type ExcalidrawApiLike = any;
 
 // Load the CSS alongside the chunk instead of at module scope, so it ships in
-// this lazy chunk rather than the eager entry CSS (ChatMarkdown's
-// StreamdownRenderer uses the same Promise.all pattern).
+// this lazy chunk rather than the eager entry CSS.
 const Excalidraw = lazy(async () => {
   const [mod] = await Promise.all([
     import('@excalidraw/excalidraw'),

@@ -14,6 +14,7 @@ import {
   summarizeParked,
   type ParkedRow,
 } from '../../lib/parked/resolver.js';
+import { callDashboard, errorText, isDashboardUnreachable } from './dashboard-call.js';
 
 interface ParkedOptions {
   json?: boolean;
@@ -58,11 +59,53 @@ export async function runParked(options: ParkedOptions = {}): Promise<ParkedRow[
   return rows;
 }
 
+/**
+ * Park or unpark through the dashboard, which decides who the caller is (PAN-8472). An agent's
+ * conversation calls with the internal token, so it names itself.
+ */
+export async function runParkedChange(issueId: string, parked: boolean, reason?: string): Promise<boolean> {
+  const id = issueId.toUpperCase();
+  const agentId = process.env.OVERDECK_AGENT_ID;
+  try {
+    const response = await callDashboard('/api/backlog/sequence/labels', {
+      method: 'POST',
+      body: { issueId: id, parked, ...(reason ? { reason } : {}), ...(agentId ? { agentId } : {}) },
+    });
+    if (!response.ok) {
+      console.error(chalk.red(await errorText(response)));
+      return false;
+    }
+    const { note } = await response.json() as { note?: string };
+    console.log(chalk.green(parked ? `${id} is parked.` : `${id} is no longer parked.`));
+    if (note) console.log(chalk.dim(note));
+    return true;
+  } catch (error) {
+    if (!isDashboardUnreachable(error)) throw error;
+    console.error(chalk.red(`The dashboard does not answer, so nothing was changed. Start it with pan up, then run the command again.`));
+    return false;
+  }
+}
+
 export function createParkedCommand(): Command {
-  return new Command('parked')
+  const command = new Command('parked')
     .description('List every issue parked in a stall orbit (operator gates, zombie sessions, idle-running agents), oldest first, with why + release condition')
     .option('--json', 'Print the raw parked rows as JSON')
     .action(async (options: ParkedOptions) => {
       await runParked(options);
     });
+
+  command.command('add <issueId>')
+    .description('Park an issue, so that nothing picks it up')
+    .requiredOption('--reason <text>', 'Why it is parked; kept in .pan/parked.md for an agent, and where a line parks it')
+    .action(async (issueId: string, options: { reason: string }) => {
+      if (!await runParkedChange(issueId, true, options.reason)) process.exitCode = 1;
+    });
+
+  command.command('remove <issueId>')
+    .description('Unpark an issue; an agent may remove only what an agent parked')
+    .action(async (issueId: string) => {
+      if (!await runParkedChange(issueId, false)) process.exitCode = 1;
+    });
+
+  return command;
 }

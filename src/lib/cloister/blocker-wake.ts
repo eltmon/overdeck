@@ -296,6 +296,7 @@ async function tickIssue(d: Resolved, issueId: string, workspacePath: string): P
 
   const items = resolved.map(({ item }) => item);
   const target = await d.resolveTarget(issueId);
+  if ('waitsForMemory' in target) return null; // Nothing is journaled, so the next pass asks again.
   if ('needsYou' in target) {
     d.log(`[blocker-wake] ${issueId}: no work agent to wake for ${items.join(', ')}: ${target.reason}`);
     return escalate(d, workspacePath, issueId, resolved, target.reason);

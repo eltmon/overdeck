@@ -686,7 +686,7 @@ async function spawnClaimedPlanningSession(opts: SpawnPlanningOptions): Promise<
       ? await getOhmypiLauncherFields(sessionName, planningModel, resolvedEffort.effort, effectiveHarness)
       : {};
     const codexLauncherFields = behavior.usesCodexHome
-      ? getCodexLauncherFields(sessionName, planningModel, workspacePath, 'plan', resolvedEffort.effort, await prepareCodexOverdeckMcp({ agentId: sessionName, agentKind: 'agent', role: 'plan', harness: effectiveHarness, cwd: workspacePath, issueId: issue.identifier }))
+      ? await getCodexLauncherFields(sessionName, planningModel, workspacePath, 'plan', resolvedEffort.effort, await prepareCodexOverdeckMcp({ agentId: sessionName, agentKind: 'agent', role: 'plan', harness: effectiveHarness, cwd: workspacePath, issueId: issue.identifier }))
       : {};
     const acpLauncherFields = behavior.launchCommandKind === 'acp-host'
       ? await getAcpLauncherFields(

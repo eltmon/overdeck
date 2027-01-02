@@ -289,6 +289,14 @@ describe('isPipelineStepEntry (PAN-6144)', () => {
     expect(isPipelineStepEntry({ type: 'review.dispatched' })).toBe(true);
   });
 
+  it('PAN-8472: waiting feedback that can arrive during a review is no step; a waiting review is', () => {
+    for (const kind of ['ci', 'uat', 'verification', 'conflict']) {
+      expect(isPipelineStepEntry({ type: 'feedback.waiting', data: { kind } })).toBe(false);
+      expect(isPipelineStepEntry({ type: 'feedback.undelivered', data: { kind } })).toBe(false);
+    }
+    expect(isPipelineStepEntry({ type: 'feedback.waiting', data: { kind: 'review' } })).toBe(true);
+  });
+
   it('PAN-4547: is false for close-out.deploy-observed, the automatic close-out anchor', () => {
     expect(isPipelineStepEntry({ type: 'close-out.deploy-observed' })).toBe(false);
   });

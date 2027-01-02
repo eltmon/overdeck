@@ -229,7 +229,7 @@ async function mockHealthPage(page: Page, agents: unknown[] = []): Promise<void>
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: '{"experimental":{"experimentalFeatures":true}}',
+      body: '{}',
     });
   });
   await page.route('**/api/tracker-status', async (route) => {

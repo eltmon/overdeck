@@ -196,16 +196,13 @@ describe('ChatMarkdown issue links (PAN-4714)', () => {
   });
 });
 
-describe.each([false, true])('ChatMarkdown issue numbers (PAN-8027, useStreamdown=%s)', (useStreamdown) => {
+describe('ChatMarkdown issue numbers (PAN-8027)', () => {
   let unregister = () => {};
-  beforeEach(async () => {
-    if (useStreamdown) await import('streamdown');
-    unregister = registerDrawerHost();
-  });
+  beforeEach(() => { unregister = registerDrawerHost(); });
   afterEach(() => unregister());
 
   it('opens the drawer from a number in the text and from one as inline code; a modified click keeps the new tab', async () => {
-    renderIn(<ChatMarkdown useStreamdown={useStreamdown} text="Look at PAN-4645, then `LEX-7`." />);
+    renderIn(<ChatMarkdown text="Look at PAN-4645, then `LEX-7`." />);
     for (const issueId of ['PAN-4645', 'LEX-7']) {
       const link = await screen.findByRole('link', { name: issueId });
       expect(link).toHaveAttribute('href', `/issues/${issueId}`);
@@ -226,7 +223,7 @@ describe.each([false, true])('ChatMarkdown issue numbers (PAN-8027, useStreamdow
       drawer: { issueId: 'LEX-7', tab: 'plan' },
       issuesRaw: [{ identifier: 'LEX-7', title: 'Seven', url: 'https://linear.app/lexerra/issue/LEX-7' }],
     } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
-    renderIn(<ChatMarkdown useStreamdown={useStreamdown} text="Look at LEX-7, [its files](/issues/LEX-7?tab=files) and MIN-9." />);
+    renderIn(<ChatMarkdown text="Look at LEX-7, [its files](/issues/LEX-7?tab=files) and MIN-9." />);
 
     expect(fireEvent.click(await screen.findByRole('link', { name: 'LEX-7' }))).toBe(false);
     expect(window.open).toHaveBeenCalledExactlyOnceWith('https://linear.app/lexerra/issue/LEX-7', '_blank', 'noopener,noreferrer');
@@ -246,7 +243,7 @@ describe.each([false, true])('ChatMarkdown issue numbers (PAN-8027, useStreamdow
   it('links the numbers of a message that was shown before the project list came', async () => {
     let answer!: (response: Response) => void;
     fetchMock.mockImplementation(() => new Promise<Response>((resolve) => { answer = resolve; }));
-    renderIn(<ChatMarkdown useStreamdown={useStreamdown} text="PAN-4645 is next." />, { projectsRead: false });
+    renderIn(<ChatMarkdown text="PAN-4645 is next." />, { projectsRead: false });
     expect(await screen.findByText('PAN-4645 is next.')).toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     await waitFor(() => expect(answer).toBeDefined());
@@ -256,19 +253,19 @@ describe.each([false, true])('ChatMarkdown issue numbers (PAN-8027, useStreamdow
 
   it('links nothing that is no issue of a known project', async () => {
     const text = ['Known PAN-1.', 'UTF-8 and #123 and ABC-9.', 'See https://example.com/PAN-2 and PAN-3.md.', '```\nPAN-4\n```'].join('\n\n');
-    renderIn(<ChatMarkdown useStreamdown={useStreamdown} text={text} />);
+    renderIn(<ChatMarkdown text={text} />);
     expect(await screen.findByRole('link', { name: 'PAN-1' })).toBeInTheDocument();
     const links = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
     expect(links.filter((href) => href?.startsWith('/issues/'))).toEqual(['/issues/PAN-1']);
   });
 
   it('keeps the new tab in a window without the drawer, and reads no projects outside a conversation', async () => {
-    renderIn(<ChatMarkdown useStreamdown={useStreamdown} text="PAN-4645 here" />, { drawerAvailable: false });
+    renderIn(<ChatMarkdown text="PAN-4645 here" />, { drawerAvailable: false });
     expect(fireEvent.click(await screen.findByRole('link', { name: 'PAN-4645' }))).toBe(true);
     expect(openIssueMock).not.toHaveBeenCalled();
 
     fetchMock.mockClear();
-    renderIn(<ChatMarkdown useStreamdown={useStreamdown} text="PAN-99 there" />, { inConversation: false });
+    renderIn(<ChatMarkdown text="PAN-99 there" />, { inConversation: false });
     expect(await screen.findByText('PAN-99 there')).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });

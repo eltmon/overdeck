@@ -249,28 +249,6 @@ export interface LauncherConfig extends CodexNativeEndpointOption, MemberLaunchO
   // File permissions for the generated script; writers use 0o700, since it can hold provider keys (PAN-5720)
   fileMode?: number;
 
-  /**
-   * Absolute path to a per-agent .mcp.json that wires the overdeck-bridge
-   * (and any other custom MCP servers) into the claude invocation. When set
-   * together with channelsBridgeServerName, the launcher appends
-   *   --mcp-config <path> --dangerously-load-development-channels server:<name>
-   * to the claude command before --session-id and --model.
-   *
-   * A repo .mcp.json never loads here: it waits for an approval Overdeck never gives (PAN-5061 F-2); strict mode is opt-in per project (`mcp_strict`).
-   *
-   * When undefined, the generated script is byte-for-byte identical to the
-   * pre-PAN-985 behaviour (channels off path).
-   */
-  channelsBridgeMcpConfig?: string;
-
-  /**
-   * Server name from the per-agent .mcp.json that should be loaded as a
-   * Claude Code Channel. Defaults to 'overdeck-bridge' when
-   * channelsBridgeMcpConfig is set; ignored when the MCP config path is
-   * not also provided.
-   */
-  channelsBridgeServerName?: string;
-
   /** PAN-4932/PAN-5061: `<dir>/overdeck-mcp.json` → `--mcp-config=`; without an allow-list, `--allowedTools=` names its servers (`overdeckMcpServerNames`, default `mcp__overdeck`); `mcpStrict` (the project's `mcp_strict`) adds `--strict-mcp-config`. */
   overdeckMcpConfig?: string; overdeckMcpServerNames?: string[]; mcpStrict?: boolean;
   /** PAN-4591: names (e.g. `semgrep`) force-allowed with their own `--allowedTools=` even when `baseCommand` already carries a role allow-list. */
@@ -282,19 +260,6 @@ export interface LauncherConfig extends CodexNativeEndpointOption, MemberLaunchO
   supervisorScriptPath?: string;
   /** PAN-5754: set for an isolated agent (`prepareAgentIsolation`); undefined leaves the script unchanged. */
   isolation?: LaunchIsolation;
-}
-
-/**
- * Build the trailing `--mcp-config <path> --dangerously-load-development-channels server:<name>`
- * fragment when both channels-bridge fields are set. Returns an empty string when
- * channelsBridgeMcpConfig is unset so existing call sites stay byte-identical.
- *
- * A repo .mcp.json never loads in a spawned session (PAN-5061 F-2); strict mode is opt-in per project (`mcp_strict`).
- */
-function buildChannelsArgs(config: LauncherConfig): string {
-  if (!config.channelsBridgeMcpConfig) return '';
-  const serverName = config.channelsBridgeServerName ?? 'overdeck-bridge';
-  return ` --mcp-config ${shellQuote(config.channelsBridgeMcpConfig)} --dangerously-load-development-channels server:${serverName}`;
 }
 
 function wrapWithSupervisor(config: LauncherConfig, cmd: string): string {
@@ -591,7 +556,6 @@ function buildCommand(config: LauncherConfig): string[] {
     // On tmux the conversation panel doesn't use exec — it runs the command then loops
     if (config.baseCommand) {
       let cmd = config.baseCommand;
-      cmd += buildChannelsArgs(config);
       cmd += overdeckMcpArgs(config.overdeckMcpConfig, cmd, { serverNames: config.overdeckMcpServerNames, strict: config.mcpStrict, forceAllow: config.overdeckMcpForceAllow });
       cmd += isolationSettingsArg(config.isolation);
       for (const file of systemPromptFiles(config)) {
@@ -725,8 +689,6 @@ function buildNonConversationCommand(config: LauncherConfig, useExec: boolean): 
     }
   }
 
-  // Append channels bridge args (no-op when channelsBridgeMcpConfig unset)
-  cmd += buildChannelsArgs(config);
   cmd += overdeckMcpArgs(config.overdeckMcpConfig, cmd, { serverNames: config.overdeckMcpServerNames, strict: config.mcpStrict, forceAllow: config.overdeckMcpForceAllow });
   cmd += isolationSettingsArg(config.isolation) + claudeAddDirArgs(config.memberAddDirs);
 

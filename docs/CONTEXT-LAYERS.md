@@ -183,8 +183,7 @@ model's context:
 
 The launcher exports `OVERDECK_BARE_CONTEXT=1`; the injecting hooks check it and
 exit early, so the hooks need no per-conversation config. What still runs: the
-harness, model, effort, cwd and permission flags; the channels bridge (message
-delivery); and the observing hooks: activity/liveness events, the session
+harness, model, effort, cwd and permission flags; and the observing hooks: activity/liveness events, the session
 index and `ready.json` at `SessionStart`, title capture and activity
 events at the other events, and the answer to an `AskUserQuestion` call at
 `PreToolUse` (its deny message is what lets the

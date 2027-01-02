@@ -1,7 +1,7 @@
 ---
-title: "Dashboard views: Home, Work and the Experimental switch"
+title: "Dashboard views: Home, Work and the More menu"
 sidebarTitle: "Dashboard views"
-description: "Every Overdeck dashboard view, how to reach it from the left nav, and which views the Experimental features setting reveals."
+description: "Every Overdeck dashboard view, how to reach it from the left nav, and what it shows."
 ---
 
 import { ThemedImage } from "/snippets/themed-image.mdx";
@@ -29,13 +29,10 @@ The Overdeck brand in the top bar always opens Home. A few views also have a `G`
 (press `G`, let go, then the second key); see [Keyboard shortcuts](/features/keyboard-shortcuts) for
 the full list.
 
-Views marked **Experimental** below only appear in the More menu, and only resolve by direct URL,
-once [Experimental features](#experimental-features) is turned on.
-
 | View | Path | Purpose |
 | --- | --- | --- |
 | Home | `/` | The landing page: one sheet ordered by what needs you, and the composer. |
-| Work | `/work/board` | Board, List, [Merge](#work-merge), Analytics (experimental) and Feedback (when a project turns it on) for every project, with one project filter and search. |
+| Work | `/work/board` | Board, List, [Merge](#work-merge), Analytics and Feedback (when a project turns it on) for every project, with one project filter and search. |
 | Project home | `/command-deck/<project>` | A selected project's conversations, issues and workspaces. Its Home tab starts with a [header band](/features/mission-control#project-home): actions, facts (including how many Needs-you items wait outside the project) and tools. Below it are the pipeline and the backlog, recent changes with a bookkeeping toggle, Browser and Explore. |
 | Projects | `/projects` | Every project with what is going on in it, its tags and its last check. [Filter them, change several at once and put them to sleep](/configuration/projects#manage-projects). Open it with **Manage projects** in the project switcher. |
 | Browse an organization | `/projects/browse` | The repositories of a [GitHub organization](/configuration/projects#browse-an-organization), before you download one. Open it from the project switcher or **Add a project**. |
@@ -43,19 +40,19 @@ once [Experimental features](#experimental-features) is turned on.
 | Backlog | `/backlog` | The [backlog sequencer](/features/flywheel): every open issue in pickup order, why each one is not running, a map of what an issue waits for. A click opens the issue over the list. Its other parts are the Forecast and the order books. |
 | Backlog: Forecast | `/backlog?view=forecast` | When the issues are expected to be picked up. |
 | Backlog: Order books | `/backlog/orders` | [Order books](/configuration/order-books): curated campaigns the Flywheel works through. |
-| Agents | `/agents` | Experimental. Running agents, what needs you, and the pipeline queue. |
-| AutoPreso | `/autopreso` | Experimental. A voice-driven drawing canvas with a live transcript. |
-| Resources | `/resources` | Experimental. Paid Fly machines, host vitals, what each issue holds, conversations, finished sessions, terminal panes, Docker stacks, core services and host processes. |
+| Agents | `/agents` | Running agents, what needs you, and the pipeline queue. |
+| AutoPreso | `/autopreso` | A voice-driven drawing canvas with a live transcript. |
+| Resources | `/resources` | Paid Fly machines, host vitals, what each issue holds, conversations, finished sessions, terminal panes, Docker stacks, core services and host processes. |
 | Activity | `/activity` | **Feed**: what needs you and one row per issue that moved. **Diagnostics**: every stored activity row. |
-| Sessions | `/sessions` | Experimental. A searchable index of past harness sessions. |
+| Sessions | `/sessions` | A searchable index of past harness sessions. |
 | [Usage](/features/usage) | `/usage` | Plan limits, cost and tokens. `/costs` redirects here. |
-| Health | `/health` | Experimental. Host health and agent health. |
+| Health | `/health` | Host health and agent health. |
 | Deacon | `/deacon` | The patrol process that watches and resumes agents. |
 | Knowledge | `/knowledge` | The project's OKF knowledge bundle, read-only. |
 | Skills | `/skills` | Turn skills on or off for every agent. |
 | Context | `/context` | Edit the machine, project and workspace context layers. |
 | Settings | `/settings` | Every configuration section, autosaving. |
-| God View | `/god-view` | Experimental. A live activity river across agents. |
+| God View | `/god-view` | A live activity river across agents. |
 
 ### Token use in the top bar
 
@@ -139,6 +136,25 @@ Good to know:
 - Overdeck needs its own browser for the picture and downloads it after your first message. Until it is there, or on a
   computer where it cannot run, **Play** opens the game in your own browser.
 
+**The next day.** Once you have made something, Home says "Welcome back." above the same box. Below it, **Made so far**
+shows your things, the newest first, each with a picture, its name and one line. More than six are behind **Show more**.
+A click on a thing opens it with its conversation, and **Change something** goes on where you stopped, also after a
+restart of the computer. The line says how the thing stands:
+
+| Line | Button | What it means |
+| --- | --- | --- |
+| "Made yesterday" | **Play** for a game, else **Open** | It is ready. The day is the one on which you first asked for it, so a later change does not move it. |
+| "Making your game…" or "Changing it…" | none | The AI works on it. |
+| "It has a question for you" | **Answer** | The AI waits for your answer. |
+| "Started yesterday" | **Open** | There is an answer, but no page to show. |
+
+Overdeck takes the picture itself when a thing is ready, and again after each change. Until there is one, or on a computer
+where its browser cannot run, the tile shows the name instead. If you delete the folder of a thing, the thing leaves the
+list. Its conversation stays, and you find it after **Show everything**.
+
+**Make something else**, at the top right of a conversation, leads back to Home. A call for help in the box is answered
+there too. In the full Overdeck, Home does not show this list.
+
 Only a conversation that began on the first screen looks like this, and only while the view is simple. After **Show
 everything** the same conversation opens in the full Overdeck.
 
@@ -163,7 +179,8 @@ You find it in the **Help** menu at the bottom of the left column, and in the se
 type "simple view" or "first day". If you pressed **Show everything** before and have no project yet, it is also a
 button beside the heading of Home. Nothing is deleted or changed: your conversations, projects, sign-ins and settings
 stay, and what runs goes on. When a question waits for you meanwhile, the first screen says so in one line, such as
-"2 questions wait for you". Click it to open the full Overdeck.
+"2 questions wait for you". Click it to open the full Overdeck. It does not count a question that a thing under **Made so
+far** shows.
 
 If you choose nothing, the first screen ends by itself when Overdeck has something else to show: a project, an issue
 tracker, or a conversation that you did not start on that screen. An Overdeck that you already use shows it only when
@@ -389,7 +406,7 @@ this browser tab, or **Board** the first time. It has these tabs:
 - **Board** (`/work/board`) shows the issues as cards in columns.
 - **List** (`/work/list`) shows the same issues as rows.
 - **Merge** (`/work/merge`) shows every open pull request and [what merges](#work-merge).
-- **Analytics** (`/work/analytics`) shows what today cost, which agents run and how long work takes. It is experimental.
+- **Analytics** (`/work/analytics`) shows what today cost, which agents run and how long work takes.
 - **Feedback** (`/work/feedback`) groups customer feedback into issue proposals. It shows only when a project turns it on.
 
 When the page is too narrow for Board's five columns side by side, Board scrolls sideways
@@ -420,10 +437,6 @@ becomes `/work/board?project=overdeck&q=board`. Press `G` then `P`: List opens a
 The tab list works from the keyboard: `←` and `→` move to the previous or next tab and open it,
 and `Home` and `End` go to the first and last tab. When you close an issue, Work puts the keyboard
 focus back on that issue's row or card.
-
-With [Experimental features](#experimental-features) off, the Analytics tab is hidden, and a link to
-`/work/analytics` shows "Analytics is an experimental view" with an **Open Settings** button instead
-of the dashboard. Board, List and Merge do not depend on the setting.
 
 Limits: Work filters one project at a time. An issue whose ID prefix matches no registered project
 appears only under **All projects**, and an unregistered `project=` in a link shows "Project &lt;key&gt;
@@ -693,10 +706,8 @@ workflow IDs become `custom-1`, …, environments become `environment-1`, …, a
 IDs, titles, names or timestamps. **Delivery metrics** on a project's Home pane and in a
 conversation's `⋯` menu open this view for that project.
 
-Analytics is an experimental view. With Experimental features off, the view shows its unavailable
-panel with **Open Settings**, no review minute is recorded, and every other screen looks as before.
-Reopens, interventions and answered decisions are still recorded; recording them changes nothing
-you see.
+Review minutes, reopens, interventions and answered decisions are always recorded. They stay in the
+database on this computer.
 
 Limits:
 
@@ -922,7 +933,7 @@ You also find them in the **Actions** menu of an issue whose open pull request i
 
 ## Resources
 
-Resources (`/resources`, Experimental) shows, top to bottom: what you're paying for, host vitals,
+Resources (`/resources`) shows, top to bottom: what you're paying for, host vitals,
 the history chart, what each issue holds, the Conversations, Finished and Terminal panes with no
 agent groups, the disk breakdown and reclaim, then Docker stacks, core services, host processes and
 containers.
@@ -1222,37 +1233,9 @@ seconds; it never presses a button. If a control is not on the page right now, f
 needs a sign-in first, the page shows the section where it appears and says so. In a terminal, `pan`
 prints the address after a settings path.
 
-## Experimental features
-
-The **Experimental features** switch lives in Settings, in the last section, **Experimental**
-("Research-preview features that may change or be removed without notice."). That section has three
-other toggles (RTK Bash compression, Claude Code Channels, and the Streamdown renderer), which this
-page does not document.
-
-Turning it on reveals six views in the More menu and the Analytics tab of [Work](#work):
-
-| View | Path | Shows |
-| --- | --- | --- |
-| Agents | `/agents` | Running agents, what needs you, and the pipeline queue; `?view=history` opens the [Agents Directory](/reference/agents-directory). |
-| AutoPreso | `/autopreso` | A voice-driven drawing canvas with a live transcript. |
-| Resources | `/resources` | Paid Fly machines, host vitals, what each issue holds, conversations, finished sessions, terminal panes, Docker stacks, core services and host processes. |
-| Sessions | `/sessions` | "Session History": a searchable index of past harness sessions. |
-| Analytics (Work tab) | `/work/analytics` | Today's cost, live and stuck agents, the top issues and agents, and the [delivery metrics](#delivery-metrics). `/metrics` redirects here. |
-| Health | `/health` | Host health and agent health. |
-| God View | `/god-view` | A live activity river across agents; see [God View](/reference/god-view). |
-
-With the switch off, a direct URL to one of the six More views above, a matching command palette
-entry, or its `G` shortcut lands on Home instead of the view. A direct URL to Analytics stays on Work
-and shows an unavailable panel with **Open Settings**.
-
-Flywheel, Backlog with its order books, Usage, Work (Board, List and Merge), Activity, Deacon, Knowledge,
-Skills, Context and Settings stay available regardless of the switch. In particular, **Activity and
-Skills are not experimental and stay available with the switch off**, even though the toggle's own
-description in Settings currently names them.
-
 ## AutoPreso
 
-AutoPreso (`/autopreso`) is a voice-driven whiteboard built on Excalidraw, reached from the left nav's More menu under Operations. It is hidden unless [Experimental features](#experimental-features) is on; a direct link to `/autopreso` goes to Home while the switch is off.
+AutoPreso (`/autopreso`) is a voice-driven whiteboard built on Excalidraw, reached from the left nav's More menu under Operations.
 
 The whiteboard has two modes. In staging, you draw on the canvas yourself. **Go live** sends the staged drawing to the whiteboard agent as context and makes the canvas view-only from then on; **Back to staging** returns to drawing it yourself. Other controls: **Start mic** and **Stop mic**, **Reset session**, and a warmup status (idle, warming, ready, failed).
 

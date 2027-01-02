@@ -156,10 +156,8 @@ describe('ReviewActivityTracker', () => {
     vi.useRealTimers();
   });
 
-  function mount(experimental: boolean) {
+  function mount() {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    client.setQueryDefaults(['settings', 'experimental-features'], { staleTime: Infinity });
-    client.setQueryData(['settings', 'experimental-features'], experimental);
     render(createElement(QueryClientProvider, { client }, createElement(ReviewActivityTracker, { issueId: 'PAN-1' })));
   }
 
@@ -176,7 +174,7 @@ describe('ReviewActivityTracker', () => {
   it('metrics preserves state on refusal or retry', async () => {
     // Refusal: a 403 stops posting for this mount.
     fetchMock.mockResolvedValueOnce(new Response('{}', { status: 403 }));
-    mount(true);
+    mount();
     await activeTick();
     expect(posts()).toBe(1);
     for (let index = 0; index < 3; index += 1) await activeTick();
@@ -187,7 +185,7 @@ describe('ReviewActivityTracker', () => {
     // Retry: after a network error the next active tick sends again, and only its own minute.
     fetchMock.mockClear();
     fetchMock.mockRejectedValueOnce(new TypeError('network down'));
-    mount(true);
+    mount();
     await activeTick();
     await activeTick();
     expect(posts()).toBe(2);
@@ -195,7 +193,7 @@ describe('ReviewActivityTracker', () => {
 
     // Inactive: hidden, unfocused or no recent input sends nothing.
     fetchMock.mockClear();
-    mount(true);
+    mount();
     visibility = 'hidden';
     await activeTick();
     visibility = 'visible';
@@ -203,13 +201,6 @@ describe('ReviewActivityTracker', () => {
     await activeTick();
     hasFocus.mockReturnValue(true);
     await act(async () => { await vi.advanceTimersByTimeAsync(REVIEW_TICK_MS); });
-    expect(posts()).toBe(0);
-    cleanup();
-
-    // Control: with Experimental features off, five ticks send nothing.
-    fetchMock.mockClear();
-    mount(false);
-    for (let index = 0; index < 5; index += 1) await activeTick();
     expect(posts()).toBe(0);
   });
 
@@ -219,7 +210,7 @@ describe('ReviewActivityTracker', () => {
       signals.push(init.signal as AbortSignal);
       (init.signal as AbortSignal).addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
     }));
-    mount(true);
+    mount();
     await activeTick();
     expect(posts()).toBe(1);
     await act(async () => { await vi.advanceTimersByTimeAsync(REVIEW_POST_TIMEOUT_MS); });

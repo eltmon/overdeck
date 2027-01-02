@@ -447,16 +447,6 @@ export function SettingsPage() {
     scheduleAutosave({ settings: formData, voiceSettings: next }, opts);
   };
 
-  const handleHarnessModelPermutationsToggle = (enabled: boolean) => {
-    applySettings({
-      ...formData,
-      experimental: {
-        ...formData.experimental,
-        showHarnessModelPermutations: enabled,
-      },
-    });
-  };
-
   const handlePermissionModeChange = (mode: 'auto' | 'bypass') => {
     applySettings({
       ...formData,
@@ -514,7 +504,6 @@ export function SettingsPage() {
         claudeAuth={claudeAuth}
         codexAuth={codexAuth}
         formData={formData}
-        onHarnessModelPermutationsToggle={handleHarnessModelPermutationsToggle}
         onOpenRouterApiKeySaved={(savedKey) => {
           setFormData(prev => prev ? {
             ...prev,
@@ -682,7 +671,6 @@ export function SettingsPage() {
 
       <ExperimentalSection
         formData={formData}
-        saveStatus={saveStatus}
         onSettingsChange={applySettings}
       />
 

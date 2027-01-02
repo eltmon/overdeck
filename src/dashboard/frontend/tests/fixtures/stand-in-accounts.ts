@@ -17,6 +17,7 @@
  *
  * In the folder of a thing each of them makes what the message asks for (PAN-8319, `stand-in-things.ts`). Claude Code
  * also waits while the test holds it, asks a question when the message has the word "ask", and fails once on "fail".
+ * After the answer it makes what that message asked for. With `--resume` it goes on in the same transcript (PAN-8320).
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -187,10 +188,11 @@ if (args[0] === 'auth') {
 // Overdeck asks for a better title this way. None comes.
 if (args.includes('-p') || args.includes('--print')) process.exit(1);
 log('starts', args.join(' '));
-const id = args[args.indexOf('--session-id') + 1];
+const id = args[Math.max(args.indexOf('--session-id'), args.indexOf('--resume')) + 1];
 const file = path.join(${JSON.stringify(claudeProjectsRoot(home))}, process.cwd().replace(/[^a-zA-Z0-9]/g, '-'), id + '.jsonl');
 fs.mkdirSync(path.dirname(file), { recursive: true });
-let count = 0;
+// No row of a resumed transcript has the id of an older one.
+let count = Date.now();
 const write = (type, message, more) => fs.appendFileSync(file, JSON.stringify({
   ...more, type, message, sessionId: id, cwd: process.cwd(), uuid: type + ++count, timestamp: new Date().toISOString(),
 }) + '\\n');
@@ -206,13 +208,18 @@ const turnEnds = () => {
 // ends before that would count as one that still runs.
 const TURN_MS = 1500;
 let failed = false;
+let asked = '', question = '';
 inputLine((text) => {
   const began = Date.now();
   log('messages', text);
+  if (question) write('user', { role: 'user', content: [{ type: 'tool_result', tool_use_id: question, content: 'The person answers in a message' }] });
+  question = '';
   write('user', { role: 'user', content: text });
   if (/\\bask\\b/i.test(text)) {
+    asked = text;
+    question = 'ask' + count;
     const options = [{ label: 'Blue', description: 'Like the day' }, { label: 'Black', description: 'Like the night' }];
-    return say('tool_use', [{ type: 'tool_use', id: 'ask' + count, name: 'AskUserQuestion', input: { questions: [{ question: 'Which color has the sky?', header: 'Sky', multiSelect: false, options }] } }]);
+    return say('tool_use', [{ type: 'tool_use', id: question, name: 'AskUserQuestion', input: { questions: [{ question: 'Which color has the sky?', header: 'Sky', multiSelect: false, options }] } }]);
   }
   if (/\\bfail/i.test(text) && !failed) {
     failed = true;
@@ -225,7 +232,8 @@ inputLine((text) => {
   say('tool_use', [{ type: 'text', text: 'On it.' }, { type: 'tool_use', id: call, name: 'Write', input: { file_path: path.join(process.cwd(), 'index.html'), content: '' } }]);
   const end = () => {
     if (Date.now() - began < TURN_MS || fs.existsSync(${JSON.stringify(hold)})) return setTimeout(end, 100);
-    const answer = makeThing(text, process.cwd());
+    const answer = makeThing(asked || text, process.cwd());
+    asked = '';
     write('user', { role: 'user', content: [{ type: 'tool_result', tool_use_id: call, content: 'Done' }] });
     say('end_turn', [{ type: 'text', text: answer }]);
     turnEnds();

@@ -62,9 +62,10 @@ async function wish(page: Page, text: string): Promise<string> {
   return /\/conv\/([^/?#]+)/.exec(page.url())![1]!;
 }
 
-async function firstScreen(browser: Browser): Promise<Page> {
+/** `line`: what Home says before the first thing, or after it. */
+async function firstScreen(browser: Browser, line = 'You are signed in with Claude.'): Promise<Page> {
   const page = await open(browser);
-  await expect(page.getByText('You are signed in with Claude.')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(line)).toBeVisible({ timeout: 60_000 });
   return page;
 }
 
@@ -84,7 +85,7 @@ test('two messages make two folders, and "Show the files" shows and opens the ri
   expect(seen()).toEqual([]);
   await wish(first, WISH);
 
-  const second = await firstScreen(browser);
+  const second = await firstScreen(browser, 'Welcome back.');
   await givePicture(second.getByTestId('home-composer-input'), 'photo.png');
   await expect(second.getByText('Uploaded')).toBeVisible({ timeout: 30_000 });
   const id = await wish(second, SECOND);

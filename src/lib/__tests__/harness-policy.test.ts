@@ -62,9 +62,10 @@ describe('canUseHarness', () => {
     },
   )
 
-  it.each(PROVIDERS)('allows claude-code + %s on every authMode', provider => {
+  it.each(PROVIDERS)('allows claude-code + %s on every authMode, except OpenAI with an API key', provider => {
     const model = MODEL_BY_PROVIDER[provider]
     for (const authMode of AUTH_MODES) {
+      if (provider === 'openai' && authMode === 'api-key') continue
       expect(canUseHarness('claude-code', model, authMode)).toEqual({ allowed: true })
     }
   })
@@ -142,6 +143,16 @@ describe('canUseHarness', () => {
     expect(canUseHarness('acp', 'k3', 'api-key')).toEqual({ allowed: true })
   })
 
+  it.each(['gpt-5.4', 'gpt-5.6-sol', 'gpt-6.2-sol'])('refuses claude-code + %s with an API key and names what runs it (PAN-8474)', model => {
+    expect(canUseHarness('claude-code', model, 'api-key')).toEqual({
+      allowed: false,
+      reason: 'Claude Code runs OpenAI models only with a ChatGPT subscription sign-in. Sign in under Settings → Providers → OpenAI, or use Codex, Pi, Oh My Pi or Prime Agent with your API key.',
+    })
+    for (const harness of ['codex', 'pi', 'ohmypi', 'prime-agent'] as const) {
+      expect(canUseHarness(harness, model, 'api-key')).toEqual({ allowed: true })
+    }
+  })
+
   it('blocks gpt-5.5 + api-key on every harness (subscription-only model)', () => {
     for (const harness of HARNESSES) {
       const decision = canUseHarness(harness, 'gpt-5.5', 'api-key')
@@ -192,7 +203,7 @@ describe('canUseHarness', () => {
     ['gpt-5.6-terra[372k]', 'GPT-5.6 Terra', 'GPT-6.1 Terra'],
   ] as const)('runs %s with an API key only (PAN-8044)', (model, name, successor) => {
     for (const harness of HARNESSES_WITHOUT_ACP) {
-      expect(canUseHarness(harness, model, 'api-key')).toEqual({ allowed: true })
+      if (harness !== 'claude-code') expect(canUseHarness(harness, model, 'api-key')).toEqual({ allowed: true })
       expect(canUseHarness(harness, model, 'subscription')).toEqual({
         allowed: false,
         reason: `OpenAI no longer serves ${name} with a ChatGPT sign-in (since 2026-12-02). Use ${successor}, or an OpenAI API key.`,
@@ -225,6 +236,7 @@ describe('canUseHarness', () => {
         for (const authMode of AUTH_MODES) {
           const isBlockedCell =
             ((harness === 'ohmypi' || harness === 'pi') && provider === 'anthropic' && authMode === 'subscription')
+            || (harness === 'claude-code' && provider === 'openai' && authMode === 'api-key')
             || harness === 'acp'
             || harness === 'kimi-code'
           cells.push({ harness, provider, authMode, allowed: !isBlockedCell })

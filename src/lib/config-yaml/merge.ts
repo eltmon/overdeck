@@ -301,13 +301,6 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
       theme: DEFAULT_CONFIG.ui.theme,
       colorTheme: { ...DEFAULT_CONFIG.ui.colorTheme },
     },
-    experimental: {
-      experimentalFeatures: DEFAULT_CONFIG.experimental.experimentalFeatures,
-      claudeCodeChannels: DEFAULT_CONFIG.experimental.claudeCodeChannels,
-      claudeCodeChannelsMcp: DEFAULT_CONFIG.experimental.claudeCodeChannelsMcp,
-      streamdownRenderer: DEFAULT_CONFIG.experimental.streamdownRenderer,
-      showHarnessModelPermutations: DEFAULT_CONFIG.experimental.showHarnessModelPermutations,
-    },
     claude: {
       permissionMode: DEFAULT_CONFIG.claude.permissionMode,
     },
@@ -860,24 +853,6 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
     if (config.knowledge) {
       if (typeof config.knowledge.post_merge_auto_retro === 'boolean') {
         result.knowledge.postMergeAutoRetro = config.knowledge.post_merge_auto_retro;
-      }
-    }
-
-    if (config.experimental) {
-      if (typeof config.experimental.experimentalFeatures === 'boolean') {
-        result.experimental.experimentalFeatures = config.experimental.experimentalFeatures;
-      }
-      if (typeof config.experimental.claudeCodeChannels === 'boolean') {
-        result.experimental.claudeCodeChannels = config.experimental.claudeCodeChannels;
-      }
-      if (typeof config.experimental.claudeCodeChannelsMcp === 'boolean') {
-        result.experimental.claudeCodeChannelsMcp = config.experimental.claudeCodeChannelsMcp;
-      }
-      if (typeof config.experimental.streamdownRenderer === 'boolean') {
-        result.experimental.streamdownRenderer = config.experimental.streamdownRenderer;
-      }
-      if (typeof config.experimental.showHarnessModelPermutations === 'boolean') {
-        result.experimental.showHarnessModelPermutations = config.experimental.showHarnessModelPermutations;
       }
     }
 

@@ -9,8 +9,12 @@
  */
 import { Effect } from 'effect';
 
+import { join } from 'node:path';
+
 import { emitActivityEntry } from '../activity-logger.js';
 import { clearAgentPaused, getAgentState, messageAgent, setAgentPaused, stopAgent } from '../agents.js';
+import { resolveProjectFromIssueSync } from '../projects.js';
+import { recordFeedbackWaiting } from './feedback-delivery-record.js';
 import { resolveIssueFeedbackTarget, surfaceIssueFeedbackNeedsYou } from './feedback-target.js';
 import { getPrFacts } from './pr-facts.js';
 import { markRunningVerificationArtifactSkipped } from './verification-artifact.js';
@@ -135,6 +139,8 @@ export type SurfaceFeedbackNeedsYou = (issueId: string, reason: string, details:
  * Deliver verification feedback. Resolves true only when the agent accepted
  * the message; false when the PR merged, or delivery failed and the failure
  * was surfaced as needs-you (review of #3993: callers report real delivery).
+ * Also false, with nothing surfaced, when there is too little memory to start
+ * the agent: the message is journaled and delivered later (PAN-8472).
  * Exported for focused delivery-outcome tests (PR #3874 review).
  *
  * `surfaceNeedsYou` defaults to the activity-stream announcement. The
@@ -147,6 +153,8 @@ export async function deliverVerificationFeedback(
   details: Record<string, unknown>,
   logPrefix: string,
   surfaceNeedsYou: SurfaceFeedbackNeedsYou = surfaceIssueFeedbackNeedsYou,
+  /** Where the issue's journal is; its project's feature workspace by default. */
+  workspacePath: string | undefined = featureWorkspaceOf(issueId),
 ): Promise<boolean> {
   if (await skipMergedVerification(issueId, logPrefix)) return false;
 
@@ -204,6 +212,12 @@ export async function deliverVerificationFeedback(
     return false;
   }
 
+  if ('waitsForMemory' in target && !heldForOperator && recordFeedbackWaiting(workspacePath, {
+    issueId, kind: details.via === 'ci' ? 'ci' : 'verification', message: message + staysLocalNote(issueId), reason: target.reason, source: logPrefix, details,
+  })) {
+    return false;
+  }
+
   await surfaceNeedsYou(
     issueId,
     heldForOperator
@@ -212,6 +226,11 @@ export async function deliverVerificationFeedback(
     { specialist: 'verification-gate', ...details },
   );
   return false;
+}
+
+function featureWorkspaceOf(issueId: string): string | undefined {
+  const project = resolveProjectFromIssueSync(issueId);
+  return project ? join(project.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`) : undefined;
 }
 
 /** True while the whole-issue agent holds the stuck pause escalation set. */

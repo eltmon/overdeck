@@ -17,7 +17,6 @@ const formData = {
     provider_default_harnesses: { grok: 'grok' },
   },
   api_keys: {},
-  experimental: {},
 } as unknown as SettingsConfig;
 
 /** The Custom gateways panel reads with react-query and confirms with the page's dialog (PAN-8204). */
@@ -45,12 +44,12 @@ describe('ProviderManagementSection Grok Build row (PAN-5078)', () => {
         claudeAuth={null}
         codexAuth={undefined}
         formData={formData}
-        onHarnessModelPermutationsToggle={vi.fn()}
         onOpenRouterApiKeySaved={vi.fn()}
         onSettingsChange={vi.fn()}
       />,
     );
 
+    expect(screen.queryByText(/harness\/model permutations/)).not.toBeInTheDocument(); // PAN-8474
     expect(screen.getByText('Grok sign-in')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Expand Grok Build details' }));
     expect(screen.getByText(/Overdeck uses Grok Build’s saved sign-in/)).toBeInTheDocument();
@@ -86,7 +85,6 @@ describe('ProviderManagementSection Google default harness (PAN-5587)', () => {
           claudeAuth={null}
           codexAuth={undefined}
           formData={googleForm}
-          onHarnessModelPermutationsToggle={vi.fn()}
           onOpenRouterApiKeySaved={vi.fn()}
           onSettingsChange={vi.fn()}
         />
@@ -133,7 +131,6 @@ describe('ProviderManagementSection xAI API row (PAN-6367)', () => {
         claudeAuth={null}
         codexAuth={undefined}
         formData={xaiForm}
-        onHarnessModelPermutationsToggle={vi.fn()}
         onOpenRouterApiKeySaved={vi.fn()}
         onSettingsChange={onSettingsChange}
       />,

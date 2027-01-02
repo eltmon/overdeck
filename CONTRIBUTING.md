@@ -234,7 +234,9 @@ fix(review-status): clear stuck merging status on server restart (PAN-490)
 
 ### Issue references
 
-Include the GitHub issue number at the end of the subject line. Format: `(PAN-<number>)`. For closes, use `Closes #<number>` as a commit footer.
+Include the GitHub issue number at the end of the subject line. Format: `(PAN-<number>)`.
+
+One rule for "Closes" and "Part of": the pull request that finishes a ticket says `Closes #<number>` in its text, and one that delivers only a part says `Part of #<number>` and has no closing word before the number. GitHub closes the ticket at the merge, so a wrong word closes work that is not done. Overdeck writes these lines into the pull requests that it opens.
 
 ---
 

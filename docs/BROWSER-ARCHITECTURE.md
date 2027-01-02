@@ -180,7 +180,7 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 
 `browser.engine: auto` uses Playwright's Chromium (`chromium.executablePath()` from `playwright-core` 1.66.1) when it exists, else `browser.executable`. `bundled` and `external` force one. The engine starts lazily, on the first operation that needs a page: building the host never launches Chromium and never fails, because the host is part of the dashboard's required layer graph. A start is single-flight. It resolves the engine, takes the profile lock (a live holder refuses with `profile_in_use`; a stale one has its Chromium reaped first), launches one persistent context for profile `default`, and remembers the last failure so `GET /api/browser/status` can report it. No launch reads CPU or memory pressure: a busy machine never stops the engine, a partition or the DevTools reader page from starting (PAN-6435).
 
-**Engine installer (PAN-6336).** Overdeck installs Playwright's Chromium itself. A Chromium of Playwright counts as installed only with its `INSTALLATION_COMPLETE` marker (`accessEngine` in `engine.ts`, PAN-8319), because another process may still unpack it. When the engine resolves `engine_not_installed`, `server-browser.ts` asks `engine-installer.ts` (`onEngineMissing`), which starts a background install job (trigger `first-use`) and fails the operation fast with `engine_installing` (`fixCommand: null`). The job runs the unprivileged half of `runSetup` with output piped through `pipedSetupRun` (the child inherits the server's environment, so under the desktop app it keeps `ELECTRON_RUN_AS_NODE=1`), parses Playwright's `NN% of` progress lines, and kills a run after 15 minutes. Success is decided by resolving the engine again, not by setup's exit code; Linux root steps that remain become the job's `followUp`. At most one job runs per server process. Automatic triggers (`first-use`, and `boot` in the desktop app only, from `main.ts`) never run as root, never with `OVERDECK_PUBLIC_LINK_ONLY=1`, and `first-use` waits 10 minutes after a failed automatic job. **The first hour (PAN-8319):** while Home is simple, no conversation has an answer and none from the simple view has started, the boot does not ask. `viewer-download.ts` (`src/dashboard/server/services/`) asks when the first such conversation has started, on every system, also through `startAtBoot()` with its rules. The operator's **Install browser engine** button (`POST /api/browser/engine/install`, trigger `button`) refuses only root and reasons no download fixes. `GET /api/browser/status` carries the job as `install` (`Idle`, `Running{progress}`, `Succeeded{followUp}`, `Failed{message}`) and reports `engine_installing` for as long as a job runs, even once the executable exists, because Playwright extracts before it marks the install complete. `engine_installing` never feeds engine-loss recovery or the remembered last failure. Every finished job, and every download by `pan install` or `pan sync`, writes the install record `~/.overdeck/browser/engine-install.json`, which `pan doctor` reads. Each dashboard installs its own engine: a pane always talks to the dashboard that served it, so no route forwards an install to a linked machine.
+**Engine installer (PAN-6336).** Overdeck installs Playwright's Chromium itself. A Chromium of Playwright counts as installed only with its `INSTALLATION_COMPLETE` marker (`accessEngine` in `engine.ts`, PAN-8319), because another process may still unpack it. Setup asks for the same marker, so a download that was cut off is done again (PAN-8320). When the engine resolves `engine_not_installed`, `server-browser.ts` asks `engine-installer.ts` (`onEngineMissing`), which starts a background install job (trigger `first-use`) and fails the operation fast with `engine_installing` (`fixCommand: null`). The job runs the unprivileged half of `runSetup` with output piped through `pipedSetupRun` (the child inherits the server's environment, so under the desktop app it keeps `ELECTRON_RUN_AS_NODE=1`), parses Playwright's `NN% of` progress lines, and kills a run after 15 minutes. Success is decided by resolving the engine again, not by setup's exit code; Linux root steps that remain become the job's `followUp`. At most one job runs per server process. Automatic triggers (`first-use`, and `boot` in the desktop app only, from `main.ts`) never run as root, never with `OVERDECK_PUBLIC_LINK_ONLY=1`, and `first-use` waits 10 minutes after a failed automatic job. **The first hour (PAN-8319):** while Home is simple, no conversation has an answer and none from the simple view has started, the boot does not ask. `viewer-download.ts` (`src/dashboard/server/services/`) asks when the first such conversation has started, on every system, also through `startAtBoot()` with its rules. The operator's **Install browser engine** button (`POST /api/browser/engine/install`, trigger `button`) refuses only root and reasons no download fixes. `GET /api/browser/status` carries the job as `install` (`Idle`, `Running{progress}`, `Succeeded{followUp}`, `Failed{message}`) and reports `engine_installing` for as long as a job runs, even once the executable exists, because Playwright extracts before it marks the install complete. `engine_installing` never feeds engine-loss recovery or the remembered last failure. Every finished job, and every download by `pan install` or `pan sync`, writes the install record `~/.overdeck/browser/engine-install.json`, which `pan doctor` reads. Each dashboard installs its own engine: a pane always talks to the dashboard that served it, so no route forwards an install to a linked machine.
 
 ## The engine's own connections and its log (PAN-8201)
 
@@ -1461,6 +1461,16 @@ Local `.html`, `.htm`, `.pdf` and `.svg` files open in a tab (PAN-6052).
   None of this holds in the person's own browser, which gets the `file://` address: there the page can
   load from the internet and send a plain GET to Overdeck, whose answer the browser withholds, while
   `validateOriginHeaders` refuses its POSTs (origin `null`).
+- **Pictures of those things (PAN-8320).** `thing-pictures.ts` (`src/dashboard/server/services/`) takes one JPEG of each
+  version of a page, 640 px wide, for the list of Home. It opens a tab of its own, hidden, `incognito`, server-rendered
+  and 960 × 512, and closes it afterwards: the tab of the result has the size of the person's window, and a game may run
+  in it. `GET …/result` asks for a picture when the turn has ended, and `GET /api/things` asks for one that is missing.
+  Neither waits for it. No tab opens while a turn runs, while the viewer is not `ready`, or at the limit of tabs, because
+  `openTab` would then download the engine or close a tab of the person. Pictures are taken one at a time. Afterwards the
+  version and the turn are read again, and a picture of an older page is thrown away. A failure counts for 10 minutes for
+  that version. The file is `<OVERDECK_HOME>/thing-pictures/<hash of the folder>-<version>.jpg`, outside the folder of the
+  thing, where it would change the version. A new picture replaces the old one, and the next read of the list deletes the
+  pictures of folders that are not in it. It is a cache: lost pictures are taken again.
 - **Residual risks (accepted).** CSP does not cover DNS prefetch or WebRTC; for 2 s after a person's
   click or Enter the page's own handler can navigate the tab. Agents cannot open `file:` addresses.
 
@@ -1670,6 +1680,7 @@ tabs and adds the preview tunnel and port forwards.
 | `apps/desktop/src/browser/desktop-browser-host.ts` | The desktop side of the channel: guests by tab, the relay per tab, cookies, permissions, downloads, zoom and audio. Port of t3code `DesktopBrowserHost.ts`. |
 | `apps/desktop/src/browser/cdp-relay.ts` | Makes one guest's `webContents.debugger` look like a Chrome browser endpoint. Port of t3code `CdpRelay.ts`. |
 | `apps/desktop/src/browser/browser-sessions.ts`, `webview-guard.ts` | Minted partitions `persist:overdeck-browser-<hex20>` (D-5) and `will-attach-webview` hardening. |
+| `apps/desktop/src/browser/partition-blocks.ts` | The navigation policy's addresses, refused on the tab's Electron session (PAN-8474). |
 | `apps/desktop/src/browser/guest-*.ts`, `pip-window.ts`, `primary-paste.ts` | Guest input, shortcuts, windows, downloads, context menu and spelling, picture in picture, primary paste. |
 | `apps/desktop/src/browser/loopback-tunnel.ts`, `socket-owner.ts`, `local-preview-window.ts`, `port-forwards.ts`, `preview-tunnel-main.ts` | Remote mode: the SOCKS listener, the owner check, the local preview window and forwarded ports (D-13). |
 | `apps/desktop/src/browser/passkeys.ts`, `web-links.ts` | Touch ID passkeys (D-15) and the macOS default browser (D-17). |
@@ -1691,14 +1702,28 @@ Lines carry no cookie values except the cookie commands, and never a CDP message
 
 A tab renders natively when all of these hold (D-2): the desktop said `hello` on the channel, its
 host layer is ready, `browser.desktop.native_render` is on, the URL is not a local document (P16),
-the request did not ask for `server`, and the opener is a person or CP-14.6 passed
-(`AGENT_TABS_RENDER_NATIVELY`). A tab whose desktop does not attach within 10 s opens streamed with
+and the request did not ask for `server`. Tabs that agents open follow the same rule since PAN-8474
+(`AGENT_TABS_RENDER_NATIVELY`, which rests on CP-14.6). A tab whose desktop does not attach within 10 s opens streamed with
 the notice "Opened as a streamed tab: the desktop app did not respond." A dashboard reload or a
 closed window detaches the guests; within 10 s the host layer re-attaches and each tab reloads
 natively at its last URL, after that it reopens streamed. Stream this tab and Render natively
 reopen the tab in the other mode at the same URL. A guest no pane shows is parked inside the
 window, transparent and under the dashboard: Chromium stops painting a guest outside the window,
 which would give agents and other viewers no frames.
+
+### Address blocks on a native tab
+
+The navigation policy's layer 1, the PAC script, exists only in the server's Chromium. Layer 2,
+`Network.setBlockedURLs` on the tab's CDP session, misses workers, service workers and WebSockets. So
+`createTab` carries `partition.blockedUrls`, the patterns of `partitionBlockPatterns`
+(`navigation-policy.ts`), and `partition-blocks.ts` compares them with every request of the partition
+in `webRequest.onBeforeRequest`. A redirect is refused earlier, in `onHeadersReceived`, from the
+`Location` of the answer: with a debugger attached, Electron 45 sent about one redirected request in
+ten before the refusal of `onBeforeRequest` arrived. The hard rules go to every profile,
+the private-network rules to the agents profile. A name is resolved with the session's resolver and its
+addresses are compared too, except on a partition that goes through a proxy, where the other machine
+resolves it. Every `createTab` replaces the rules of its partition. An error in the hook refuses the
+request.
 
 ### Relay mappings and the cookie mirror
 
@@ -1756,7 +1781,7 @@ same OS user (`/proc/net/tcp*` on Linux, `lsof` on macOS; Windows has no check).
 | CP-14.3 DevTools over the relay | Passed: a `/ws/browser-devtools` session on a native tab evaluates. |
 | CP-14.4 Touch ID entitlement | Not checkable from a Linux host; fallback: no keychain group is injected. Unit-tested, live check pending. |
 | CP-14.5 PDF over the relay | Failed: a guest has no `Page.printToPDF`. Fallback: `browser_pdf` answers `browser_native_unsupported`. |
-| CP-14.6 agent address blocks without the PAC | Not shown (the test has no agent credential). Fallback: agent-opened tabs render streamed. |
+| CP-14.6 agent address blocks without the PAC | Passed with the partition hook (PAN-8474): in a tab of the built app, an agent's page asks for the dashboard's port and for a private address by navigation, iframe, image, fetch, redirect, worker, service worker and WebSocket, and neither server gets a request (`native-blocks.slow.test.ts`). `desktop-build.yml` runs it on Linux, macOS and Windows. Run 53260301481 on commit `9389cf4c427` decided it: Linux, macOS and Windows each passed all four tests, none skipped. Agent-opened tabs render natively. |
 | Window reload | The tab returns natively at its last URL in about 3 s. |
 | Zoom per tab | Zooming one native tab leaves a tab on another port of the same host at 100 %, also after a reload (`native-compat.slow.test.ts`). Electron 43 zoomed both (PAN-7821). |
 | JavaScript dialogs (§4 rule) | Not native UI: Electron cancels them in the guest (see the table above). Open: how to restore them. |

@@ -6,7 +6,7 @@ import { File, Folder } from 'lucide-react';
 import type { ThingFiles as Answer } from '@overdeck/contracts';
 
 /** "On this computer" is wrong where the person looks from another one. */
-const keptLine = (here: boolean) => (here ? 'Kept on this computer' : 'Kept on the computer that Overdeck runs on');
+export const keptLine = (here: boolean) => (here ? 'Kept on this computer' : 'Kept on the computer that Overdeck runs on');
 
 export function ThingFiles({ list }: { list: Answer }) {
   const there = list.state === 'there';

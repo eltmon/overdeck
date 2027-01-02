@@ -26,14 +26,14 @@ const PARENT_SETTINGS: SettingsConfig = {
   ...MINIMAX_DEFAULTS,
   workhorses: { expensive: 'model-a' },
   roles: { work: { model: 'model-a' } },
-  experimental: { claudeCodeChannels: true },
+  agents: { rtk: { enabled: true } },
 };
 
 const SERVER_SETTINGS: SettingsConfig = {
   ...MINIMAX_DEFAULTS,
   workhorses: { expensive: 'model-b' },
   roles: { work: { model: 'model-b' } },
-  experimental: { claudeCodeChannels: false },
+  agents: { rtk: { enabled: false } },
 };
 
 function isPut(init: RequestInit | undefined): boolean {
@@ -91,7 +91,7 @@ describe('saveSettings pre-save read (PAN-7012)', () => {
     const body = JSON.parse((putCalls[0][1] as RequestInit).body as string) as SettingsConfig;
     expect(body.workhorses).toEqual({ expensive: 'model-b' });
     expect(body.roles).toEqual({ work: { model: 'model-b' } });
-    expect(body.experimental?.claudeCodeChannels).toBe(true);
+    expect(body.agents?.rtk?.enabled).toBe(true);
   });
 
   it('sends the retained edit with the current routing on the next successful save', async () => {
@@ -112,6 +112,6 @@ describe('saveSettings pre-save read (PAN-7012)', () => {
     const body = JSON.parse((putCalls[0][1] as RequestInit).body as string) as SettingsConfig;
     expect(body.workhorses).toEqual({ expensive: 'model-b' });
     expect(body.roles).toEqual({ work: { model: 'model-b' } });
-    expect(body.experimental?.claudeCodeChannels).toBe(true);
+    expect(body.agents?.rtk?.enabled).toBe(true);
   });
 });

@@ -8,7 +8,7 @@
  * judges every open case again from facts, so a deacon restart loses nothing:
  *
  * 1. **Settled** when the journal went on (a new review request, verification run, verdict, a
- *    delivery of the same kind, or the merge), when the pull request is a draft, merged, closed,
+ *    delivery of the same kind or a message of it that waits for memory, or the merge), when the pull request is a draft, merged, closed,
  *    approved, replaced by another one or has a newer commit, or when the conversation that wrote
  *    the change, or the issue's work agent, has had a turn since then, or a conversation was
  *    started on the issue. A settled case's row is replaced by a diagnostic row with the same id.
@@ -41,6 +41,7 @@ import { readPipelineJournal, type PipelineJournalEntry } from './pipeline-journ
 import type { PrFacts } from './pr-facts.js';
 import { tellFlywheelOfRepeatedBlockers } from './repeated-blocker-notice.js';
 import { FAILURE_ANNOUNCE_MAX_AGE_MS, isAnnouncedRunnerFailure } from './verification-failure-patrol.js';
+import { feedbackHead, movedOn, type UndeliveredKind } from './waiting-feedback-cases.js';
 
 /** How long the Flywheel has a case for itself before the operator sees it. */
 export const UNDELIVERED_RAISE_AFTER_MS = 10 * 60_000;
@@ -50,8 +51,6 @@ export const RAISED_PR_READ_INTERVAL_MS = 5 * 60_000;
 const ROUTINE = 'watchUndeliveredFeedback';
 const CALLER = `deacon-lite:${ROUTINE}`;
 
-export type UndeliveredKind = 'review' | 'uat' | 'coderabbit' | 'ci' | 'verification';
-
 /** What reached nobody, and whether the noun takes "have". */
 const KIND_TEXT: Readonly<Record<UndeliveredKind, { readonly noun: string; readonly plural?: true }>> = {
   review: { noun: 'The review' },
@@ -59,7 +58,9 @@ const KIND_TEXT: Readonly<Record<UndeliveredKind, { readonly noun: string; reado
   coderabbit: { noun: 'The CodeRabbit comments', plural: true },
   ci: { noun: 'The failed CI checks', plural: true },
   verification: { noun: 'The failed checks', plural: true },
+  conflict: { noun: 'The merge conflict message' },
 };
+const FEEDBACK_KINDS: ReadonlySet<unknown> = new Set<UndeliveredKind>(['review', 'uat', 'coderabbit', 'ci', 'verification', 'conflict']);
 
 export interface UndeliveredCase {
   readonly kind: UndeliveredKind;
@@ -102,11 +103,6 @@ function text(entry: PipelineJournalEntry, key: string): string | null {
   return typeof value === 'string' && value !== '' ? value : null;
 }
 
-function headOf(entry: PipelineJournalEntry): string | null {
-  const head = text(entry, 'headSha') ?? text(entry, 'head') ?? text(entry, 'anchor');
-  return head !== null && /^[0-9a-f]{7,40}$/i.test(head) ? head.toLowerCase() : null;
-}
-
 function kindOf(entry: PipelineJournalEntry): UndeliveredKind | null {
   if (isAnnouncedRunnerFailure(entry)) {
     // A stuck failure's notice is held for the operator and has its own row.
@@ -116,28 +112,7 @@ function kindOf(entry: PipelineJournalEntry): UndeliveredKind | null {
   // Advice on an approved pull request is not urgent; the other two have a row of their own that asks for more.
   if (entry.data?.['stage'] === 'approved' || entry.data?.['ownRow'] === true || text(entry, 'reason')?.startsWith(REVIEW_NOT_CONVERGING_PREFIX)) return null;
   const kind = entry.data?.['kind'];
-  return kind === 'review' || kind === 'uat' || kind === 'coderabbit' || kind === 'ci' ? kind : null;
-}
-
-const VERDICT_TYPE: Partial<Record<UndeliveredKind, PipelineJournalEntry['type']>> = { review: 'review.verdict', uat: 'uat.verdict' };
-
-/** Whether a later journal entry shows that the case is over. */
-function movedOn(entry: PipelineJournalEntry, kind: UndeliveredKind): boolean {
-  switch (entry.type) {
-    case 'review.requested':
-    case 'verification.started':
-    case 'merge.completed':
-      return true;
-    case 'review.verdict':
-      // Only its own kind: a review of the same head can still end while red CI has reached nobody.
-      return kind === 'review';
-    case 'uat.verdict':
-      return kind === 'uat';
-    case 'feedback.delivered':
-      return entry.data?.['kind'] === kind;
-    default:
-      return false;
-  }
+  return FEEDBACK_KINDS.has(kind) ? kind as UndeliveredKind : null;
 }
 
 export interface JournalCases {
@@ -154,14 +129,12 @@ export function undeliveredCases(issueId: string, entries: readonly PipelineJour
     const kind = kindOf(entry);
     const at = Date.parse(entry.at);
     if (kind === null || !Number.isFinite(at) || now - at > FAILURE_ANNOUNCE_MAX_AGE_MS) return;
-    const before = entries.slice(0, index);
-    const verdict = VERDICT_TYPE[kind] ? before.findLast((earlier) => earlier.type === VERDICT_TYPE[kind]) : undefined;
     const prNumber = entry.data?.['prNumber'];
     const found: UndeliveredCase = {
       kind,
       rowId: `${kind === 'verification' ? UNDELIVERED_VERIFICATION_ID_PREFIX : UNDELIVERED_FEEDBACK_ID_PREFIX}${issueId}:${entry.at}`,
       at,
-      head: headOf(entry) ?? (verdict ? headOf(verdict) : before.map(headOf).findLast((head) => head !== null) ?? null),
+      head: feedbackHead(entries, index, kind),
       prNumber: typeof prNumber === 'number' ? prNumber : null,
       reason: text(entry, 'undelivered') ?? text(entry, 'reason') ?? 'no reason recorded',
       feedbackPath: text(entry, 'feedbackPath'),
@@ -181,7 +154,7 @@ function sameCommit(a: string, b: string): boolean {
 }
 
 /** Why the pull request settles the case, or null. */
-export function settledByPr(open: UndeliveredCase, pr: PrRead): string | null {
+export function settledByPr(open: Pick<UndeliveredCase, 'kind' | 'head' | 'prNumber'>, pr: PrRead): string | null {
   if (!pr.exists) return null;
   const name = `#${pr.number}`;
   if (open.prNumber !== null && pr.number !== null && pr.number !== open.prNumber) return `${name} replaced #${open.prNumber}`;
@@ -235,16 +208,19 @@ export async function readPrLocally(issueId: string): Promise<PrRead | null> {
   return facts.error && !facts.verdictUnknown ? null : facts;
 }
 
+/** Whether the issue has one repository, so that one pull request speaks for all of it. */
+export async function hasOneRepository(issueId: string, workspacePath: string): Promise<boolean> {
+  const [{ resolveWorkspaceRepoRoots }, { layoutOfRoot }] = await Promise.all([
+    import('../project-repos.js'),
+    import('../workspace-root-layout.js'),
+  ]);
+  const roots = resolveWorkspaceRepoRoots(issueId, workspacePath);
+  return roots.length === 1 && layoutOfRoot(roots[0]!) === 'single';
+}
+
 const defaultDeps: UndeliveredFeedbackDeps = {
   listWorkspaces: listOurWorkspaces,
-  hasOneRepository: async (issueId, workspacePath) => {
-    const [{ resolveWorkspaceRepoRoots }, { layoutOfRoot }] = await Promise.all([
-      import('../project-repos.js'),
-      import('../workspace-root-layout.js'),
-    ]);
-    const roots = resolveWorkspaceRepoRoots(issueId, workspacePath);
-    return roots.length === 1 && layoutOfRoot(roots[0]!) === 'single';
-  },
+  hasOneRepository,
   readPr: readPrLocally,
   findAuthor: async (issueId, workspacePath) => {
     const [{ findAuthorConversation }, { getSyncTargetBranch }, { resolveProjectForIssue }, { targetRefOf }] = await Promise.all([

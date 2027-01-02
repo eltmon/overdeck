@@ -273,56 +273,16 @@ describe('AgentState role persistence', () => {
     expect(raw.parentId).toBe('conv-orchestrator');
   });
 
-  it('defaults Channels MCP eligibility off for new work-agent spawns', async () => {
-    vi.doMock('../config-yaml.js', async (importOriginal) => ({
-      ...((await importOriginal()) as typeof import('../config-yaml.js')),
-      isClaudeCodeChannelsMcpEnabled: () => false,
+  it('an old state with channelsEnabled loads, and its channels method reads as auto (PAN-8474)', async () => {
+    const { getAgentState } = await import('../agents.js');
+    const dir = join(tempHome, 'agents', 'agent-pan-channels');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'state.json'), JSON.stringify({
+      id: 'agent-pan-channels', issueId: 'PAN-1048', workspace: '/tmp/workspace', harness: 'claude-code', role: 'work',
+      model: 'claude-sonnet-4-6', status: 'running', startedAt: '2026-05-09T00:00:00.000Z', channelsEnabled: true, deliveryMethod: 'channels',
     }));
-    const { decideChannelsForWorkAgent } = await import('../agents.js');
 
-    const state: AgentState = {
-      id: 'agent-pan-channels',
-      issueId: 'PAN-1048',
-      workspace: '/tmp/workspace',
-      harness: 'claude-code',
-      role: 'work',
-      model: 'claude-sonnet-4-6',
-      status: 'starting',
-      startedAt: '2026-05-09T00:00:00.000Z',
-    };
-
-    expect(decideChannelsForWorkAgent('agent-pan-channels', {} as any, state)).toEqual({
-      eligible: false,
-      reason: 'mcp-default-off',
-    });
-  });
-
-  it('bases Channels MCP override eligibility on work role and claude-code harness', async () => {
-    vi.doMock('../config-yaml.js', async (importOriginal) => ({
-      ...((await importOriginal()) as typeof import('../config-yaml.js')),
-      isClaudeCodeChannelsMcpEnabled: () => true,
-    }));
-    const { decideChannelsForWorkAgent } = await import('../agents.js');
-
-    const state: AgentState = {
-      id: 'agent-pan-channels',
-      issueId: 'PAN-1048',
-      workspace: '/tmp/workspace',
-      harness: 'claude-code',
-      role: 'work',
-      model: 'claude-sonnet-4-6',
-      status: 'starting',
-      startedAt: '2026-05-09T00:00:00.000Z',
-    };
-
-    expect(decideChannelsForWorkAgent('agent-pan-channels', {} as any, { ...state, role: 'review' })).toEqual({
-      eligible: false,
-      reason: 'not-a-work-agent',
-    });
-    expect(decideChannelsForWorkAgent('agent-pan-channels', {} as any, { ...state, harness: 'pi' })).toEqual({
-      eligible: false,
-      reason: 'harness-pi',
-    });
+    expect(getAgentState('agent-pan-channels')).toMatchObject({ id: 'agent-pan-channels', channelsEnabled: true, deliveryMethod: 'auto' });
   });
 
   it('blocks spawnAgent from cached stack health, confirmed by a new listing, before side effects', async () => {
@@ -463,7 +423,6 @@ describe('AgentState role persistence', () => {
     const emitActivityEntry = vi.fn();
     vi.doMock('../config-yaml.js', async (importOriginal) => ({
       ...((await importOriginal()) as typeof import('../config-yaml.js')),
-      isClaudeCodeChannelsMcpEnabled: () => false,
     }));
     vi.doMock('../workspace/stack-health.js', () => ({
       getWorkspaceStackHealth: vi.fn(() => Effect.succeed({
@@ -540,7 +499,6 @@ describe('AgentState role persistence', () => {
     const emitActivityEntry = vi.fn();
     vi.doMock('../config-yaml.js', async (importOriginal) => ({
       ...((await importOriginal()) as typeof import('../config-yaml.js')),
-      isClaudeCodeChannelsMcpEnabled: () => false,
     }));
     vi.doMock('../workspace/stack-health.js', () => ({
       getWorkspaceStackHealth: vi.fn(() => Effect.succeed({

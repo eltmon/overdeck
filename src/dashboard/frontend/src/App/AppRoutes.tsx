@@ -213,7 +213,6 @@ export function AppRoutes({
             onSearchOpen={onSearchOpen}
             onOpenIssue={onOpenIssue}
             onOpenProject={onSelectProject}
-            onOpenSettings={onOpenSettings}
             keyboardShortcutsDisabled={keyboardShortcutsDisabled}
           />
         </div>

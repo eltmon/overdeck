@@ -213,17 +213,6 @@ test('/context loads Monaco and its editor worker under the policy', async ({ br
 test('/autopreso loads Excalidraw and draws under the policy', async ({ browser }) => {
   const { page, record, close } = await openWithPolicy(browser, dashboardScriptPolicy, { viewport: { width: 1440, height: 900 } });
   try {
-    // PRD D-7: Autopreso is an experimental tab; turn the flag on in the real settings response.
-    await page.route('**/api/settings', async (route) => {
-      if (route.request().method() !== 'GET') {
-        await route.fallback();
-        return;
-      }
-      const fetched = await fetchForRoute(route, (response) => response.json());
-      if (!fetched) return;
-      const { response, body: json } = fetched;
-      await route.fulfill({ response, json: { ...json, experimental: { ...json.experimental, experimentalFeatures: true } } });
-    });
     await page.goto(`${dashboard.baseUrl}/autopreso`, { waitUntil: 'domcontentloaded' });
     const excalidraw = page.locator('.excalidraw').first();
     await expect(excalidraw).toBeVisible({ timeout: 30_000 });

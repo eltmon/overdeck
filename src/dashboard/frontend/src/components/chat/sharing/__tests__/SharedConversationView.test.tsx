@@ -11,7 +11,6 @@ import type { SharedJoin } from '../useSharedJoin';
 vi.mock('../../ChatMarkdown', async () => {
   const { ForeignFilesContext } = await import('../../foreignFiles');
   return {
-    ChatMarkdownSettingsProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
     ChatMarkdown: ({ text }: { text: string }) => <div data-testid="chat-markdown" data-foreign={String(useContext(ForeignFilesContext))}>{text}</div>,
   };
 });

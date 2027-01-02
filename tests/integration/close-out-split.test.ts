@@ -54,6 +54,7 @@ const { productionAutoCloseOutDeps } = await import('../../src/lib/cloister/auto
 const { clearIssuePrTabCacheForTests } = await import('../../src/dashboard/server/services/pr-tab-cache.js');
 const { flushLedgerWrites } = await import('../../src/lib/github-quota/ledger.js');
 const { PROJECTS_CONFIG_FILE, saveProjectsConfig } = await import('../../src/lib/projects.js');
+const { noteStrikeMergedByPerson } = await import('../../src/lib/cloister/strike-person-merges.js');
 
 let root: string;
 let odb: OverdeckTestDb;
@@ -144,6 +145,8 @@ describe('the close-out of a ticket in a repository of its own', () => {
     });
 
     it.each(['with', 'without'])('finds the merged strike and closes the ticket, %s its branch', async (branch) => {
+      // A person merged it with the Merge button, which is their decision (PAN-8472).
+      noteStrikeMergedByPerson('WEB-12', { kind: 'strike', byPerson: true }, 44);
       if (branch === 'without') {
         await git(join(root, 'web'), 'push', '-q', 'origin', ':strike/web-12');
         await git(join(root, 'web'), 'branch', '-D', 'strike/web-12');
@@ -156,6 +159,12 @@ describe('the close-out of a ticket in a repository of its own', () => {
       expect(tickets.issue).toMatchObject({ state: 'CLOSED' });
       expect(code.issue).toMatchObject({ state: 'OPEN', labels: ['bug'], comments: [] });
       expect(tickets.issue.comments.join()).not.toMatch(/(?<![\w/])#\d/);
+    }, 60_000);
+
+    it('waits for the operator when nobody reviewed it and no person merged it with the button (PAN-8472)', async () => {
+      const result = await Effect.runPromise(closeOut(context(), { dodAcceptedBy: 'deacon-lite:auto-close-out' }));
+      expect(result.steps.filter((step) => !step.success && !step.skipped).map((step) => step.step)).toEqual(['dod:review', 'close-out:dod-gate']);
+      expect(tickets.issue.state).toBe('OPEN');
     }, 60_000);
 
     it('waits when the pull request says that it is a part', async () => {

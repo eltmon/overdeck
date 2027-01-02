@@ -124,7 +124,7 @@ const FLYWHEEL_GLOBAL_PAUSE_KEY = 'flywheel.globally_paused';
 const FLYWHEEL_AUTO_PICKUP_BACKLOG_KEY = 'flywheel.auto_pickup_backlog';
 const FLYWHEEL_REQUIRE_UAT_BEFORE_MERGE_KEY = 'flywheel.require_uat_before_merge';
 export const FLYWHEEL_MERGE_TRAIN_ENABLED_KEY = 'flywheel.merge_train_enabled';
-const MERGE_TRAIN_ENABLED_KEY = 'merge_train.enabled';
+export const MERGE_TRAIN_ENABLED_KEY = 'merge_train.enabled';
 
 /** Read a raw app_settings value synchronously. Returns null if not set. */
 export function getSetting(key: string): string | null {

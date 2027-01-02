@@ -76,7 +76,7 @@ export interface DesktopRendererPort {
 export interface DesktopBrowserHostDeps {
   readonly renderer: DesktopRendererPort;
   /** Mints and configures the tab's partition (browser-sessions.ts); returns its name. */
-  readonly preparePartition: (partition: DesktopBrowserPartition, proxy: CreateTab["partition"]["proxy"]) => string;
+  readonly preparePartition: (partition: DesktopBrowserPartition, options: Pick<CreateTab["partition"], "proxy" | "blockedUrls">) => string;
   /** The relay's `Browser.grantPermissions` / `resetPermissions` for the tab's partition. */
   readonly permissions: (partitionName: string, action: "grant" | "reset", params: Record<string, unknown>) => void;
   readonly cookies: GuestCookies;
@@ -735,7 +735,7 @@ export function createDesktopBrowserHost(deps: DesktopBrowserHostDeps): DesktopB
       case "createTab": {
         const partitionName = deps.preparePartition(
           { profileId: command.partition.profileId, environmentId: command.partition.environmentId, incognito: command.partition.incognito },
-          command.partition.proxy,
+          { proxy: command.partition.proxy, ...(command.partition.blockedUrls ? { blockedUrls: command.partition.blockedUrls } : {}) },
         );
         if (!display.has(command.tabId)) display.set(command.tabId, { zoomFactor: command.zoomFactor, audioMuted: command.audioMuted });
         created.set(command.tabId, {

@@ -20,6 +20,9 @@ on:
       - apps/desktop/**
       # apps/desktop/scripts/check-secret-session.mjs runs it under Electron.
       - src/lib/browser/cookie-import/secret-session.ts
+      # "Blocked addresses in a real page" proves these in the built app (PAN-8474).
+      - src/lib/browser/desktop/**
+      - src/lib/browser/navigation-policy.ts
       - bun.lock
       - scripts/ci/install-deps.mjs
       - .bun-version
@@ -102,6 +105,29 @@ jobs:
       - name: Desktop tests
         working-directory: apps/desktop
         run: npx vitest run --configLoader runner
+
+      # PAN-8474: a real tab of the built app must not reach the addresses the navigation policy
+      # blocks. AGENT_TABS_RENDER_NATIVELY rests on this step being green on all three systems, so it
+      # has no continue-on-error, and the test fails rather than skips when it cannot run.
+      - name: Blocked addresses in a real page
+        if: ${{ inputs.sign != true }}
+        timeout-minutes: 12
+        working-directory: apps/desktop
+        shell: bash
+        env:
+          VITEST_INCLUDE_SLOW: '1'
+          VITE_DEV_SERVER_URL: ''
+        run: |
+          node node_modules/electron/install.js
+          npx tsdown
+          test=(npx vitest run --configLoader runner --reporter=verbose tests/native-blocks.slow.test.ts)
+          if [ "$RUNNER_OS" = Linux ]; then
+            # Ubuntu refuses Chromium's sandbox its user namespace; the app never starts with --no-sandbox.
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            xvfb-run -a "${test[@]}"
+          else
+            "${test[@]}"
+          fi
 
       # macOS only: decode the App Store Connect API key (.p8) from a base64
       # secret to a file on the runner. @electron/notarize (invoked by the

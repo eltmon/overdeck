@@ -9,7 +9,6 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
-import { fetchForRoute } from './fixtures/route-teardown.js';
 
 const HOUR = 3_600_000;
 let dashboard: IsolatedDashboard;
@@ -62,12 +61,6 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('overdeck:ui-mode', 'advanced');
     localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
-  });
-  await page.route('**/api/settings', async (route) => {
-    if (route.request().method() !== 'GET') return route.fallback();
-    const fetched = await fetchForRoute(route, (response) => response.json() as Promise<object>);
-    if (!fetched) return;
-    await route.fulfill({ response: fetched.response, json: { ...fetched.body, experimental: { experimentalFeatures: true } } });
   });
 });
 test.afterEach(async ({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
@@ -257,14 +250,14 @@ for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone',
     });
   }
 
-  test(`the top bar names all five views and keeps everything inside (${name})`, async ({ page }, info) => {
+  test(`the top bar names all six views and keeps everything inside (${name})`, async ({ page }, info) => {
     await page.setViewportSize(size);
     const heights: number[] = [];
     for (const [view, label] of [['live', 'Live'], ['history', 'History'], ['log', 'Delegations'], ['capabilities', 'Capabilities'], ['policy', 'Policy']]) {
       await page.goto(`${dashboard.baseUrl}/agents?view=${view}`, { waitUntil: 'domcontentloaded' });
       const bar = page.locator('[data-component="fleet-agents-view"] [data-component="top-bar"]');
       const links = bar.getByRole('navigation', { name: 'Agents views' }).getByRole('link');
-      await expect(links).toHaveText(['Live', 'History', 'Delegations', 'Capabilities', 'Policy'], { timeout: 15_000 });
+      await expect(links).toHaveText(['Live', 'History', 'Delegations', 'Capabilities', 'Policy', 'Playbooks'], { timeout: 15_000 });
       await expect(bar.locator('[aria-current="page"]')).toHaveText(label!);
       if (view === 'live') await expect(bar.locator('[data-component="agents-meta"]')).toBeVisible();
       if (name === 'phone') heights.push((await bar.boundingBox())!.height);

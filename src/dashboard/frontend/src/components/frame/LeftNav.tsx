@@ -5,16 +5,13 @@
  * Needs-you count), Flywheel (with "running" while a run is going), Backlog
  * (PAN-8038, with Order books as one of its parts), Usage (with the tightest plan limit), and More, which holds every other
  * view (MORE_GROUPS): a popup while the menu is narrow, unfolded in place when
- * it shows names. Home (`/`) is the top-bar brand. Experimental views appear
- * only when the setting is on.
+ * it shows names. Home (`/`) is the top-bar brand.
  */
 
 import { countNeedsYou } from '@overdeck/contracts';
-import { useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
 import { Activity, ChevronDown, FolderTree, Gauge, Home, LayoutGrid, ListOrdered, MoreHorizontal } from 'lucide-react';
 import type { Tab } from '../Header';
-import { fetchExperimentalFeaturesEnabled, isExperimentalTab } from '../../lib/experimentalFeatures';
 import { useFlywheelRunning } from '../../lib/flywheelApi';
 import { lastNeedsYouCount, needsYouCount, stillReading, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems } from '../../lib/selectors/needsYou';
@@ -70,23 +67,9 @@ export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProject
     setMoreOpen(false);
   }
   const moreRef = useRef<HTMLButtonElement>(null);
-  const { data: experimentalFeaturesEnabled = false } = useQuery({
-    queryKey: ['settings', 'experimental-features'],
-    queryFn: fetchExperimentalFeaturesEnabled,
-    staleTime: 30_000,
-  });
-  const visibleMoreGroups = useMemo(
-    () => MORE_GROUPS
-      .map((group) => ({
-        ...group,
-        items: group.items.filter((item) => experimentalFeaturesEnabled || !isExperimentalTab(item.id)),
-      }))
-      .filter((group) => group.items.length > 0),
-    [experimentalFeaturesEnabled],
-  );
   const activePane = usePanesStore(selectActivePane(selectedProject ?? ''));
   const homeActive = activeTab === 'command-deck' && (activePane === null || activePane.paneType === 'home');
-  const moreActive = visibleMoreGroups.some((group) => group.items.some((item) => item.id === activeTab));
+  const moreActive = MORE_GROUPS.some((group) => group.items.some((item) => item.id === activeTab));
 
   const singleProject = selectedProject && selectedProject !== ALL_PROJECTS_KEY ? selectedProject : null;
   const filesShown = useWorkDockStore((s) => {
@@ -187,7 +170,7 @@ export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProject
       />
       {open && moreOpen && (
         <div data-testid="left-nav-more-list">
-          {visibleMoreGroups.map((group) => (
+          {MORE_GROUPS.map((group) => (
             <div key={group.label} role="group" aria-label={group.label} data-testid={`left-nav-group-${group.label}`}>
               <p className="px-3 pt-2.5 pb-0.5 text-[11px] font-medium text-muted-foreground">{group.label}</p>
               {group.items.map(({ id, label, icon }) => (
@@ -209,7 +192,7 @@ export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProject
             anchorSide="right"
             className="fixed z-[1000] w-[220px] max-h-[70vh] overflow-y-auto"
           >
-            {visibleMoreGroups.map((group) => (
+            {MORE_GROUPS.map((group) => (
               <div key={group.label} role="group" aria-label={group.label} data-testid={`left-nav-group-${group.label}`}>
                 <p className="eyebrow px-2 pt-2 pb-1">{group.label}</p>
                 {group.items.map(({ id, label, icon: Icon }) => (

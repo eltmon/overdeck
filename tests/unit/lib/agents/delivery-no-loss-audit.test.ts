@@ -54,7 +54,6 @@ const KNOWN_CALL_SITES = new Set([
   // PAN-5111: keeps the result so the push history notes the answer only after a confirmed delivery.
   'dashboard/server/routes/agents/permissions.ts|const delivery = await deliverAgentMessage(id, message, \'ask-user-question-answer\');',
   'dashboard/server/routes/linear-mcp-auth.ts|yield* Effect.promise(() => messageAgent(',
-  'dashboard/server/routes/specialists/legacy-routes.ts|await messageAgent(workAgentId, rebaseMsg);',
   'dashboard/server/routes/workspaces.ts|await messageAgent(agentId, message);',
   'dashboard/server/routes/workspaces/merge-strike.ts|assertDelivered(agentId, await messageAgent(agentId, rebaseMsg));',
   'dashboard/server/services/agent-spawner.ts|await messageAgent(agentId, msg);',

@@ -9,6 +9,7 @@ import {
   hardBlockPatterns,
   navigationPolicyArgs,
   navigationPolicyPac,
+  partitionBlockPatterns,
   privateBlockPatterns,
   type NavigationPolicyInput,
 } from '../navigation-policy.js';
@@ -134,6 +135,14 @@ describe('block patterns', () => {
     expect(patterns).not.toContain('*://127.*');
     expect(privateBlockPatterns('none')).toContain('*://127.*');
     expect(privateBlockPatterns('all')).toEqual([]);
+  });
+});
+
+describe('partitionBlockPatterns (PAN-8474)', () => {
+  it('gives the agents profile the hard and the private patterns, and every other profile the hard ones', () => {
+    expect(partitionBlockPatterns(input(), 'agents')).toEqual([...hardBlockPatterns(input()), ...privateBlockPatterns('loopback')]);
+    expect(partitionBlockPatterns(input(), 'default')).toEqual(hardBlockPatterns(input()));
+    expect(partitionBlockPatterns(input({ privateNetwork: 'all' }), 'agents')).toEqual(hardBlockPatterns(input()));
   });
 });
 

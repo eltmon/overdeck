@@ -19,7 +19,10 @@ const {
 }));
 const { mockVoidUatGeneration } = vi.hoisted(() => ({ mockVoidUatGeneration: vi.fn() }));
 
-vi.mock('../../services/strike-merge.js', () => ({ postStrikeMergePayload: mockPostStrikeMergePayload }));
+vi.mock('../../services/strike-merge.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/strike-merge.js')>()),
+  postStrikeMergePayload: mockPostStrikeMergePayload,
+}));
 vi.mock('../../services/uat-generation-void.js', () => ({ voidUatGeneration: mockVoidUatGeneration }));
 vi.mock('../../services/merge-train-board.js', () => ({
   getMergeTrainBoard: mockGetMergeTrainBoard,
@@ -266,7 +269,20 @@ describe('POST /api/merge-train/strikes/:issueId/merge', () => {
     mockPostStrikeMergePayload.mockResolvedValue({ status: 200, body: { success: true, outcome: 'merging' } });
     const res = await postStrikeMerge('pan-9', AUTHED);
     expect(res).toEqual({ status: 200, body: { success: true, outcome: 'merging' } });
-    expect(mockPostStrikeMergePayload).toHaveBeenCalledWith('PAN-9');
+    // The internal token is what an agent's conversation calls with, so this is not a person's click.
+    expect(mockPostStrikeMergePayload).toHaveBeenCalledWith('PAN-9', {}, false);
+  });
+
+  it("marks the click from the dashboard's browser session as a person's (PAN-8472)", async () => {
+    process.env.OVERDECK_DASHBOARD_SESSION_TOKEN = 'session-token';
+    process.env.OVERDECK_DASHBOARD_CSRF_TOKEN = 'csrf-token';
+    resetAuth();
+    mockPostStrikeMergePayload.mockResolvedValue({ status: 200, body: { success: true } });
+
+    const res = await postStrikeMerge('PAN-9', { Cookie: 'overdeck_session=session-token', 'x-overdeck-csrf-token': 'csrf-token' });
+
+    expect(res.status).toBe(200);
+    expect(mockPostStrikeMergePayload).toHaveBeenCalledWith('PAN-9', {}, true);
   });
 
   it('passes a refusal status through', async () => {

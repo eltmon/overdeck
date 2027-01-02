@@ -17,7 +17,7 @@ vi.mock('sonner', () => ({
 
 type HarnessPolicyDecisionsMap = Record<string, Record<string, { allowed: boolean; reason?: string }>>;
 
-function installFetchMock(options: { grokModels?: boolean; antigravityModels?: boolean; antigravityArgonRowOnlyPlain?: boolean; antigravityRowsOnly?: boolean; showHarnessModelPermutations?: boolean; missingCatalogMetadata?: boolean; harnessPolicyDecisions?: HarnessPolicyDecisionsMap; defaultConversationModel?: string; availableModelsGate?: Promise<void>; failAvailableModels?: boolean; openCodeFirst?: boolean } = {}) {
+function installFetchMock(options: { grokModels?: boolean; antigravityModels?: boolean; antigravityArgonRowOnlyPlain?: boolean; antigravityRowsOnly?: boolean; oldPermutationsSetting?: boolean; missingCatalogMetadata?: boolean; harnessPolicyDecisions?: HarnessPolicyDecisionsMap; defaultConversationModel?: string; availableModelsGate?: Promise<void>; failAvailableModels?: boolean; openCodeFirst?: boolean } = {}) {
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
     const url = input.toString();
     if (url === '/api/settings/available-models') {
@@ -91,7 +91,7 @@ function installFetchMock(options: { grokModels?: boolean; antigravityModels?: b
             ...(options.openCodeFirst ? { opencode: 'opencode' } : {}),
           },
         },
-        experimental: { showHarnessModelPermutations: options.showHarnessModelPermutations ?? true },
+        ...(options.oldPermutationsSetting ? { experimental: { showHarnessModelPermutations: true } } : {}),
       }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     if (url === '/api/settings/openrouter/models') {
@@ -137,42 +137,6 @@ describe('chat ModelPicker live harness labels', () => {
     expect(onChange).toHaveBeenCalledWith('stealth/union-alpha', []);
   });
 
-  it('labels non-current harness rows experimental for live conversations', async () => {
-    const user = userEvent.setup();
-    render(
-      <ModelPicker
-        value="claude-sonnet-4-6"
-        onChange={vi.fn()}
-        harness="claude-code"
-        onHarnessChange={vi.fn()}
-        liveConversation
-      />,
-    );
-
-    await user.click(screen.getByRole('button', { name: /Claude Sonnet 4\.6/i }));
-
-    expect(within(screen.getByRole('button', { name: /^Claude Code/i })).queryByText('Experimental')).not.toBeInTheDocument();
-    expect(within(screen.getByRole('button', { name: /^oh-my-pi/i })).getByText('Experimental')).toBeInTheDocument();
-    expect(within(screen.getByRole('button', { name: /^Codex/i })).getByText('Experimental')).toBeInTheDocument();
-    expect(within(screen.getByRole('button', { name: /^ACP/i })).getByText('Experimental')).toBeInTheDocument();
-    expect(within(screen.getByRole('button', { name: /^Kimi Code/i })).getByText('Experimental')).toBeInTheDocument();
-    expect(within(screen.getByRole('button', { name: /^Muse Code/i })).getByText('Experimental')).toBeInTheDocument();
-    expect(within(screen.getByRole('button', { name: /^Prime Agent/i })).getByText('Experimental')).toBeInTheDocument();
-    expect(screen.getByLabelText('Claude Code logo')).toBeInTheDocument();
-    expect(screen.getByLabelText('oh-my-pi logo')).toBeInTheDocument();
-    expect(screen.getByLabelText('Codex logo')).toBeInTheDocument();
-    expect(screen.getByLabelText('ACP logo')).toBeInTheDocument();
-    expect(screen.getByLabelText('Kimi Code logo')).toBeInTheDocument();
-    expect(screen.getByLabelText('OpenCode logo')).toBeInTheDocument();
-    expect(screen.getByLabelText('Muse Code logo')).toBeInTheDocument();
-    expect(screen.getByLabelText('Prime Agent logo')).toBeInTheDocument();
-    // Every harness row except the current one (claude-code) carries the
-    // experimental warning — derive the count so a new harness option does
-    // not silently break this assertion.
-    expect(screen.getAllByText(/May lose fidelity/)).toHaveLength(HARNESS_OPTIONS.length - 1);
-    expect(screen.getByRole('button', { name: /^oh-my-pi/i })).toHaveAttribute('title', expect.stringContaining('May lose fidelity'));
-  });
-
   it('renders provider logos from the shared registry for every known provider', async () => {
     const user = userEvent.setup();
     render(
@@ -194,7 +158,7 @@ describe('chat ModelPicker live harness labels', () => {
   it('renders harness logos in active harness indicator chips', async () => {
     const { rerender } = render(
       <ModelPicker
-        value="claude-sonnet-4-6"
+        value="glm-5.1"
         onChange={vi.fn()}
         harness="ohmypi"
         onHarnessChange={vi.fn()}
@@ -205,7 +169,7 @@ describe('chat ModelPicker live harness labels', () => {
 
     rerender(
       <ModelPicker
-        value="claude-sonnet-4-6"
+        value="gpt-5.5"
         onChange={vi.fn()}
         harness="codex"
         onHarnessChange={vi.fn()}
@@ -215,26 +179,35 @@ describe('chat ModelPicker live harness labels', () => {
     expect(await screen.findByTitle('Codex harness active')).toContainElement(screen.getByLabelText('Codex logo'));
   });
 
-  it('does not label harness rows experimental for the new-conversation composer', async () => {
+  it('an old setting showHarnessModelPermutations: true shows no Harness list', async () => {
+    vi.unstubAllGlobals();
+    installFetchMock({ oldPermutationsSetting: true });
     const user = userEvent.setup();
+    const onComboChange = vi.fn();
     render(
       <ModelPicker
         value="claude-sonnet-4-6"
         onChange={vi.fn()}
         harness="claude-code"
         onHarnessChange={vi.fn()}
+        onComboChange={onComboChange}
+        liveConversation
       />,
     );
 
     await user.click(screen.getByRole('button', { name: /Claude Sonnet 4\.6/i }));
+    const row = await screen.findByRole('button', { name: /GPT-5\.5/i });
 
+    expect(screen.queryByText('Harness')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Codex/i })).not.toBeInTheDocument();
     expect(screen.queryByText('Experimental')).not.toBeInTheDocument();
-    expect(screen.queryByText(/May lose fidelity/)).not.toBeInTheDocument();
+    await user.click(row);
+    expect(onComboChange).toHaveBeenCalledWith('gpt-5.5', [], 'codex');
   });
 
-  it('hides harness rows by default and switches to the selected model provider default harness', async () => {
+  it('shows no harness rows and switches to the selected model provider default harness', async () => {
     vi.unstubAllGlobals();
-    installFetchMock({ showHarnessModelPermutations: false });
+    installFetchMock();
     const user = userEvent.setup();
     const onChange = vi.fn();
     const onHarnessChange = vi.fn();
@@ -263,7 +236,7 @@ describe('chat ModelPicker live harness labels', () => {
 
   it('replaces a stale stored harness with the selected provider default before launch', async () => {
     vi.unstubAllGlobals();
-    installFetchMock({ showHarnessModelPermutations: false });
+    installFetchMock();
     localStorage.setItem('conv-composer-harness', 'claude-code');
     const onHarnessChange = vi.fn();
 
@@ -342,7 +315,7 @@ describe('chat ModelPicker live harness labels', () => {
 describe('chat ModelPicker Antigravity rows (PAN-5587)', () => {
   beforeEach(() => {
     localStorage.clear();
-    installFetchMock({ antigravityModels: true, showHarnessModelPermutations: false });
+    installFetchMock({ antigravityModels: true });
   });
 
   afterEach(() => {
@@ -417,7 +390,7 @@ describe('chat ModelPicker Antigravity rows (PAN-5587)', () => {
   };
 
   it('moves a stored pi harness to Antigravity before launch (PAN-7431)', async () => {
-    installFetchMock({ antigravityRowsOnly: true, defaultConversationModel: 'gemini-4-argon', showHarnessModelPermutations: false, harnessPolicyDecisions: geminiOnlyAntigravity });
+    installFetchMock({ antigravityRowsOnly: true, defaultConversationModel: 'gemini-4-argon', harnessPolicyDecisions: geminiOnlyAntigravity });
     const onHarnessChange = vi.fn();
     render(<ModelPicker value="gemini-4-argon" onChange={vi.fn()} harness="pi" onHarnessChange={onHarnessChange} followProviderDefault />);
 
@@ -428,7 +401,7 @@ describe('chat ModelPicker Antigravity rows (PAN-5587)', () => {
   });
 
   it('shows the real harness of a started Gemini conversation on pi (PAN-7431)', async () => {
-    installFetchMock({ antigravityRowsOnly: true, showHarnessModelPermutations: false, harnessPolicyDecisions: geminiOnlyAntigravity });
+    installFetchMock({ antigravityRowsOnly: true, harnessPolicyDecisions: geminiOnlyAntigravity });
     const onHarnessChange = vi.fn();
     render(<ModelPicker value="gemini-4-argon" onChange={vi.fn()} harness="pi" onHarnessChange={onHarnessChange} />);
 
@@ -450,7 +423,7 @@ describe('chat ModelPicker keeps an Antigravity selection whose row is gone (PAN
 
   it('shows "Antigravity", the not-served title and icon, and never reverts the harness (ac1)', async () => {
     localStorage.clear();
-    installFetchMock({ antigravityArgonRowOnlyPlain: true, showHarnessModelPermutations: false });
+    installFetchMock({ antigravityArgonRowOnlyPlain: true });
     const onHarnessChange = vi.fn();
     render(
       <ModelPicker
@@ -472,7 +445,7 @@ describe('chat ModelPicker keeps an Antigravity selection whose row is gone (PAN
 
   it('shows no "not served" icon once an Antigravity row exists for the selection (ac2)', async () => {
     localStorage.clear();
-    installFetchMock({ antigravityModels: true, showHarnessModelPermutations: false });
+    installFetchMock({ antigravityModels: true });
     render(<ModelPicker value="gemini-4-argon" onChange={vi.fn()} harness="antigravity" onHarnessChange={vi.fn()} followProviderDefault />);
 
     expect(await screen.findByTitle('Antigravity harness active')).toBeInTheDocument();
@@ -485,7 +458,7 @@ describe('chat ModelPicker keeps an Antigravity selection whose row is gone (PAN
     const availableModelsGate = new Promise<void>((resolve) => {
       releaseAvailableModels = resolve;
     });
-    installFetchMock({ antigravityArgonRowOnlyPlain: true, showHarnessModelPermutations: false, availableModelsGate });
+    installFetchMock({ antigravityArgonRowOnlyPlain: true, availableModelsGate });
 
     render(<ModelPicker value="gemini-4-argon" onChange={vi.fn()} harness="antigravity" onHarnessChange={vi.fn()} followProviderDefault />);
     // Still on FALLBACK_GROUPS: no "not served" icon while the real catalog fetch is pending.
@@ -497,7 +470,7 @@ describe('chat ModelPicker keeps an Antigravity selection whose row is gone (PAN
 
   it('never shows "not served" when the available-models fetch fails outright', async () => {
     localStorage.clear();
-    installFetchMock({ antigravityArgonRowOnlyPlain: true, showHarnessModelPermutations: false, failAvailableModels: true });
+    installFetchMock({ antigravityArgonRowOnlyPlain: true, failAvailableModels: true });
     render(<ModelPicker value="gemini-4-argon" onChange={vi.fn()} harness="antigravity" onHarnessChange={vi.fn()} followProviderDefault />);
 
     // The harness-policy fetch is the last thing loadModels does; waiting for it means the
@@ -536,7 +509,7 @@ describe('chat ModelPicker Grok Build group (PAN-5078)', () => {
 describe('chat ModelPicker OpenCode rows (PAN-4918 D-6a, D-9)', () => {
   beforeEach(() => {
     localStorage.clear();
-    installFetchMock({ openCodeFirst: true, showHarnessModelPermutations: false });
+    installFetchMock({ openCodeFirst: true });
   });
 
   afterEach(() => {
@@ -568,126 +541,26 @@ describe('chat ModelPicker blocked harness (PAN-2528)', () => {
     vi.unstubAllGlobals();
   });
 
-  const BLOCK_REASON = 'ohmypi cannot run Anthropic models when authenticated via Claude Code subscription.';
-  // The server emits a decision for every harness (PAN-4061); a missing key
-  // is treated as not allowed, so fixtures mirror the full row.
+  const BLOCK_REASON = 'Codex cannot run this model with the current sign-in.';
   const blockedDecisions: HarnessPolicyDecisionsMap = {
-    'claude-sonnet-4-6': {
-      ohmypi: { allowed: false, reason: BLOCK_REASON },
-      'claude-code': { allowed: true },
-      codex: { allowed: true },
-      acp: { allowed: true },
-      'kimi-code': { allowed: true },
-      opencode: { allowed: true },
-      muse: { allowed: true },
-    },
+    'gpt-5.5': { codex: { allowed: false, reason: BLOCK_REASON } },
   };
 
-  it('disables the blocked ohmypi option with the inline reason visible (PAN-2528 ac1, ac2)', async () => {
+  it('disables a model row whose harness the policy blocks, with the reason', async () => {
     installFetchMock({ harnessPolicyDecisions: blockedDecisions });
     const user = userEvent.setup();
-    render(
-      <ModelPicker
-        value="claude-sonnet-4-6"
-        onChange={vi.fn()}
-        harness="claude-code"
-        onHarnessChange={vi.fn()}
-      />,
-    );
-
-    await user.click(screen.getByRole('button', { name: /Claude Sonnet 4\.6/i }));
-
-    const ohmypi = screen.getByRole('button', { name: /^oh-my-pi/i });
-    // ac1: blocked option carries the disabled attribute
-    expect(ohmypi).toBeDisabled();
-    // ac2: the decision reason renders as visible inline text, not just title
-    expect(within(ohmypi).getByText(BLOCK_REASON)).toBeInTheDocument();
-    // title still mirrors the reason for hover affordance
-    expect(ohmypi).toHaveAttribute('title', BLOCK_REASON);
-  });
-
-  it('clicking a blocked harness emits no toast and fires no callbacks (PAN-2528 ac3)', async () => {
-    installFetchMock({ harnessPolicyDecisions: blockedDecisions });
-    const user = userEvent.setup();
-    const onHarnessChange = vi.fn();
-    const onComboChange = vi.fn();
     const onChange = vi.fn();
-    const { toast } = await import('sonner');
-
-    render(
-      <ModelPicker
-        value="claude-sonnet-4-6"
-        onChange={onChange}
-        harness="claude-code"
-        onHarnessChange={onHarnessChange}
-        onComboChange={onComboChange}
-      />,
-    );
+    const onHarnessChange = vi.fn();
+    render(<ModelPicker value="claude-sonnet-4-6" onChange={onChange} harness="claude-code" onHarnessChange={onHarnessChange} />);
 
     await user.click(screen.getByRole('button', { name: /Claude Sonnet 4\.6/i }));
 
-    // user-event respects disabled buttons — fireEvent bypasses the guard,
-    // exercising the handleClick early-return path the harness attribute would
-    // otherwise short-circuit at the DOM layer.
-    const ohmypi = screen.getByRole('button', { name: /^oh-my-pi/i });
-    fireEvent.click(ohmypi);
-
+    const row = await screen.findByRole('button', { name: /GPT-5\.5/i });
+    await waitFor(() => expect(row).toBeDisabled());
+    expect(row).toHaveAttribute('title', BLOCK_REASON);
+    fireEvent.click(row);
+    expect(onChange).not.toHaveBeenCalled();
     expect(onHarnessChange).not.toHaveBeenCalled();
-    expect(onComboChange).not.toHaveBeenCalled();
-    expect(onChange).not.toHaveBeenCalled();
-    expect(toast.message).not.toHaveBeenCalled();
-  });
-
-  it('clicking an allowed harness still fires onHarnessChange (PAN-2528 ac4)', async () => {
-    installFetchMock({ harnessPolicyDecisions: blockedDecisions });
-    const user = userEvent.setup();
-    const onHarnessChange = vi.fn();
-    const onComboChange = vi.fn();
-    const onChange = vi.fn();
-
-    render(
-      <ModelPicker
-        value="claude-sonnet-4-6"
-        onChange={onChange}
-        harness="claude-code"
-        onHarnessChange={onHarnessChange}
-        onComboChange={onComboChange}
-      />,
-    );
-
-    await user.click(screen.getByRole('button', { name: /Claude Sonnet 4\.6/i }));
-
-    await user.click(screen.getByRole('button', { name: /^Codex/i }));
-
-    expect(onHarnessChange).toHaveBeenCalledWith('codex');
-    expect(onComboChange).not.toHaveBeenCalled();
-    expect(onChange).not.toHaveBeenCalled();
-  });
-
-  it('disables kimi-code for a non-Kimi model with the wi4 policy reason visible (PAN-1837 wi11.ac3)', async () => {
-    const KIMI_ONLY_REASON = 'The Kimi Code harness runs Kimi (Moonshot) models only. Pick a Kimi model, or use the model\'s supported harness.';
-    installFetchMock({
-      harnessPolicyDecisions: {
-        'claude-sonnet-4-6': {
-          'kimi-code': { allowed: false, reason: KIMI_ONLY_REASON },
-        },
-      },
-    });
-    const user = userEvent.setup();
-    render(
-      <ModelPicker
-        value="claude-sonnet-4-6"
-        onChange={vi.fn()}
-        harness="claude-code"
-        onHarnessChange={vi.fn()}
-      />,
-    );
-
-    await user.click(screen.getByRole('button', { name: /Claude Sonnet 4\.6/i }));
-
-    const kimiCode = screen.getByRole('button', { name: /^Kimi Code/i });
-    expect(kimiCode).toBeDisabled();
-    expect(within(kimiCode).getByText(KIMI_ONLY_REASON)).toBeInTheDocument();
   });
 });
 
@@ -728,7 +601,6 @@ describe('chat ModelPicker Kimi harness-labeled rows (2026-08-02)', () => {
             provider_harnesses: {},
             provider_default_harnesses: { anthropic: 'claude-code', kimi: 'claude-code' },
           },
-          experimental: { showHarnessModelPermutations: false },
         }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
       if (url === '/api/settings/openrouter/models') {

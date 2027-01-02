@@ -61,7 +61,6 @@ export const DEFAULT_ROLES: Record<Role, RoleConfig> = {
   flywheel: {
     model: 'claude-opus-5-5',
     effort: 'high',
-    minAgents: 20,
     maxAgents: 30,
     scope: 'pan-only',
   },
@@ -261,14 +260,8 @@ export function mergeRoleConfig(result: NormalizedConfig, config: YamlConfig | n
         ...roleConfig,
         sub: Object.keys(sub).length > 0 ? sub : undefined,
       };
-      if (
-        roleConfig.maxAgents !== undefined &&
-        roleConfig.minAgents === undefined &&
-        mergedRoleConfig.minAgents !== undefined &&
-        mergedRoleConfig.minAgents > roleConfig.maxAgents
-      ) {
-        mergedRoleConfig.minAgents = roleConfig.maxAgents;
-      }
+      // PAN-8472: nothing read `minAgents`. A file that still has it loads, without the key.
+      delete (mergedRoleConfig as { minAgents?: unknown }).minAgents;
       result.roles[role] = mergedRoleConfig;
     }
   }
@@ -307,16 +300,6 @@ function validateRoleFields(role: Role, roleConfig: RoleConfig): void {
   }
   if (roleConfig.maxAgents !== undefined && (!Number.isInteger(roleConfig.maxAgents) || roleConfig.maxAgents < 1)) {
     throw new Error(`config.yaml: roles.${role}.maxAgents must be a positive integer`);
-  }
-  if (roleConfig.minAgents !== undefined && (!Number.isInteger(roleConfig.minAgents) || roleConfig.minAgents < 0)) {
-    throw new Error(`config.yaml: roles.${role}.minAgents must be a non-negative integer`);
-  }
-  if (
-    roleConfig.minAgents !== undefined &&
-    roleConfig.maxAgents !== undefined &&
-    roleConfig.minAgents > roleConfig.maxAgents
-  ) {
-    throw new Error(`config.yaml: roles.${role}.minAgents (${roleConfig.minAgents}) cannot exceed maxAgents (${roleConfig.maxAgents})`);
   }
   if (roleConfig.scope !== undefined && roleConfig.scope !== 'pan-only' && roleConfig.scope !== 'all-tracked-projects') {
     throw new Error(`config.yaml: roles.${role}.scope must be pan-only or all-tracked-projects`);

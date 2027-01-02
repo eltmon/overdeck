@@ -437,6 +437,17 @@ describe('failed-turn burn signal (PAN-5633)', () => {
       .resolves.toBeUndefined();
   });
 
+  it('assertCodexNativeAuthForSpawn lets a launch with an OpenAI API key pass without a sign-in (PAN-8474)', async () => {
+    const load = vi.fn(async () => []);
+    vi.stubEnv('OPENAI_API_KEY', '');
+    await expect(assertCodexNativeAuthForSpawn('codex', load, 'gpt-6.2-sol')).rejects.toThrow(/not signed in/);
+    vi.stubEnv('OPENAI_API_KEY', ['sk', 'gate'].join('-'));
+    await expect(assertCodexNativeAuthForSpawn('codex', load, 'gpt-6.2-sol')).resolves.toBeUndefined();
+    // Only a subscription serves this one, so the key does not help.
+    await expect(assertCodexNativeAuthForSpawn('codex', load, 'gpt-5.5')).rejects.toThrow(/not signed in/);
+    vi.unstubAllEnvs();
+  });
+
   it('assertCodexNativeAuthForSpawn does not call the loader for a non-codex harness', async () => {
     const load = vi.fn(async () => [failure('agent-pan-1', '2026-06-02T03:35:00.000Z')]);
     await expect(assertCodexNativeAuthForSpawn('claude-code', load)).resolves.toBeUndefined();

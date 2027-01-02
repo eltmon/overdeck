@@ -3,7 +3,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ runGh: vi.fn(), create: vi.fn() }));
+const mocks = vi.hoisted(() => ({ runGh: vi.fn(), create: vi.fn(), read: vi.fn() }));
+vi.mock('../overdeck/derived-issue-state.js', () => ({ readIssueFromTracker: mocks.read }));
 vi.mock('../github-quota/run-gh.js', async (original) => ({ ...(await original<object>()), runGh: mocks.runGh }));
 vi.mock('../forge.js', async (original) => ({ ...(await original<object>()), getForgeAdapter: () => ({ forge: 'github', createReviewArtifact: mocks.create }) }));
 vi.mock('../overdeck/conversation-pull-requests.js', () => ({ linkCreatedPullRequestToIssueConversations: () => {} }));
@@ -11,6 +12,7 @@ vi.mock('../overdeck/conversation-pull-requests.js', () => ({ linkCreatedPullReq
 import { privateTicketRepo, TICKET, ticketJson, type PrivateTicketRepo } from '../../../tests/helpers/private-ticket-repo.js';
 import { openOrUpdatePullRequests } from '../../cli/commands/done.js';
 import { writeLocalPlanSpec } from '../xbrief/local-plan-store.js';
+import { finishesIssue } from '../issue-pr-reference.js';
 import { buildPullRequestText } from '../pull-request-text.js';
 
 let number = 400;
@@ -20,12 +22,49 @@ const text = (extra: object = {}) => buildPullRequestText(repo.id, { workspacePa
 beforeEach(() => {
   repo = privateTicketRepo(`ABC-${++number}`);
   mocks.runGh.mockReset().mockResolvedValue({ stdout: ticketJson() });
+  mocks.read.mockReset().mockResolvedValue({ open: true, labels: [] });
   mocks.create.mockReset().mockResolvedValue({ forge: 'github', created: true, url: 'https://github.com/o/code/pull/1' });
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 afterEach(() => {
   vi.restoreAllMocks();
   repo.remove();
+});
+
+describe('the closing line of a pull request (PAN-8472)', () => {
+  const NOTES = '.overdeck/next-part.md';
+  beforeEach(() => repo.register({ issues_repo: undefined }));
+  const nextPart = (): void => {
+    mkdirSync(join(repo.workspace, '.overdeck'), { recursive: true });
+    writeFileSync(join(repo.workspace, NOTES), 'what is left\n');
+  };
+
+  it('closes a GitHub issue in the repository of its code', async () => {
+    expect((await text()).body).toBe(`**Issue:** #${number}\n\nCloses #${number}`);
+    expect(finishesIssue((await text()).body, repo.id)).toBe(true);
+  });
+
+  it('says "Part of" and closes nothing when the work agent wrote the next part, without asking the tracker', async () => {
+    nextPart();
+    mocks.read.mockResolvedValue(null);
+    const { body } = await text();
+    expect(body).toBe(`**Issue:** #${number}\n\nPart of #${number}`);
+    expect(mocks.read).not.toHaveBeenCalled();
+    expect(finishesIssue(body, repo.id)).toBe(false);
+  });
+
+  it.each<[string, () => void]>([
+    ['an epic', () => { mocks.read.mockResolvedValue({ open: true, labels: ['epic'] }); }],
+    ['a tracker that does not answer', () => { mocks.read.mockResolvedValue(null); }],
+    ['a ticket in Linear', () => repo.register({ issues_repo: undefined, tracker: 'linear' })],
+  ])('has only the reference line for %s', async (_name, arrange) => {
+    arrange();
+    expect((await text()).body).toBe(`**Issue:** #${number}`);
+  });
+
+  it('has no closing line where another text stands for the issue', async () => {
+    expect((await text({ issueRef: 'https://example.com/issues/1' })).body).toBe('**Issue:** https://example.com/issues/1');
+  });
 });
 
 describe('the pull request of a private ticket', () => {
@@ -81,7 +120,7 @@ describe('the pull request of a private ticket', () => {
 
 describe('the pull request of every other issue', () => {
   const plan = { plan: { title: 'Fix the board', items: [{ id: 'a', title: 'One', status: 'completed' }, { id: 'b', title: 'Two', status: 'pending' }] } };
-  const body = (reference: string) => `**Issue:** ${reference}\n\n## Acceptance Criteria\n\n- [x] One\n- [ ] Two`;
+  const body = (reference: string, closing = '') => `**Issue:** ${reference}${closing}\n\n## Acceptance Criteria\n\n- [x] One\n- [ ] Two`;
   let planPath: string;
 
   beforeEach(() => {
@@ -94,7 +133,7 @@ describe('the pull request of every other issue', () => {
   afterEach(() => expect(mocks.runGh).not.toHaveBeenCalled());
 
   it('has the title and the criteria of the plan', async () => {
-    expect(await text({ planPath })).toEqual({ title: `${repo.id}: Fix the board`, body: body(`#${number}`) });
+    expect(await text({ planPath })).toEqual({ title: `${repo.id}: Fix the board`, body: body(`#${number}`, `\n\nCloses #${number}`) });
   });
 
   it('takes the title and the reference that the caller knows', async () => {
@@ -103,7 +142,7 @@ describe('the pull request of every other issue', () => {
 
   it('has the ID and the reference without a plan', async () => {
     writeFileSync(planPath, 'no json');
-    expect(await text({ planPath })).toEqual({ title: repo.id, body: `**Issue:** #${number}` });
+    expect(await text({ planPath })).toEqual({ title: repo.id, body: `**Issue:** #${number}\n\nCloses #${number}` });
     expect(await text({ workspacePath: null, dir: null, title: 'Known' })).toEqual({ title: `${repo.id}: Known`, body: `Automated PR for ${repo.id}` });
   });
 });

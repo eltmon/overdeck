@@ -10,7 +10,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 let overdeckHome: string;
-let channelsEnabled = false;
 let createSupervisorSocket = false;
 let createAcpHostArtifacts = false;
 let createPrimeHostArtifacts = false;
@@ -19,15 +18,11 @@ let resolvedConversationHarness = 'claude-code';
 let resolvedProviderName = 'anthropic';
 let deliveryResult: { ok: boolean; path?: string; failure?: string } = { ok: true, path: 'supervisor' };
 let listedSessionNames: string[] = [];
-let dismissDevChannelsDialogMock: ReturnType<typeof vi.fn>;
 let createSessionCalls: Array<{ session: string; command: string }> = [];
 
 vi.mock('../../../../lib/agents.js', () => {
-  dismissDevChannelsDialogMock = vi.fn().mockResolvedValue(undefined);
   return {
     deliverAgentMessage: vi.fn(async () => deliveryResult),
-    writeChannelsBridgeMcpConfig: vi.fn().mockResolvedValue(undefined),
-    dismissDevChannelsDialog: dismissDevChannelsDialogMock,
     clearReadySignal: vi.fn(),
     waitForReadySignal: vi.fn().mockResolvedValue(true),
     getAgentRuntimeBaseCommand: vi.fn().mockResolvedValue('claude --model claude-sonnet-4-6'),
@@ -54,7 +49,6 @@ vi.mock('../../../../lib/harness-binary.js', () => ({
 }));
 
 vi.mock('../../../../lib/config-yaml.js', () => ({
-  isClaudeCodeChannelsEnabled: vi.fn(() => channelsEnabled),
   loadConfigSync: vi.fn(() => ({
     config: {
       conversations: {
@@ -233,8 +227,6 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
     ensurePtySupervisorBuildArtifact();
     overdeckHome = join(tmpdir(), `pan-conv-supervisor-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     process.env.OVERDECK_HOME = overdeckHome;
-    channelsEnabled = false;
-    dismissDevChannelsDialogMock?.mockClear();
     delete process.env.PAN_DOCKER;
     delete process.env.OVERDECK_DOCKER_WORKSPACE;
     createSupervisorSocket = false;
@@ -282,7 +274,6 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
     expect(launcher).toContain("/dist/pty-supervisor.js' claude --model claude-sonnet-4-6");
     expect(existsSync(join(overdeckHome, 'agents', 'conv-supervisor-test', 'pty-token'))).toBe(true);
     expect((statSync(join(overdeckHome, 'sockets', 'pty-conv-supervisor-test.sock')).mode & 0o777)).toBe(0o600);
-    expect(dismissDevChannelsDialogMock).not.toHaveBeenCalled();
   });
 
   it('reports a missing harness before creating a tmux session', async () => {
@@ -335,7 +326,6 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
     expect(launcher).not.toContain('pty-supervisor.js');
     expect(existsSync(join(overdeckHome, 'agents', 'conv-codex-supervisor-test', 'pty-token'))).toBe(false);
     expect(existsSync(join(overdeckHome, 'sockets', 'pty-conv-codex-supervisor-test.sock'))).toBe(false);
-    expect(dismissDevChannelsDialogMock).not.toHaveBeenCalled();
   });
 
   it('resumes Codex app-server conversations with the persisted thread id', async () => {
@@ -366,8 +356,7 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
     expect(launcher).not.toContain('codex exec resume');
   });
 
-  it('keeps plain forks off Channels MCP while routing them through the supervisor', async () => {
-    channelsEnabled = true;
+  it('routes plain forks through the supervisor and gives them no MCP config', async () => {
     createSupervisorSocket = true;
     const { spawnConversationSession } = await import('../../../../lib/overdeck/conversation-runtime.js');
 
@@ -387,27 +376,6 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
     expect(launcher).toContain('pty-supervisor.js');
     expect(launcher).not.toContain('--mcp-config');
     expect(launcher).not.toContain('--dangerously-load-development-channels');
-    expect(dismissDevChannelsDialogMock).not.toHaveBeenCalled();
-  });
-
-  it('dismisses the dev-channels dialog only when Channels MCP is wired', async () => {
-    channelsEnabled = true;
-    createSupervisorSocket = true;
-    const { spawnConversationSession } = await import('../../../../lib/overdeck/conversation-runtime.js');
-
-    await spawnConversationSession(
-      'conv-channels-test',
-      tmpdir(),
-      'session-channels-test',
-      'claude-sonnet-4-6',
-      undefined,
-      'PAN-1405',
-      false,
-      'claude-code',
-    );
-
-    expect(launcherFor('conv-channels-test')).toContain('--dangerously-load-development-channels');
-    expect(dismissDevChannelsDialogMock).toHaveBeenCalledWith('conv-channels-test');
   });
 
   it('does not wrap Pi conversations with the PTY supervisor', async () => {
@@ -453,7 +421,6 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
   });
 
   it('launches ACP conversations through the package host with the exact Kimi executable', async () => {
-    channelsEnabled = true;
     createAcpHostArtifacts = true;
     resolvedHarnessBinary = '/opt/kimi code/bin/kimi';
     resolvedProviderName = 'kimi';
@@ -461,8 +428,6 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
     const agentDir = join(overdeckHome, 'agents', session);
     mkdirSync(agentDir, { recursive: true });
     writeFileSync(join(agentDir, 'acp-session-id'), 'persisted-acp-session\n');
-    const agents = await import('../../../../lib/agents.js');
-    vi.mocked(agents.writeChannelsBridgeMcpConfig).mockClear();
     const { spawnConversationSession } = await import('../../../../lib/overdeck/conversation-runtime.js');
 
     await spawnConversationSession(
@@ -489,7 +454,6 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
     expect(launcher).not.toContain('claude-shaped-session-id');
     expect(readFileSync(join(agentDir, 'acp-session-id'), 'utf8').trim()).toBe('fresh-acp-session');
     expect(existsSync(join(agentDir, 'pty-token'))).toBe(false);
-    expect(agents.writeChannelsBridgeMcpConfig).not.toHaveBeenCalled();
   });
 
   it('resumes a stopped Kimi Code conversation with -S <captured-id> and does not pin a new session (PAN-1837)', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { buildStrikeMergeRequest, postStrikeMergePayload } from '../strike-merge.js';
+import { buildStrikeMergeRequest, isPersonClick, postStrikeMergePayload } from '../strike-merge.js';
 
 const SHA = 'abcdef0123456789abcdef0123456789abcdef01';
 const WORKSPACE = '/home/op/Projects/overdeck/workspaces/feature-pan-9-strike';
@@ -54,6 +54,17 @@ describe('buildStrikeMergeRequest', () => {
 });
 
 describe('postStrikeMergePayload', () => {
+  it("marks the request of a person's click, and of nobody else's (PAN-8472)", async () => {
+    const triggerMerge = vi.fn(async () => ({ success: true, statusCode: 200, message: 'Merged', outcome: 'merged' as const }));
+
+    await postStrikeMergePayload('PAN-9', { ...deps(), triggerMerge }, true);
+    await postStrikeMergePayload('PAN-9', { ...deps(), triggerMerge });
+
+    expect(triggerMerge.mock.calls.map(([, request]) => (request as { byPerson?: true }).byPerson)).toEqual([true, undefined]);
+    expect(['root-session', 'device', 'phone'].map((kind) => isPersonClick({ kind }))).toEqual([true, true, true]);
+    expect([null, { kind: 'internal-token' }, { kind: 'token' }, { kind: 'machine' }].map(isPersonClick)).toEqual([false, false, false, false]);
+  });
+
   it('merges an operator-started strike request and maps the status code', async () => {
     const triggerMerge = vi.fn(async () => ({ success: true, statusCode: 200, message: 'Merge started', outcome: 'merging' as const }));
     await expect(postStrikeMergePayload('PAN-9', { ...deps(), triggerMerge }))

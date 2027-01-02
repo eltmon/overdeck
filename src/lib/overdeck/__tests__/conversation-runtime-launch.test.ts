@@ -4,7 +4,7 @@
  * wraps the harness only on tmux.
  */
 import { Effect } from 'effect';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -40,12 +40,9 @@ vi.mock('../../channels/pty-supervisor-locate.js', () => ({
 }));
 vi.mock('../../config-yaml.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../config-yaml.js')>()),
-  isClaudeCodeChannelsEnabled: vi.fn(() => false),
 }));
 vi.mock('../../agents.js', () => ({
   deliverAgentMessage: vi.fn(),
-  writeChannelsBridgeMcpConfig: vi.fn(),
-  dismissDevChannelsDialog: vi.fn(async () => {}),
   clearReadySignal: vi.fn(),
   waitForReadySignal: vi.fn(async () => true),
   getAgentRuntimeBaseCommand: vi.fn(async () => 'claude --model claude-sonnet-4-6'),
@@ -452,6 +449,49 @@ describe('conversations get the overdeck MCP server (PAN-4932)', () => {
     const config = readFileSync(join(overdeckHome, 'agents', 'conv-cx', 'codex-home-v2', 'config.toml'), 'utf8');
     expect(config).toContain('[mcp_servers.overdeck]');
     expect(config).not.toContain('odk_');
+  });
+
+  it('signs a Codex conversation in with the OpenAI API key, only in its own Codex home (PAN-8474)', async () => {
+    const key = ['sk', 'conversation', 'launch'].join('-');
+    vi.stubEnv('HOME', overdeckHome);
+    vi.stubEnv('OPENAI_API_KEY', key);
+    const logged = (['log', 'info', 'warn', 'error'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => undefined));
+    const { backend, starts } = fakeBackend('herdr');
+    try {
+      await spawnConversationSession(
+        'conv-codex-key', overdeckHome, '11111111-1111-4111-8111-111111111111', 'gpt-6.2-sol', 'high',
+        undefined, false, 'codex', false, { backend, bareContext: true },
+      );
+
+      const authPath = join(overdeckHome, 'agents', 'conv-codex-key', 'codex-home-v2', 'auth.json');
+      expect(JSON.parse(readFileSync(authPath, 'utf8'))).toEqual({ auth_mode: 'apikey', OPENAI_API_KEY: key });
+      expect(statSync(authPath).mode & 0o777).toBe(0o600);
+      expect(existsSync(join(overdeckHome, '.codex', 'auth.json'))).toBe(false);
+      // Neither the launcher, nor the pane's command and environment, nor a log line holds the key.
+      const { env: _inherited, ...spec } = starts[0]!;
+      expect(JSON.stringify([launcherConfigs, spec, logged.map((spy) => spy.mock.calls)])).not.toContain(key);
+    } finally {
+      vi.unstubAllEnvs();
+      logged.forEach((spy) => spy.mockRestore());
+    }
+  });
+
+  it('asks for the own ChatGPT login of Oh My Pi only without an exported OpenAI API key (PAN-8474)', async () => {
+    vi.stubEnv('HOME', overdeckHome);
+    const launch = () => spawnConversationSession(
+      'conv-omp-key', overdeckHome, '11111111-1111-4111-8111-111111111111', 'gpt-6.2-sol', 'high',
+      undefined, false, 'ohmypi', false, { backend: fakeBackend('herdr').backend, bareContext: true },
+    );
+    try {
+      await expect(launch()).rejects.toThrow(/ohmypi ChatGPT\/Codex login/);
+      const { getProviderExportsForModel } = await import('../../agents.js');
+      const providerExports = `export OPENAI_API_KEY='${['sk', 'omp'].join('-')}'`;
+      vi.mocked(getProviderExportsForModel).mockResolvedValueOnce(providerExports);
+      await launch();
+      expect(launcherConfigs.at(-1)).toMatchObject({ harness: 'ohmypi', model: 'gpt-6.2-sol', providerExports });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('passes mcpServers undefined and mints no token for a bare Codex conversation (PAN-4933)', async () => {

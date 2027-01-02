@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { isExperimentalTab } from '../lib/experimentalFeatures';
-import type { Tab } from '../components/Header';
 import { getTabFromPath, normalizeCurrentRoute } from './routes';
 
 // PAN-6056 WI-22: /costs redirects to the Usage page's Cost view.
@@ -80,11 +78,6 @@ describe('legacy redirects', () => {
     window.history.replaceState(null, '', '/workspace/ws-1?view=tools');
     normalizeCurrentRoute();
     expect(`${window.location.pathname}${window.location.search}`).toBe('/workspace/ws-1?view=tools');
-  });
-
-  it('keeps Usage out of the experimental tabs', () => {
-    expect(isExperimentalTab('usage')).toBe(false);
-    expect(isExperimentalTab('costs' as Tab)).toBe(false);
   });
 });
 

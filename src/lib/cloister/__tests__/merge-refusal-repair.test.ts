@@ -232,6 +232,16 @@ describe('refused merges that nobody was told about yet (PAN-7580)', () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it('records nothing while the agent waits for memory, and asks again (PAN-8472)', async () => {
+    resolveTarget.mockResolvedValue({ waitsForMemory: true, reason: 'too little memory' });
+    refused('aaaaaaaa');
+    await tick();
+    await tick();
+    expect(resolveTarget).toHaveBeenCalledTimes(2);
+    expect(deliver).not.toHaveBeenCalled();
+    expect(written()).toEqual([]);
+  });
+
   it('says what to do, and what to do when the push is refused as well', () => {
     refused('aaaaaaaa');
     const prompt = buildWorkflowMergePrompt('PAN-1', openMergeRefusal(journals.get(PATH)!)!);

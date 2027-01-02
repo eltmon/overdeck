@@ -7,7 +7,6 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
-import { fetchForRoute } from './fixtures/route-teardown.js';
 
 const POLICY = 'version: 1\nroutes:\n  review: { requires: [code-review], prefer: [role:worker] }\nhouse_rules:\n  billing: Do not change the billing service.\n';
 let dashboard: IsolatedDashboard;
@@ -27,12 +26,6 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('overdeck:ui-mode', 'advanced');
     localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
-  });
-  await page.route('**/api/settings', async (route) => {
-    if (route.request().method() !== 'GET') return route.fallback();
-    const fetched = await fetchForRoute(route, (response) => response.json() as Promise<object>);
-    if (!fetched) return;
-    await route.fulfill({ response: fetched.response, json: { ...fetched.body, experimental: { experimentalFeatures: true } } });
   });
 });
 test.afterEach(async ({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));

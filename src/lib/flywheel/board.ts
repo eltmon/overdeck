@@ -30,6 +30,7 @@ import { isFlywheelStartedBy } from '../agents/provenance.js';
 import type { PipelineJournalEntry, PipelineJournalEntryType } from '../cloister/pipeline-journal.js';
 import { MERGE_VERIFY_SOURCE, openVerificationDeferral, VERIFICATION_DEFERRAL_CAP, verificationDeferralNeedsYou } from '../cloister/deferred-verification.js';
 import type { QualityGateQueueEntry, QualityGateQueueSnapshot } from '../cloister/quality-gate-admission.js';
+import { waitingCases } from '../cloister/waiting-feedback-cases.js';
 import { RALLY_ID } from '../issue-id-pattern.js';
 
 // ─── journal labels ──────────────────────────────────────────────────────────
@@ -69,6 +70,7 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'feedback.skipped': 'feedback skipped',
   'feedback.held': 'feedback held until the review ends',
   'feedback.undelivered': 'feedback not delivered',
+  'feedback.waiting': 'feedback waits until memory is free',
   'feedback.followup_filed': 'follow-up issue filed',
   'feedback.followup_failed': 'follow-up issue could not be filed',
   'feedback.followup_settled': 'review remarks all settled',
@@ -506,6 +508,11 @@ export function deriveBlocker(facts: BoardFacts): FlywheelBlocker | null {
   }
   // 7. A failed verification nothing has superseded.
   const failed = failedVerification(facts.journal);
+  // PAN-8472: its message may wait for memory, which is not stuck and asks for no start. A test-skip asks the operator.
+  if (latest?.type !== 'feedback.undelivered' && !(failed && dataString(failed, 'failedCheck') === 'test-skip')
+    && waitingCases('', '', facts.journal).length > 0) {
+    return { kind: 'feedback-waiting', severity: 'waiting', text: 'feedback waits until memory is free' };
+  }
   if (failed) {
     const failedCheck = dataString(failed, 'failedCheck');
     if (failedCheck === 'test-skip') {
@@ -548,7 +555,9 @@ export function deriveBlocker(facts: BoardFacts): FlywheelBlocker | null {
       severity: 'stuck',
       text: /coderabbit/i.test(source) ? 'CodeRabbit feedback not delivered'
         : latest.data?.kind === 'uat' ? 'browser test feedback not delivered'
-          : latest.data?.kind === 'ci' ? 'CI failure not delivered' : 'review feedback not delivered',
+          : latest.data?.kind === 'ci' ? 'CI failure not delivered'
+            : latest.data?.kind === 'verification' ? 'verification failure not delivered'
+              : latest.data?.kind === 'conflict' ? 'merge conflict message not delivered' : 'review feedback not delivered',
     };
   }
   if (latest?.type === 'merge.failed') {

@@ -87,7 +87,7 @@ async function mockResourcesApi(page: Page) {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ experimental: { experimentalFeatures: true } }),
+      body: '{}',
     });
   });
   await page.route('**/api/conversations/pending-input', async (route) => {

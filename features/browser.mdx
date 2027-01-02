@@ -823,9 +823,9 @@ so agents, Design Mode, captures, other viewers and the phone app keep working o
   it reopens at the same address and keeps your sign-ins. Some tools work only on streamed tabs
   (saving as PDF, the agent clipboard, recording without the browser engine installed). They say so
   in one sentence and offer **Stream this tab**. When the app does not answer within 10 seconds, a
-  tab opens streamed and says "Opened as a streamed tab: the desktop app did not respond." Agents
-  open streamed tabs for now; they can ask for one with `browser_open` `render: "server"`, and
-  `pan browser open --render server` does the same from the terminal.
+  tab opens streamed and says "Opened as a streamed tab: the desktop app did not respond." Tabs that
+  agents open render natively too. An agent can ask for a streamed one with `browser_open`
+  `render: "server"`, and `pan browser open --render server` does the same from the terminal.
 - **What each engine keeps.** Cookies are shared: signing in on a native tab signs in the streamed
   tabs of the same profile, and the other way round. Local storage, IndexedDB, the cache and service
   workers are kept per engine, so a site may ask you to set a preference again after a switch.
@@ -895,7 +895,6 @@ so agents, Design Mode, captures, other viewers and the phone app keep working o
   extensions"; set `browser.engine: bundled` to use them.
 - Native messaging is not available on Windows.
 - Native tabs work only in the desktop app on your own machine; in remote mode tabs stay streamed.
-- Agent-opened tabs render streamed in the desktop app.
 - Saving a native tab as PDF is not available; use **Stream this tab** first.
 - On a native tab, a page's JavaScript dialogs do not appear: `confirm` returns as cancelled,
   `alert` closes at once and `prompt` fails. Use **Stream this tab** for a page that needs them.

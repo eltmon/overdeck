@@ -1,0 +1,876 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T07:25:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8472: agents and closing, six decided rules",
+    "updated": "2027-01-02T07:33:00.207Z"
+  },
+  "plan": {
+    "id": "pan-8472",
+    "title": "Agents and closing: resume after a merge conflict, parked by whom, feedback waits for memory, one rule for Closes",
+    "status": "running",
+    "uid": "bd612a71-567b-49c0-957d-d398ee9060fe",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2027-01-02T07:25:00Z",
+    "updated": "2027-01-02T07:33:00.207Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8472",
+        "label": "PAN-8472",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "pipeline",
+      "feedback",
+      "close-out",
+      "parking"
+    ],
+    "narratives": {
+      "Problem": "Six behaviors of agents and of closing contradict what the operator decided on 2027-01-01.",
+      "Proposal": "Change each behavior at the place that decides it, with one test for memory, one stored parker and one function for the closing word.",
+      "NonGoals": "- No new setting for the amount of memory.\n- No view in the dashboard that lists who parked what; the reason and the refusal name it.\n- No change of the text of pull requests that are open already.\n- No rewrite of old lines in .pan/parked.md.\n- No change for projects that stay on this computer, except that their conflict repair waits for memory.\n- No protection against an agent that edits .pan/parked.md by hand.\n- No change of who may merge a strike without an approval."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The memory test is the existing governor band; a hold for CPU alone does not count, and unknown memory waits (PRD D-1)",
+        "rationale": "It is the test of every other automatic start and its limits are operator settings already. The ticket speaks of memory, and CPU pressure never refuses a start in this repository. The 14 GB of the note of 2026-12-24 was for agents that start work by hand."
+      },
+      {
+        "summary": "Waiting feedback raises no needs-you row (PRD D-3)",
+        "rationale": "The ticket says that the feedback waits and starts the agent by itself, so nobody has to act."
+      },
+      {
+        "summary": "The parker is stored in the line of .pan/parked.md, and everything without a mark is a person's (PRD D-4)",
+        "rationale": "The file holds the reason already and is in Git. A missing record must keep the hold, because a wrong release starts work that somebody set aside."
+      },
+      {
+        "summary": "An unreviewed strike misses the review row also when the issue is closed; --accept-review stays (PRD D-6)",
+        "rationale": "Its own pull request closes the issue, so the rule for closed issues would waive every strike. The operator keeps an explicit way."
+      },
+      {
+        "summary": "The plan pull request keeps \"**Issue:** #n\" and adds \"Closes #n\" (PRD D-8)",
+        "rationale": "The close-out, the blocker check and the door of the next part read the first line. In every doubtful case the text of today is the safe one, because close-out reads it as finishing."
+      },
+      {
+        "summary": ".overdeck/next-part.md marks a pull request as a part (PRD D-9)",
+        "rationale": "The work agent must write this file before pan done of a part already, so no new signal is needed."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The ticket bundles six decisions that one list made, so the files are spread, but four of the eight items are small and independent. Half of the files are tests. The three feedback items depend on each other; splitting them over tickets would leave a resolver answer that its callers do not know.",
+      "expectedBehaviors": [
+        {
+          "id": "conflict-resumes",
+          "expected": "After a merge failed on a conflict, a stopped work agent goes on in its old session with the conflict message",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "its old session is continued (PAN-2579) instead of staying stopped"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "merge-conflict-resume",
+            "criterion": "merge-conflict-resume.ac1"
+          }
+        },
+        {
+          "id": "parker-stored",
+          "expected": "Who parked an issue, a person or an agent, is stored",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "store who parked an issue, a person or an agent"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "parked-by",
+            "criterion": "parked-by.ac1"
+          }
+        },
+        {
+          "id": "agent-unparks-own",
+          "expected": "An agent can unpark what an agent parked, and is refused for what a person parked",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An agent may take off the list what an agent parked; what a person parked stays with the person"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "parked-by",
+            "criterion": "parked-by.ac2"
+          }
+        },
+        {
+          "id": "feedback-waits",
+          "expected": "Feedback for a stopped agent waits while too little memory is free, and starts the agent by itself later",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "until then the feedback waits and starts it by itself"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "feedback-waits",
+            "criterion": "feedback-waits.ac2"
+          }
+        },
+        {
+          "id": "closing-needs-review",
+          "expected": "A small direct fix that nobody reviewed does not pass the closing check",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "no longer accepts a small direct fix without a review as the normal case"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "closing-check",
+            "criterion": "closing-check.ac1"
+          }
+        },
+        {
+          "id": "record-true",
+          "expected": "The closing record says what really happened",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "its record says what really happened"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "closing-check",
+            "criterion": "closing-check.ac4"
+          }
+        },
+        {
+          "id": "one-closes-rule",
+          "expected": "The last pull request of an issue says \"Closes #n\", a part says \"Part of #n\"",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the last pull request of an issue says it; a part says \"Part of #n\""
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "closes-rule",
+            "criterion": "closes-rule.ac1"
+          }
+        },
+        {
+          "id": "cleanup-unchanged",
+          "expected": "Overdeck's clean-up runs as before, also when GitHub closed the issue already",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Overdeck's own clean-up runs as before, also when GitHub closed the issue already"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "closes-rule",
+            "criterion": "closes-rule.ac4"
+          }
+        },
+        {
+          "id": "tracker-owned-unchanged",
+          "expected": "Where the tracker owns the status, the text stays as it is",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "In projects where the tracker owns the status, nothing changes"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "closes-rule",
+            "criterion": "closes-rule.ac3"
+          }
+        },
+        {
+          "id": "min-agents-gone",
+          "expected": "The setting for a minimum number of agents is gone",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Remove the setting"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "min-agents-removal",
+            "criterion": "min-agents-removal.ac1"
+          }
+        },
+        {
+          "id": "details-in-pr",
+          "expected": "The pull request lists the details that were decided",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Decide details yourself and write them in the pull request"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac4"
+          }
+        }
+      ],
+      "canonicalFilename": "2027-01-02-PAN-8472-agents-and-closing-resume-after-a-merge-conflict-parked-by-whom-feedback-waits-for-memory-one-rule-for-closes.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "memory-answer",
+        "title": "The agent resolver answers \"waits for memory\" instead of starting an agent",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T07:25:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "feature",
+          "issueLabel": "pan-8472",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/start-memory.ts",
+            "src/lib/cloister/feedback-target.ts",
+            "src/lib/cloister/conflict-repair.ts",
+            "src/lib/cloister/merge-refusal-repair.ts",
+            "src/lib/cloister/blocker-wake.ts",
+            "src/dashboard/server/services/local-auto-merge.ts",
+            "src/lib/cloister/__tests__/start-memory.test.ts",
+            "src/lib/cloister/__tests__/feedback-target.test.ts",
+            "src/lib/cloister/__tests__/conflict-repair.test.ts",
+            "src/lib/cloister/__tests__/merge-refusal-repair.test.ts",
+            "src/lib/cloister/__tests__/blocker-wake.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/start-memory.test.ts src/lib/cloister/__tests__/feedback-target.test.ts src/lib/cloister/__tests__/conflict-repair.test.ts src/lib/cloister/__tests__/merge-refusal-repair.test.ts src/lib/cloister/__tests__/blocker-wake.test.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "exits 0 with every named test green",
+            "exits 0 with every named test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "feedback-waits"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8472.md: add the memory test, the third answer of the resolver and its handling in the four patrols."
+        },
+        "items": [
+          {
+            "id": "memory-answer.ac1",
+            "title": "Given a stopped work agent and a governor band of soft or hard with a memory trigger, or an unknown memory reading, when resolveIssueFeedbackTarget runs, then it returns waitsForMemory with a reason and calls neither resumeAgent nor the start route.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "memory-answer.ac2",
+            "title": "Given a stopped agent with a pipeline pause or a trouble mark and too little memory, when the resolver runs, then the state of the agent still contains that pause or mark.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "memory-answer.ac3",
+            "title": "Given a live agent and too little memory, when the resolver runs, then it returns the agentId; given an operator pause, it returns needsYou.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "memory-answer.ac4",
+            "title": "Given band soft with trigger cpu and available memory at or above the warning threshold, when memoryAllowsStart runs, then it returns allows true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "memory-answer.ac5",
+            "title": "Given the answer waitsForMemory, when conflict-repair, merge-refusal-repair, blocker-wake or local-auto-merge runs, then it records no journal entry and raises no needs-you row, and the next pass asks the resolver again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "feedback-waits",
+        "title": "Feedback that waits is stored and delivered by the deacon when memory is free",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T07:25:00Z",
+        "metadata": {
+          "difficulty": "hard",
+          "kind": "feature",
+          "issueLabel": "pan-8472",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/cloister/pipeline-journal.ts",
+            "src/lib/cloister/feedback-delivery-record.ts",
+            "src/lib/cloister/waiting-feedback.ts",
+            "src/lib/cloister/undelivered-feedback-patrol.ts",
+            "src/lib/cloister/review-verdict-feedback.ts",
+            "src/lib/cloister/uat-failure-feedback.ts",
+            "src/lib/cloister/coderabbit-feedback.ts",
+            "src/lib/cloister/verification-escalation.ts",
+            "src/lib/cloister/automatic-review-hold.ts",
+            "src/lib/cloister/advisory-followup-settlement.ts",
+            "src/lib/cloister/deacon-lite.ts",
+            "src/cli/commands/specialists/done.ts",
+            "src/cli/commands/show.ts",
+            "src/lib/flywheel/board.ts",
+            "packages/contracts/src/flywheel-derived.ts",
+            "packages/contracts/src/activity-feed.ts",
+            "src/lib/cloister/__tests__/waiting-feedback.test.ts",
+            "src/lib/cloister/__tests__/review-verdict-feedback.test.ts",
+            "tests/unit/lib/cloister/uat-failure-feedback.test.ts",
+            "tests/unit/lib/cloister/coderabbit-feedback.test.ts",
+            "tests/unit/lib/cloister/verification-feedback-delivery.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/waiting-feedback.test.ts src/lib/cloister/__tests__/review-verdict-feedback.test.ts tests/unit/lib/cloister/uat-failure-feedback.test.ts tests/unit/lib/cloister/coderabbit-feedback.test.ts tests/unit/lib/cloister/verification-feedback-delivery.test.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "exits 0 with every named test green",
+            "exits 0 with every named test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "merge-conflict-resume"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8472.md: store the waiting message in the journal, deliver it from a deacon routine and show it."
+        },
+        "items": [
+          {
+            "id": "feedback-waits.ac1",
+            "title": "Given the resolver answers waitsForMemory, when the review, UAT, CodeRabbit or verification relay runs, then the journal contains one feedback.waiting entry with the message and the delivery key, and no feedback.undelivered entry and no needs-you row exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feedback-waits.ac2",
+            "title": "Given a waiting entry and a resolver that now returns an agent, when deliverWaitingFeedback runs, then the agent receives the stored message under the stored key and the journal records feedback.delivered of that kind.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feedback-waits.ac3",
+            "title": "Given two issues with waiting entries and free memory, when one patrol runs, then it delivers only the older one; while memory stays low, repeated patrols deliver nothing and log the wait once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feedback-waits.ac4",
+            "title": "Given a waiting entry whose pull request is merged, closed or has a newer commit, or that a later verification or review request overtook, when the patrol runs, then it sends no message; a draft pull request still gets its message.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feedback-waits.ac5",
+            "title": "Given the newest journal entry is feedback.waiting, when pan show and the Flywheel board read it, then both show that the feedback waits until memory is free, with severity waiting on the board.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-conflict-resume",
+        "title": "A merge that failed on a conflict resumes the stopped work agent",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T07:25:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "bug",
+          "issueLabel": "pan-8472",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/merge-conflict-feedback.ts",
+            "src/lib/cloister/waiting-feedback.ts",
+            "src/lib/cloister/conflict-repair.ts",
+            "src/dashboard/server/routes/specialists/legacy-routes.ts",
+            "src/lib/cloister/__tests__/merge-conflict-feedback.test.ts",
+            "src/lib/cloister/__tests__/conflict-repair.test.ts",
+            "tests/unit/dashboard/server/routes/specialists-done-verdict-journal.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/merge-conflict-feedback.test.ts src/lib/cloister/__tests__/conflict-repair.test.ts src/lib/cloister/__tests__/waiting-feedback.test.ts tests/unit/dashboard/server/routes/specialists-done-verdict-journal.test.ts"
+          ],
+          "expected_outputs": [
+            "exits 0 with every named test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8472.md: send the conflict message through the resolver, once for each commit."
+        },
+        "items": [
+          {
+            "id": "merge-conflict-resume.ac1",
+            "title": "Given a work agent with status stopped, when POST /api/specialists/done reports a failed merge whose notes contain \"conflict\", then the resolver resumes the agent and it receives the conflict message with the notes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-conflict-resume.ac2",
+            "title": "Given the journal has conflict.repair-requested for the head of the pull request, when the same failure is reported again or the conflict patrol runs, then no second message is sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-conflict-resume.ac3",
+            "title": "Given too little memory, when the failure is reported, then the journal records a feedback.waiting entry of kind conflict, and its later delivery records conflict.repair-requested with the same head.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-conflict-resume.ac4",
+            "title": "Given an operator pause on the agent, when the failure is reported, then the agent stays stopped and a needs-you row exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "parked-by",
+        "title": "Park stores who parked, and an agent unparks only what an agent parked",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T07:25:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "feature",
+          "issueLabel": "pan-8472",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/parked-list.ts",
+            "src/lib/backlog/parked-list-add.ts",
+            "src/lib/backlog/parked-list-remove.ts",
+            "src/dashboard/server/parker-of-request.ts",
+            "src/dashboard/server/routes/backlog.ts",
+            "src/dashboard/server/routes/parked.ts",
+            "src/cli/commands/parked.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "sync-sources/skills/pan-flywheel/SKILL.md",
+            "roles/flywheel.md",
+            "src/lib/backlog/__tests__/parked-list.test.ts",
+            "src/lib/backlog/__tests__/parked-list-add.test.ts",
+            "src/lib/backlog/__tests__/parked-list-remove.test.ts",
+            "tests/unit/dashboard/routes/backlog-labels.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/parked-list.test.ts src/lib/backlog/__tests__/parked-list-add.test.ts src/lib/backlog/__tests__/parked-list-remove.test.ts tests/unit/dashboard/routes/backlog-labels.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source"
+          ],
+          "expected_outputs": [
+            "exits 0 with every named test green",
+            "exits 0 with every named test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8472.md: mark the line of an agent in parked.md, check the caller in the labels route and add the two commands."
+        },
+        "items": [
+          {
+            "id": "parked-by.ac1",
+            "title": "Given an agent caller, when it parks an issue with a reason, then parked.md contains one line for the issue with the reason and the mark that names the agent and the date.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parked-by.ac2",
+            "title": "Given an issue with a line without the mark, or with the parked label alone, when an agent asks to unpark it, then the route rejects with 409 and the sentence that a person parked it, and label and line are unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parked-by.ac3",
+            "title": "Given an issue that an agent parked, when an agent or a person unparks it, then label and line are removed; when a person parks it again instead, then the line no longer contains the mark.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parked-by.ac4",
+            "title": "Given OVERDECK_AGENT_ID is set and the call uses the internal token, when pan parked add or remove runs, then the route records or judges the caller as that agent; without the variable it counts as a person.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "closing-check",
+        "title": "The closing check misses for a direct fix without a review",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T07:25:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "feature",
+          "issueLabel": "pan-8472",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lifecycle/dod-gate.ts",
+            "tests/unit/lib/lifecycle/dod-gate.test.ts",
+            "tests/unit/lib/lifecycle/dod-gate-review-marker.test.ts",
+            "tests/unit/lib/lifecycle/dod-closing-pr.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/lifecycle/dod-gate.test.ts tests/unit/lib/lifecycle/dod-gate-review-marker.test.ts tests/unit/lib/lifecycle/dod-closing-pr.test.ts"
+          ],
+          "expected_outputs": [
+            "exits 0 with every named test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8472.md: remove the strike waiver of the review row and write texts that are true."
+        },
+        "items": [
+          {
+            "id": "closing-check.ac1",
+            "title": "Given a merged strike without an approval, when evaluateDodGate runs, then the review row returns miss with the text that strike/<id> was merged without an approving review, also when the tracker says that the issue is closed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closing-check.ac2",
+            "title": "Given a merged strike whose head has an approval on GitHub or in a trusted verdict comment, when the gate runs, then the review row returns pass.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closing-check.ac3",
+            "title": "Given an unreviewed strike, when the operator closes it with --accept-review, then the gate accepts the row and the record contains the observed text and the acceptance.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closing-check.ac4",
+            "title": "Given a strike with a pull request whose checks still run on an open issue, when the gate runs, then the tests row returns miss; given a strike that landed without a pull request, it returns skip with the text that no pull request checks exist.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "closes-rule",
+        "title": "The finishing pull request says \"Closes #n\", a part says \"Part of #n\"",
+        "status": "pending",
+        "priority": "high",
+        "created": "2027-01-02T07:25:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "feature",
+          "issueLabel": "pan-8472",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/closing-reference.ts",
+            "src/lib/pull-request-text.ts",
+            "src/lib/issue-pr-reference.ts",
+            "src/cli/commands/strike.ts",
+            "roles/work.md",
+            "roles/strike.md",
+            "src/lib/__tests__/closing-reference.test.ts",
+            "src/lib/__tests__/pull-request-text.test.ts",
+            "src/lib/__tests__/issue-pr-reference.test.ts",
+            "src/cli/commands/__tests__/strike.test.ts",
+            "tests/unit/lib/lifecycle/close-out-unfinished-issue.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/closing-reference.test.ts src/lib/__tests__/pull-request-text.test.ts src/lib/__tests__/issue-pr-reference.test.ts src/cli/commands/__tests__/strike.test.ts tests/unit/lib/lifecycle/close-out-unfinished-issue.test.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "exits 0 with every named test green",
+            "exits 0 with every named test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8472.md: decide the closing word in one function and use it for plan pull requests and strikes."
+        },
+        "items": [
+          {
+            "id": "closes-rule.ac1",
+            "title": "Given a GitHub issue in the repository of its code without an epic label, when buildPullRequestText runs, then the text contains the line \"**Issue:** #n\" and the line \"Closes #n\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closes-rule.ac2",
+            "title": "Given .overdeck/next-part.md exists in the workspace, when the text is built, then it contains \"Part of #n\" and no closing word, also when the tracker does not answer, and finishesIssue returns false for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closes-rule.ac3",
+            "title": "Given an issue whose status the tracker owns, a ticket in another repository than the code, a member project, a project with several repositories, an epic, or a tracker that does not answer, when the text is built without .overdeck/next-part.md, then it equals the text of today and contains no closing word.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closes-rule.ac4",
+            "title": "Given the merge of a plan pull request with \"Closes #n\" closed the issue, when the step after the merge and the close-out checks run, then the issue is reopened with verifying-on-main and no partial hold exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closes-rule.ac5",
+            "title": "Given the same GitHub issue, when pan strike builds its prompt, then the prompt contains \"Closes #n\"; for an issue in Linear or GitLab it contains \"Issue: <id>\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "min-agents-removal",
+        "title": "The setting minAgents is removed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T07:25:00Z",
+        "metadata": {
+          "difficulty": "easy",
+          "kind": "refactor",
+          "issueLabel": "pan-8472",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/schema.ts",
+            "src/lib/config-yaml/roles.ts",
+            "src/lib/__tests__/config-yaml-roles.test.ts",
+            "tests/unit/lib/model-presets/apply.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/config-yaml-roles.test.ts tests/unit/lib/model-presets/apply.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "exits 0 with every named test green",
+            "exits 0 with every named test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8472.md: remove the key from schema, defaults, merge and validation, and drop it from old files."
+        },
+        "items": [
+          {
+            "id": "min-agents-removal.ac1",
+            "title": "Given a config.yaml with roles.flywheel.minAgents, also one above maxAgents, when the configuration loads, then it emits no error and the merged role contains no minAgents.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "min-agents-removal.ac2",
+            "title": "Given the default configuration, when it loads, then roles.flywheel contains maxAgents and no minAgents, and RoleConfig rejects minAgents at the type check.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Documentation, changelog entry and the text of the pull request",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T07:25:00Z",
+        "metadata": {
+          "difficulty": "easy",
+          "kind": "docs",
+          "issueLabel": "pan-8472",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "docs/MERGE-WORKFLOW.md",
+            "docs/BACKLOG-SEQUENCING.md",
+            "docs/FLYWHEEL.md",
+            "CONTRIBUTING.md",
+            ".overdeck/context/codebase/concerns.md",
+            "features/planning.mdx",
+            "features/workspaces.mdx",
+            "changelog.d/pan-8472.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "exits 0 with every named test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-7",
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-8472.md: describe the six rules where users and developers look, and list the decisions in the pull request."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/PIPELINE-GATES.md contains the entry feedback.waiting with the memory rule and who delivers it, and docs/BACKLOG-SEQUENCING.md contains the mark of an agent and both pan parked commands.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "CONTRIBUTING.md and features/planning.mdx contain the one rule: the last pull request says \"Closes #n\", a part says \"Part of #n\"; docs/MERGE-WORKFLOW.md contains the sentence that an unreviewed direct fix needs --accept-review.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-8472.md exists and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "The text of the pull request contains the decisions D-1 to D-10 of the PRD in plain words.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "memory-answer",
+        "to": "feedback-waits",
+        "type": "blocks"
+      },
+      {
+        "from": "feedback-waits",
+        "to": "merge-conflict-resume",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

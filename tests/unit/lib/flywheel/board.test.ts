@@ -67,7 +67,7 @@ describe('activity labels (FR-5)', () => {
       'review.stalled', 'review.stall-escalated', 'review.dispatch-failed', 'review.resume-declined', 'review.budget-refused',
       'review.approval-carried', 'review.stale-approval-rerequested', 'review.skipped-merged',
       'uat.verdict', 'feedback.delivered', 'feedback.skipped', 'feedback.held',
-      'feedback.undelivered', 'feedback.followup_filed', 'feedback.followup_failed', 'feedback.followup_settled',
+      'feedback.undelivered', 'feedback.waiting', 'feedback.followup_filed', 'feedback.followup_failed', 'feedback.followup_settled',
       'merge.attempted', 'merge.completed', 'merge.failed',
       'merge.retrying', 'merge.repair-requested', 'merge.refusal-escalated',
       'strike.landed',
@@ -388,6 +388,21 @@ describe('deriveBlocker (D11)', () => {
       .toBe('CodeRabbit feedback not delivered');
     expect(deriveBlocker(facts({ journal: [entry('feedback.undelivered', 'x', { kind: 'coderabbit', stage: 'approved' })], panes: liveWork }))?.kind)
       .not.toBe('feedback-undelivered');
+  });
+
+  it('says that feedback waits for memory, as a wait and not as stuck (PAN-8472)', () => {
+    const waits = { kind: 'feedback-waiting', severity: 'waiting', text: 'feedback waits until memory is free' };
+    const waiting = (kind: string) => entry('feedback.waiting', 'x', { kind, dedupKey: `${kind}:1`, message: 'Fix it.' });
+    const failed = (data: Record<string, unknown>) => entry('verification.failed', 'x', data);
+
+    expect(deriveBlocker(facts({ journal: [waiting('review')], panes: liveWork }))).toEqual(waits);
+    // A CI failure is journaled before its message, a local one after it. Neither is stuck while the message waits.
+    expect(deriveBlocker(facts({ journal: [failed({ via: 'ci', prNumber: 7 }), waiting('ci')] }))).toEqual(waits);
+    expect(deriveBlocker(facts({ journal: [waiting('verification'), failed({ failedCheck: 'typecheck' })] }))).toEqual(waits);
+    // Delivered, it is a failed verification again; a removed test asks the operator at once.
+    const delivered = entry('feedback.delivered', 'x', { kind: 'ci' });
+    expect(deriveBlocker(facts({ journal: [failed({ via: 'ci' }), waiting('ci'), delivered] }))?.kind).toBe('ci-failed');
+    expect(deriveBlocker(facts({ journal: [waiting('verification'), failed({ failedCheck: 'test-skip' })] }))?.kind).toBe('test-removal-waiver');
   });
 
   it('rule 9: a failed merge with its reason', () => {

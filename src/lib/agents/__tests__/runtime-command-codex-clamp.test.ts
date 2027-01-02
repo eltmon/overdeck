@@ -10,7 +10,7 @@ import { workerDir, workerFactsPath } from '../worker/ids.js';
 
 vi.mock('../../config-yaml.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  loadConfigSync: vi.fn(() => ({ config: { codex: { permissionMode: 'full-access' }, roles: {}, tieredExecution: { tiers: {} } } })),
+  loadConfigSync: vi.fn(() => ({ config: { apiKeys: {}, codex: { permissionMode: 'full-access' }, roles: {}, tieredExecution: { tiers: {} } } })),
 }));
 
 const initCodexHomeMock = vi.hoisted(() => vi.fn());
@@ -24,24 +24,24 @@ import { getCodexLauncherFields } from '../runtime-command.js';
 describe('getCodexLauncherFields isolation clamp (PAN-5754 D-13)', () => {
   beforeEach(() => initCodexHomeMock.mockClear());
 
-  it('writes workspace-write for an isolated work agent configured for full access', () => {
-    getCodexLauncherFields('agent-pan-1', 'gpt-5.6', '/tmp/ws', 'work');
+  it('writes workspace-write for an isolated work agent configured for full access', async () => {
+    await getCodexLauncherFields('agent-pan-1', 'gpt-5.6', '/tmp/ws', 'work');
     expect(initCodexHomeMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ sandboxMode: 'workspace-write', approvalPolicy: 'on-request' }));
   });
 
-  it('keeps danger-full-access for the Flywheel', () => {
-    getCodexLauncherFields('flywheel', 'gpt-5.6', '/tmp/ws', 'flywheel');
+  it('keeps danger-full-access for the Flywheel', async () => {
+    await getCodexLauncherFields('flywheel', 'gpt-5.6', '/tmp/ws', 'flywheel');
     expect(initCodexHomeMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ sandboxMode: 'danger-full-access', approvalPolicy: 'never', sandboxWorkspaceWrite: undefined }));
   });
 
   // PAN-5567: the clamped work agent still commits and pushes its branch without an approval request.
-  it('gives the clamped work agent network access for its feature-branch push', () => {
-    getCodexLauncherFields('agent-pan-1', 'gpt-5.6', '/tmp/ws', 'work');
+  it('gives the clamped work agent network access for its feature-branch push', async () => {
+    await getCodexLauncherFields('agent-pan-1', 'gpt-5.6', '/tmp/ws', 'work');
     expect(initCodexHomeMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ sandboxWorkspaceWrite: expect.objectContaining({ networkAccess: true }) }));
   });
 
-  it('gives a review agent no push sandbox', () => {
-    getCodexLauncherFields('agent-pan-1-review', 'gpt-5.6', '/tmp/ws', 'review');
+  it('gives a review agent no push sandbox', async () => {
+    await getCodexLauncherFields('agent-pan-1-review', 'gpt-5.6', '/tmp/ws', 'review');
     expect(initCodexHomeMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ sandboxWorkspaceWrite: undefined }));
   });
 });
@@ -66,24 +66,24 @@ describe('Codex worker commit permissions (PAN-6595)', () => {
     rmSync(base, { recursive: true, force: true });
   });
 
-  function launch(mode?: 'default' | 'read-only') {
-    getCodexLauncherFields(id, 'gpt-5.6', join(base, 'worker'), 'worker', undefined, {}, mode);
+  async function launch(mode?: 'default' | 'read-only') {
+    await getCodexLauncherFields(id, 'gpt-5.6', join(base, 'worker'), 'worker', undefined, {}, mode);
     return initCodexHomeMock.mock.lastCall![1].sandboxWorkspaceWrite;
   }
 
-  it('uses the launch mode before worker.json exists', () => {
-    expect(launch('read-only')).toBeUndefined();
-    expect(launch('default')).toMatchObject({ networkAccess: false, writableRoots: expect.arrayContaining([gitDir]) });
+  it('uses the launch mode before worker.json exists', async () => {
+    expect(await launch('read-only')).toBeUndefined();
+    expect(await launch('default')).toMatchObject({ networkAccess: false, writableRoots: expect.arrayContaining([gitDir]) });
   });
 
-  it('requires explicit writable facts on resume', () => {
-    expect(launch()).toBeUndefined();
+  it('requires explicit writable facts on resume', async () => {
+    expect(await launch()).toBeUndefined();
     for (const facts of ['{', '{}', '{"readOnly":true}']) {
       writeFileSync(workerFactsPath(id), facts);
-      expect(launch()).toBeUndefined();
+      expect(await launch()).toBeUndefined();
     }
     writeFileSync(workerFactsPath(id), '{"readOnly":false}');
-    expect(launch()).toMatchObject({ networkAccess: false, writableRoots: expect.arrayContaining([gitDir]) });
-    expect(launch('read-only')).toBeUndefined();
+    expect(await launch()).toMatchObject({ networkAccess: false, writableRoots: expect.arrayContaining([gitDir]) });
+    expect(await launch('read-only')).toBeUndefined();
   });
 });

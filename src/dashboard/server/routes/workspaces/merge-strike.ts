@@ -43,6 +43,8 @@ export interface StrikeMergeRequest {
   expectedHeadSha?: string;
   /** PAN-4750: the operator clicked Merge; the only merge that skips head approval. */
   operatorStarted?: true;
+  /** PAN-8472: the click came from a person's dashboard or device, not from an agent. Recorded with the merge. */
+  byPerson?: true;
 }
 /**
  * `expectedHeadSha` (#3983): the auto-merge executor's scheduled head, which

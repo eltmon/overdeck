@@ -567,6 +567,11 @@ Stored conversations with `harness: pi` read as pi. They all predate the
   GPT-6.1 Sol/Terra, GPT-5.6 Sol/Terra/Luna) with ChatGPT-subscription or
   API-key auth. Older GPT-5.x selections migrate to GPT-6.2 Sol, GPT-6.1 Terra or
   GPT-6 Luna.
+- Without a ChatGPT sign-in, Codex starts with your OpenAI API key from
+  Settings → Providers → OpenAI. Overdeck writes the key into the `auth.json` of
+  that agent's own Codex home (mode `0600`), never into `~/.codex/auth.json`, and
+  a later ChatGPT sign-in is used again at the next start. See
+  [Which tools take an OpenAI API key](#which-tools-take-an-openai-api-key).
 - `gpt-6.2-sol` is the default OpenAI model surfaced by this harness, with
   `gpt-6.1-terra` as the middle and `gpt-6-luna` as the small tier. GPT-5.6 Sol and
   GPT-5.6 Terra (also their `[372k]` variants) need an OpenAI API key: a ChatGPT
@@ -1705,12 +1710,37 @@ or DashScope model, Overdeck injects the native provider env var
 `DASHSCOPE_API_KEY`, etc.) automatically from your dashboard Settings or
 `~/.overdeck.env`.
 
-OpenAI subscription (ChatGPT/Codex) models need omp's own `openai-codex` login:
-run `pan ohmypi-auth login` (or `/login` inside omp). When Overdeck finds no such
-login, a new conversation keeps your message and says "Overdeck finds no ChatGPT
-sign-in for Oh My Pi. Use another coding agent for this model". Anthropic models on
+OpenAI models start with omp's own `openai-codex` (ChatGPT) login:
+run `pan ohmypi-auth login` (or `/login` inside omp). When nobody is signed in to
+ChatGPT, neither in Codex nor in omp, omp starts with your OpenAI API key. oh-my-pi 17.4.1 lists the GPT-6 models only after it asked
+OpenAI for the models of your key; when a model is missing there, it stops with its own
+error, and Overdeck chooses no other model. When omp's own login is missing or expired although you are signed in to ChatGPT in Codex,
+a new conversation keeps your message and says "Oh My Pi has no ChatGPT sign-in that works. Sign in with
+/login inside Oh My Pi, or use another coding agent for this model". Anthropic models on
 oh-my-pi need Anthropic API-key auth; subscription auth is blocked (see
 [ToS rules](#tos-rules)).
+
+### Which tools take an OpenAI API key
+
+Add the key under Settings → Providers → OpenAI. Overdeck also finds it in the
+`OPENAI_API_KEY` of the dashboard's environment and in `~/.codex/auth.json`, in that order.
+
+| Tool | OpenAI API key | What starts |
+| --- | --- | --- |
+| Codex | ✅ | the model, signed in through the agent's own `auth.json` |
+| Pi, oh-my-pi | ✅ | `openai/<model>` instead of `openai-codex/<model>` |
+| Prime Agent | ✅ | `openai`; it looks for its key [in its own order](#credentials) |
+| Claude Code | 🚫 | needs a ChatGPT subscription sign-in, because OpenAI's API has no endpoint that it speaks |
+
+OpenAI bills the key by use, so Overdeck uses it only when there is no ChatGPT sign-in
+at all. A sign-in that expires never starts costs: Codex, Pi or oh-my-pi then does not
+start and says how to sign in again, also when a key stands in the environment. To use
+the key instead, sign out of ChatGPT in Codex and in that tool.
+
+There is one exception. ChatGPT no longer serves GPT-5.6 Sol and GPT-5.6 Terra, so these
+two run on the key although you are signed in. The model pickers mark them "API key,
+billed by use". GPT-5.5 and GPT-5.6 Luna run
+only on a subscription, so Overdeck never tries the key for them.
 
 ## Where you pick the harness
 
@@ -1796,7 +1826,7 @@ everything else is allowed:
 | --- | --- | --- | --- |
 | antigravity | Google models that `agy` serves | any | ✅ |
 | every harness except antigravity | Google | any | 🚫 |
-| claude-code | any except Google, `grok/*`, `opencode/*`, `opencode-go/*` and Muse | any | ✅ |
+| claude-code | any except Google, `grok/*`, `opencode/*`, `opencode-go/*` and Muse; OpenAI only with a ChatGPT sign-in | any | ✅ |
 | pi | non-Anthropic, non-Google (xAI/OpenRouter/MiniMax/DashScope/...) | any | ✅ |
 | pi | Anthropic | API key | ✅ |
 | pi | Anthropic | subscription | 🚫 |
@@ -1830,7 +1860,8 @@ gate only pins `grok/*` models to the `grok` harness and back. In the same way
 it pins OpenCode Go and Zen models to `opencode`, Muse models to `muse`, and
 Kimi models to the harnesses that can run them, and keeps Ollama models on
 `claude-code`. Subscription-only OpenAI models are refused under API-key auth
-on every harness.
+on every harness, and `claude-code` is refused for every OpenAI model under
+API-key auth (see [Which tools take an OpenAI API key](#which-tools-take-an-openai-api-key)).
 
 Antigravity has no ToS gate. The gate pins the two sides to each other. Google
 models run only on `antigravity`: every other harness is refused with "Gemini
@@ -2080,8 +2111,7 @@ harness does when `mcp.agents` is `false` in `config.yaml`. The rule is
 
 The CP-1 live check: Claude Code 2.1.293 was checked against what the launcher emits:
 
-- Two `--mcp-config=` flags load together, so the Channels bridge and
-  `overdeck` both start.
+- Two `--mcp-config=` flags load together.
 - An `overdeck` tool call completes with no permission prompt under
   `--permission-mode default` with `--allowedTools=mcp__overdeck`.
 - Bash still runs with `--allowedTools=mcp__overdeck`; the flag does not narrow

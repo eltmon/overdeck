@@ -295,6 +295,13 @@ describe('a question and a failure', () => {
   });
 });
 
+it('has a way back to Home, left of "Show everything"', async () => {
+  show();
+  const home = await screen.findByRole('link', { name: 'Make something else' });
+  expect(home).toHaveAttribute('href', '/');
+  expect(home.compareDocumentPosition(button('Show everything')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 it('stores "Show everything" for the whole Overdeck', async () => {
   show();
   fireEvent.click(await screen.findByRole('button', { name: 'Show everything' }));

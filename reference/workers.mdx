@@ -14,7 +14,7 @@ report. The worker is a real Overdeck agent with the role `worker`:
 - It runs in a persistent pane on the host's terminal backend (Herdr by
   default, tmux when `terminal.backend: tmux`). It is never a one-shot
   `claude -p` or `codex exec` run.
-- It appears in the [Agents Directory](/reference/agents-directory) (experimental: turn on Settings → Experimental → **Experimental features** to show it) under the
+- It appears in the [Agents Directory](/reference/agents-directory) under the
   agent or conversation that started it and under its issue, and in the
   issue's session tree as **Worker &lt;n&gt;**.
 - `pan tell`, `pan kill`, and the other lifecycle verbs work on it.
@@ -451,7 +451,7 @@ elsewhere, see [A specialist outside Overdeck](#a-specialist-outside-overdeck).
 
 An **external agent** is one another tool launched: Overdeck did not start it,
 has no pane for it, and cannot steer it. Overdeck can record it so the
-[Agents Directory](/reference/agents-directory) (experimental) shows it under the agent or
+[Agents Directory](/reference/agents-directory) shows it under the agent or
 conversation that spawned it and under its issue, with its transcript when the
 transcript file is under `~/.claude/projects`, the Codex sessions directory or
 `~/.overdeck/agents` (see `--transcript` below).

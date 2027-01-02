@@ -21,9 +21,6 @@ export const MAY_NAME_ISSUE = /[A-Z]-?\d/;
 /**
  * The pattern of the issue numbers of these projects, or '' without a prefix. Upper case only, and not as a part of an
  * address, a path, a file name or a version. Rally writes its numbers without a dash (`US123`).
- *
- * A string and no `Set` or `RegExp`: Streamdown keys its processor cache by the JSON of the plugin options, where both
- * of those become `{}`.
  */
 export function issueNumberPattern(projects: readonly (RegisteredProjectLite & { tracker?: string | null })[]): string {
   const alternatives = projects.flatMap((project) => issuePrefixesOf(project)

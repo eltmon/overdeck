@@ -766,38 +766,6 @@ describe('channel bridge delivery', () => {
     expect(vi.mocked(completeKeyedSubmit)).not.toHaveBeenCalled();
   });
 
-  it('keyed deliveries SKIP the Channels tier in auto mode and land on keyed tmux (PAN-2997 cycle 7)', async () => {
-    const agentId = 'agent-dedup-channels-skip';
-    writeAgentState(agentId, { channelsEnabled: true });
-    // No supervisor socket — auto mode would normally fall to Channels, which
-    // acknowledges without enforcing the key. The keyed cascade must bypass it.
-    const channelSocketPath = join(socketDir, `agent-${agentId}.sock`);
-    const channelCapture: { lastBody?: string } = {};
-    const channelServer = await startFakeBridge(channelSocketPath, { status: 200, body: 'ok', capture: channelCapture });
-    const { sendKeysDedup, completeKeyedSubmit } = await import('../tmux-dedup.js');
-    vi.mocked(sendKeysDedup).mockClear();
-    vi.mocked(completeKeyedSubmit).mockClear();
-    try {
-      const result = await deliverAgentMessage(agentId, 'wake', 'caller-wake', undefined, { dedupKey: 'wake:seq-1' });
-
-      expect(result).toMatchObject({ ok: true, path: 'tmux', deduplicated: false });
-      expect(channelCapture.lastBody).toBeUndefined();
-      expect(vi.mocked(sendKeysDedup)).toHaveBeenCalledWith(agentId, 'wake', 'wake:seq-1', 'caller-wake');
-      expect(vi.mocked(completeKeyedSubmit)).toHaveBeenCalledWith(agentId, 'wake:seq-1');
-    } finally {
-      await new Promise<void>((r) => channelServer.close(() => r()));
-    }
-  });
-
-  it('rejects an explicit keyed Channels request instead of delivering unenforced (PAN-2997 cycle 7)', async () => {
-    const agentId = 'agent-dedup-channels-explicit';
-    writeAgentState(agentId, { channelsEnabled: true });
-
-    await expect(
-      deliverAgentMessage(agentId, 'wake', 'caller-wake', 'channels', { dedupKey: 'wake:seq-1' }),
-    ).rejects.toThrow(/Channels tier cannot enforce a dedup key/);
-  });
-
   it('rejects keyed delivery to an ACP target (PAN-2997 cycle 7)', async () => {
     const agentId = 'agent-dedup-acp';
     writeAgentState(agentId, { harness: 'acp' });
@@ -1032,26 +1000,7 @@ describe('channel bridge delivery', () => {
     expect(vi.mocked(sendKeys)).not.toHaveBeenCalled();
   });
 
-  it('supervisor missing: falls through to channels when channels are enabled', async () => {
-    const agentId = 'agent-supervisor-missing';
-    writeAgentState(agentId, { channelsEnabled: true });
-    writeBridgeToken(agentId);
-    const socketPath = join(socketDir, `agent-${agentId}.sock`);
-    const server = await startFakeBridge(socketPath, { status: 200, body: 'ok' });
-    try {
-      const result = await deliverAgentMessage(agentId, 'channel hi', 'caller-channel');
-      expect(result).toEqual({ ok: true, path: 'channels' });
-      expect(vi.mocked(sendKeys)).not.toHaveBeenCalled();
-      expect(readDeliveryLog(agentId).at(-1)).toMatchObject({
-        path: 'channel',
-        'pty-supervisor': 'socket-missing',
-      });
-    } finally {
-      await new Promise<void>((r) => server.close(() => r()));
-    }
-  });
-
-  it('both sockets missing: falls through to tmux and logs tier failures', async () => {
+  it('supervisor socket missing: falls through to tmux and logs why', async () => {
     const agentId = 'agent-no-sockets';
     writeAgentState(agentId, { channelsEnabled: true });
 
@@ -1062,39 +1011,11 @@ describe('channel bridge delivery', () => {
     expect(vi.mocked(sendKeys)).toHaveBeenCalledWith(agentId, 'tmux hi');
     expect(readDeliveryLog(agentId).at(-1)).toMatchObject({
       path: 'tmux',
-      channels: 'socket-missing',
       'pty-supervisor': 'socket-missing',
     });
   });
 
-  it('supervisor POST 500: falls through to channels and logs supervisor failure', async () => {
-    const agentId = 'agent-supervisor-500';
-    writeAgentState(agentId, { channelsEnabled: true });
-    await writePtyToken(agentId);
-    writeBridgeToken(agentId);
-    const supervisor = await startFakeBridge(join(socketDir, `pty-${agentId}.sock`), {
-      status: 500,
-      body: 'broken',
-    });
-    const channel = await startFakeBridge(join(socketDir, `agent-${agentId}.sock`), {
-      status: 200,
-      body: 'ok',
-    });
-    try {
-      const result = await deliverAgentMessage(agentId, 'fallback channel', 'caller-500');
-      expect(result).toEqual({ ok: true, path: 'channels' });
-      expect(vi.mocked(sendKeys)).not.toHaveBeenCalled();
-      expect(readDeliveryLog(agentId).at(-1)).toMatchObject({ path: 'channel' });
-      expect(readDeliveryLog(agentId).at(-1)?.['pty-supervisor']).toMatch(/^socket-post-failed:/);
-    } finally {
-      await Promise.all([
-        new Promise<void>((r) => supervisor.close(() => r())),
-        new Promise<void>((r) => channel.close(() => r())),
-      ]);
-    }
-  });
-
-  it('supervisor POST non-2xx: falls through to tmux when channels are disabled', async () => {
+  it('supervisor POST non-2xx: falls through to tmux', async () => {
     const agentId = 'agent-supervisor-non-2xx-tmux';
     writeAgentState(agentId, { channelsEnabled: false });
     await writePtyToken(agentId);
@@ -1104,7 +1025,7 @@ describe('channel bridge delivery', () => {
     });
     try {
       const result = await deliverAgentMessage(agentId, 'fallback tmux', 'caller-non-2xx');
-      expect(result).toEqual({ ok: true, path: 'tmux', failure: 'channels-disabled' });
+      expect(result).toMatchObject({ ok: true, path: 'tmux', failure: expect.stringMatching(/^socket-post-failed:/) });
       expect(vi.mocked(sendKeys)).toHaveBeenCalledTimes(1);
       expect(vi.mocked(sendKeys)).toHaveBeenCalledWith(agentId, 'fallback tmux');
       expect(readDeliveryLog(agentId).at(-1)).toMatchObject({ path: 'tmux' });
@@ -1132,11 +1053,10 @@ describe('channel bridge delivery', () => {
     }
   });
 
-  it('supervisor POST timeout: falls through to channels using fake timers', async () => {
+  it('supervisor POST timeout: falls through to tmux using fake timers', async () => {
     const agentId = 'agent-supervisor-timeout';
     writeAgentState(agentId, { channelsEnabled: true });
     await writePtyToken(agentId);
-    writeBridgeToken(agentId);
     const message = 'timeout fallback';
     const clientTimeout = supervisorInjectionBudgetMs(message.length) + SUPERVISOR_CLIENT_MARGIN_MS;
     const capture: { lastBody?: string } = {};
@@ -1146,17 +1066,13 @@ describe('channel bridge delivery', () => {
       delayMs: clientTimeout + 1_000,
       capture,
     });
-    const channel = await startFakeBridge(join(socketDir, `agent-${agentId}.sock`), {
-      status: 200,
-      body: 'ok',
-    });
     vi.useFakeTimers();
     const delivered = underWay(deliverAgentMessage(agentId, message, 'caller-timeout'));
     await eventually(() => expect(capture.lastBody).toBeDefined(), { advanceFakeTimers: false });
     await vi.advanceTimersByTimeAsync(clientTimeout + 100);
-    await expect(delivered).resolves.toEqual({ ok: true, path: 'channels' });
-    expect(vi.mocked(sendKeys)).not.toHaveBeenCalled();
-    expect(readDeliveryLog(agentId).at(-1)).toMatchObject({ path: 'channel' });
+    await expect(delivered).resolves.toMatchObject({ ok: true, path: 'tmux', failure: expect.stringMatching(/^socket-post-failed:/) });
+    expect(vi.mocked(sendKeys)).toHaveBeenCalledExactlyOnceWith(agentId, message);
+    expect(readDeliveryLog(agentId).at(-1)).toMatchObject({ path: 'tmux' });
     expect(readDeliveryLog(agentId).at(-1)?.['pty-supervisor']).toMatch(/^socket-post-failed:/);
   });
 
@@ -1170,79 +1086,39 @@ describe('channel bridge delivery', () => {
     expect(vi.mocked(sendKeys)).not.toHaveBeenCalled();
   });
 
-  it('deliverAgentMessage flag-off: delegates to sendKeysProgram exactly once with no socket attempt', async () => {
+  it('no socket: delegates to sendKeysProgram exactly once', async () => {
     const agentId = 'agent-flag-off';
     writeAgentState(agentId, { channelsEnabled: false });
     const result = await deliverAgentMessage(agentId, 'hello', 'test');
-    expect(result).toEqual({ ok: true, path: 'tmux', failure: 'channels-disabled' });
+    expect(result).toEqual({ ok: true, path: 'tmux', failure: 'socket-missing' });
     expect(vi.mocked(sendKeys)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(sendKeys)).toHaveBeenCalledWith(agentId, 'hello');
   });
 
-  it('state-file missing: delegates to sendKeysProgram (treat as flag-off)', async () => {
+  it('state-file missing: delegates to sendKeysProgram', async () => {
     const result = await deliverAgentMessage('agent-no-state', 'hello', 'test');
-    expect(result).toEqual({ ok: true, path: 'tmux', failure: 'channels-disabled' });
-    expect(vi.mocked(sendKeys)).toHaveBeenCalledTimes(1);
-  });
-
-  it('flag-on, socket-success: posts to bridge and does NOT call sendKeysProgram', async () => {
-    const agentId = 'agent-channels';
-    writeAgentState(agentId, { channelsEnabled: true });
-    const token = writeBridgeToken(agentId);
-    const socketPath = join(socketDir, `agent-${agentId}.sock`);
-    const capture: { lastBody?: string } = {};
-    const server = await startFakeBridge(socketPath, { status: 200, body: 'ok', capture });
-    try {
-      const result = await deliverAgentMessage(agentId, 'channel hi', 'caller-x');
-      expect(result).toEqual({ ok: true, path: 'channels' });
-      expect(vi.mocked(sendKeys)).not.toHaveBeenCalled();
-      expect(capture.lastBody).toBeDefined();
-      const parsed = JSON.parse(capture.lastBody!);
-      expect(parsed).toMatchObject({ content: 'channel hi', meta: { caller: 'caller-x' } });
-      expect(capture.lastHeaders?.[BRIDGE_TOKEN_HEADER]).toBe(token);
-    } finally {
-      await new Promise<void>((r) => server.close(() => r()));
-    }
-  });
-
-  it('flag-on, socket-ENOENT: falls back to sendKeysProgram', async () => {
-    const agentId = 'agent-no-sock';
-    writeAgentState(agentId, { channelsEnabled: true });
-    // Do NOT start a bridge — socket file does not exist.
-    const result = await deliverAgentMessage(agentId, 'fallback hi', 'caller-y');
     expect(result).toEqual({ ok: true, path: 'tmux', failure: 'socket-missing' });
     expect(vi.mocked(sendKeys)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(sendKeys)).toHaveBeenCalledWith(agentId, 'fallback hi');
   });
 
-  it('flag-on, socket-timeout: falls back to sendKeysProgram', async () => {
-    const agentId = 'agent-timeout';
-    writeAgentState(agentId, { channelsEnabled: true });
+  it('a stored channels method delivers like auto, and never through an old bridge socket (PAN-8474)', async () => {
+    const agentId = 'agent-channels';
+    writeAgentState(agentId, { channelsEnabled: true, deliveryMethod: 'channels' as never });
     writeBridgeToken(agentId);
-    const socketPath = join(socketDir, `agent-${agentId}.sock`);
-    const capture: { lastBody?: string } = {};
-    // Bridge that delays its response longer than the deliver timeout.
-    const server = await startFakeBridge(socketPath, { status: 200, body: 'ok', delayMs: 3500, capture });
-    vi.useFakeTimers();
-    const delivered = underWay(deliverAgentMessage(agentId, 'timeout hi', 'caller-z'));
-    await eventually(() => expect(capture.lastBody).toBeDefined(), { advanceFakeTimers: false });
-    await vi.advanceTimersByTimeAsync(2_500);
-    await expect(delivered).resolves.toMatchObject({ ok: true, path: 'tmux' });
-    expect(vi.mocked(sendKeys)).toHaveBeenCalledTimes(1);
-  });
-
-  it('flag-on, missing bridge token: falls back to sendKeysProgram', async () => {
-    const agentId = 'agent-no-token';
-    writeAgentState(agentId, { channelsEnabled: true });
-    const socketPath = join(socketDir, `agent-${agentId}.sock`);
-    const server = await startFakeBridge(socketPath, { status: 200, body: 'ok' });
+    const old: { lastBody?: string } = {};
+    const bridge = await startFakeBridge(join(socketDir, `agent-${agentId}.sock`), { status: 200, body: 'ok', capture: old });
+    let supervisor: Awaited<ReturnType<typeof startFakeBridge>> | undefined;
     try {
-      const result = await deliverAgentMessage(agentId, 'fallback no token', 'caller-no-token');
-      expect(result).toEqual({ ok: true, path: 'tmux', failure: 'bridge-token-missing' });
+      expect(await deliverAgentMessage(agentId, 'by tmux', 'caller-x')).toEqual({ ok: true, path: 'tmux', failure: 'socket-missing' });
+      expect(vi.mocked(sendKeys)).toHaveBeenCalledExactlyOnceWith(agentId, 'by tmux');
+
+      await writePtyToken(agentId);
+      supervisor = await startFakeBridge(join(socketDir, `pty-${agentId}.sock`), { status: 200, body: 'ok' });
+      expect(await deliverAgentMessage(agentId, 'by supervisor', 'caller-x')).toEqual({ ok: true, path: 'supervisor' });
       expect(vi.mocked(sendKeys)).toHaveBeenCalledTimes(1);
-      expect(vi.mocked(sendKeys)).toHaveBeenCalledWith(agentId, 'fallback no token');
+      expect(old.lastBody).toBeUndefined();
     } finally {
-      await new Promise<void>((r) => server.close(() => r()));
+      await Promise.all([bridge, supervisor].map((server) => new Promise<void>((r) => (server ? server.close(() => r()) : r()))));
     }
   });
 
@@ -1375,7 +1251,7 @@ describe('steer submit mode (PAN-4292)', () => {
 
     const result = await deliverAgentMessage(agentId, 'steer tmux', 'caller-steer', undefined, { submit: 'steer' });
 
-    expect(result).toEqual({ ok: true, path: 'tmux', failure: 'channels-disabled', steered: true });
+    expect(result).toEqual({ ok: true, path: 'tmux', failure: 'socket-missing', steered: true });
     expect(vi.mocked(sendKeys)).toHaveBeenCalledWith(agentId, 'steer tmux', undefined, { submit: 'steer' });
   });
 
@@ -1387,22 +1263,6 @@ describe('steer submit mode (PAN-4292)', () => {
 
     expect(result).toEqual({ ok: true, path: 'tmux', steered: true });
     expect(vi.mocked(sendKeys)).toHaveBeenCalledWith(agentId, 'steer tmux', undefined, { submit: 'steer' });
-  });
-
-  it('refuses a steer on the Channels tier instead of delivering a plain submit', async () => {
-    const agentId = 'agent-steer-channels';
-    writeAgentState(agentId, { channelsEnabled: true });
-    writeBridgeToken(agentId);
-    const capture: { lastBody?: string } = {};
-    const server = await startFakeBridge(join(socketDir, `agent-${agentId}.sock`), { status: 200, body: 'ok', capture });
-    try {
-      const result = await deliverAgentMessage(agentId, 'steer hi', 'caller-steer', undefined, { submit: 'steer' });
-      expect(result).toEqual({ ok: false, path: 'channels', failure: 'steer-unsupported: channels' });
-      expect(capture.lastBody).toBeUndefined();
-      expect(vi.mocked(sendKeys)).not.toHaveBeenCalled();
-    } finally {
-      await new Promise<void>((r) => server.close(() => r()));
-    }
   });
 
   it('refuses a steer on the Codex app-server tier', async () => {

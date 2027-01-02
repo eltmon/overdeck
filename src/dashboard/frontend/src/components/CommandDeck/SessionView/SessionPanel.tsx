@@ -79,7 +79,7 @@ function deriveRoundData(metadata: SessionNodeType['roundMetadata']): RoundData[
   }));
 }
 
-async function updateAgentDeliveryMethod(agentId: string, deliveryMethod: 'auto' | 'channels' | 'tmux'): Promise<void> {
+async function updateAgentDeliveryMethod(agentId: string, deliveryMethod: 'auto' | 'tmux'): Promise<void> {
   const res = await fetch(`/api/agents/${encodeURIComponent(agentId)}/delivery-method`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -155,7 +155,9 @@ function SessionPanelBranchChip({ sessionId }: { sessionId: string }) {
   );
 }
 
-function DeliveryMethodToggle({ sessionId, deliveryMethod }: { sessionId: string; deliveryMethod?: 'auto' | 'channels' | 'tmux' | 'supervisor' }) {
+function DeliveryMethodToggle({ sessionId, deliveryMethod: stored }: { sessionId: string; deliveryMethod?: 'auto' | 'channels' | 'tmux' | 'supervisor' }) {
+  // An older record can hold `channels`, a transport that is gone; it means `auto` (PAN-8474).
+  const deliveryMethod = stored === 'channels' ? 'auto' : stored;
   const [current, setCurrent] = useState(deliveryMethod ?? 'auto');
   const [saving, setSaving] = useState(false);
 
@@ -167,7 +169,7 @@ function DeliveryMethodToggle({ sessionId, deliveryMethod }: { sessionId: string
   }, [deliveryMethod]);
 
   const handleChange = useCallback(async (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const method = e.target.value as 'auto' | 'channels' | 'tmux';
+    const method = e.target.value as 'auto' | 'tmux';
     setSaving(true);
     try {
       await updateAgentDeliveryMethod(sessionId, method);
@@ -189,7 +191,6 @@ function DeliveryMethodToggle({ sessionId, deliveryMethod }: { sessionId: string
       aria-label="Message delivery method"
     >
       <option value="auto">Auto</option>
-      <option value="channels">Channels</option>
       <option value="tmux">Tmux</option>
       {/* System-set state (PTY supervisor transport) — displayable, not operator-settable. */}
       <option value="supervisor" disabled>Supervisor</option>

@@ -3,8 +3,9 @@
  * when the PR merged?
  *
  * The relay journals the PR, review and threads with feedback.held,
- * feedback.delivered or feedback.undelivered. Only a reply settles a held
- * thread or approved feedback that reached nobody (PAN-6464). For other
+ * feedback.waiting, feedback.delivered or feedback.undelivered. Only a reply
+ * settles a held or waiting thread, or approved feedback that reached nobody
+ * (PAN-6464, PAN-8472). For other
  * candidates, any of these settles a thread after merge:
  *
  * - T: someone other than CodeRabbit replied on the thread;
@@ -23,7 +24,7 @@ export const ADVISORY_FOLLOWUP_KINDS: readonly string[] = ['coderabbit'];
 
 export interface AdvisoryThreadRecord { id: number; path?: string; line?: number; severity?: string; title: string; url?: string }
 
-/** The `data` of a held, delivered or undelivered entry for an advisory kind (FR-2, FR-3). */
+/** The `data` of a held, waiting, delivered or undelivered entry for an advisory kind (FR-2, FR-3). */
 export interface AdvisoryDeliveryData {
   kind: string; dedupKey: string; agentId?: string; reason?: string;
   repo: string; prNumber: number; reviewId: number; reviewUrl?: string;
@@ -43,7 +44,7 @@ export type AdvisorySettlement =
   | { outcome: 'already-filed' | 'already-failed' | 'legacy' | 'settled'; dedupKey: string }
   | { outcome: 'unsettled'; unseen: boolean; dedupKey: string; at: string; data: AdvisoryDeliveryData; threads: AdvisoryThreadRecord[] };
 
-const CANDIDATE_TYPES = new Set<string>(['feedback.delivered', 'feedback.undelivered', 'feedback.held']);
+const CANDIDATE_TYPES = new Set<string>(['feedback.delivered', 'feedback.undelivered', 'feedback.held', 'feedback.waiting']);
 
 function dedupKeyOf(entry: PipelineJournalEntry): string | null {
   const key = entry.data?.dedupKey;
@@ -55,7 +56,7 @@ function isAdvisoryKind(entry: PipelineJournalEntry): boolean {
   return typeof kind === 'string' && ADVISORY_FOLLOWUP_KINDS.includes(kind);
 }
 
-/** The latest held, delivered or undelivered entry per advisory dedupKey, oldest first. */
+/** The latest held, waiting, delivered or undelivered entry per advisory dedupKey, oldest first. */
 export function advisoryCandidates(entries: readonly PipelineJournalEntry[]): PipelineJournalEntry[] {
   const latest = new Map<string, PipelineJournalEntry>();
   for (const entry of entries) {
@@ -134,7 +135,7 @@ export function settleAdvisoryDelivery(
   }
 
   // A file change or note cannot settle a finding the agent was never shown.
-  const unseen = candidate.type === 'feedback.held'
+  const unseen = candidate.type === 'feedback.held' || candidate.type === 'feedback.waiting'
     || (candidate.type === 'feedback.undelivered' && candidate.data?.stage === 'approved');
   const unsettled = data.threads.filter((thread) =>
     !replied.has(thread.id)

@@ -36,6 +36,7 @@ import {
   passingVerdictCount,
   recordFeedbackDelivered,
   recordFeedbackSkipped,
+  recordFeedbackWaiting,
   verdictEpisodeIdentity,
 } from './feedback-delivery-record.js';
 import { reportUndeliveredFeedback } from './undelivered-feedback.js';
@@ -55,6 +56,8 @@ export interface UatFailureFeedbackResult {
   deduplicated: boolean;
   /** Keyed-delivery identity, present whenever an anchor was supplied. */
   dedupKey?: string;
+  /** PAN-8472: why the message waits, journaled with it as `feedback.waiting`. */
+  waitingReason?: string;
 }
 
 // PAN-1837: bounded same-key retries for an ambiguous keyed delivery (one that
@@ -236,6 +239,13 @@ Use your Read tool to open this file, read every line, then fix every failed UAT
     console.warn(`[uat-failure-feedback] Could not resolve a feedback target for ${issueId}: ${reason}`);
     await reportUndelivered(`Could not resolve UAT feedback target: ${reason}`);
     result.needsYouSurfaced = true;
+    return result;
+  }
+
+  if ('waitsForMemory' in target && recordFeedbackWaiting(workspacePath, {
+    issueId, kind: 'uat', ...(dedupKey ? { dedupKey } : {}), message, reason: target.reason, source: 'uat-failure-feedback', details: { feedbackPath },
+  })) {
+    result.waitingReason = target.reason;
     return result;
   }
 

@@ -62,17 +62,6 @@ describe('generateLauncherScript — overdeck MCP (PAN-4932)', () => {
     expect(script).toContain(`--mcp-config='${CONFIG_PATH}'`);
   });
 
-  it('keeps the Channels bridge config next to the overdeck config', () => {
-    const script = generateLauncherScript({
-      ...WORK_CONFIG,
-      channelsBridgeMcpConfig: '/h/agents/a/.mcp.json',
-      overdeckMcpConfig: CONFIG_PATH,
-    });
-
-    expect(script).toContain("--mcp-config '/h/agents/a/.mcp.json'");
-    expect(script).toContain(`--mcp-config='${CONFIG_PATH}'`);
-  });
-
   it('adds nothing for a kimi-code launch', () => {
     const script = generateLauncherScript({
       role: 'work',

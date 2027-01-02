@@ -47,7 +47,7 @@ export { resetDeliveryBackendSelection };
 
 export type DeliveryResult = {
   ok: boolean;
-  path: 'app-server' | HostTransport | 'supervisor' | 'channels' | 'tmux' | 'pi' | 'codex' | 'herdr';
+  path: 'app-server' | HostTransport | 'supervisor' | 'tmux' | 'pi' | 'codex' | 'herdr';
   failure?: string;
   /** True when the delivery was suppressed by the keyed dedup record — the
    * side effect already happened on an earlier call with the same key. */
@@ -72,7 +72,7 @@ export interface DeliverAgentMessageOptions {
    * neither lose nor duplicate a keyed message.
    *
    * Keyed payloads are ONLY routed through those two tiers. The
-   * app-server/ACP/Channels tiers acknowledge receipt without enforcing the
+   * app-server/ACP tiers acknowledge receipt without enforcing the
    * key, so they are skipped in auto mode and rejected when requested
    * explicitly — a crash after their visible side effect but before the
    * caller's acknowledgment would otherwise replay the wake.
@@ -106,17 +106,17 @@ export interface DeliverAgentMessageOptions {
  * fails (the recurring "input echo confirmation failed" that left review feedback undelivered to
  * the work agent every round) — deliver via 'auto' instead, so a supervisor failure falls back to
  * the proven tmux paste-buffer and the message still lands. Other explicit methods
- * ('tmux'/'channels'/'auto') are preserved. The strict 'supervisor' contract itself (PAN-1769) is
+ * ('tmux'/'auto') are preserved. The strict 'supervisor' contract itself (PAN-1769) is
  * intentionally left intact in deliverAgentMessage for callers that opt into it directly.
  */
 export function resilientDeliveryMethod(
-  method: 'auto' | 'supervisor' | 'channels' | 'tmux' | undefined,
-): 'auto' | 'supervisor' | 'channels' | 'tmux' | undefined {
+  method: 'auto' | 'supervisor' | 'tmux' | undefined,
+): 'auto' | 'supervisor' | 'tmux' | undefined {
   return method === 'supervisor' ? 'auto' : method;
 }
 
 /**
- * Resolve OVERDECK_HOME — same fallback semantics as overdeck-bridge.
+ * Resolve OVERDECK_HOME — `~/.overdeck` unless set.
  */
 function overdeckHomeForSockets(): string {
   return process.env.OVERDECK_HOME ?? join(homedir(), '.overdeck');
@@ -138,7 +138,6 @@ async function appendChannelDeliveryLog(
     appServer?: string;
     acp?: string;
     'pty-supervisor'?: string;
-    channels?: string;
   },
 ): Promise<void> {
   try {
@@ -314,15 +313,14 @@ async function postUnixSocketJson(
 
 /**
  * Single delivery primitive for orchestrator-to-work-agent messages. Auto mode
- * tries persistent protocol hosts, the PTY supervisor socket, legacy Channels
- * MCP, then tmux. Explicit socket methods and ACP targets are strict: ACP prompts
+ * tries persistent protocol hosts, the PTY supervisor socket, then tmux. Explicit socket methods and ACP targets are strict: ACP prompts
  * cannot fall back to terminal injection because only session/prompt reaches the agent.
  */
 export async function deliverAgentMessage(
   agentId: string,
   message: string,
   caller: string = 'unknown',
-  deliveryMethod?: 'auto' | 'supervisor' | 'channels' | 'tmux',
+  deliveryMethod?: 'auto' | 'supervisor' | 'tmux',
   opts: DeliverAgentMessageOptions = {},
 ): Promise<DeliveryResult> {
   return withMessageOrigin(normalizeAgentId(agentId), message, inferMessageOrigin(caller, opts), () =>
@@ -333,7 +331,7 @@ async function deliverToAgent(
   agentId: string,
   message: string,
   caller: string,
-  deliveryMethod: 'auto' | 'supervisor' | 'channels' | 'tmux' | undefined,
+  deliveryMethod: 'auto' | 'supervisor' | 'tmux' | undefined,
   opts: DeliverAgentMessageOptions,
 ): Promise<DeliveryResult> {
   const normalizedId = normalizeAgentId(agentId);
@@ -350,19 +348,17 @@ async function deliverToAgent(
     : sendKeys(normalizedId, message));
   const steeredResult = steer ? { steered: true } : {};
 
-  let channelsEnabled = false;
   let resolvedMethod = deliveryMethod;
   let state: AgentState | null = null;
   try {
     state = getAgentState(normalizedId);
-    channelsEnabled = Boolean(state?.channelsEnabled);
     // A persisted deliveryMethod is a launch-time hint, not a per-call
     // transport opt-in: state can project 'supervisor' for an agent with no
     // live PTY supervisor (codex app-server launches stamped
     // supervisorEnabled=true while the launcher never wrapped; a crash-resume
     // can lose the socket, PAN-3257). Route a state-derived 'supervisor'
     // through the resilient cascade so delivery falls through to the
-    // app-server/channels/tmux tiers instead of throwing socket-missing with
+    // app-server/tmux tiers instead of throwing socket-missing with
     // no fallback — the failure mode that stalled the PAN-3743 review loop
     // when the inspect verdict could not reach the work agent. Only an
     // explicit caller argument keeps the strict PAN-1769 supervisor contract.
@@ -576,56 +572,18 @@ async function deliverToAgent(
     }
   }
 
-  if (resolvedMethod === 'auto' || resolvedMethod === 'channels') {
-    let channelFailure: string | undefined;
-    const socketPath = join(overdeckHomeForSockets(), 'sockets', `agent-${normalizedId}.sock`);
-    if (!channelsEnabled) {
-      channelFailure = 'channels-disabled';
-    } else if (!existsSync(socketPath)) {
-      channelFailure = 'socket-missing';
-    } else if (steer) {
-      return steerUnsupported('channels');
-    } else {
-      const bridgeToken = readBridgeToken(normalizedId);
-      if (!bridgeToken) {
-        channelFailure = 'bridge-token-missing';
-      } else {
-        try {
-          await postUnixSocketJson(
-            socketPath,
-            { content: message, meta: { caller } },
-            2000,
-            bridgeToken,
-          );
-          await appendChannelDeliveryLog(normalizedId, {
-            path: 'channel',
-            caller,
-            ...(supervisorFailure ? { 'pty-supervisor': supervisorFailure } : {}),
-          });
-          return completeDelivery({ ok: true, path: 'channels' });
-        } catch (err) {
-          const reason = err instanceof Error ? err.message : String(err);
-          channelFailure = `socket-post-failed: ${reason}`;
-        }
-      }
-    }
-
-    if (resolvedMethod === 'channels') {
-      throw new Error(`MessageDeliveryFailed: Channels delivery failed for ${normalizedId} (${caller}): ${channelFailure}`);
-    }
-
+  if (resolvedMethod === 'auto') {
     await appendChannelDeliveryLog(normalizedId, {
       path: 'tmux',
-      reason: channelFailure,
+      reason: supervisorFailure,
       caller,
       ...(appServerFailure ? { appServer: appServerFailure } : {}),
       ...(hostFailure ? { acp: hostFailure } : {}),
       ...(supervisorFailure ? { 'pty-supervisor': supervisorFailure } : {}),
-      ...(channelFailure ? { channels: channelFailure } : {}),
     });
     await assertTmuxTargetCanReceive(normalizedId, caller);
     await Effect.runPromise(pasteAndSubmit());
-    return completeDelivery({ ok: true, path: 'tmux', failure: channelFailure ?? supervisorFailure, ...steeredResult });
+    return completeDelivery({ ok: true, path: 'tmux', failure: supervisorFailure, ...steeredResult });
   }
 
   await assertTmuxTargetCanReceive(normalizedId, caller);
@@ -644,7 +602,7 @@ async function deliverToAgent(
  * - the tmux fallback keeps two-phase pending/terminal session markers owned
  *   by the tmux server across paste, settle, and submit.
  *
- * App-server, ACP, and Channels acknowledge receipt without enforcing the
+ * App-server and ACP acknowledge receipt without enforcing the
  * key, so they are never used for keyed payloads: a dashboard crash after
  * their side effect but before the caller's acknowledgment would replay the
  * wake. Explicitly requesting one of them with a key is a loud error, not a
@@ -654,7 +612,7 @@ async function deliverKeyedAgentMessage(
   normalizedId: string,
   message: string,
   caller: string,
-  resolvedMethod: 'auto' | 'supervisor' | 'channels' | 'tmux',
+  resolvedMethod: 'auto' | 'supervisor' | 'tmux',
   hostTransport: HostTransport | null,
   dedupKey: string,
   harness?: string,
@@ -662,8 +620,7 @@ async function deliverKeyedAgentMessage(
   // Tiers that keep no key store refuse; keyed callers retry once unkeyed. PAN-6190: a Codex app-server
   // agent has no PTY supervisor or pane (tiers below fail on tmux); a stale socket of another harness doesn't count.
   const unkeyedOnly = hostTransport ? hostDisplayName(hostTransport)
-    : resolvedMethod === 'channels' ? 'Channels'
-      : resolvedMethod === 'auto' && (harness ?? 'codex') === 'codex' && existsSync(join(overdeckHomeForSockets(), 'sockets', `appserver-${normalizedId}.sock`)) ? 'Codex app-server' : null;
+    : resolvedMethod === 'auto' && (harness ?? 'codex') === 'codex' && existsSync(join(overdeckHomeForSockets(), 'sockets', `appserver-${normalizedId}.sock`)) ? 'Codex app-server' : null;
   if (unkeyedOnly) {
     throw new Error(`MessageDeliveryFailed: keyed delivery failed for ${normalizedId} (${caller}): the ${unkeyedOnly} tier cannot enforce a dedup key`);
   }
@@ -834,7 +791,7 @@ export async function deliverMessageWithTranscriptConfirmation(args: {
   sessionId: string;
   message: string;
   caller: string;
-  deliveryMethod?: 'auto' | 'supervisor' | 'channels' | 'tmux';
+  deliveryMethod?: 'auto' | 'supervisor' | 'tmux';
   /** PAN-4292: `steer` presses the send-now chord on every delivery attempt. */
   submit?: SubmitMode;
   sender?: PromptSender;
@@ -893,7 +850,7 @@ export async function deliverInitialPromptWithRetry(
   agentId: string,
   prompt: string,
   caller: string,
-  deliveryMethod?: 'auto' | 'supervisor' | 'channels' | 'tmux',
+  deliveryMethod?: 'auto' | 'supervisor' | 'tmux',
   options: {
     timeoutMs?: number;
     intervalMs?: number;
@@ -1103,7 +1060,7 @@ export async function deliverAgentPermissionDecision(
 /** Update just the delivery method on an agent's state file. */
 export async function setAgentDeliveryMethod(
   agentId: string,
-  deliveryMethod: 'auto' | 'supervisor' | 'channels' | 'tmux',
+  deliveryMethod: 'auto' | 'supervisor' | 'tmux',
 ): Promise<void> {
   const state = getAgentState(agentId);
   if (!state) return;
