@@ -1222,6 +1222,24 @@ describe('XTerminal - patient reconnect', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('PAN-8546: shows why a terminal was refused, stops trying and tells no host of a disconnect', async () => {
+    const onDisconnect = vi.fn();
+    render(<XTerminal sessionName="conv-x" wsPath="/ws/linked/env-desk/terminal" onDisconnect={onDisconnect} />);
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+
+    act(() => MockWebSocket.instances[0].onclose?.({ code: 4403, reason: 'Forbidden: this machine or app belongs to somebody else' }));
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+
+    expect(screen.getByRole('status')).toHaveTextContent('The machine refused this terminal: Forbidden: this machine or app belongs to somebody else');
+    expect(screen.getByRole('status')).not.toHaveTextContent('reconnecting');
+    expect(MockWebSocket.instances).toHaveLength(1);
+    expect(onDisconnect).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(MockWebSocket.instances).toHaveLength(2);
+  });
+
   it('names Herdr and keeps retrying while the terminal backend is down (PAN-7053)', async () => {
     const onDisconnect = vi.fn();
     render(<XTerminal sessionName="test-session" onDisconnect={onDisconnect} />);

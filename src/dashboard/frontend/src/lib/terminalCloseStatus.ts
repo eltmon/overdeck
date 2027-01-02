@@ -20,9 +20,12 @@ export type TerminalConnectionStatus =
   | 'not-found'
   /** The name is an old terminal handle that nothing carries any more; nothing retries. */
   | 'stale'
+  /** The server refused this terminal and said why; nothing retries (PAN-8546). */
+  | 'refused'
   | 'failed';
 
 const SESSION_ENDED_CLOSE_CODE = 1000;
+const REFUSED_CLOSE_CODE = 4403;
 const SESSION_NOT_FOUND_CLOSE_CODE = 4404;
 const SERVER_RESTARTING_CLOSE_CODE = 4503;
 const BACKEND_DOWN_CLOSE_CODE = 4504;
@@ -45,6 +48,7 @@ export interface TerminalCloseDecision {
 
 export function decideTerminalClose({ code, reason, outputShown, notFoundRetried }: TerminalClose): TerminalCloseDecision {
   switch (code) {
+    case REFUSED_CLOSE_CODE: return { status: 'refused', next: 'stop' };
     case SESSION_NOT_FOUND_CLOSE_CODE:
       if (reason === STALE_TERMINAL_HANDLE_REASON) return { status: 'stale', next: 'stop' };
       if (!notFoundRetried) return { status: 'checking', next: 'retry-once' };

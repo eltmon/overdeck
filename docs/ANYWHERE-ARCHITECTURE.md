@@ -1450,7 +1450,12 @@ the agent. `/ws/linked/<env>/rpc` and `/ws/linked/<env>/terminal` (`ws-linked.ts
 the browser's WebSocket handshake to the owner's `/ws/rpc` or `/ws/terminal` with the link
 token and no Origin, then pipe bytes; PAN-4887: `/rpc` also admits a phone with
 `read:conversations` over its own channel the same way, forwarding the same ceiling, but
-`/terminal` and every other channel caller still get the no-chained-hops refusal. The
+`/terminal` and every other channel caller still get the no-chained-hops refusal. PAN-8546: a
+refused upgrade keeps its status and reason across the link, because `rejectUpgrade` ends the
+socket and destroys it only on `finish`, and `ChannelSocket` reports `finish` only after its
+transport has sent everything. A browser cannot read the status of a failed handshake, so for
+the owner's 403 on `/terminal` the viewer completes the handshake and closes with code 4403
+and the owner's reason; the terminal shows it and does not reconnect by itself. The
 owner's scope table decides what is allowed; the remote-control routes (messages,
 approvals, stop, abort, switch model, compact, resume, attachments, tool bodies, diffs,
 image upload) carry `read:conversations`, `tell`, `approve` or `operate`.

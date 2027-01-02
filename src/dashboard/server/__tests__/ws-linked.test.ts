@@ -6,15 +6,20 @@
  * for the machines, joined by a plain TCP socket in place of the channel.
  */
 import { createServer, type IncomingMessage, type Server } from 'node:http';
-import { connect, type AddressInfo } from 'node:net';
+import { createRequire } from 'node:module';
+import { connect, createServer as createNetServer, type AddressInfo, type Socket } from 'node:net';
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
 
 import { PHONE_TOKEN_SCOPES } from '../../../lib/access-tokens.js';
+import { acceptChannel } from '../../../lib/anywhere/channel/accept.js';
+import { openChannel } from '../../../lib/anywhere/channel/open.js';
 import { LinkUnavailableError } from '../../../lib/anywhere/link-client.js';
+import type { MachineKeyPair } from '../../../lib/anywhere/machine-key.js';
 import type { MachineLink } from '../../../lib/anywhere/link-store.js';
 import type { ChannelMarker } from '../channel-peer.js';
+import { rejectUpgrade } from '../ws-auth.js';
 import { setupLinkedWebSocket, type LinkedWebSocketDeps } from '../ws-linked.js';
 
 const ENV = 'env-desk';
@@ -77,6 +82,32 @@ function refusal(ws: WebSocket): Promise<number> {
   return new Promise((resolve) => ws.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0)));
 }
 
+const dh = createRequire(import.meta.url)('noise-handshake/dh') as { generateKeyPair(): MachineKeyPair };
+
+/** An owner behind a real secure channel that refuses every upgrade as `ws-auth.ts` does. */
+async function refusingChannelOwner(status: number, message: string): Promise<LinkedWebSocketDeps['openLinkSocket']> {
+  const ownerKey = dh.generateKeyPair();
+  const viewerKey = dh.generateKeyPair();
+  const http = createServer();
+  http.on('upgrade', (_request, socket) => rejectUpgrade(socket as Socket, status, message));
+  const net = createNetServer((raw) => {
+    void acceptChannel(raw, {
+      localKey: ownerKey,
+      isPinnedPeer: () => true,
+      takePairing: () => 'unknown',
+      onPairingFailure: () => undefined,
+    }).then((channel) => http.emit('connection', channel));
+  });
+  servers.push(net as unknown as Server);
+  await new Promise<void>((resolve) => net.listen(0, '127.0.0.1', resolve));
+  const url = `tcp://127.0.0.1:${(net.address() as AddressInfo).port}` as const;
+  return () => openChannel(url, { mode: 'link', localKey: viewerKey, remoteKeyHex: ownerKey.publicKey.toString('hex') });
+}
+
+function closed(ws: WebSocket): Promise<{ code: number; reason: string }> {
+  return new Promise((resolve) => ws.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
+}
+
 afterEach(async () => {
   for (const ws of sockets.splice(0)) ws.terminate();
   await Promise.all(servers.splice(0).map((server) => new Promise((resolve) => {
@@ -114,6 +145,19 @@ describe('linked WebSocket pipes (PAN-4650 WI-7)', () => {
     const port = await viewer({ openLinkSocket: async () => connect(desk.port, '127.0.0.1') });
     expect(await refusal(open(port, `/ws/linked/${ENV}/terminal?session=conv-x`))).toBe(404);
     expect(desk.upgrades[0]!.url).toBe('/ws/terminal?session=conv-x');
+  });
+
+  it("closes the browser's terminal with 4403 and the owner's reason for a 403 over a real channel (PAN-8546)", async () => {
+    const reason = 'Forbidden: this machine or app belongs to somebody else';
+    const port = await viewer({ openLinkSocket: await refusingChannelOwner(403, reason) });
+    expect(await closed(open(port, `/ws/linked/${ENV}/terminal?session=conv-x`))).toEqual({ code: 4403, reason });
+  });
+
+  it('keeps the HTTP status for a refusal of /rpc and for another refusal of /terminal (PAN-8546)', async () => {
+    const port = await viewer({ openLinkSocket: await refusingChannelOwner(403, 'Forbidden: no') });
+    expect(await refusal(open(port, `/ws/linked/${ENV}/rpc`))).toBe(403);
+    const unauthorized = await viewer({ openLinkSocket: await refusingChannelOwner(401, 'Unauthorized') });
+    expect(await refusal(open(unauthorized, `/ws/linked/${ENV}/terminal?session=conv-x`))).toBe(401);
   });
 
   it('answers 403 to a caller that arrived over a channel', async () => {
