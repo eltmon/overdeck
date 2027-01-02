@@ -147,10 +147,17 @@ export type DerivedPrOutsidePipeline = typeof DerivedPrOutsidePipeline.Type
 /**
  * PAN-5279: a merged PR on an open epic's feature branch. An epic lands in
  * slices, so a merged slice is progress, never the epic shipping.
+ * PAN-8466: also the merged part of a ticket that asked for its next part.
  */
 export const DerivedMergedSlice = Schema.Struct({
   number: Schema.Number,
   url: Schema.String,
+  /** The part the ticket goes on with, and who works on it: its planner, another agent, or nobody yet. */
+  nextPart: Schema.optional(Schema.Struct({
+    part: Schema.Number,
+    mergedPart: Schema.Number,
+    phase: Schema.Literals(["planning", "building", "waiting"]),
+  })),
 })
 export type DerivedMergedSlice = typeof DerivedMergedSlice.Type
 
@@ -265,9 +272,9 @@ export const DerivedIssueState = Schema.Struct({
   /** An outside PR the pipeline never picked up (PAN-4605). */
   prOutsidePipeline: Schema.optional(DerivedPrOutsidePipeline),
   /**
-   * PAN-5279: the issue is an open epic and this merged PR is one of its
-   * slices. Present instead of `pr`, so no reader takes slice 1's review,
-   * checks or merge for the epic's own.
+   * PAN-5279: the issue is an open epic, or a ticket that goes on with its
+   * next part (PAN-8466), and this merged PR is one of its slices. Present instead of `pr`, so no reader takes slice 1's review,
+   * checks or merge for the issue's own.
    */
   mergedSlice: Schema.optional(DerivedMergedSlice),
   /**

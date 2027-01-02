@@ -609,6 +609,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/pipeline/membership/refresh',               kind: 'http', disposition: 'READ',        door: 'refreshMembershipSnapshotsForProjects() — operator retry re-gathers the snapshot cache (PAN-2972); no canonical state written' },
   { surface: 'GET /api/issues/:id/resource-details',                kind: 'http', disposition: 'AGGREGATE',   door: 'IssuesResolver.get + AgentsResolver' },
   { surface: 'POST /api/issues/:id/start-planning',                 kind: 'http', disposition: 'WRITE',       door: 'IssueWriter.advance("planning")' },
+  { surface: 'POST /api/issues/:id/next-part',                      kind: 'http', disposition: 'WRITE',       door: 'requestNextPart() — journals the next part, then AgentWriter.stop + IssueWriter.advance("planning") (PAN-8466)' },
   { surface: 'POST /api/issues/:id/abort-planning',                 kind: 'http', disposition: 'WRITE',       door: 'IssueWriter.advance("todo","abort-planning") + AgentWriter.stop' },
   { surface: 'POST /api/issues/:id/complete-planning',              kind: 'http', disposition: 'WRITE',       door: 'IssueWriter.advance("planned")' },
   { surface: 'POST /api/issues/:id/abort',                          kind: 'http', disposition: 'WRITE',       door: 'IssueWriter.advance("todo","abort")' },
@@ -1650,6 +1651,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
 
   { surface: 'pan plan <id>',                  kind: 'cli', disposition: 'WRITE',       door: 'IssueWriter.advance("planning") + IssueWriter.advance("planned") on finalize' },
   { surface: 'pan plan finalize <id>',         kind: 'cli', disposition: 'WRITE',       door: 'IssueWriter.advance("planned")' },
+  { surface: 'pan plan next-part <id>',        kind: 'cli', disposition: 'WRITE',       door: 'POST /api/issues/:id/next-part (PAN-8466)' },
   { surface: 'pan start <id>',                 kind: 'cli', disposition: 'WRITE',       door: 'IssueWriter.advance("working") + AgentWriter.spawn' },
   { surface: 'pan done <id>',                  kind: 'cli', disposition: 'WRITE',       door: 'IssueWriter.advance("in_review") + IssueWriter.setPr' },
   { surface: 'pan move-status <id>',           kind: 'cli', disposition: 'WRITE',       door: 'IssueWriter.advance(targetStage,reason)' },

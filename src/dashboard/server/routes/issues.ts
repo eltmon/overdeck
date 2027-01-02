@@ -8,6 +8,7 @@ import { httpHandler } from './http-handler.js';
  *   POST /api/issues/:id/plan
  *   POST /api/issues/:issueId/close
  *   POST /api/issues/:id/start-planning
+ *   POST /api/issues/:id/next-part
  *   POST /api/issues/:id/abort-planning
  *   POST /api/issues/:id/complete-planning
  *   POST /api/issues/:id/abort
@@ -51,6 +52,8 @@ import {
   restartFromPlan,
   startPlanningForIssue,
 } from '../../../lib/overdeck/planning-sessions.js';
+import { requireIssueHome } from '../../../lib/issue-home.js';
+import { requestNextPart } from '../../../lib/overdeck/next-part-door.js';
 import { readIssueBrief } from '../../../lib/overdeck/issue-brief.js';
 import { listConversationsOnIssue } from '../../../lib/overdeck/issue-conversations.js';
 import { conversationReadDependencies } from '../services/conversation-message-door.js';
@@ -306,6 +309,28 @@ const postIssueStartPlanningRoute = HttpRouter.add(
     catch (error) { return jsonResponse({ error: error instanceof Error ? error.message : String(error) }, { status: 400 }); }
 
     return yield* startPlanningForIssue({ id, body, eventStore, linear, github, rally, lifecycle, startedBy });
+  })),
+);
+
+// ─── Route: POST /api/issues/:id/next-part ───────────────────────────────────
+
+const postIssueNextPartRoute = HttpRouter.add(
+  'POST',
+  '/api/issues/:id/next-part',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const unsafe = rejectUnsafeDashboardMutationRequest(request);
+    if (unsafe) return unsafe;
+    const params = yield* HttpRouter.params;
+    const id = params['id'] ?? '';
+    if (!parseIssueId(id)) return jsonResponse({ error: 'Invalid issue ID' }, { status: 400 });
+    requireIssueHome(id);
+    const { callerAgentId } = (yield* readJsonBody) as { callerAgentId?: unknown };
+    const answer = yield* Effect.promise(() => withGitHubEvent('planning', id.toUpperCase(), () =>
+      requestNextPart(id, { callerAgentId: typeof callerAgentId === 'string' ? callerAgentId : null })));
+    // PAN-8466: goes on after the answer, because the command that asked dies with the session it ends.
+    void answer.finish?.();
+    return jsonResponse(answer.body, { status: answer.status });
   })),
 );
 
@@ -903,6 +928,7 @@ export const issuesRouteLayer = Layer.mergeAll(
   getIssueVerificationRoute,
   postIssueCloseRoute,
   postIssueStartPlanningRoute,
+  postIssueNextPartRoute,
   postIssueAbortPlanningRoute,
   postIssueCompletePlanningRoute,
   postIssueAbortRoute,

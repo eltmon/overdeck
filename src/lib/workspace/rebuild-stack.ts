@@ -37,6 +37,7 @@ import type { DockerContainerLifecycle } from '../docker-stats.js';
 import { reserveDiskFloor } from '../disk-floor.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import { isIssueClosed } from '../cloister/issue-closed.js';
+import { goesOnAfterPr } from '../planning/next-part.js';
 import { estimateWorkspaceDiskCost, invalidateWorkspaceDiskCostMemo } from './disk-cost.js';
 import { ensureDevcontainer } from './ensure-devcontainer.js';
 import {
@@ -345,7 +346,9 @@ export const rebuildWorkspaceStack = (
       ? true
       : yield* Effect.promise(async () => {
           const { getPrFacts } = await import('../cloister/pr-facts.js');
-          return (await getPrFacts(issueId)).merged;
+          const facts = await getPrFacts(issueId);
+          // PAN-8466: the merge took the stack of a ticket that goes on, and its next part needs one.
+          return facts.merged && !goesOnAfterPr(issueId, facts.number);
         });
     if (closed || merged) {
       return {

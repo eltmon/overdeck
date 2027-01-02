@@ -36,6 +36,8 @@ A closed-out issue derives as `closed`, because the tracker outranks the PR in t
 
 An epic lands in slices. For an open issue labeled `epic`, `deriveState` never returns `merged` because a PR merged: the state falls through to `working` (live pane only), `parked`, `planned` or `backlog`, and the merged PR is reported as `mergedSlice: { number, url }` instead of `pr`, so the header badge, the Ship and Done steps, the checks chip, the status sentence and Close out all stay off. The squash-merged branch still looks ahead of main, so the branch count does not mean `working` for a merged-slice epic. Pipeline membership resolves such an epic to `planned_backlog`, never `post_merge_limbo`. The headline reads "One part is merged (#N)", and the activity feed reads "Slice #N merged to main — more slices to land" (PAN-5279).
 
+The same holds for a ticket without the label that asked for its next part (`pan plan next-part`, PAN-8466). The only record is the journal entry `part.next-requested`; `derived-next-part.ts` reads it in both loaders while the merged PR is the one that the entry names and no `merge.completed` came after it. `mergedSlice` then has `nextPart: { part, mergedPart, phase }`, and `phase` is `planning` (a live pane of role `plan`), `building` (another live pane) or `waiting`. A failed start of that part shows as `workStart`, as for a first part.
+
 The Stage tab's title row (`IssueTitleRow` with `wrap`) wraps the title to at most 3 lines (`line-clamp-3 break-words`). The drawer's fixed-height row keeps `truncate`. Both keep the full title in the heading's `title` attribute.
 
 ## Density model
@@ -112,6 +114,7 @@ The row has no button that starts, merges or cleans up something, and it reads n
 
 - An agent that is stuck, cannot reach its model or did not start changes the headline and the sentence. The word stays the state. A list has no headline, so Home and Backlog say the reason after the word (`agentStoppedReason`): "Building: the agent got stuck", "Building: the agent cannot go on".
 - An open epic with a merged part has the headline "One part is merged (#N)".
+- A ticket that goes on with its next part has the headline "Part 1 is merged. Part 2 is being planned", "is being built" or "waits for its agent" (`partPlanning`, `partBuilding`, `partWaiting`), and the word **Planning** while the planner runs. A question, a failed start and a parked issue say more and win (PAN-8466).
 - "Needs you" comes from `derived.attention`, and no surface sets it. A merged or closed issue keeps its own words. The hover text of "Needs you" is the state.
 - A group name (a lane, a column, a tab, a chip) is no state of an issue and has its own name. A reason ("not released", "waits for PAN-12") stands after the word.
 - An issue in the state `backlog`, or of which Overdeck knows no state, reads what its ticket says when that is in progress or in review: "In progress in Linear" (PAN-8035). Somebody works on it without Overdeck. Every other such issue reads "Not started". `progressElsewhere` (`lib/trackerState.ts`) decides it, for the word and for the order in Work.

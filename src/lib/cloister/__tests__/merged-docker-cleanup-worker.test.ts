@@ -4,7 +4,10 @@ const mocks = vi.hoisted(() => ({
   emitActivityEntry: vi.fn(),
   getPrFacts: vi.fn(),
   teardownWorkspaceDockerByName: vi.fn(),
+  goesOnAfterPr: vi.fn((_issueId: string, _mergedPr?: number | null) => false),
 }));
+
+vi.mock('../../planning/next-part.js', () => ({ goesOnAfterPr: mocks.goesOnAfterPr }));
 
 vi.mock('../../activity-logger.js', () => ({
   emitActivityEntry: mocks.emitActivityEntry,
@@ -86,6 +89,23 @@ describe('merged Docker cleanup worker', () => {
     await waitForMergedDockerCleanupIdleForTests();
 
     expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledTimes(2);
+    expect(getMergedDockerCleanupStateForTests('PAN-5559')).toBeNull();
+  });
+
+  it('drops a queued entry when the next part of the issue was requested, and removes nothing (PAN-8466)', async () => {
+    mocks.getPrFacts.mockResolvedValue({ merged: true, number: 8420 });
+    mocks.teardownWorkspaceDockerByName.mockResolvedValue({ networkRemoved: false, steps: ['Network still present'] });
+    enqueueMergedDockerCleanup('PAN-5559');
+    await waitForMergedDockerCleanupIdleForTests();
+    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledTimes(1);
+
+    mocks.goesOnAfterPr.mockReturnValueOnce(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    enqueueMergedDockerCleanup('PAN-5559');
+    await waitForMergedDockerCleanupIdleForTests();
+
+    expect(mocks.goesOnAfterPr).toHaveBeenLastCalledWith('PAN-5559', 8420);
+    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledTimes(1);
     expect(getMergedDockerCleanupStateForTests('PAN-5559')).toBeNull();
   });
 

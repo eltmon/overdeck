@@ -81,6 +81,18 @@ describe('POST /api/self/cli (PAN-5754 D-7)', () => {
     expect(runs).toHaveLength(1);
   });
 
+  it("runs a work agent's plan next-part for its own ticket only (PAN-8466)", async () => {
+    expect(await handleSelfCli(token('work'), { argv: ['plan', 'next-part'] }, undefined, deps())).toMatchObject({ status: 200 });
+    expect(await handleSelfCli(token('work'), { argv: ['plan', 'next-part', 'PAN-1', '--json'] }, undefined, deps())).toMatchObject({ status: 200 });
+    expect(runs.map((run) => panArgv(run, 'plan'))).toEqual([['plan', 'next-part', 'PAN-1'], ['plan', 'next-part', 'PAN-1', '--json']]);
+    // The door refuses a swarm slot by this id.
+    expect(runs[0]!.env.OVERDECK_AGENT_ID).toBe('agent-pan-1');
+    expect(await handleSelfCli(token('work'), { argv: ['plan', 'next-part', 'PAN-9'] }, undefined, deps()))
+      .toMatchObject({ status: 400, body: { code: 'issue-mismatch' } });
+    expect(await handleSelfCli(token('plan'), { argv: ['plan', 'next-part', 'PAN-1'] }, undefined, deps())).toMatchObject({ status: 403 });
+    expect(runs).toHaveLength(2);
+  });
+
   it('refuses a role the row does not list with 403 role-not-allowed', async () => {
     expect(await handleSelfCli(token('review'), { argv: ['task', 'done', 'PAN-1', 'item-1'] }, undefined, deps()))
       .toMatchObject({ status: 403, body: { code: 'role-not-allowed' } });
