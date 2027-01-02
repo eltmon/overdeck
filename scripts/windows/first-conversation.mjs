@@ -479,19 +479,22 @@ await trial(async () => {
   });
 
   await step('the game opens in the browser of Windows too', async () => {
+    // The sign-in left a new Edge on its welcome page. A running Edge takes a page from a process that ends at once,
+    // and its window has no title then, so nothing would show the page. A new one keeps it in its command line.
+    powershell('Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force');
     const { status } = await ask('POST', conversation('result/open'));
     if (status !== 204) throw new Error(`the route answered ${status}`);
-    // Edge may run already. Then it takes the address from a process that ends at once, so the title of its window counts.
+    const page = join(gameFolder, 'index.html');
     // The user of the runner has the desktop. Another user, started beside it, may get no browser.
-    let titles = '';
-    const seen = await until('a browser window with the title of the game', 60_000, () => {
-      titles = powershell("Get-Process | Where-Object { $_.MainWindowTitle -and $_.Name -ne 'Overdeck' } | ForEach-Object { \"$($_.Name): $($_.MainWindowTitle)\" }");
-      return titles.split(/\r?\n/).find((line) => line.includes('Space game 2'));
+    let seen = '';
+    const browser = await until('a browser with the page', 60_000, () => {
+      seen = powershell("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*index.html*' -and $_.Name -notmatch '^(powershell|explorer)' } | ForEach-Object { \"$($_.Name) $($_.CommandLine)\" }");
+      return seen.split(/\r?\n/).find((line) => line.includes(page));
     }).catch((error) => {
-      if (userInfo().username === 'runneradmin') throw new Error(`${text(error)}; the windows: ${titles}`);
+      if (userInfo().username === 'runneradmin') throw new Error(`${text(error)}; seen: ${seen}`);
       return '';
     });
-    return seen || `no browser for ${userInfo().username}, who has no desktop; the request was taken`;
+    return browser ? `${browser.split(' ')[0]} got ${page}` : `no browser for ${userInfo().username}, who has no desktop; the request was taken`;
   });
 
   await step('the first conversation is the one to go on with', async () => {

@@ -1,17 +1,265 @@
+# PAN-8131: does the installed app get every tool by itself, without administrator rights?
+#
+# installer  builds the Windows installer.
+# packed-app  installs it on a computer without Git, Node.js and Herdr, once as the
+#           runner's user and once as a new standard user with a space and an `ö`
+#           in the name. The app gets the tools and then Claude Code, and runs a
+#           conversation with it: a message with files sent at once, sign-in, answer,
+#           command, question, stop, resume. Only the API is a stand-in (PAN-8132).
+#           A third row does the same with Codex for a new standard user who has no
+#           Claude Code (PAN-8322).
+#
+# Runs on a pull request and on a push to `main` that change a path of the list
+# below, and by hand (PAN-8242). The terminal questions are windows-terminal.yml.
+# Not part of ci.yml and not a required check.
 name: windows-conversation
+
 on:
   workflow_dispatch:
+  # A push filter compares the commits of the push, so on a branch a merge of
+  # `main` would start the trial. Only `main` itself runs on a push.
+  push:
+    branches: [main]
+    # One list for both triggers. The numbers are the steps of "A conversation in
+    # the packed app" in docs/WINDOWS.md.
+    paths: &covers
+      # The workflow, and the Bun that builds the installer.
+      - .github/workflows/windows-conversation.yml
+      - .bun-version
+      # The trial itself.
+      - scripts/windows/first-conversation.mjs
+      - scripts/windows/codex-conversation.mjs
+      - scripts/windows/trial-kit.mjs
+      - scripts/windows/installed-app.ps1
+      - scripts/windows/visible-windows.ps1
+      - scripts/windows/stand-in-api.mjs
+      - scripts/windows/stand-in-openai.mjs
+      - scripts/windows/log-check.mjs
+      # The installer; 1 (the app starts) and 9 (the app ends).
+      - apps/desktop/**
+      # 2: Node.js, Git and Herdr come by themselves.
+      - src/lib/managed-tools/**
+      - src/lib/setup-installer.ts
+      - src/dashboard/server/services/setup-*.ts
+      # 3: Claude Code comes by itself, and is found.
+      - src/lib/coding-agent-install.ts
+      - src/lib/program-starts.ts
+      - src/lib/executable-search.ts
+      # 2 (Herdr runs) and 9 (it lives on).
+      - src/lib/herdr-setup/**
+      # 2 (the folder of a thing and its files) and "Show the files" (PAN-8318).
+      - src/lib/overdeck/thing-folder.ts
+      - src/lib/overdeck/start-folder.ts
+      - src/dashboard/server/routes/conversation-files.ts
+      # 2 and 5: the hooks and the Node.js that runs them.
+      - src/lib/hook-node.ts
+      - sync-sources/hooks/**
+      # 4: Claude Code trusts the folder of the conversation.
+      - src/lib/workspace-manager/worktree-ops.ts
+      # 4 and 5: the pane runs the Git Bash that the app got, and finds `claude.exe`.
+      - src/lib/windows/**
+      - src/lib/harness-binary.ts
+      # 2: create accepts the folder.
+      - src/lib/overdeck/cwd-containment.ts
+      - src/lib/overdeck/conversation-create-input.ts
+      - src/lib/default-cwd.ts
+      - src/lib/projects/path-containment.ts
+      # 4: the launch of the conversation and its message.
+      - src/lib/skill-overrides/launch*.ts
+      - src/dashboard/server/services/conversation-attachments.ts
+      - packages/contracts/src/attachment-mentions.ts
+      - src/dashboard/server/routes/codex-auth.ts
+      # 4: the sign-in, with a window and without one.
+      - src/dashboard/server/routes/sign-in.ts
+      - src/lib/terminal-backends/dashboard-terminal.ts
+      # 4 and 6: start, stop, resume.
+      - src/lib/overdeck/conversation-runtime.ts
+      # 7: the result beside the conversation, its viewer and its download (PAN-8319).
+      - src/lib/overdeck/thing-result.ts
+      - src/dashboard/server/routes/conversation-result.ts
+      - src/dashboard/server/services/thing-result-tab.ts
+      - src/dashboard/server/services/viewer-download.ts
+      - src/lib/browser/documents/**
+      - src/lib/browser/engine-installer.ts
+      # Codex: its host, its home with the sign-in, and no CLIProxy for it.
+      - src/lib/codex/**
+      - src/lib/runtimes/codex.ts
+      - src/lib/runtimes/host-transport.ts
+      - src/lib/agents/provider-env.ts
+      # 8: CLIProxy is not on the disk.
+      - src/lib/cliproxy.ts
+      - src/dashboard/server/services/cliproxy-need.ts
+      # 8: the memory of Windows is read, and no log names `/proc`.
+      - src/dashboard/server/services/proc-memory.ts
+  pull_request:
+    paths: *covers
+
 permissions:
   contents: read
+
+# PAN-5084: this check is not a real install; never mint an install id for it.
+env:
+  OVERDECK_TELEMETRY: '0'
+
+# A newer push cancels the run of a pull request. A run on `main` goes on.
+concurrency:
+  group: windows-conversation-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  open-probe:
+  installer:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-      - run: node scripts/windows/open-probe.mjs
-      - if: always()
-        uses: actions/upload-artifact@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+          GIT_HTTP_LOW_SPEED_TIME: 60
+
+      - uses: actions/setup-node@v4
         with:
-          name: shots
-          path: shots
+          node-version: 22
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: node scripts/ci/install-deps.mjs bun
+
+      - name: 'setup failed: network'
+        if: ${{ failure() && env.SETUP_FAULT == '' }}
+        run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
+
+      - name: Build
+        run: bun run build
+
+      - name: Build the desktop app
+        run: npm run build:desktop:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      # Everything the test user needs in one folder, so that packed-app has no repository.
+      - name: Put the installer and the scripts together
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory subject | Out-Null
+          Copy-Item apps/desktop/dist/Overdeck*Setup*.exe, scripts/windows/installed-app.ps1, scripts/windows/visible-windows.ps1 subject
+          foreach ($trial in 'first-conversation.mjs', 'codex-conversation.mjs') {
+            bun build --target=node --outfile "subject/$trial" "scripts/windows/$trial"
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: subject
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  packed-app:
+    needs: installer
+    name: packed-app (${{ matrix.user }}, ${{ matrix.agent }})
+    runs-on: windows-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { user: runner, agent: Claude Code, trial: first-conversation.mjs }
+          - { user: Jörg Test, agent: Claude Code, trial: first-conversation.mjs }
+          - { user: Jörg Test, agent: Codex, trial: codex-conversation.mjs }
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+          path: C:\probe\subject
+
+      - name: 'setup failed: network'
+        if: ${{ failure() && env.SETUP_FAULT == '' }}
+        run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
+
+      # The runner image turns Defender off. A user's computer has it on, and it reads every new program.
+      - name: Turn Microsoft Defender on
+        shell: pwsh
+        run: |
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Advanced Threat Protection'
+          if (Test-Path $policy) { Remove-ItemProperty $policy ForceDefenderPassiveMode -ErrorAction SilentlyContinue }
+          # Its service may still be starting, and then refuses every question.
+          for ($i = 0; $i -lt 60 -and -not (Get-MpPreference -ErrorAction SilentlyContinue); $i++) { Start-Service WinDefend -ErrorAction SilentlyContinue; Start-Sleep 2 }
+          try {
+            $preference = Get-MpPreference -ErrorAction Stop
+            foreach ($kind in 'ExclusionPath', 'ExclusionExtension', 'ExclusionProcess') {
+              if ($preference.$kind) { $exclusions = @{ $kind = $preference.$kind }; Remove-MpPreference @exclusions }
+            }
+            Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableScriptScanning $false
+            for ($i = 0; $i -lt 60 -and -not (Get-MpComputerStatus).RealTimeProtectionEnabled; $i++) { Start-Sleep 1 }
+            Get-MpComputerStatus | Format-List AMRunningMode, RealTimeProtectionEnabled, BehaviorMonitorEnabled, IoavProtectionEnabled
+            Get-MpPreference | Format-List Exclusion*
+            if (-not (Get-MpComputerStatus).RealTimeProtectionEnabled) { throw 'its real-time protection stays off' }
+          } catch {
+            "::warning title=Without Defender::The runner image refuses Microsoft Defender, so this run does not prove the app with it: $_"
+          }
+
+      - name: Take Git and Node.js away
+        shell: pwsh
+        run: |
+          Copy-Item (Get-Command node).Source C:\probe\subject\node.exe
+          Rename-Item 'C:\Program Files\Git' 'Git.away'
+          Rename-Item 'C:\Program Files\nodejs' 'nodejs.away'
+
+      # Overdeck writes the settings of a conversation new at each launch, so the address of the
+      # stand-in for OpenAI stands in the file that Codex reads for the whole computer.
+      - name: Point Codex to the stand-in
+        if: ${{ matrix.agent == 'Codex' }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\ProgramData\OpenAI\Codex | Out-Null
+          Set-Content C:\ProgramData\OpenAI\Codex\config.toml @(
+            'openai_base_url = "http://127.0.0.1:18322/v1"'
+            'chatgpt_base_url = "http://127.0.0.1:18322/backend-api"'
+          )
+
+      - name: Install the app and run a conversation in it
+        shell: pwsh
+        env:
+          TEST_USER: ${{ matrix.user }}
+          TRIAL: ${{ matrix.trial }}
+        run: |
+          New-Item -ItemType Directory C:\probe\out | Out-Null
+          icacls C:\probe /grant '*S-1-5-32-545:(OI)(CI)RX' /Q
+          icacls C:\probe\out /grant '*S-1-5-32-545:(OI)(CI)M' /Q
+          $as = @{}
+          if ($env:TEST_USER -ne 'runner') {
+            $password = ConvertTo-SecureString "$(New-Guid)Aa1!" -AsPlainText -Force
+            New-LocalUser $env:TEST_USER -Password $password | Out-Null
+            Add-LocalGroupMember -SID S-1-5-32-545 -Member $env:TEST_USER
+            $as = @{ Credential = [pscredential]::new(".\$env:TEST_USER", $password); LoadUserProfile = $true }
+          }
+          $log = 'C:\probe\out\run.log'
+          $run = Start-Process -FilePath (Get-Process -Id $PID).Path -WorkingDirectory C:\probe -PassThru @as `
+            -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\probe\subject\installed-app.ps1', 'C:\probe\subject', 'C:\probe\out', $env:TRIAL `
+            -RedirectStandardOutput $log -RedirectStandardError 'C:\probe\out\run-errors.log'
+          $null = $run.Handle
+          $ended = $run.WaitForExit(35 * 60 * 1000)
+          Get-Content $log, 'C:\probe\out\run-errors.log' -Encoding utf8
+          if (-not $ended) { throw 'it did not end within 35 minutes' }
+          exit $run.ExitCode
+
+      - name: Bring Git and Node.js back
+        if: ${{ always() }}
+        shell: pwsh
+        run: |
+          foreach ($name in 'Git', 'nodejs') {
+            if (Test-Path "C:\Program Files\$name.away") { Rename-Item "C:\Program Files\$name.away" $name }
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        with:
+          name: packed-app-${{ strategy.job-index }}
+          path: C:\probe\out
+          if-no-files-found: warn
