@@ -69,7 +69,7 @@ export function BranchReviewList({ project, repos, selectedRepo, selectedHead, o
       {total > FILTER_THRESHOLD && (
         <div className="border-b border-border/70 px-3 py-2">
           <input
-            className="h-7 w-full rounded-md border border-border/70 bg-background px-2 font-mono text-[11px] text-foreground placeholder:text-muted-foreground/60"
+            className="h-7 w-full rounded-md border border-border bg-background px-2 font-mono text-[11px] text-foreground placeholder:text-muted-foreground/60"
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
             placeholder="Filter branches"
