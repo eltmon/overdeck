@@ -212,7 +212,7 @@ export function pendingItemFromAgentQuestion(
 const SERVICE_NAMES: Record<ToApproveEntry['service'], string> = {
   slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear', github: 'GitHub', jira: 'Jira', rally: 'Rally',
   telegram: 'Telegram', discord: 'Discord', feishu: 'Feishu', lark: 'Lark', imessage: 'Messages',
-  'shared-session': 'Shared session', team: 'Team',
+  'shared-session': 'Shared session', team: 'Team', machine: 'Linked machine', app: 'Connected app',
 };
 
 /**

@@ -1,0 +1,181 @@
+/**
+ * The doors of linked machines and connected apps of somebody else at the approval gate (PAN-7886). The request gate never
+ * passes such a request to its route (`foreign-peer-fence.ts`): it hands it to `handle`, which checks it and keeps it in
+ * "To approve". The owner's own machines and apps never come here.
+ *
+ * The entry holds the request as plain data, with the id of the credential and never its key. At the yes the door looks the
+ * credential up again, so a peer that lost its access starts nothing. Then it calls the handler that the route calls, in
+ * the name of the peer.
+ *
+ * The owner is not known by an id here, so nothing of a peer passes by itself. Nobody can reach a peer, so `tell` posts
+ * nothing: it read in the answer to its request that it waits.
+ *
+ * `routes/peer-door-layer.ts` makes the live deps and registers the doors. Nothing here logs a text or a name.
+ */
+import { randomUUID } from 'node:crypto';
+
+import { type MessageService, type MessageTarget, TO_APPROVE_TEXT_MAX } from '@overdeck/contracts';
+
+import type { AccessTokenScope } from '../../../lib/access-tokens.js';
+import { getAgentState } from '../../../lib/agents/agent-state-read.js';
+import { normalizeAgentId } from '../../../lib/agents/identity.js';
+import type { QueueGrant } from '../../../lib/fleet/queue-admit.js';
+import { lookupConversation } from '../../../lib/overdeck/conversation-diffs.js';
+import { promptAuthorityRefusal, tokensFromLaunchMetadata } from '../../../lib/terminal-backends/prompt-guard.js';
+import type { HeldAct, HeldRequest, HeldRequestHandler } from '../foreign-peer-fence.js';
+import { credentialNow, grantOf } from '../queue-grant.js';
+import type { DashboardCredential } from '../routes/dashboard-auth.js';
+import { approvalGate, isPassed, type ApprovalGate, type ApprovedMessage, type GateDoor, type RunResult, type WrittenMessage } from './approval-gate.js';
+import { approvedWriter } from './approved-writer.js';
+import { livePeers } from './peer-owners.js';
+import { teamAdmissionAnswer } from './team-door.js';
+
+/** What the gate stores of a request, besides its text. Plain data, which survives a restart. */
+export interface PeerRequest {
+  readonly act: HeldAct;
+  readonly path: HeldRequest['path'];
+  /** The conversation or agent, by its full name. */
+  readonly target: string | null;
+  readonly peer: string;
+  readonly peerName: string;
+  readonly grant: QueueGrant;
+  readonly body: Record<string, unknown>;
+}
+
+export interface DoorAnswer { readonly status: number; readonly body: unknown }
+
+export interface PeerDoorDeps {
+  ownerName(): Promise<string | null>;
+  /** As the two message routes deliver, in the name of `credential`. Composer commands are refused. */
+  message(to: { readonly conversation: string } | { readonly agent: string }, text: string, credential: DashboardCredential): Promise<DoorAnswer>;
+}
+
+/** A request that may wait, or the answer that it gets at once. */
+type Prepared = Pick<PeerRequest, 'target' | 'body'> & Pick<WrittenMessage, 'text' | 'context'> & { readonly to: Partial<MessageTarget>; readonly label: string };
+
+const SCOPE: Readonly<Record<HeldAct, AccessTokenScope>> = {
+  message: 'tell', answer: 'approve', conversation: 'operate', worker: 'operate', 'issue-start': 'operate', lane: 'operate',
+};
+
+const serviceOf = (peer: string): Extract<MessageService, 'machine' | 'app'> => (peer.startsWith('machine:') ? 'machine' : 'app');
+const refused = (status: number, error: string, code?: string): DoorAnswer => ({ status, body: { error, ...(code === undefined ? {} : { code }) } });
+const isAnswer = (value: Prepared | DoorAnswer): value is DoorAnswer => 'status' in value;
+
+/** Overdeck or the harness may run such a text as a command. */
+const isCommand = (text: string): boolean => text.trim().startsWith('/');
+const NO_COMMAND = "The words of another person's machine or app cannot start with /.";
+
+function errorOf({ status, body }: DoorAnswer): string {
+  const error = (body as { error?: unknown } | null)?.error;
+  return typeof error === 'string' && error !== '' ? error : `Overdeck answered with status ${status}.`;
+}
+
+/** After a press the agent gets exactly the text that the owner saw. After a countdown nobody may have read it. */
+function wordsFor(peer: string, { text, writer }: Pick<ApprovedMessage, 'text' | 'writer'>): string {
+  const what = serviceOf(peer) === 'machine' ? 'a machine' : 'an app';
+  return writer.automatic ? `This message is from ${what} of somebody else: ${approvedWriter('Overdeck', writer)}.\n\n${text}` : text;
+}
+
+/** The conversation or the agent that `target` names, as the message routes find it. Null when there is none. */
+function receiverOf({ path, target }: Pick<HeldRequest, 'path' | 'target'>): { name: string; to: Partial<MessageTarget>; refusal(peer: string): string | null } | null {
+  const id = path.startsWith('/api/agents/') ? normalizeAgentId(target ?? '') : null;
+  if (id !== null && !id.startsWith('conv-')) {
+    const state = getAgentState(id);
+    // A worker takes messages only from the agent of its issue, its parent and the operator. Better to hear that now than after the yes.
+    return state && { name: id, to: { issueId: state.issueId ?? null }, refusal: (peer) => promptAuthorityRefusal(tokensFromLaunchMetadata(state), { id: peer }) };
+  }
+  const conversation = lookupConversation(id ?? target ?? '')?.name;
+  return conversation === undefined ? null : { name: id ?? conversation, to: { conversation }, refusal: () => null };
+}
+
+function prepareMessage(request: HeldRequest, { message }: Record<string, unknown>): Prepared | DoorAnswer {
+  if (typeof message !== 'string' || message.trim() === '') return refused(400, 'Message required');
+  const receiver = receiverOf(request);
+  if (receiver === null) return refused(404, request.path.startsWith('/api/agents/') ? `Agent not found: ${request.target}` : 'Conversation not found');
+  const refusal = receiver.refusal(request.peer);
+  if (refusal !== null) return refused(403, refusal, 'sender-refused');
+  // Ids, attachments and confirmations of the sender mean nothing here.
+  return { target: receiver.name, body: { message }, text: message, to: receiver.to, label: receiver.to.conversation ? 'Message' : `Message to ${receiver.name}` };
+}
+
+function prepare(request: HeldRequest, body: Record<string, unknown>): Prepared | DoorAnswer {
+  return request.act === 'message' ? prepareMessage(request, body) : refused(503, 'This dashboard cannot ask its owner for this yet.', 'gate-not-here');
+}
+
+async function run(request: PeerRequest, as: ApprovedMessage, credential: DashboardCredential, deps: PeerDoorDeps): Promise<RunResult> {
+  const { act, path, peer, target } = request;
+  if (act !== 'message' || target === null) return { ok: false, reason: 'This Overdeck does not know this kind of request.' };
+  const answer = await deps.message(path.startsWith('/api/agents/') ? { agent: target } : { conversation: target }, wordsFor(peer, as), credential);
+  return answer.status < 400 ? { ok: true } : { ok: false, reason: errorOf(answer) };
+}
+
+function peerDoor(name: 'machine' | 'app', deps: PeerDoorDeps): GateDoor<PeerRequest> {
+  return {
+    name,
+    account: ({ peer }) => peer,
+    async tell() {
+      // The peer read it in the answer to its request.
+    },
+    async allowed({ grant, act }) {
+      return credentialNow(grant, SCOPE[act]) !== null;
+    },
+    async current() {
+      return 'same';
+    },
+    async run(request, as) {
+      const credential = credentialNow(request.grant, SCOPE[request.act]);
+      if (credential === null) return { ok: false, reason: `${request.peerName} has no access any more.` };
+      if (isCommand(as.text)) return { ok: false, reason: NO_COMMAND };
+      return run(request, as, credential, deps);
+    },
+  };
+}
+
+export interface PeerDoors {
+  readonly doors: readonly GateDoor<PeerRequest>[];
+  /** Keeps a request for the owner, or says at once why it cannot wait. */
+  readonly handle: HeldRequestHandler;
+}
+
+export function makePeerDoors(deps: PeerDoorDeps, gate: Pick<ApprovalGate, 'admit'> = approvalGate): PeerDoors {
+  return {
+    doors: [peerDoor('machine', deps), peerDoor('app', deps)],
+    async handle(request, sent) {
+      const { act, path, peer, credential } = request;
+      const prepared = prepare(request, sent);
+      if (isAnswer(prepared)) return prepared;
+      const { target, body, text, to, label, context } = prepared;
+      if (isCommand(text)) return refused(400, NO_COMMAND);
+      if (text.length > TO_APPROVE_TEXT_MAX) return refused(413, `This is too long to wait for the owner: at most ${TO_APPROVE_TEXT_MAX} characters.`);
+      const grant = grantOf(credential);
+      if (grant === null) throw new Error('a request without a credential of its own is no request of a peer');
+
+      const peerName = livePeers().get(peer) ?? peer;
+      const owner = await deps.ownerName();
+      const payload: PeerRequest = { act, path, target, peer, peerName, grant, body };
+      const admission = await gate.admit({
+        door: serviceOf(peer),
+        eventKey: `peer:${randomUUID()}`,
+        payload,
+        writer: { id: peer, name: peerName },
+        owner: { id: null, name: owner },
+        read: async () => ({
+          target: { issueId: null, conversation: null, projectKey: null, projects: [], ...to },
+          place: { key: peer, label },
+          threadKey: `${act}:${target ?? path}`,
+          text,
+          ...(context === undefined ? {} : { context }),
+        }),
+      });
+      if (isPassed(admission)) throw new Error("a request of somebody else's machine or app never passes by itself");
+      if ('waits' in admission) {
+        const { status, body: says } = teamAdmissionAnswer(admission, owner);
+        // An older Overdeck on the other side prints `error`.
+        return { status, body: { ...says, code: 'waits-for-approval', error: says['message'] } };
+      }
+      const { refused: why } = admission;
+      if (why === 'disconnected') throw new Error('the gate refused a request of a peer without a reason');
+      return teamAdmissionAnswer({ refused: why }, owner);
+    },
+  };
+}

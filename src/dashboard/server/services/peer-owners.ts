@@ -55,6 +55,8 @@ export function foreignPeerOf(credential: DashboardCredential | null): string | 
 
 const peerRecords = (): PublicAccessTokenRecord[] => (['machine', 'connector', 'token'] as const).flatMap((kind) => listActiveRecordsOfKind(kind));
 
+export const hasActiveRecord = (peer: string): boolean => peerRecords().some((record) => peerOfRecord(record) === peer);
+
 const activeLinks = () => linksSnapshot().filter((link) => link.revokedAt === null);
 
 /** Every peer with a live link or credential, with the name that the settings show. */
@@ -67,6 +69,9 @@ export function livePeers(): Map<string, string> {
   for (const { environmentId, label } of activeLinks()) peers.set(machinePeer(environmentId), label);
   return peers;
 }
+
+/** Somebody else can send something from a machine or an app that is connected now. */
+export const hasForeignPeer = (): boolean => [...livePeers().keys()].some((peer) => getPeerOwner(peer)?.owner === 'other');
 
 /** Each linked machine that the account's directory lists with the pinned key is the owner's own. An id alone is no proof. */
 export function proveOwnMachines(machines: readonly Pick<DirectoryMachine, 'environmentId' | 'publicKeyHex'>[]): void {

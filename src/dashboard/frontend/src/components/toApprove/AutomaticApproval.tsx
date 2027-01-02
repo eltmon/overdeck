@@ -139,6 +139,8 @@ function whereItHolds(entry: ToApproveEntry): string {
   const writer = writerOf(entry);
   if (entry.service === 'shared-session') return `Only ${writer}, and only until this shared session ends.`;
   if (entry.service === 'team') return `Only ${writer}, in every project that this team shares with you.`;
+  if (entry.service === 'machine') return 'Only this machine, not others of the same person.';
+  if (entry.service === 'app') return 'Only this app.';
   return `Only this account of ${writer} in ${SERVICE_LABELS[entry.service]}, in every place there. Not somebody else with the same name.`;
 }
 
