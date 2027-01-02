@@ -735,7 +735,7 @@ describe('the normal course (PAN-8484)', () => {
     await gate.idle();
     expect(words()).toEqual([WAITS]);
   }
-  const threads = (): string[] => [...new Set(Object.keys((JSON.parse(readFileSync(join(TEST_HOME, 'integrations', 'imessage-threads.json'), 'utf8')) as { threads: object }).threads))];
+  const threads = (): string[] => Object.keys((JSON.parse(readFileSync(join(TEST_HOME, 'integrations', 'imessage-threads.json'), 'utf8')) as { records: object }).records);
 
   it('leaves the line of a message that is approved, and says nothing but the answer', async () => {
     await bobAsked();

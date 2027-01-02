@@ -288,7 +288,11 @@ describe('telegram.ac1', () => {
     await ready();
     const [one, two] = [update(ADA, '@helper_bot @ops book a table', { chat: GROUP }), update(ADA, '@helper_bot @ops count the votes', { chat: GROUP })];
     await arrive(one, two);
-    const answer = { message_id: 9_000 + counter, from: { id: BOT_ID, is_bot: true, first_name: 'Helper' }, text: 'Ops works on it.' };
+    for (const [id, asked] of [['mbrd_1', one], ['mbrd_2', two]] as const) {
+      const roomKey = `${BOT_ID}|group|${GROUP.id}|m${asked['message'].message_id}`;
+      expect(await routeRoomOf('telegram')!.send({ installationId: String(BOT_ID), roomKey }, { id, mark: 'm', title: '**Ops**', body: 'Done.' })).toBe('posted');
+    }
+    const answer = { message_id: 9_000 + counter, from: { id: BOT_ID, is_bot: true, first_name: 'Helper' }, text: 'Ops Done.' };
     expect(callsOf('sendMessage').map((post) => post['reply_parameters']['message_id'])).toEqual([one['message'].message_id, two['message'].message_id]);
     await arrive(update(ADA, 'for four people', { chat: GROUP, replyTo: one['message'], more: {} }), update(ADA, 'only the valid ones', { chat: GROUP, replyTo: answer }));
     // The first is a reply to Ada herself, which is no message to the bot.
@@ -383,10 +387,11 @@ describe('telegram.ac2', () => {
     await arrive(update(ADA, '@ops hello'));
     accepted = [];
     bodies.push(await call('POST', '/api/managed-bots/messengers', connectBody({ token: NEW_TOKEN, version: 1 })));
-    bodies.push(await call('POST', `/api/managed-bots/messengers/${ID}/test`, { operationId: op() }));
+    // The first post fails with the address in its error, and after it the token is refused.
+    for (let n = 0; n < 2; n += 1) bodies.push(await call('POST', `/api/managed-bots/messengers/${ID}/test`, { operationId: op() }));
     bodies.push(await call('POST', '/api/managed-bots/messengers', connectBody({ token: `${TOKEN}!` })));
     bodies.push(await call('GET', '/api/managed-bots/messengers'));
-    expect(bodies.map((body) => (body as { status: number }).status)).toEqual([200, 400, 400, 400, 200]);
+    expect(bodies.map((body) => (body as { status: number }).status)).toEqual([200, 400, 503, 400, 400, 200]);
     const db = managedBotRouteDatabase();
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'managed_bot_%'").all<{ name: string }>();
     const everything = JSON.stringify([bodies, logs, consoles.map(({ mock }) => mock.calls.map((args) => args.map(String))), tables.map(({ name }) => db.prepare(`SELECT * FROM ${name}`).all())]);
