@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8430",
   "created": "2027-01-02T08:51:34.671Z",
-  "updated": "2027-01-02T09:56:19.283Z",
+  "updated": "2027-01-02T09:56:19.812Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "focus-rings.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T09:56:19.283Z"
+    },
+    "contrast-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8430",
+      "claimedAt": "2027-01-02T09:56:19.812Z"
     }
   }
 }
