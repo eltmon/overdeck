@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8525",
   "created": "2027-01-02T07:32:43.892Z",
-  "updated": "2027-01-02T07:32:43.892Z",
+  "updated": "2027-01-02T07:33:36.618Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "gone-accounts": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8525",
-      "claimedAt": "2027-01-02T07:32:43.892Z"
+      "claimedAt": "2027-01-02T07:32:43.892Z",
+      "doneAt": "2027-01-02T07:33:36.617Z"
+    },
+    "gone-accounts.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:33:36.617Z"
+    },
+    "gone-accounts.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:33:36.617Z"
+    },
+    "gone-accounts.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:33:36.617Z"
+    },
+    "gone-accounts.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T07:33:36.617Z"
     }
   }
 }
