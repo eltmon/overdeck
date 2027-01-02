@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8570",
+  "created": "2027-01-02T15:47:20.117Z",
+  "updated": "2027-01-02T15:47:20.117Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "xai-in-pickers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8570",
+      "claimedAt": "2027-01-02T15:47:20.117Z"
+    }
+  }
+}
