@@ -17,7 +17,7 @@
  * a channel request as loopback (D-4645-10).
  */
 import { createRequire } from 'node:module';
-import { Duplex } from 'node:stream';
+import { Duplex, finished } from 'node:stream';
 
 import type { ChannelMarker, HandshakeResult } from '@overdeck/anywhere-channel';
 
@@ -32,7 +32,7 @@ interface SecretStreamLike {
   on(event: 'data', listener: (chunk: Buffer) => void): this;
   on(event: 'end' | 'close' | 'drain' | 'connect', listener: () => void): this;
   on(event: 'error', listener: (error: Error) => void): this;
-  once(event: 'drain' | 'close', listener: () => void): this;
+  once(event: 'drain' | 'finish' | 'close', listener: () => void): this;
   readonly destroyed: boolean;
   readonly destroying: boolean;
   rawBytesWritten: number;
@@ -154,9 +154,25 @@ export class ChannelSocket extends Duplex {
     this.secret.once('drain', () => callback());
   }
 
+  /**
+   * `'finish'` waits until the written bytes and the end have left the raw transport, so a caller may destroy
+   * then. secret-stream sends on a later tick, and a destroy before that drops the bytes (PAN-8546).
+   */
   override _final(callback: (error?: Error | null) => void): void {
+    if (this.secret.destroyed) {
+      callback();
+      return;
+    }
+    let handedOver = false;
+    const handOver = (): void => {
+      if (handedOver) return;
+      handedOver = true;
+      // A transport that failed or closed has nothing left to send, so its error does not matter here.
+      finished(this.raw, { readable: false }, () => callback());
+    };
+    this.secret.once('finish', handOver);
+    this.secret.once('close', handOver);
     this.secret.end();
-    callback();
   }
 
   override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {

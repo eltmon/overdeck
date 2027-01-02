@@ -12,6 +12,7 @@ describe('decideTerminalClose (PAN-7454)', () => {
     ['a second 4404 after output', { code: 4404, notFoundRetried: true, outputShown: true }, 'ended', 'stop'],
     ['a second 4404 without output', { code: 4404, notFoundRetried: true }, 'not-found', 'stop'],
     ['an old handle', { code: 4404, reason: 'stale-terminal-handle' }, 'stale', 'stop'],
+    ['a refused terminal', { code: 4403, reason: 'Forbidden: no' }, 'refused', 'stop'],
     ['a dashboard restart', { code: 4503 }, 'restarting', 'retry'],
     ['Herdr not answering', { code: 4504 }, 'backend-down', 'retry'],
     ['a lost connection', { code: 1006 }, 'reconnecting', 'retry'],

@@ -9,6 +9,7 @@ const TEXT: Record<Exclude<TerminalConnectionStatus, 'connected'>, string> = {
   ended: 'This session has ended.',
   'not-found': 'There is no terminal for this session.',
   stale: "This tab's terminal is gone. Open the agent from its issue.",
+  refused: 'The machine refused this terminal',
   failed: 'Connection unavailable.',
 };
 
@@ -16,6 +17,7 @@ const RETRY_LABEL: Partial<Record<TerminalConnectionStatus, string>> = {
   ended: 'Try again',
   'not-found': 'Try again',
   failed: 'Reconnect',
+  refused: 'Try again',
 };
 
 const BUTTON_CLASS = 'rounded-md border border-border bg-muted px-3 py-1 text-sm text-foreground transition-colors hover:bg-accent';
@@ -30,8 +32,10 @@ export function OpenConversationButton({ onClick }: { onClick: () => void }) {
  * retry when nothing retries by itself, and the host's `wayOut` when the
  * terminal is gone.
  */
-export function XTerminalStatusBanner({ status, onReconnect, wayOut }: {
+export function XTerminalStatusBanner({ status, refusal, onReconnect, wayOut }: {
   status: TerminalConnectionStatus;
+  /** The server's reason for `refused`. */
+  refusal?: string;
   onReconnect: () => void;
   wayOut?: ReactNode;
 }) {
@@ -45,7 +49,7 @@ export function XTerminalStatusBanner({ status, onReconnect, wayOut }: {
         aria-live="polite"
         className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-lg border border-border bg-[var(--surface-overlay)] px-4 py-2 text-sm text-muted-foreground shadow-lg"
       >
-        <span>{TEXT[status]}</span>
+        <span>{status === 'refused' && refusal ? `${TEXT.refused}: ${refusal}` : TEXT[status]}</span>
         {retryLabel && <button type="button" onClick={onReconnect} className={BUTTON_CLASS}>{retryLabel}</button>}
         {gone && wayOut}
       </div>

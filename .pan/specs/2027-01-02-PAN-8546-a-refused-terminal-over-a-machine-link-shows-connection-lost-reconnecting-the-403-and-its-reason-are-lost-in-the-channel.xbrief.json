@@ -1,0 +1,144 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T11:40:00Z",
+    "updated": "2027-01-02T11:36:39.214Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8546"
+  },
+  "plan": {
+    "id": "pan-8546",
+    "title": "A refused terminal over a machine link shows the reason",
+    "status": "running",
+    "uid": "50adbdb4-655a-4a0e-abf9-0ced34ac2296",
+    "created": "2027-01-02T11:40:00Z",
+    "updated": "2027-01-02T11:36:39.214Z",
+    "narratives": {
+      "Problem": "rejectUpgrade writes the status line and destroys the socket at once. Over a link secret-stream has not sent the bytes yet, so the asking machine reads nothing and answers 503; its terminal reconnects for ever.",
+      "Proposal": "ChannelSocket reports finish only after the raw transport has sent everything; rejections use end() and destroy on finish; ws-linked turns the owner's 403 on /terminal into a browser close 4403 with the reason. Risk: every channel end() now reports finish later, as a net.Socket does.",
+      "NonGoals": "Local /ws/terminal refusals, the /rpc pipe, rejectUpgradeJson."
+    },
+    "edges": [
+      {
+        "from": "refusal-leaves-channel",
+        "to": "linked-terminal-says-why",
+        "type": "blocks"
+      }
+    ],
+    "items": [
+      {
+        "id": "refusal-leaves-channel",
+        "title": "A refused upgrade over a channel keeps its status and reason",
+        "status": "pending",
+        "narrative": {
+          "Action": "Make ChannelSocket report finish only after the raw transport sent all bytes, and end refused upgrades with end() then destroy (WI-1 in .pan/drafts/PAN-8546.md)."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8546",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/anywhere/channel/channel-socket.ts",
+            "src/dashboard/server/ws-auth.ts",
+            "src/dashboard/server/routes/knowledge-viewer.ts",
+            "src/lib/anywhere/channel/__tests__/channel.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/anywhere/channel/__tests__/channel.test.ts"
+          ],
+          "expected_outputs": [
+            "channel.test.ts reports no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "subItems": [
+          {
+            "id": "refusal-leaves-channel.ac1",
+            "title": "Given an upgrade over a real channel that rejectUpgrade refuses with 403, the other end reads the status line with its reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refusal-leaves-channel.ac2",
+            "title": "Given data written to a channel that is ended and destroyed on finish, the other end reads all of it and then the end",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linked-terminal-says-why",
+        "title": "The linked terminal shows the reason of a 403 and stops",
+        "status": "pending",
+        "narrative": {
+          "Action": "Turn the owner's 403 on the linked terminal into a close 4403 with the reason, and show it in the terminal without reconnecting (WI-2 in .pan/drafts/PAN-8546.md)."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8546",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/ws-linked.ts",
+            "src/dashboard/server/ws-terminal-close.ts",
+            "src/dashboard/server/__tests__/ws-linked.test.ts",
+            "src/dashboard/frontend/src/lib/terminalCloseStatus.ts",
+            "src/dashboard/frontend/src/lib/terminalCloseStatus.test.ts",
+            "src/dashboard/frontend/src/components/XTerminal.tsx",
+            "src/dashboard/frontend/src/components/XTerminal.test.tsx",
+            "src/dashboard/frontend/src/components/XTerminalStatusBanner.tsx",
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            "changelog.d/pan-8546.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/ws-linked.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/XTerminal.test.tsx src/lib/terminalCloseStatus.test.ts"
+          ],
+          "expected_outputs": [
+            "no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "subItems": [
+          {
+            "id": "linked-terminal-says-why.ac1",
+            "title": "Given an owner that refuses /ws/terminal with 403 over a real channel, the browser socket closes with 4403 and the owner's reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-terminal-says-why.ac2",
+            "title": "Given a 4403 close, the terminal shows the reason, makes no new connection by itself and does not call onDisconnect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2027-01-02-PAN-8546-a-refused-terminal-over-a-machine-link-shows-the-reason.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

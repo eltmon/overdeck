@@ -1,0 +1,41 @@
+{
+  "version": "1",
+  "issueId": "PAN-8546",
+  "created": "2027-01-02T11:36:46.212Z",
+  "updated": "2027-01-02T11:39:31.170Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "refusal-leaves-channel": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8546",
+      "claimedAt": "2027-01-02T11:36:46.212Z",
+      "doneAt": "2027-01-02T11:38:34.011Z"
+    },
+    "refusal-leaves-channel.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T11:38:34.011Z"
+    },
+    "refusal-leaves-channel.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T11:38:34.011Z"
+    },
+    "linked-terminal-says-why": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8546",
+      "claimedAt": "2027-01-02T11:38:34.539Z",
+      "doneAt": "2027-01-02T11:39:31.170Z"
+    },
+    "linked-terminal-says-why.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T11:39:31.170Z"
+    },
+    "linked-terminal-says-why.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T11:39:31.170Z"
+    }
+  }
+}
