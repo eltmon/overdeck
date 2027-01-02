@@ -8,7 +8,23 @@ import { execFile, spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import { EFFORT_LEVELS, type EffortLevel } from '@overdeck/contracts';
-import { buildGrokAcpSpawnInput } from './acp/grok.js';
+
+/**
+ * `grok agent stdio` is Grok Build's persistent ACP agent. `--no-leader` keeps
+ * one dedicated agent process per Overdeck agent even when the operator's
+ * ~/.grok/config.toml enables leader mode; `--always-approve` covers Grok
+ * subagents, whose permission asks never reach the ACP client.
+ *
+ * Here and not in `acp/grok.ts`: the Settings catalog imports this module and
+ * must not pull the ACP runtime into the dashboard server's type check.
+ */
+export function grokAgentStdioCommand(binary: string | undefined, environment: NodeJS.ProcessEnv = process.env) {
+  // An API key takes precedence over the browser sign-in in Grok Build, so an
+  // inherited XAI_API_KEY would silently move the agent onto API billing.
+  const env = { ...environment };
+  delete env.XAI_API_KEY;
+  return { command: binary || 'grok', args: ['agent', '--always-approve', '--no-leader', 'stdio'], env };
+}
 
 export interface GrokCliModel {
   /** The CLI's own id, without the `grok/` prefix. */
@@ -58,9 +74,9 @@ export async function readGrokCliVersion(binary: string): Promise<string | null>
 
 /** One ACP `initialize` exchange with `grok agent stdio`: no session, no prompt. */
 export function queryGrokInitialize(binary: string): Promise<unknown> {
-  const { command, args, env } = buildGrokAcpSpawnInput({ binaryPath: binary }, tmpdir());
+  const { command, args, env } = grokAgentStdioCommand(binary);
   return new Promise((resolve, reject) => {
-    const child = spawn(command, [...args], { cwd: tmpdir(), env, stdio: ['pipe', 'pipe', 'ignore'] });
+    const child = spawn(command, args, { cwd: tmpdir(), env, stdio: ['pipe', 'pipe', 'ignore'] });
     let buffer = '';
     const finish = (settle: () => void) => {
       clearTimeout(timer);
