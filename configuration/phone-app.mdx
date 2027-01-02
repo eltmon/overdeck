@@ -77,6 +77,7 @@ Pi chat works, the bar also has a button that stops the current turn. **⋯** ha
 has a new answer, and an amber question sign beside it when a question there waits for you. It opens a sheet
 with everything else:
 
+- **Model**: the model and the program of the chat. See [The model of a chat](#the-model-of-a-chat).
 - **My questions** and **Skills**.
 - **Conversation**, and **Terminal**, which the phone does not have yet.
 - **Rename**, in the browser phone view only.
@@ -84,6 +85,32 @@ with everything else:
 - **About this conversation**: the full title, the status, the project, the full folder path with **Copy
   folder**, the branch, the pull request, the cost and a summary.
 - The other actions of the conversation, such as **Bookmarks**, **Subagents** and **Stop the agent**.
+
+### The model of a chat
+
+The message box has a button with the logo of the program and the name of the model. A tap on it, or on
+**Model** in the **⋯** sheet, shows the model and the program, and what you can do:
+
+| The chat | What the phone offers |
+| --- | --- |
+| Has not started yet | Choose another model. The chat starts with it |
+| Is a running Pi or Oh My Pi chat | Choose another model that this program can run. The running session goes on with it |
+| Has started, but nothing is written in it | Choose another model. Overdeck opens a new conversation with it, and the empty chat stays in **Chats** |
+| Has started | The model is fixed. **Continue with another model** hands off to a new conversation |
+| Is still starting | Nothing yet. Look again later |
+| Is the session of an agent | Nothing. An agent's model is fixed when it starts |
+| Belongs to another computer | Nothing. Change the model on that computer |
+
+To continue with another model:
+
+1. Tap **Continue with another model** and choose the model.
+2. If you want, write what the new conversation has to do next.
+3. Tap **Continue with** and the name of the model. The new conversation opens in the app, and the old one
+   stays in **Chats**.
+
+If the computer does not answer, the new conversation may exist all the same. Look in **Chats** before you try
+again. The button and the row **Model** are in the phone app only. The browser phone view hands off with **Hand
+off to new conversation** in the **⋯** sheet.
 
 Each tab opens where you left it, and a second tap on the tab goes to its first screen. **Back** at the
 top of a screen stays in the tab.
@@ -107,7 +134,9 @@ linked to the one it opens; the app shows only the open machine's own (see
 [Several machines](#several-machines)).
 
 The app's access never includes `admin` or `forward`, so machine settings and other admin
-actions stay on the desktop; the screens hide what the phone cannot do. The app bundles
+actions stay on the desktop; the screens hide what the phone cannot do. There are a few named exceptions: the
+app may use the [browser tabs](/configuration/phone#browse-on-the-phone), read the lists of models with their
+prices and programs, and hand a conversation off to a new one. It reads no key and no other setting. The app bundles
 its own copy of the phone screens, so a change to them arrives with a new app build.
 
 ## Start the app

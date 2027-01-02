@@ -937,7 +937,7 @@ function isAmbiguousSegment(segment: string): boolean {
   return true;
 }
 
-function pathMatches(pattern: string, pathname: string): boolean {
+export function pathMatches(pattern: string, pathname: string): boolean {
   const expected = pattern.split('/');
   const actual = pathname.split('/');
   if (expected.length !== actual.length) return false;

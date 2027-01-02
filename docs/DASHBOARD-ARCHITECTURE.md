@@ -4714,6 +4714,27 @@ and bookmarks. Only `MobileConversations` passes it, so a narrow desktop window 
 `ConversationHeaderMenu` draws its entries into that sheet through `renderSurface`, so a new menu entry
 reaches the phone without a second list. A new control of the desktop's header needs a row in the sheet.
 
+**The model in the phone app (PAN-8567).** The desktop's pickers and `ForkModal` read settings that a phone may
+not read. So `ComposerToolbar` draws `mobile/PhoneModelButton.tsx` when `isNativeShell()`, and the "⋯" sheet has
+a row "Model", because a stopped, starting or linked chat has no message box. Both show
+`mobile/PhoneModelView.tsx`. `modelChoiceOf` (`mobile/phoneModels.ts`) decides what it offers; the first case
+that fits wins:
+
+| Case | When | What happens |
+| --- | --- | --- |
+| `agent` | `agentId` is set | Nothing can be changed |
+| `elsewhere` | `origin` is `linked` or `vault` | Nothing can be changed here |
+| `starting` | `startWait`, or a `forkStatus` other than `failed` | Nothing can be changed yet |
+| `switch` | No `claudeSessionId` and no live session | `switch-model` |
+| `switch-live` | A live `pi` or `ohmypi` | `switch-model`, and the program stays |
+| `fresh` | Nothing is written yet | `summary-fork` with `fresh: true`, because the server locks the model as soon as a session id exists |
+| `handoff` | All others | `summary-fork` with `forkMode: 'handoff'` after one more question (`mobile/PhoneContinueWith.tsx`) |
+
+Both `switch` cases list only models that the harness policy allows, because `switch-model` does not check the
+pair when the program stays. The lists (`mobile/PhoneModelList.tsx`) load when they open, never with the chat.
+The mutations set `retry: false`: the default sends a request again after a network error, which would start two
+conversations. `/m` in a browser keeps the desktop's picker and dialog.
+
 **Stage gate.** Change data appears only inside a Stage. `ConversationHeader`
 reads `useStageDeck()`; only when it offers `openDock` does it mount
 `StageHeaderChanges`, which renders the Changes and Files buttons and gives the

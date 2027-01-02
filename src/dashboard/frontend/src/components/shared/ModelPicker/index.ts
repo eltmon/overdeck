@@ -5,6 +5,7 @@ export {
   canUsePickerHarness,
   getProviderForPickerModel,
   groupsForHarness,
+  modelGroupsOf,
   useAvailableModels,
   invalidateAvailableModelsCache,
   formatCost,
@@ -16,6 +17,8 @@ export {
 } from './ModelPicker';
 export { expandHarnessRows, pickerEffortLevels, KIMI_NATIVE_EFFORT_LEVELS } from './harnessRows';
 export type {
+  AvailableModelsAnswer,
+  OpenRouterModelsAnswer,
   PickerModel,
   ModelGroup,
   Harness,
