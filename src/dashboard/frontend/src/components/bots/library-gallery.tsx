@@ -56,7 +56,7 @@ function JobList() {
                 {updates.map(({ botId, botName }) => (
                   <li key={botId} className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm text-foreground">
                     <span className="min-w-0 flex-1 break-words">{botName}</span>
-                    <button type="button" className={BUTTON} aria-label={`Look at the update of ${botName}`} onClick={() => goToBots({ bot: botId, view: 'job' })}>Look at it</button>
+                    <button type="button" className={BUTTON} aria-label={`Look at it: update of ${botName}`} onClick={() => goToBots({ bot: botId, view: 'job' })}>Look at it</button>
                   </li>
                 ))}
               </ul>
@@ -101,7 +101,7 @@ function Jobs({ title, hint, jobs }: { title: string; hint?: string; jobs: reado
               <p className="text-foreground">{job.purpose}</p>
               <p className="text-xs text-muted-foreground">{[MANAGED_BOT_JOB_ROLES[job.role], `Reads ${job.sources.join(', ')}`, ...(job.inSteps ? ['Can run in steps'] : [])].join(' · ')}</p>
             </div>
-            <button type="button" className={BUTTON} aria-label={`Look at ${job.title}`} onClick={() => goToBots({ view: 'library', job: job.id })}>Look at it</button>
+            <button type="button" className={BUTTON} aria-label={`Look at it: ${job.title}`} onClick={() => goToBots({ view: 'library', job: job.id })}>Look at it</button>
           </li>
         ))}
       </ul>

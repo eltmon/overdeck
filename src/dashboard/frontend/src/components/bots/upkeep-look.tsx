@@ -219,7 +219,7 @@ export function UpkeepLook({ botId, look, onRun }: { botId: string; look: Manage
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className={BUTTON} aria-expanded={isOpen} aria-label={isOn ? 'Change when it looks around' : 'Set up when it looks around'} onClick={() => setIsOpen(!isOpen)}>{isOn ? 'Change' : 'Set up'}</button>
             {isOn && <button type="button" className={BUTTON} aria-label="Switch off looking around" onClick={() => void onRun(() => saveLook(botId, { ...settings, enabled: false }, revision), 'It does not look around by itself any more.')}>Switch off</button>}
-            <button type="button" className={BUTTON} aria-label="Look around now" aria-disabled={isRunning} onClick={() => { if (!isRunning) void onRun(() => lookNow(botId), 'The bot looks around. What it finds appears here.'); }}>{isRunning ? 'It looks around…' : 'Look now'}</button>
+            <button type="button" className={BUTTON} aria-label="Look now: look around" aria-disabled={isRunning} onClick={() => { if (!isRunning) void onRun(() => lookNow(botId), 'The bot looks around. What it finds appears here.'); }}>{isRunning ? 'It looks around…' : 'Look now'}</button>
           </div>
         )
         : <p className="mt-2 text-xs text-muted-foreground">Only the operator can change it, signed in to this page.</p>}

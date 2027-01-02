@@ -341,7 +341,7 @@ describe('Send now link on the queued bubble (PAN-5353)', () => {
       acknowledged: true, ...overrides,
     };
   }
-  const sendNowButton = () => screen.queryByRole('button', { name: 'Send queued messages now' });
+  const sendNowButton = () => screen.queryByRole('button', { name: 'Send now: queued messages' });
 
   beforeEach(() => {
     sendNowQueued.mockClear();
@@ -386,12 +386,12 @@ describe('Send now link on the queued bubble (PAN-5353)', () => {
 
     fireEvent.click(sendNowButton()!);
     expect(sendNowQueued).toHaveBeenCalledWith('c1', 'agent-pan-1');
-    const running = screen.getByRole('button', { name: 'Send queued messages now' });
+    const running = screen.getByRole('button', { name: 'Send now: queued messages' });
     expect(running).toHaveTextContent('Sending now…');
     expect(running).toBeDisabled();
 
     await act(async () => { resolveSend(); await Promise.resolve(); });
-    expect(screen.getByRole('button', { name: 'Send queued messages now' })).toHaveTextContent('Send now');
+    expect(screen.getByRole('button', { name: 'Send now: queued messages' })).toHaveTextContent('Send now');
   });
 
   it('keeps Send now disabled across a disconnect and reconnect while the first request is still in flight (CodeRabbit PAN-6644 thread 4954936926)', async () => {
@@ -415,7 +415,7 @@ describe('Send now link on the queued bubble (PAN-5353)', () => {
     expect(sendNowQueued).toHaveBeenCalledTimes(1);
 
     await act(async () => { resolveSend(); await Promise.resolve(); });
-    expect(screen.getByRole('button', { name: 'Send queued messages now' })).toHaveTextContent('Send now');
+    expect(screen.getByRole('button', { name: 'Send now: queued messages' })).toHaveTextContent('Send now');
   });
 });
 
@@ -428,7 +428,7 @@ describe('Accepted bubble connection-lost label (PAN-6644)', () => {
     useConnectionState.setState({ serverReachable: true, streamLive: false, restarting: false, sessionAuthFailed: false });
     render(<UserMessageRow message={acknowledged} sendNowConversationName="c1" />);
     expect(screen.getByText('Sent · connection lost, delivery unknown')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Send queued messages now' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send now: queued messages' })).toBeNull();
   });
 
   it('renders "Sent · waiting for transcript" while connected', () => {

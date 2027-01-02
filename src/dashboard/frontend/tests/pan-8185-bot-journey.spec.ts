@@ -119,7 +119,7 @@ for (const [device, name, issue] of [['desk', 'Wide doctor', 'ZBW-12'], ['phone'
     // The first useful thing: what the job would do, before there is a bot, an account or a question to answer.
     await open(page, `${base}?view=library`);
     const library = page.getByTestId('bot-library');
-    await press(library.getByRole('button', { name: 'Look at CI Doctor' }));
+    await press(library.getByRole('button', { name: 'Look at it: CI Doctor' }));
     await expect(library.getByRole('region', { name: /An example of CI Doctor/ })).not.toBeEmpty({ timeout: 30_000 });
     await expect(library.getByTestId('bot-job-facts')).toContainText('It gets no account, no tool and no right to approve.');
     if (device === 'desk') expect((await (await page.request.get(`${dashboard!.baseUrl}/api/managed-bots`)).json() as { bots: unknown[] }).bots).toEqual([]);

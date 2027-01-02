@@ -218,7 +218,7 @@ test('a viewer joins a shared timelapse and sees the read-only player', async ({
 
     const admit = dialog.getByRole('button', { name: 'Admit @alice', exact: true });
     await expect(admit).toBeEnabled({ timeout: 30_000 });
-    await expect(dialog.getByRole('button', { name: 'Admit @alice as contributor', exact: true })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Admit as contributor: @alice', exact: true })).toHaveCount(0);
     await admit.click();
 
     const shared = viewerPage.locator('[data-testid="shared-timelapse"]');

@@ -163,7 +163,7 @@ describe('TieredExecutionSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '+ Add crew' }));
     expect(screen.getByText('The new crew starts on Haiku 4.5. Which difficulty does it take over?')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Assign medium to new crew' }));
+    fireEvent.click(screen.getByRole('button', { name: /^medium .*: assign to new crew$/ }));
 
     const next = onSettingsChange.mock.calls.at(-1)?.[0] as SettingsConfig;
     expect(next.tiered_execution?.tiers.medium).toMatchObject({
@@ -206,7 +206,7 @@ describe('TieredExecutionSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '+ Add crew' }));
     expect(screen.getAllByText('now Claude Haiku 4.5 (200K context)')).toHaveLength(5);
-    fireEvent.click(screen.getByRole('button', { name: 'Assign medium to new crew' }));
+    fireEvent.click(screen.getByRole('button', { name: /^medium .*: assign to new crew$/ }));
 
     const next = onSettingsChange.mock.calls.at(-1)?.[0] as SettingsConfig;
     expect(next.tiered_execution?.tiers.medium).toMatchObject({
@@ -274,7 +274,7 @@ describe('TieredExecutionSection', () => {
     } })} onSettingsChange={onSettingsChange} />);
 
     fireEvent.click(screen.getByRole('button', { name: '+ Add crew' }));
-    const guardedDifficulty = screen.getByRole('button', { name: 'Assign trivial to new crew' });
+    const guardedDifficulty = screen.getByRole('button', { name: /^trivial .*: assign to new crew$/ });
     expect(guardedDifficulty).toBeDisabled();
     expect(screen.getByText("Move or remove docs kind overrides before reassigning this crew's final difficulty.")).toBeTruthy();
     expect(onSettingsChange).not.toHaveBeenCalled();
@@ -325,7 +325,7 @@ describe('TieredExecutionSection', () => {
     // summary default action. The button only renders while React's row state is closed.
     expect(removeButton).toBeInTheDocument();
     expect(screen.getByText('Removing 2-model mix — give trivial · simple to:')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Give trivial · simple to Claude Haiku 4.5 (200K context)' }));
+    fireEvent.click(screen.getByRole('button', { name: (name) => name.startsWith('Give trivial · simple to Claude Haiku 4.5 (200K context), ') }));
 
     expect(onSettingsChange).toHaveBeenCalledTimes(1);
     const next = onSettingsChange.mock.calls[0][0] as SettingsConfig;
@@ -370,7 +370,7 @@ describe('TieredExecutionSection', () => {
     onSettingsChange.mockClear();
 
     expect(screen.getByText('Removing Claude Haiku 4.5 (200K context) — give trivial · simple · docs override to:')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Give trivial · simple · docs override to Claude Sonnet 5 (1M context)' }));
+    fireEvent.click(screen.getByRole('button', { name: (name) => name.startsWith('Give trivial · simple · docs override to Claude Sonnet 5 (1M context), ') }));
     expect(screen.queryByText(/^Removing Claude Haiku 4.5/)).toBeNull();
     expect(onSettingsChange).toHaveBeenCalledTimes(1);
     const next = onSettingsChange.mock.calls[0][0] as SettingsConfig;
@@ -406,7 +406,7 @@ describe('TieredExecutionSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove crew Claude Haiku 4.5 (200K context)' }));
     expect(screen.getByText('Removing Claude Haiku 4.5 (200K context) — give docs override to another crew, or clear it:')).toBeTruthy();
     expect(onSettingsChange).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Remove and clear docs override' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Clear docs override, .*: remove the crew$/ }));
 
     expect(onSettingsChange).toHaveBeenCalledTimes(1);
     const next = onSettingsChange.mock.calls[0][0] as SettingsConfig;
@@ -1148,7 +1148,7 @@ describe('removing and restaffing configured crews (PAN-4674)', () => {
     const { unmount } = render(<TieredExecutionSection formData={baseSettings({ tiered_execution: operatorConfig })} onSettingsChange={onSettingsChange} />);
 
     fireEvent.click(screen.getByRole('button', { name: `Remove crew ${FABLE}` }));
-    fireEvent.click(screen.getByRole('button', { name: `Give expert to ${OPUS}` }));
+    fireEvent.click(screen.getByRole('button', { name: (name) => name.startsWith(`Give expert to ${OPUS}, `) }));
 
     expect(onSettingsChange).toHaveBeenCalledTimes(1);
     const saved = (onSettingsChange.mock.calls[0][0] as SettingsConfig).tiered_execution!;
@@ -1170,7 +1170,7 @@ describe('removing and restaffing configured crews (PAN-4674)', () => {
     fireEvent.click(screen.getByRole('button', { name: `Remove crew ${OPUS}` }));
     expect(screen.getByText(`Removing ${OPUS} — give complex · design override · spike override to:`)).toBeTruthy();
     expect(screen.queryByText(/Move or remove/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: `Give complex · design override · spike override to ${SONNET}` }));
+    fireEvent.click(screen.getByRole('button', { name: (name) => name.startsWith(`Give complex · design override · spike override to ${SONNET}, `) }));
 
     expect(onSettingsChange).toHaveBeenCalledTimes(1);
     const saved = (onSettingsChange.mock.calls[0][0] as SettingsConfig).tiered_execution!;

@@ -189,9 +189,9 @@ test('search selection, title clicks, tracker links and failure in every look', 
         await input.fill(closed.identifier);
         const title = dialog.getByText(closed.title, { exact: true });
         await expect(title).toBeInViewport();
-        await expect(dialog.getByRole('link', { name: 'Open PAN-8039 in tracker' })).toBeInViewport();
+        await expect(dialog.getByRole('link', { name: /: open PAN-8039 in tracker$/ })).toBeInViewport();
         const popup = page.waitForEvent('popup');
-        await dialog.getByRole('link', { name: 'Open PAN-8039 in tracker' }).click();
+        await dialog.getByRole('link', { name: /: open PAN-8039 in tracker$/ }).click();
         const tracker = await popup;
         await expect(tracker).toHaveURL(closed.url);
         await tracker.close();

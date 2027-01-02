@@ -58,7 +58,7 @@ export function ActivityManagedBotSurfaces({ botId }: { botId: string }) {
                 <li key={id} className="px-4 py-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="min-w-0 flex-1 basis-48 break-words text-sm text-foreground">{name}</span>
-                    <button type="button" className={BUTTON} aria-expanded={isShown} aria-label={`Commands of ${name}`} onClick={() => goToBots({ bot: botId, view: 'activity', ...(isShown ? {} : { chat: id }) })}>{isShown ? 'Hide commands' : 'Show commands'}</button>
+                    <button type="button" className={BUTTON} aria-expanded={isShown} aria-label={`${isShown ? 'Hide' : 'Show'} commands: ${name}`} onClick={() => goToBots({ bot: botId, view: 'activity', ...(isShown ? {} : { chat: id }) })}>{isShown ? 'Hide commands' : 'Show commands'}</button>
                     <button type="button" className={BUTTON} aria-label={`Open the chat ${name}`} onClick={() => goToBots({ bot: botId, chat: id })}>Open the chat</button>
                   </div>
                   {isShown && <Commands session={session} />}

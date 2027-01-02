@@ -373,7 +373,7 @@ export function SessionPanel({ session, issueId, roundMarkers, reviewers }: Sess
           className={`${styles.conversationAboutToggle} ${hideToolCalls ? styles.conversationAboutToggleActive : ''}`}
           onClick={toggleHideToolCalls}
           title={hideToolCalls ? 'Show tool calls' : 'Hide tool calls'}
-          aria-label={hideToolCalls ? 'Show tool calls' : 'Hide tool calls'}
+          aria-label={hideToolCalls ? 'Tools: show tool calls' : 'Tools: hide tool calls'}
           aria-pressed={hideToolCalls}
         >
           <Wrench size={14} />

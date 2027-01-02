@@ -85,11 +85,12 @@ export function SearchIssueMeta({ issue, wordsOf, branch, onOpen }: { issue: Iss
 }
 
 export function SearchTrackerLink({ issue }: { issue: Issue }) {
+  const text = issue.source ? sources[issue.source] : 'Tracker';
   return (
-    <TrackerIssueLink href={issue.url} title="Open in tracker" aria-label={`Open ${issue.identifier} in tracker`}
+    <TrackerIssueLink href={issue.url} title="Open in tracker" aria-label={`${text}: open ${issue.identifier} in tracker`}
       onKeyDown={event => { if (event.key === 'Enter') event.stopPropagation(); }}>
       {issue.source === 'github' && <GitHubIcon className="size-3" aria-hidden="true" />}
-      <span>{issue.source ? sources[issue.source] : 'Tracker'}</span>
+      <span>{text}</span>
       <ExternalLink size={14} aria-hidden />
     </TrackerIssueLink>
   );

@@ -353,7 +353,7 @@ function SendNowButton({ conversationName, agentId, running, setRunning }: {
       {' · '}
       <button
         type="button"
-        aria-label="Send queued messages now"
+        aria-label="Send now: queued messages"
         title="Interrupt the current turn and send every queued message now (Claude Code Ctrl+Enter)"
         disabled={running}
         onClick={() => { setRunning(true); void sendNowQueued(conversationName, agentId).finally(() => setRunning(false)); }}

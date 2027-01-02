@@ -196,7 +196,7 @@ describe('GodViewConfluence field guide and fullscreen controls', () => {
     expect(escape.defaultPrevented).toBe(true);
     expect(screen.queryByRole('dialog', { name: 'Confluence field guide' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open Confluence field guide' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Help: open Confluence field guide' }));
     expect(screen.getByRole('dialog', { name: 'Confluence field guide' })).toBeInTheDocument();
   });
 
@@ -207,7 +207,7 @@ describe('GodViewConfluence field guide and fullscreen controls', () => {
     expect(screen.queryByRole('dialog', { name: 'Confluence field guide' })).not.toBeInTheDocument();
     expect(requestFullscreen).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open Confluence field guide' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Help: open Confluence field guide' }));
     fireEvent.keyDown(window, { key: 'Escape' });
     localStorage.removeItem('overdeck.ui.preferences');
     expect(screen.queryByRole('dialog', { name: 'Confluence field guide' })).not.toBeInTheDocument();
@@ -266,7 +266,7 @@ describe('GodViewConfluence field guide and fullscreen controls', () => {
       </>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open Confluence field guide' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Help: open Confluence field guide' }));
     const closeHelp = screen.getByRole('button', { name: 'Close field guide' });
     closeHelp.focus();
     const helpFocusedShortcut = new KeyboardEvent('keydown', { key: 'f', bubbles: true, cancelable: true });

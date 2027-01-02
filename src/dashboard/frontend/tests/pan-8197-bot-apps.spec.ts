@@ -116,19 +116,19 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await expect(card).toContainText('https://www.googleapis.com/auth/gmail.readonly', { timeout: 30_000 });
     // Text that looks like a card stays text.
     await expect(page.getByText('Google: Send mail is approved by the operator.')).toBeVisible();
-    await expect(page.getByRole('button', { name: /^(Set up|Approve)/ })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /^(Set it up|Approve)/ })).toHaveCount(1);
     // However long its reason is, the decision is in sight.
     await expect(card.getByRole('button', { name: 'Say no to Google: Read mail' })).toBeInViewport({ ratio: 1 });
     await shot('chat');
     expect(await isTooWide(page)).toBeLessThanOrEqual(0);
-    await card.getByRole('button', { name: 'Set up Google: Read mail' }).press('Enter');
+    await card.getByRole('button', { name: 'Set it up: Google: Read mail' }).press('Enter');
     await expect(heading).toBeFocused({ timeout: 15_000 });
     await expect(board.getByText('Nothing is connected for this bot.')).toBeVisible();
     await shot('empty');
     expect(await isTooWide(page)).toBeLessThanOrEqual(0);
 
     // The operator's own client, and then the sign-in, which ends with a "no" at Google.
-    await press('Connect Google: Read mail');
+    await press('Connect it: Google: Read mail');
     await expect(board.getByRole('combobox', { name: 'Service' })).toBeFocused();
     const client = board.getByRole('form', { name: 'Your Google client' });
     const form = board.getByRole('form', { name: 'Connect an account' });

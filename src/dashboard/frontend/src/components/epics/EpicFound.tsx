@@ -56,7 +56,7 @@ function FoundLine({ epicKey, ticket, pr }: { epicKey: string; ticket: EpicTicke
         <Tag>Found, not confirmed</Tag>
       </div>
       <button type="button" disabled={busy} onClick={() => answer(ticket, pr, true)} aria-label={`Confirm ${shortPr(pr)} for ${ticket.key}`} className={BUTTON}>Confirm</button>
-      <button type="button" disabled={busy} onClick={() => answer(ticket, pr, false)} aria-label={`${shortPr(pr)} is not for ${ticket.key}`} className={QUIET_BUTTON}>Not this ticket</button>
+      <button type="button" disabled={busy} onClick={() => answer(ticket, pr, false)} aria-label={`Not this ticket: ${shortPr(pr)} is not for ${ticket.key}`} className={QUIET_BUTTON}>Not this ticket</button>
     </div>
   );
 }

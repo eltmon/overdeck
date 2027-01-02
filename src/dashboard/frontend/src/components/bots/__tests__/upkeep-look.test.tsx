@@ -115,12 +115,12 @@ describe('a bot that looks around', () => {
   it('looks now once, and says a refusal', async () => {
     show();
     refusal = { status: 409, body: { code: 'already-running', error: 'The bot looks around now. Wait until it is done.' } };
-    fireEvent.click(await screen.findByRole('button', { name: 'Look around now' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Look now: look around' }));
     expect((await screen.findByRole('alert')).textContent).toBe('The bot looks around now. Wait until it is done.');
     refusal = null;
-    fireEvent.click(screen.getByRole('button', { name: 'Look around now' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Look around now' }).getAttribute('aria-disabled')).toBe('true'));
-    fireEvent.click(screen.getByRole('button', { name: 'Look around now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Look now: look around' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Look now: look around' }).getAttribute('aria-disabled')).toBe('true'));
+    fireEvent.click(screen.getByRole('button', { name: 'Look now: look around' }));
     expect(posts).toHaveLength(2);
   });
 
@@ -129,6 +129,6 @@ describe('a bot that looks around', () => {
     show();
     const list = within(await screen.findByRole('list', { name: 'Suggestions' }));
     expect(list.queryByRole('button')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Look around now' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Look now: look around' })).toBeNull();
   });
 });

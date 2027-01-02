@@ -499,18 +499,19 @@ export function TieredExecutionSection({
                 {DIFFICULTIES.map((difficulty) => {
                   const currentCrew = crews.find((entry) => entry.id === assign[difficulty]);
                   const guardMessage = finalDifficultyGuard(difficulty);
+                  const crewLine = currentCrew ? `now ${crewLabel(currentCrew)}` : 'unassigned';
                   return (
                     <div key={difficulty} className="space-y-1">
                       <button
                         type="button"
-                        aria-label={`Assign ${difficulty} to new crew`}
+                        aria-label={`${difficulty} ${crewLine}: assign to new crew`}
                         disabled={guardMessage !== null}
                         title={guardMessage ?? undefined}
                         onClick={() => createCrew(difficulty)}
                         className="w-full rounded-md border border-border bg-background px-2.5 py-2 text-left text-xs text-foreground hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        <span className="block font-medium capitalize">{difficulty}</span>
-                        <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{currentCrew ? `now ${crewLabel(currentCrew)}` : 'unassigned'}</span>
+                        <span className="block font-medium capitalize">{difficulty}</span>{' '}
+                        <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{crewLine}</span>
                       </button>
                       {guardMessage && <p className="text-[10px] leading-tight text-destructive">{guardMessage}</p>}
                     </div>
@@ -556,24 +557,25 @@ export function TieredExecutionSection({
                   <div className="mt-3 flex flex-wrap gap-2">
                     {otherCrews.map((heir) => {
                       const cost = blendedCost(heir);
+                      const costLine = cost == null ? 'cost unknown' : `≈ ${formatPrice(cost)}/1M`;
                       return <button
                         key={heir.id}
                         type="button"
-                        aria-label={`Give ${handedOver} to ${crewLabel(heir)}`}
+                        aria-label={`Give ${handedOver} to ${crewLabel(heir)}, ${costLine}`}
                         onClick={() => handleRemoveWithHeir(crew.id, heir.id)}
                         className="rounded-md border border-border bg-background px-2.5 py-2 text-left text-xs text-foreground hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-primary"
                       >
-                        <span className="block font-medium">{crewLabel(heir)}</span>
-                        <span className="mt-0.5 block text-[11px] text-muted-foreground">{cost == null ? 'cost unknown' : `≈ ${formatPrice(cost)}/1M`}</span>
+                        <span className="block font-medium">{crewLabel(heir)}</span>{' '}
+                        <span className="mt-0.5 block text-[11px] text-muted-foreground">{costLine}</span>
                       </button>;
                     })}
                     {ownedDifficulties.length === 0 && ownedKinds.length > 0 && <button
                       type="button"
-                      aria-label={`Remove and clear ${kindOverrides}`}
+                      aria-label={`Clear ${kindOverrides}, that work routes by difficulty: remove the crew`}
                       onClick={() => handleRemoveWithHeir(crew.id, null)}
                       className="rounded-md border border-border bg-background px-2.5 py-2 text-left text-xs text-foreground hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-primary"
                     >
-                      <span className="block font-medium">Clear {kindOverrides}</span>
+                      <span className="block font-medium">Clear {kindOverrides}</span>{' '}
                       <span className="mt-0.5 block text-[11px] text-muted-foreground">that work routes by difficulty</span>
                     </button>}
                   </div>

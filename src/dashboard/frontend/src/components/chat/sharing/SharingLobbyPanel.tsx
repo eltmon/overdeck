@@ -119,7 +119,7 @@ export function LobbyRoster({
               <>
                 {action('Admit', `Admit @${p.login}`, { type: 'admit', githubId: p.githubId })}
                 {allowContributors &&
-                  action('Admit as contributor', `Admit @${p.login} as contributor`, { type: 'admit', githubId: p.githubId, contributor: true })}
+                  action('Admit as contributor', `Admit as contributor: @${p.login}`, { type: 'admit', githubId: p.githubId, contributor: true })}
                 {action('Revoke', `Revoke @${p.login}`, { type: 'revoke', githubId: p.githubId }, true)}
               </>
             )}

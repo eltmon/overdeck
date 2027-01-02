@@ -183,7 +183,7 @@ function Setup({ messenger, onRun }: { messenger: ManagedBotMessengerView; onRun
           {people.map(({ id, label }) => (
             <li key={id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm text-foreground">
               <span className="min-w-0 break-words">{plain(label)}</span>
-              <button type="button" className={BUTTON} aria-label={`Take ${plain(label)} off the list`} onClick={() => void takeOff(id, plain(label))}>Take off</button>
+              <button type="button" className={BUTTON} aria-label={`Take off: ${plain(label)}`} onClick={() => void takeOff(id, plain(label))}>Take off</button>
             </li>
           ))}
         </ul>
@@ -272,7 +272,7 @@ function MessengerList() {
       <h2 id="bot-messengers-heading" className="text-base font-medium text-foreground">Chat apps on this computer</h2>
       <p className="mt-1 text-sm text-muted-foreground">Telegram, Discord, Feishu, Lark and Messages. A bot or an account of your own there brings the messages to Overdeck. Then you say above which of your bots answers.</p>
       {/* The page above says already that Overdeck does not answer. */}
-      {error && <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-destructive">{data ? 'This list may be old.' : 'Could not load these bots.'} {error.message} <button type="button" className={BUTTON} aria-label="Load these bots again" onClick={() => void refetch()}>Try again</button></p>}
+      {error && <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-destructive">{data ? 'This list may be old.' : 'Could not load these bots.'} {error.message} <button type="button" className={BUTTON} aria-label="Try again: load these bots" onClick={() => void refetch()}>Try again</button></p>}
       {isPending && <p className="mt-2 text-sm text-muted-foreground">Loading these bots…</p>}
       {data && data.length > 0 && (
         <ul aria-label="Chat apps on this computer" className={LIST}>

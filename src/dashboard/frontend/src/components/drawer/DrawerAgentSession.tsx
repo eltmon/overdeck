@@ -452,7 +452,7 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
       className={`${extraClass}${styles.conversationAboutToggle} ${hideToolCalls ? styles.conversationAboutToggleActive : ''}`}
       onClick={toggleHideToolCalls}
       title={hideToolCalls ? 'Show tool calls' : 'Hide tool calls'}
-      aria-label={hideToolCalls ? 'Show tool calls' : 'Hide tool calls'}
+      aria-label={hideToolCalls ? 'Tools: show tool calls' : 'Tools: hide tool calls'}
       aria-pressed={hideToolCalls}
     >
       <Wrench size={14} />

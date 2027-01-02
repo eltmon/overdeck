@@ -72,7 +72,7 @@ describe('Stage deck load: Files panes move into the dock (PAN-5289 FR-4)', () =
     // The Files tab shows that root, not the FR-13 message.
     expect(await screen.findByTestId('work-dock')).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: /Files/ })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('button', { name: 'Follow the active tab' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Follow tab' })).toBeInTheDocument()
     expect(screen.queryByText('No project is selected, so there are no files to show.')).toBeNull()
     expect(screen.getByTestId('explorer-files')).toHaveTextContent('issue:PAN-1')
   })

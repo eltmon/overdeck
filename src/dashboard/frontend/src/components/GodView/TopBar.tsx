@@ -163,7 +163,7 @@ export function GodViewTopBar({ data, onHelpToggle, onFullscreenToggle }: TopBar
         type="button"
         className="confluence-topbar-button"
         onClick={onHelpToggle}
-        aria-label="Open Confluence field guide"
+        aria-label="Help: open Confluence field guide"
       >
         ? HELP
       </button>
