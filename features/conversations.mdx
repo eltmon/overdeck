@@ -1427,7 +1427,7 @@ The dialog keeps the common case to one screen. Everything else lives behind
 | Authored by | Behavior |
 |:------------|:---------|
 | **External session** *(default)* | A clean session reads the transcript from disk and writes the document. The source conversation is never touched: its context stays clean, and the source can even be ended. Pick the authoring model here; the dialog has no harness picker. |
-| **Source agent** | The live source agent writes the document in-conversation. This adds the prompt and document to the source's context, and uses whatever model the source is running. Right when the source has live state (open files, recent commands, in-flight reasoning) that a transcript reader would miss. Offered only for a Claude Code source, and Continue stays disabled until the source conversation is running. |
+| **Source agent** | The live source agent writes the document in-conversation. This adds the prompt and document to the source's context, and uses whatever model the source is running. Right when the source has live state (open files, recent commands, in-flight reasoning) that a transcript reader would miss. Offered for a Claude Code or Codex source, and Continue stays disabled until the source conversation is running. |
 
 If authoring fails (the document never arrives or fails validation, or the
 authoring request errors), Overdeck falls back to a summary fork automatically,

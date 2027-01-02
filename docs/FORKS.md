@@ -52,7 +52,7 @@ A **plain fork** copies the raw JSONL history (from the last compact boundary) i
 
 ### Handoff (agent-authored)
 
-A **handoff fork** asks the live source agent to write the seed text itself, then starts the new conversation from that authored handoff document.
+A **handoff fork** asks the live source agent to write the seed text itself, then starts the new conversation from that authored handoff document. The fork window reads the harnesses whose source agent can do this from `GET /api/settings/handoff-authors`, which lists the transcript adapters with `supportsSourceAuthoredHandoff` (`src/lib/conversations/transcript-adapter.ts`).
 
 **What happens:**
 1. Overdeck creates a handoff document path under `${OVERDECK_HOME}/handoffs/` using the source conversation id and timestamp, for example `${OVERDECK_HOME}/handoffs/<source-conv-id>-<iso-ts>.md`.
