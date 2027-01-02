@@ -4,17 +4,17 @@
     "created": "2027-01-01T22:21:23Z",
     "author": "overdeck/0.104.1",
     "description": "Plan for PAN-8467: try the first day again, in a trial that touches nothing of your own Overdeck",
-    "updated": "2027-01-01T22:25:19.960Z"
+    "updated": "2027-01-01T22:32:30.069Z"
   },
   "plan": {
     "id": "pan-8467",
     "title": "First hour: try the first day again, in a trial that touches nothing of your own Overdeck",
-    "status": "proposed",
+    "status": "running",
     "uid": "7e18f8c9-3793-40ee-bb69-cfdc1de5ab6a",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2027-01-01T22:21:23Z",
-    "updated": "2027-01-01T22:25:19.960Z",
+    "updated": "2027-01-01T22:32:30.069Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8467",
@@ -801,5 +801,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
