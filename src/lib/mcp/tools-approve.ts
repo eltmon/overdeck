@@ -185,7 +185,7 @@ const answerQuestion: OverdeckTool = {
     properties: {
       conversation: { type: 'string', description: 'The conversation name or id.' },
       agentId: { type: 'string', description: 'The agent id from list_pending_input (this machine only).' },
-      toolUseId: { type: 'string', description: 'pendingAskUserQuestion.toolUseId of the agent row; omit to answer its first open question.' },
+      toolUseId: { type: 'string', description: 'pendingAskUserQuestion.toolUseId of the agent or linked conversation row; omit to answer its first open question.' },
       answers: { type: 'array', items: { type: 'string' }, description: 'One answer per pending question, in order.' },
       questions: { type: 'array', items: { type: 'string' }, description: 'The question texts, in the same order, quoted in the reply.' },
     },
@@ -221,8 +221,15 @@ const answerQuestion: OverdeckTool = {
     const redirect = questionRedirectText(read.json);
     if (redirect) return errorResult(redirect);
 
-    const message = composeQuestionAnswer(answers, questions);
-    return routeResult(await ctx.api.request('POST', `/api/conversations/${name}/message`, { message }));
+    const body: Record<string, unknown> = { message: composeQuestionAnswer(answers, questions) };
+    // PAN-8545: a linked machine of somebody else handles this as an answer, so it gets the parts too.
+    if (conversation.value.startsWith('@')) {
+      const toolUseId = optionalString(args, 'toolUseId');
+      if (!toolUseId.ok) return toolUseId.error;
+      body['answers'] = answers;
+      if (toolUseId.value !== undefined) body['answersToolUseId'] = toolUseId.value;
+    }
+    return routeResult(await ctx.api.request('POST', `/api/conversations/${name}/message`, body));
   },
 };
 
