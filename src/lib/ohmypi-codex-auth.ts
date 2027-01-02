@@ -183,7 +183,15 @@ export async function getOhmypiCodexAuthStatus(opts?: { refreshIfExpired?: boole
   return { status: 'expired', expiresAt: cred.expires, refreshFailed: false };
 }
 
+let refreshing: Promise<OhmypiCodexCredential | null> | null = null;
+
+/** PAN-8535: callers at the same time share one refresh, because OpenAI can accept a refresh token once only. */
 export async function refreshOhmypiCodexAuth(): Promise<OhmypiCodexCredential | null> {
+  refreshing ??= renewOhmypiCodexCredential().finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+async function renewOhmypiCodexCredential(): Promise<OhmypiCodexCredential | null> {
   const cred = readOhmypiCodexCredential();
   if (!cred?.refresh) return null;
   const mod = await loadOhmypiCodexOAuth();

@@ -156,7 +156,7 @@ describe('replies, notices and reports', () => {
   });
 
   it.each([
-    ['Operator answered your question (q-1): yes', true], ['Resumed from dashboard', true], ['/model opus', true], ['/pan:status', true],
+    ['Operator answered your question (q-1): yes', true], ['Operator answered the pending question: Q: Which color? A: Blue', true], ['Resumed from dashboard', true], ['/model opus', true], ['/pan:status', true],
     ['<command-message>x</command-message> <command-name>/x</command-name>', true], ['/home/me/a.txt is missing', false], ['Go on', false],
   ])('%j is a notice or command: %s', (text, expected) => {
     expect(isNoticeOrCommand(text)).toBe(expected);

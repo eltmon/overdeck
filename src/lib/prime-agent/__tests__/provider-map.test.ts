@@ -19,6 +19,7 @@ describe('resolvePrimeAgentCredential (PAN-3668 WI-8, D12)', () => {
     authFile,
     env: {},
     loadApiKeys: async () => ({}),
+    loadOpenAiRoute: async () => ({ kind: 'none' }),
     ...overrides,
   });
 
@@ -87,6 +88,42 @@ describe('resolvePrimeAgentCredential (PAN-3668 WI-8, D12)', () => {
     await writeAuth({ 'openai-codex': { type: 'oauth' } });
     await expect(resolvePrimeAgentCredential('gpt-5.5', 'subscription', deps()))
       .resolves.toEqual({ provider: 'openai-codex', envExports: {} });
+  });
+
+  it.each([
+    ['a lapsed sign-in with a key of Overdeck', 'gpt-6.2-sol', { kind: 'none', keyWithheld: true }],
+    ['a lapsed sign-in with a key in auth.json only', 'gpt-6.2-sol', { kind: 'none', lapsed: true }],
+  ] as const)('refuses %s and takes no key (PAN-8535)', async (_case, model, route) => {
+    await writeAuth({ openai: { type: 'api_key' } });
+    const error = await resolvePrimeAgentCredential(model, 'api-key', deps({
+      env: { OPENAI_API_KEY: 'sk-env' },
+      loadApiKeys: async () => ({ openai: 'sk-settings' }),
+      loadOpenAiRoute: async () => route,
+    })).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(PrimeAgentCredentialError);
+    expect((error as Error).message).toContain('`/login` and choose openai-codex');
+    expect((error as Error).message).not.toContain('sk-');
+  });
+
+  it('never takes the key for a model that only a subscription serves (PAN-8535)', async () => {
+    const error = await resolvePrimeAgentCredential('gpt-5.5', 'api-key', deps({ env: { OPENAI_API_KEY: 'sk-env' } }))
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(PrimeAgentCredentialError);
+    expect((error as Error).message).toContain('"openai-codex"');
+  });
+
+  it('takes the key as before without any ChatGPT sign-in', async () => {
+    await writeAuth({ openai: { type: 'api_key' } });
+    await expect(resolvePrimeAgentCredential('gpt-6.2-sol', 'api-key', deps()))
+      .resolves.toEqual({ provider: 'openai', envExports: {} });
+  });
+
+  it('starts on its own openai-codex login and exports no key (PAN-8535)', async () => {
+    await writeAuth({ 'openai-codex': { type: 'oauth' }, openai: { type: 'api_key' } });
+    await expect(resolvePrimeAgentCredential('gpt-6.2-sol', 'api-key', deps({
+      env: { OPENAI_API_KEY: 'sk-env' },
+      loadOpenAiRoute: async () => ({ kind: 'own-login' }),
+    }))).resolves.toEqual({ provider: 'openai-codex', envExports: {} });
   });
 
   it('refuses subscription auth for a provider with no Prime subscription route', async () => {

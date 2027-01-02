@@ -12,14 +12,17 @@
  * name. The launcher passes it in the terminal-backend launch env, never in the
  * launcher script (FR-14): agent panes start with every provider key blanked
  * (BLANKED_PROVIDER_ENV), so an env-var credential would otherwise not reach Prime.
+ * OpenAI models follow `openAiRoute` first (PAN-8535): a ChatGPT sign-in, of Codex or of Prime
+ * Agent itself, goes to `openai-codex`, and a sign-in that lapsed refuses the launch instead of
+ * taking a key that OpenAI bills by use.
  * The model id passes through unchanged: Prime rejects unknown ids at startup and the
  * host surfaces that as `prime-agent-launch-error`. No fallback model is ever chosen.
  */
-import { readFile } from 'node:fs/promises';
-
 import { loadConfigNoMigration } from '../config-yaml.js';
+import { SUBSCRIPTION_ONLY_OPENAI_MODELS } from '../openai-auth-models.js';
+import { openAiRoute, type OpenAiRoute } from '../openai-route.js';
 import { getProviderForModel, type ProviderName } from '../providers.js';
-import { primeAgentAuthFilePath } from '../runtimes/storage/prime-agent.js';
+import { primeAgentAuthFilePath, readPrimeAgentAuthKeys } from '../runtimes/storage/prime-agent.js';
 import type { AuthMode } from '../subscription-types.js';
 
 export class PrimeAgentProviderMappingError extends Error {
@@ -80,17 +83,8 @@ export interface PrimeAgentCredentialDeps {
   env?: NodeJS.ProcessEnv;
   /** Overdeck API keys by provider. Defaults to the merged config's `apiKeys`. */
   loadApiKeys?: () => Promise<Partial<Record<string, string | undefined>>>;
-}
-
-async function readAuthFileKeys(authFile: string): Promise<Set<string>> {
-  const raw = await readFile(authFile, 'utf8').catch(() => null);
-  if (raw === null) return new Set();
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? new Set(Object.keys(parsed)) : new Set();
-  } catch {
-    return new Set();
-  }
+  /** How an OpenAI model signs in. Defaults to `openAiRoute` for Prime Agent. */
+  loadOpenAiRoute?: (model: string) => Promise<OpenAiRoute>;
 }
 
 async function defaultLoadApiKeys(): Promise<Partial<Record<string, string | undefined>>> {
@@ -112,7 +106,21 @@ export async function resolvePrimeAgentCredential(
   const authFile = deps.authFile ?? primeAgentAuthFilePath();
   const env = deps.env ?? process.env;
 
-  if (authMode === 'subscription') {
+  let subscription = authMode === 'subscription';
+  if (overdeckProvider === 'openai') {
+    const route = await (deps.loadOpenAiRoute ?? ((id: string) => openAiRoute(id, 'prime-agent')))(model);
+    if (route.kind === 'none' && (route.keyWithheld || route.lapsed)) {
+      throw new PrimeAgentCredentialError(
+        `Prime Agent cannot launch "${model}": it runs on your ChatGPT sign-in, and that does not work now. ` +
+          'Sign in again: run `prime-agent`, then `/login` and choose openai-codex. ' +
+          'Overdeck does not use your API key instead, because OpenAI bills it by use. No Prime Agent process was started.',
+      );
+    }
+    // A model that only a subscription serves never takes the key.
+    subscription = route.kind === 'none' ? subscription || SUBSCRIPTION_ONLY_OPENAI_MODELS.has(model) : route.kind !== 'api-key';
+  }
+
+  if (subscription) {
     const provider = SUBSCRIPTION_ROUTES[overdeckProvider];
     if (!provider) {
       throw new PrimeAgentProviderMappingError(
@@ -120,7 +128,7 @@ export async function resolvePrimeAgentCredential(
           `Switch ${overdeckProvider} to API-key auth, or pick another harness for this model. No fallback model was selected.`,
       );
     }
-    if ((await readAuthFileKeys(authFile)).has(provider)) return { provider, envExports: {} };
+    if ((await readPrimeAgentAuthKeys(authFile)).has(provider)) return { provider, envExports: {} };
     throw new PrimeAgentCredentialError(
       `Prime Agent cannot launch "${model}" on a ${overdeckProvider} subscription: ${authFile} has no "${provider}" sign-in. ` +
         `Run \`prime-agent\`, then \`/login\` and choose ${provider}. No Prime Agent process was started.`,
@@ -135,7 +143,7 @@ export async function resolvePrimeAgentCredential(
     );
   }
 
-  if ((await readAuthFileKeys(authFile)).has(route.provider)) return { provider: route.provider, envExports: {} };
+  if ((await readPrimeAgentAuthKeys(authFile)).has(route.provider)) return { provider: route.provider, envExports: {} };
   const envKey = env[route.envVar];
   if (envKey) return { provider: route.provider, envExports: { [route.envVar]: envKey } };
 

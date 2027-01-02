@@ -283,7 +283,7 @@ export async function handleConversationSwitchModel(
       const decision = canUseHarness(
         requestedRuntime,
         policyModel,
-        await getProviderAuthMode(policyModel),
+        await getProviderAuthMode(policyModel, requestedRuntime),
       );
       if (!decision.allowed) {
         return jsonResponse(

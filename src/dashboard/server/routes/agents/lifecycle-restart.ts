@@ -499,7 +499,7 @@ export const postAgentRestartFreshRoute = HttpRouter.add(
     if (wantsSpawn && harness && spawnModel) {
       const policyModel = spawnModel;
       const harnessDecision = yield* Effect.promise(async () =>
-        canUseHarness(harness, policyModel, await getProviderAuthMode(policyModel)),
+        canUseHarness(harness, policyModel, await getProviderAuthMode(policyModel, harness)),
       );
       if (!harnessDecision.allowed) {
         return jsonResponse({ error: harnessDecision.reason ?? `Harness "${harness}" is not allowed for model "${policyModel}".` }, { status: 400 });

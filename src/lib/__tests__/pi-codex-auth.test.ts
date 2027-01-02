@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,7 +11,7 @@ import {
 /**
  * The module reads ~/.pi/agent/auth.json via os.homedir(), which on POSIX
  * honors $HOME — so pointing $HOME at a temp dir fully sandboxes these tests.
- * We never exercise the refresh/login network paths here.
+ * We never exercise the real refresh/login network paths here.
  */
 describe('pi-codex-auth', () => {
   let home: string;
@@ -62,6 +62,31 @@ describe('pi-codex-auth', () => {
     const expires = Date.now() - 60 * 60 * 1000;
     writeAuth({ 'openai-codex': { type: 'oauth', access: 'a', refresh: 'r', expires, accountId: 'acct' } });
     expect(await getPiCodexAuthStatus()).toEqual({ status: 'expired', expiresAt: expires, refreshFailed: false });
+  });
+
+  it('shares one refresh between callers at the same time (PAN-8535)', async () => {
+    // A stand-in for the installed `pi`: its refresh accepts each refresh token once, as OpenAI can.
+    const oauth = join(home, 'node_modules', '@earendil-works', 'pi-ai', 'dist', 'utils', 'oauth');
+    mkdirSync(oauth, { recursive: true });
+    mkdirSync(join(home, 'bin'), { recursive: true });
+    writeFileSync(join(home, 'bin', 'pi'), '');
+    writeFileSync(join(home, 'package.json'), '{"type":"module"}');
+    writeFileSync(join(oauth, 'openai-codex.js'), `
+      const used = new Set();
+      export async function refreshOpenAICodexToken(token) {
+        if (used.has(token)) throw new Error('used');
+        used.add(token);
+        return { access: 'new', refresh: 'next', expires: Date.now() + 3600000, accountId: 'acct' };
+      }
+      export async function loginOpenAICodexDeviceCode() {}
+    `);
+    vi.stubEnv('PATH', join(home, 'bin'));
+    writeAuth({ 'openai-codex': { type: 'oauth', access: 'a', refresh: 'r', expires: 1, accountId: 'acct' } });
+
+    const answers = await Promise.all([1, 2].map(() => getPiCodexAuthStatus({ refreshIfExpired: true })));
+
+    expect(answers.map((answer) => answer.status)).toEqual(['ok', 'ok']);
+    vi.unstubAllEnvs();
   });
 
   it('ignores a malformed credential', async () => {
