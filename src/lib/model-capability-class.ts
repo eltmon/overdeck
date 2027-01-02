@@ -63,6 +63,7 @@ export const MODEL_CAPABILITY_CLASSES: Readonly<Record<string, ModelCapabilityCl
   'ql-reason-70b': 'frontier',
   'mistral-large-latest': 'frontier',
   'mistral-large-4-0': 'frontier',
+  'grok-5-beta': 'frontier',
   'grok-4.7': 'frontier',
   'grok-4.6': 'frontier',
   'grok-4.5': 'frontier',

@@ -15,6 +15,7 @@ import { MODEL_DEPRECATIONS } from '../model-deprecations.js';
 import { getModelProvider } from '../model-fallback.js';
 import { MODEL_PRESETS, PRESET_SETTINGS } from '../model-presets/presets.js';
 import { RETIRED_MODELS } from '../model-retirements.js';
+import { XAI_BETA_MODELS } from '../xai-model-access.js';
 import { getProviderForModel, PROVIDERS } from '../providers.js';
 import { getAvailableModels, getDefaultSettings } from '../settings.js';
 
@@ -219,6 +220,11 @@ describe('the places that know models (PAN-8044)', () => {
     const places = realPlaces();
     remove(places);
     expect(disagreements(places)).toEqual([`glm-5.4 (zai) is missing in: ${place}`]);
+  });
+
+  it('says the access note of every beta model on the Settings page (PAN-8565)', () => {
+    const notes = Object.fromEntries(MODELS_BY_PROVIDER['xai']!.models.flatMap((model) => (model.accessNote ? [[model.id, model.accessNote]] : [])));
+    expect(notes).toEqual(XAI_BETA_MODELS);
   });
 
   it('names a model that is missing in the settings list, the Antigravity list or behind a preset', () => {

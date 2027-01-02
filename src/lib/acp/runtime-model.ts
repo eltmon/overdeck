@@ -1,3 +1,4 @@
+import { EFFORT_LEVELS } from "@overdeck/contracts";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -187,6 +188,15 @@ export function collectSessionConfigOptionValues(
   return configOption.options.flatMap((entry) =>
     "value" in entry ? [entry.value] : entry.options.map((option) => option.value),
   );
+}
+
+/** The requested effort when offered, else the next lower offered level, else the lowest; undefined when none is offered. */
+export function nearestOfferedEffort(effort: string, offered: readonly string[]): string | undefined {
+  const rank = (level: string): number => (EFFORT_LEVELS as readonly string[]).indexOf(level);
+  const levels = offered.filter((level) => rank(level) >= 0).sort((a, b) => rank(a) - rank(b));
+  if (levels.includes(effort)) return effort;
+  const below = levels.filter((level) => rank(level) < rank(effort));
+  return below.length > 0 ? below[below.length - 1] : levels[0];
 }
 
 export function parseSessionModeState(

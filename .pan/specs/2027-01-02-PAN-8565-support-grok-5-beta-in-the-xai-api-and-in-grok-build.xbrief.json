@@ -1,0 +1,331 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T14:00:00Z",
+    "updated": "2027-01-02T13:30:27.559Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8565"
+  },
+  "plan": {
+    "id": "pan-8565",
+    "title": "Support Grok 5 (beta): in the xAI API and in Grok Build",
+    "status": "running",
+    "uid": "d5047259-3b7f-4a62-876e-ad7dce97dfb8",
+    "created": "2027-01-02T14:00:00Z",
+    "updated": "2027-01-02T13:30:27.559Z",
+    "metadata": {
+      "sizeJustification": "One model spread over the model tables, the pickers, the CLI harness and the docs; a part alone would offer Grok 5 without its price or its access note. The operator asked for one issue.",
+      "canonicalFilename": "2027-01-02-PAN-8565-support-grok-5-beta-in-the-xai-api-and-in-grok-build.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "xAI announced Grok 5 on 2026-12-31 as a closed beta. Overdeck offers grok-4.7 and older only, and the grok harness was last verified with CLI 1.0.77.",
+      "Proposal": "Add grok-5-beta to the xAI API lists with its 256k price tier; check the key's model list before a launch; list the models the signed-in Grok CLI reports instead of inventing an ID; verify CLI 2.x. Risks: a signed-in CLI 2.x turn needs the operator to sign in once; a real Grok 5 turn cannot be tested without beta access.",
+      "NonGoals": "No default moves to Grok 5. xAI API models are not added to the chat picker. Grok 4.x prices are unchanged."
+    },
+    "edges": [
+      {
+        "from": "xai-model",
+        "to": "beta-access",
+        "type": "blocks"
+      },
+      {
+        "from": "grok-cli-models",
+        "to": "cli-2x",
+        "type": "blocks"
+      },
+      {
+        "from": "beta-access",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-2x",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ],
+    "items": [
+      {
+        "id": "xai-model",
+        "title": "Add grok-5-beta to every xAI list, price table and pi registry",
+        "status": "pending",
+        "narrative": {
+          "Action": "WI-1 in .pan/drafts/PAN-8565.md: add the model, its price tier and its pi registry entry."
+        },
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8565",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/model-ids.ts",
+            "src/lib/model-capability-additions.ts",
+            "src/lib/model-capability-class.ts",
+            "src/lib/model-fallback.ts",
+            "src/lib/cost.ts",
+            "src/lib/providers.ts",
+            "src/lib/settings.ts",
+            "src/lib/pi-models.ts",
+            "src/dashboard/frontend/src/components/Settings/modelCatalog.ts",
+            "src/lib/__tests__/pi-models.test.ts",
+            "tests/lib/cost.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/model-places.test.ts tests/lib/cost.test.ts src/lib/__tests__/pi-models.test.ts"
+          ],
+          "expected_outputs": [
+            "no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "subItems": [
+          {
+            "id": "xai-model.ac1",
+            "title": "The provider, capability, class, fallback, settings, catalog and pi lists contain grok-5-beta with 576,000 context, and effort validates low, medium, high, max",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xai-model.ac2",
+            "title": "Given 255,999 prompt tokens the cost function returns $1.00/$0.10/$3.00 per 1M, and given 256,000 it returns $2.00/$0.20/$6.00",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xai-model.ac3",
+            "title": "The default, tier model and preset values returns no grok-5-beta",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "beta-access",
+        "title": "Say plainly that Grok 5 needs beta access, and refuse a launch without it",
+        "status": "pending",
+        "narrative": {
+          "Action": "WI-2 in .pan/drafts/PAN-8565.md: check the key model list before a launch and show the result in Settings."
+        },
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "fullstack",
+          "issueLabel": "pan-8565",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/xai-model-access.ts",
+            "src/lib/provider-health.ts",
+            "src/dashboard/server/routes/settings.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/ProviderManagementSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/CrewRow.tsx",
+            "src/lib/__tests__/provider-health.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/provider-health.test.ts"
+          ],
+          "expected_outputs": [
+            "no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "subItems": [
+          {
+            "id": "beta-access.ac1",
+            "title": "Every Settings picker with xAI models shows Grok 5 (beta) with Needs beta access from xAI",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "beta-access.ac2",
+            "title": "When the key's model list lacks grok-5-beta, the pickers show it as not available for this key with that reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "beta-access.ac3",
+            "title": "A launch of grok-5-beta with such a key fails with that reason and starts no other model",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "grok-cli-models",
+        "title": "Offer the models that the signed-in Grok CLI reports",
+        "status": "pending",
+        "narrative": {
+          "Action": "WI-3 in .pan/drafts/PAN-8565.md: read the models the Grok CLI reports and offer the unknown ones."
+        },
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8565",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/grok-cli-models.ts",
+            "src/lib/settings-model-catalog.ts",
+            "src/lib/acp/providers.ts",
+            "src/lib/acp/grok.ts",
+            "packages/contracts/src/harness-behavior.ts",
+            "src/lib/__tests__/grok-cli-models.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/grok-cli-models.test.ts src/lib/__tests__/settings-model-catalog.test.ts"
+          ],
+          "expected_outputs": [
+            "no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "subItems": [
+          {
+            "id": "grok-cli-models.ac1",
+            "title": "Given a CLI initialize answer with a model Overdeck does not know, the picker list contains a selectable grok/<id> row under the CLI's name with its effort levels",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-cli-models.ac2",
+            "title": "When the model does not offer the requested effort, the host sends a lower one that it offers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-2x",
+        "title": "Make the grok harness work with CLI 2.x and say how 1.x is updated",
+        "status": "pending",
+        "narrative": {
+          "Action": "WI-4 in .pan/drafts/PAN-8565.md: run the ACP host against CLI 2.x, repair breaks and add the update hint."
+        },
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8565",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/commands/doctor-grok.ts",
+            "src/lib/acp/grok.ts",
+            "src/lib/grok-sign-in.ts",
+            "src/lib/plan-usage/grok.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/ProviderManagementSection.tsx",
+            "src/cli/commands/__tests__/doctor-grok.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/acp/__tests__/grok.test.ts"
+          ],
+          "expected_outputs": [
+            "no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "subItems": [
+          {
+            "id": "cli-2x.ac1",
+            "title": "When CLI 2.x runs the ACP host, start, model, effort and usage work, or the pull request records which parts are not proved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-2x.ac2",
+            "title": "Given a 1.x CLI, pan doctor and the Grok Build provider text print grok update --channel unified",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document Grok 5, CLI 2.x and the end of the beta",
+        "status": "pending",
+        "narrative": {
+          "Action": "WI-5 in .pan/drafts/PAN-8565.md: update the harness docs, the model audit and the changelog."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8565",
+          "requiresInspection": false,
+          "files_scope": [
+            "configuration/harnesses.mdx",
+            "reference/harness-landscape.mdx",
+            "configuration/linked-machines.mdx",
+            "docs/MODEL-CONTEXT-AUDIT.md",
+            "changelog.d/pan-8565.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "subItems": [
+          {
+            "id": "docs.ac1",
+            "title": "The harness docs, the model audit and the changelog together contains Grok 5 (beta), its access limit and the CLI update",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/MODEL-CONTEXT-AUDIT.md records which ID, price and context change when the beta ends",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "sequence": 1
+  },
+  "status": "active"
+}

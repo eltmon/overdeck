@@ -201,7 +201,7 @@ export function getAvailableModels(settings: SettingsConfig): {
     : [];
 
   const xaiModels: GrokModel[] = settings.api_keys.xai
-    ? ['grok-4.7', 'grok-4.6', 'grok-4.5', 'grok-4.3']
+    ? ['grok-5-beta', 'grok-4.7', 'grok-4.6', 'grok-4.5', 'grok-4.3']
     : [];
 
   const quantumllamaModels: QuantumLlamaModel[] = settings.api_keys.quantumllama

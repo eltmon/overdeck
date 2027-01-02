@@ -51,6 +51,13 @@ describe('grokCollector', () => {
     expect(ctx.fetch).not.toHaveBeenCalled();
   });
 
+  it('never sends the token of a CLI 2.x Cursor sign-in to Grok billing (PAN-8565)', async () => {
+    await writeAuth({ 'cursor::session': { key: 'cursor-key', refresh_token: 'r' } });
+    const ctx = fakeContext({ home });
+    expect(await grokCollector.collect(ctx)).toEqual([expect.objectContaining({ status: 'not_configured' })]);
+    expect(ctx.fetch).not.toHaveBeenCalled();
+  });
+
   it('reports an expired sign-in without a request', async () => {
     await writeAuth({ 'https://accounts.x.ai': { key: 'xai-key', expires_at: '2026-12-01T00:00:00Z' } });
     const ctx = fakeContext({ home });

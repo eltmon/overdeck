@@ -214,7 +214,7 @@ export class AcpHost {
           if (!this.options.effort) throw new Error(`${support.displayName ?? this.options.provider} launch requires --effort.`);
           const value = resolveSupportEffort(support, this.options.effort, effortOption);
           await Effect.runPromise(this.options.runtime.setConfigOption(support.effortConfigId, value));
-        } else if (this.options.effort && this.options.effort !== "high") {
+        } else if (!support.effortOptionOptional?.(this.options.model ?? "") && this.options.effort && this.options.effort !== "high") {
           throw new Error(`The selected model does not expose a reasoning effort setting (${this.options.effort} requested).`);
         }
       }
