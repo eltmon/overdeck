@@ -159,6 +159,7 @@ export const OUTCOME_TEXT: Record<DelegationLogOutcome, string> = {
   stopped: 'Stopped',
   'needs-input': 'Needs an answer',
   'needs-sign-in': 'Needs your sign-in',
+  'waits-for-owner': 'Waits for the owner there',
 };
 const RED: ReadonlySet<DelegationLogOutcome> = new Set(['failed', 'timed-out', 'lost', 'not-delivered', 'unknown-delivery']);
 
@@ -167,6 +168,7 @@ export function stateOf({ state, queue, outcome }: DelegationLogRecord): { text:
   if (outcome === null) return { text: 'Running', tone: 'text-state-live' };
   if (RED.has(outcome)) return { text: OUTCOME_TEXT[outcome], tone: 'text-state-stuck' };
   if (outcome === 'needs-input' || outcome === 'needs-sign-in') return { text: OUTCOME_TEXT[outcome], tone: 'text-state-needs-you' };
+  if (outcome === 'waits-for-owner') return { text: OUTCOME_TEXT[outcome], tone: 'text-state-waiting' };
   return { text: OUTCOME_TEXT[outcome], tone: outcome === 'completed' ? 'text-state-done' : 'text-muted-foreground' };
 }
 

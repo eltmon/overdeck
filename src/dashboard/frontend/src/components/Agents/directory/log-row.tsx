@@ -90,6 +90,7 @@ function Details({ record, onStop, stopping }: { record: DelegationLogRecord; on
     usage.callerModelUsd === null ? null : ['Estimate', <><Money usd={usage.callerModelUsd} className="text-signal-cost" /> for the same tokens on {record.callerModel}</>],
     ['Evidence', isOutside ? <AppLink href={SERVED_HREF} className={LINK}>Who may ask this bot</AppLink>
       : isStep ? <AppLink href="/bots" className={LINK}>Open the bots</AppLink>
+      : record.outcome === 'waits-for-owner' ? `${record.target.label} does not say what became of it`
       : workerId === null ? 'No worker started'
       : inHistory ? <AppLink href={`/agents?view=history&window=168&entry=${encodeURIComponent(workerId)}`} className={LINK}>Open the worker</AppLink>
         : `${workerId} is too old for History`],

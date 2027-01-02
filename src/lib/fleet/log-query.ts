@@ -113,7 +113,7 @@ const COUNTED_AS: Record<DelegationLogOutcome, keyof DelegationOutcomeCounts> = 
   refused: 'refused', rejected: 'refused',
   failed: 'failed', 'timed-out': 'failed', lost: 'failed', 'not-delivered': 'failed', 'unknown-delivery': 'failed',
   canceled: 'canceled', stopped: 'canceled',
-  'needs-input': 'waiting', 'needs-sign-in': 'waiting',
+  'needs-input': 'waiting', 'needs-sign-in': 'waiting', 'waits-for-owner': 'waiting',
 };
 
 /** Adds up one group. */

@@ -2,8 +2,11 @@
 import type { CostBasis, DelegationOutcome } from "./agent-directory"
 import type { DelegationQueueTicket } from "./delegation-queue"
 
-/** How a delegation ended. `refused` is Overdeck's own answer; `rejected` is the target's. */
-export type DelegationLogOutcome = DelegationOutcome | "refused"
+/**
+ * How a delegation ended. `refused` is Overdeck's own answer; `rejected` is the target's. `waits-for-owner` is no end of
+ * the work: the machine of somebody else keeps the request until its owner decides, and says nothing more (PAN-8542).
+ */
+export type DelegationLogOutcome = DelegationOutcome | "refused" | "waits-for-owner"
 
 /** `queued` until Overdeck admits it; only then something is started or sent. */
 export type DelegationLogState = "queued" | "running" | "ended"
@@ -130,7 +133,8 @@ export interface DelegationLogDetail {
 
 /**
  * One answer about a delegation, oldest first. `failed` is a request that was admitted and then reached no worker.
- * `waiting`: every place at the target was taken, so it stands in line (PAN-8212).
+ * `waiting`: every place at the target was taken, so it stands in line (PAN-8212), or, with the code
+ * `waits-for-approval`, the owner of the other machine has to approve it first (PAN-8542).
  * The others belong to a change at a vendor with one owner (PAN-8213): `asked`, the operator has to decide; `decided`, a
  * person did; `granted`, the owner got the account for one step; `wrote`, how that step ended.
  */
@@ -213,7 +217,7 @@ export interface DelegationOutcomeCounts {
   readonly failed: number
   /** Somebody canceled or stopped it. */
   readonly canceled: number
-  /** Waits for an answer or a sign-in. */
+  /** Waits for an answer, a sign-in or the owner of the other machine. */
   readonly waiting: number
   /** Queued or running. */
   readonly open: number
