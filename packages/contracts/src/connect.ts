@@ -128,6 +128,8 @@ export type IntegrationChatCall =
   }
   | { readonly op: "update"; readonly postId: string; readonly space: string; readonly message: IntegrationChatMessage }
   | { readonly op: "people"; readonly space: string; readonly page: string | null }
+  /** PAN-8485: 👀 (`seen`) or 👍 (`started`) on a message of a person. A Worker from before it closes nothing and answers nothing. */
+  | { readonly op: "react"; readonly space: string; readonly message: string; readonly mark: "seen" | "started" }
   | { readonly op: "spaces" }
   | { readonly op: "direct"; readonly person: string }
   /** PAN-7891: one piece of a message's file. `ticket` is its `ChatFileRef.ref`; `offset` a multiple of CHAT_FILE_LIMITS.pieceBytes. */
@@ -152,6 +154,7 @@ export type IntegrationChatAnswer =
   | { readonly op: "post"; readonly thread: string | null }
   | { readonly op: "update" }
   | { readonly op: "people"; readonly people: readonly IntegrationUser[]; readonly nextPage: string | null }
+  | { readonly op: "react" }
   | { readonly op: "spaces"; readonly spaces: readonly IntegrationChatSpace[] }
   /** `space` is null when this person has no direct messages with the app. */
   | { readonly op: "direct"; readonly space: string | null }

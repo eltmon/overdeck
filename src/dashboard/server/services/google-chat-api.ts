@@ -16,6 +16,7 @@
  *   Google's name of the message (PAN-7719). `updateText` does the same for a text, with its first part only (PAN-8249).
  * - `file` loads one file of a message piece by piece (PAN-7891): the directory's socket takes no large frames.
  *
+ * - `react` puts 👀 or 👍 on a message of a person (PAN-8485). It makes one try.
  * - `postFile` brings one file in pieces and then posts the link to it as a message of its own (PAN-8250, PAN-8329). It waits when it is
  *   told to, until its `signal` stops it. A second try uploads the file again and posts it with the same id.
  *
@@ -110,6 +111,8 @@ export interface GoogleChatApi {
   updateCard(installationId: string, space: string, post: GoogleChatCardPost, options?: GoogleChatCallOptions): Promise<void>;
   /** Replaces the text that was posted in `space` with the same `key` and `what`. One message, so only the first part. */
   updateText(installationId: string, space: string, post: GoogleChatTextPost, options?: GoogleChatCallOptions): Promise<void>;
+  /** Puts Overdeck's reaction on a message; `message` is Google's own id of it. */
+  react(installationId: string, space: string, message: string, mark: 'seen' | 'started'): Promise<void>;
   /** The space of the person's direct messages with the app; null when they have none. */
   direct(installationId: string, person: string, options?: GoogleChatCallOptions): Promise<string | null>;
   /** The bytes of a file by the ticket that came with its message; null when it is larger than Overdeck passes on. */
@@ -222,6 +225,9 @@ export function createGoogleChatApi({
     async updateText(installationId, space, { key, what, markdown }, { patienceMs = 0 } = {}) {
       const message = { kind: 'text', text: partsOf(markdown)[0]! } as const;
       await patiently(now() + patienceMs, () => send<'update'>(installationId, { op: 'update', postId: postIdOf(key, what, 1), space, message }));
+    },
+    async react(installationId, space, message, mark) {
+      await send<'react'>(installationId, { op: 'react', space, message, mark });
     },
     async direct(installationId, person, { patienceMs = 0 } = {}) {
       return (await patiently(now() + patienceMs, () => send<'direct'>(installationId, { op: 'direct', person }))).space;

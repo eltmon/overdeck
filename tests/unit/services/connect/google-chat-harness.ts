@@ -114,7 +114,7 @@ export function googleChatApi() {
     const path = url.host === 'chat.googleapis.com' ? url.pathname.replace(/^\/(?:v1\/)?/, '') : url.host;
     requests.push(`${method} ${path}`);
     if (input === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: CHAT_TOKEN, expires_in: 3600 });
-    const chat = /^(?:spaces\/([\w-]+)\/(messages|members)(?:\/(client-[0-9a-f]{32}))?|spaces:findDirectMessage|media\/.+)$/.exec(path);
+    const chat = /^(?:spaces\/([\w-]+)\/(messages|members)(?:\/(client-[0-9a-f]{32}|[\w.]+\/reactions))?|spaces:findDirectMessage|media\/.+)$/.exec(path);
     if (chat === null || new Headers(init.headers).get('authorization') !== `Bearer ${CHAT_TOKEN}`) {
       unexpected.push(`${method} ${input}`);
       throw new Error(`unexpected request to ${input}`);
@@ -132,6 +132,7 @@ export function googleChatApi() {
       Object.assign(message.body, body);
       return Response.json({ name: `spaces/${space}/messages/${id}` });
     }
+    if (id?.endsWith('/reactions')) return Response.json({});
     const requestId = url.searchParams.get('requestId') ?? '';
     const message = messages.get(requestId) ?? { id: url.searchParams.get('messageId') ?? '', space, body };
     messages.set(requestId, message);

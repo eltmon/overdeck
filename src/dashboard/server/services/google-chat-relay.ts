@@ -9,11 +9,12 @@
  */
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { approvalGate } from './approval-gate.js';
+import type { ReactionPort } from './chat-reactions.js';
 import { type ChatRoomPort, makeChatRooms } from './chat-rooms.js';
 import { startChatThreadRelay, type ChatRelayAsks, type ChatThreadRelay, type ChatThreadRelayOptions } from './chat-thread-relay.js';
 import type { ChatStatusPost } from './chat-status-line.js';
 import type { ChatTiePort } from './chat-tie-runner.js';
-import { GoogleChatPostError, isGoogleChatOffline, isGoogleChatTransient, loadGoogleChatFile, type GoogleChatApi, type GoogleChatCallOptions } from './google-chat-api.js';
+import { GoogleChatPostError, isGoogleChatOffline, isGoogleChatTransient, loadGoogleChatFile, type GoogleChatApi, type GoogleChatCallOptions, type GoogleChatPostReason } from './google-chat-api.js';
 import { GOOGLE_CHAT_NAME, GOOGLE_CHAT_TEXT } from './google-chat-request.js';
 import { safeGoogleChatText } from './google-chat-text.js';
 import { TIE_HOW_TO_ANSWER } from './chat-tie-text.js';
@@ -57,6 +58,29 @@ export function googleChatStatusPost(
     },
     change: (_ref, text) => api.updateText(installationId, space, line(text), options),
     mayRetry: (error) => isGoogleChatTransient(error) || isGoogleChatOffline(error),
+  };
+}
+
+/** Google refuses the reactions of our app today, and an older Worker answers nothing: then no call is made for a day. */
+export const REACTIONS_REST_MS = 24 * 3_600_000;
+/** These say nothing about reactions. */
+const NO_REST: readonly GoogleChatPostReason[] = ['try_later', 'offline', 'unknown_space', 'not_allowed'];
+
+/** How a message of a person gets 👀 and 👍 (PAN-8485). Its event id is `msg:<space>:<message>`. */
+export function googleChatReactionPort(api: Pick<GoogleChatApi, 'react'>, now: () => number = Date.now): ReactionPort {
+  let restsUntil = 0;
+  return {
+    async react({ installationId, eventId }, step) {
+      const [, space, message] = eventId.split(':');
+      if (!space || !message) throw new Error('not the event id of a Google Chat message');
+      if (now() < restsUntil) return;
+      try {
+        await api.react(installationId, space, message, step);
+      } catch (error) {
+        if (!(error instanceof GoogleChatPostError && NO_REST.includes(error.reason))) restsUntil = now() + REACTIONS_REST_MS;
+        throw error;
+      }
+    },
   };
 }
 

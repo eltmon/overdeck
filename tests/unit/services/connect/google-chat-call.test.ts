@@ -17,7 +17,7 @@ const upload = (over: Json = {}): Json => ({ op: 'upload', space: 'AAAA', name: 
 const button = (over: Json): Json => ({ buttons: [{ label: 'Yes', value: 'v', ...over }] });
 
 describe('chatCallOf (PAN-7717 WI-2)', () => {
-  it('returns each of the seven calls with its known keys only', () => {
+  it('returns each of the eight calls with its known keys only', () => {
     const calls: Json[] = [
       post(),
       post({ thread: null, viewer: null }),
@@ -26,6 +26,8 @@ describe('chatCallOf (PAN-7717 WI-2)', () => {
       { op: 'update', postId: 'p1', space: 'AAAA', message: TEXT },
       { op: 'people', space: 'AAAA', page: 'cursor==' },
       { op: 'people', space: 'AAAA', page: null },
+      { op: 'react', space: 'AAAA', message: 'x.y-Z_1', mark: 'seen' },
+      { op: 'react', space: 'AAAA', message: 'm'.repeat(128), mark: 'started' },
       { op: 'spaces' },
       { op: 'direct', person: '1001' },
       file(),
@@ -77,6 +79,11 @@ describe('chatCallOf (PAN-7717 WI-2)', () => {
     ['a cursor with a space', { op: 'people', space: 'AAAA', page: 'a b' }],
     ['a cursor over 2048', { op: 'people', space: 'AAAA', page: 'c'.repeat(2049) }],
     ['no cursor field', { op: 'people', space: 'AAAA' }],
+    ['a slash in the space of a reaction', { op: 'react', space: 'a/b', message: 'x.y', mark: 'seen' }],
+    ['a slash in the message of a reaction', { op: 'react', space: 'AAAA', message: 'x/y', mark: 'seen' }],
+    ['a message that leads elsewhere', { op: 'react', space: 'AAAA', message: '..', mark: 'seen' }],
+    ['a message over 128', { op: 'react', space: 'AAAA', message: 'm'.repeat(129), mark: 'seen' }],
+    ['another mark', { op: 'react', space: 'AAAA', message: 'x.y', mark: '👀' }],
     ['a person that is not digits', { op: 'direct', person: '1/2' }],
     ['a person over 64', { op: 'direct', person: '1'.repeat(65) }],
     ['a slash in the space of a file', file({ space: 'a/b' })],
