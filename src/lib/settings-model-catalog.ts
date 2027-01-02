@@ -10,6 +10,7 @@ import { loadConfigNoMigration } from './config-yaml.js';
 import { NO_GATEWAYS, type NormalizedGateways } from './config-yaml/gateways.js';
 import { gatewayPickerRows, readyGatewayRows, startGatewayDiscoveries, type GatewayPickerRow } from './fleet/gateway-catalog.js';
 import { discoverOpenCodeModels } from './opencode-models.js';
+import { discoverGrokCliModels } from './grok-cli-models.js';
 import { resolveHarnessBinary } from './harness-binary.js';
 import { readGrokSignIn } from './grok-sign-in.js';
 import { readAntigravityAuthStatus } from './antigravity-auth.js';
@@ -133,14 +134,16 @@ export function getAvailableModelsApi(openCodeModels: readonly AvailableModel[] 
 
 /** Grok Build models appear only when the grok CLI is installed and signed in (PAN-5078 D8). */
 async function availableGrokModels(): Promise<AvailableModel[]> {
+  let binary: string | null;
   try {
-    if (!await resolveHarnessBinary('grok')) return [];
+    binary = await resolveHarnessBinary('grok');
+    if (!binary) return [];
     if (!(await readGrokSignIn()).signedIn) return [];
   } catch (error) {
     console.warn('[settings] Grok Build availability check failed:', error instanceof Error ? error.message : String(error));
     return [];
   }
-  return GROK_BUILD_MODELS.map((id) => {
+  const known: AvailableModel[] = GROK_BUILD_MODELS.map((id) => {
     const capability = MODEL_CAPABILITIES[id];
     return {
       id,
@@ -152,6 +155,18 @@ async function availableGrokModels(): Promise<AvailableModel[]> {
       effortLevels: capability.effortLevels,
     };
   });
+  // PAN-8565: a model the CLI offers and Overdeck does not know is selectable under the CLI's own name.
+  const unknown = (await discoverGrokCliModels(binary))
+    .filter((model) => !(GROK_BUILD_MODELS as readonly string[]).includes(`grok/${model.id}`));
+  return [...known, ...unknown.map((model): AvailableModel => ({
+    id: `grok/${model.id}` as ModelId,
+    name: model.name,
+    baseName: model.name,
+    costPer1MTokens: null,
+    contextWindow: model.contextWindow,
+    harness: 'grok',
+    effortLevels: model.effortLevels,
+  }))];
 }
 
 /**

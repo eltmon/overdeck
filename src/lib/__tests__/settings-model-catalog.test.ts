@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const availability = vi.hoisted(() => ({
   resolveHarnessBinary: vi.fn(async (): Promise<string | null> => null),
   readGrokSignIn: vi.fn(async () => ({ signedIn: false, reason: 'missing' as const })),
+  discoverGrokCliModels: vi.fn(async (): Promise<Array<Record<string, unknown>>> => []),
   readAntigravityAuthStatus: vi.fn(async (): Promise<{ ready: boolean; method: 'google-sign-in' | 'gemini-api-key' | 'agent-platform' | null }> => ({ ready: false, method: null })),
   readAntigravityServedModels: vi.fn(async (): Promise<ReadonlyMap<string, readonly string[]> | null> => null),
 }));
@@ -12,6 +13,7 @@ vi.mock('../harness-binary.js', async (importOriginal) => ({
   resolveHarnessBinary: availability.resolveHarnessBinary,
 }));
 vi.mock('../grok-sign-in.js', () => ({ readGrokSignIn: availability.readGrokSignIn }));
+vi.mock('../grok-cli-models.js', () => ({ discoverGrokCliModels: availability.discoverGrokCliModels }));
 vi.mock('../antigravity-auth.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../antigravity-auth.js')>()),
   readAntigravityAuthStatus: availability.readAntigravityAuthStatus,
@@ -260,6 +262,20 @@ describe('Grok Build picker availability (PAN-5078)', () => {
     expect(grok.map((model) => model.id)).toEqual(['grok/grok-4.7', 'grok/grok-4.7-build-fast', 'grok/grok-4.6', 'grok/grok-4.5']);
     expect(grok.every((model) => model.harness === 'grok')).toBe(true);
     expect(grok[2]).toMatchObject({ name: 'Grok 4.6', effortLevels: ['low', 'medium', 'high', 'xhigh'] });
+  });
+
+  it('adds a model the CLI offers and Overdeck does not know, under the CLI name (PAN-8565)', async () => {
+    availability.resolveHarnessBinary.mockResolvedValue('/home/test/.grok/bin/grok');
+    availability.readGrokSignIn.mockResolvedValue({ signedIn: true, reason: 'ok' });
+    availability.discoverGrokCliModels.mockResolvedValueOnce([
+      { id: 'grok-4.6', name: 'Grok 4.6' },
+      { id: 'grok-next', name: 'Grok Next (beta)', contextWindow: 576000, effortLevels: ['low', 'high', 'max'] },
+    ]);
+
+    const { grok } = await getAvailableModelsWithOpenCodeApi();
+
+    expect(grok.map((model) => model.id)).toEqual(['grok/grok-4.7', 'grok/grok-4.7-build-fast', 'grok/grok-4.6', 'grok/grok-4.5', 'grok/grok-next']);
+    expect(grok.at(-1)).toMatchObject({ name: 'Grok Next (beta)', harness: 'grok', costPer1MTokens: null, contextWindow: 576000, effortLevels: ['low', 'high', 'max'] });
   });
 
   it('lists none when grok is not installed', async () => {

@@ -253,7 +253,8 @@ export const GROK_BEHAVIOR: HarnessBehavior = {
   contextLayerKind: "grok",
   executableName: "grok",
   processNames: ["acp-host", "grok", "grok-native"],
-  effortLevels: ["low", "medium", "high", "xhigh"],
+  // Which of these a model takes is the model's matter; the ACP host lowers the request to one it offers.
+  effortLevels: ["low", "medium", "high", "xhigh", "max"],
 }
 
 export const ANTIGRAVITY_BEHAVIOR: HarnessBehavior = {

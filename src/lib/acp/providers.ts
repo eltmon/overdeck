@@ -35,6 +35,7 @@ import {
 export { AntigravityModelNotServedError };
 import { resolveAntigravityCredential, writeAntigravityLaunchCredential, type AntigravityCredential } from "../antigravity-auth.js";
 import type { AcpTurnUsage } from "./transcript.js";
+import { nearestOfferedEffort } from "./runtime-model.js";
 
 const openCodeSupport = {
   buildSpawnInput: buildOpenCodeAcpSpawnInput,
@@ -58,6 +59,8 @@ const ACP_PROVIDER_SUPPORT = {
     makeRuntime: makeGrokAcpRuntime,
     translateModelId: translateGrokAcpModelId,
     effortConfigId: GROK_EFFORT_CONFIG_ID,
+    // PAN-8565: models differ (Grok 4.5 stops at high, Grok 5 has max and no xhigh).
+    resolveEffortValue: (effort: string, offered: readonly string[]) => nearestOfferedEffort(effort, offered) ?? effort,
     harness: "grok",
     extractTurnUsage: extractGrokTurnUsage,
     displayName: "Grok Build",
