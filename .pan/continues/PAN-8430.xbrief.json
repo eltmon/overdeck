@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8430",
   "created": "2027-01-02T08:51:34.671Z",
-  "updated": "2027-01-02T09:26:01.557Z",
+  "updated": "2027-01-02T09:56:19.283Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,9 +88,30 @@
       "doneAt": "2027-01-02T09:26:00.907Z"
     },
     "focus-rings": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8430",
-      "claimedAt": "2027-01-02T09:26:01.557Z"
+      "claimedAt": "2027-01-02T09:26:01.557Z",
+      "doneAt": "2027-01-02T09:56:19.283Z"
+    },
+    "focus-rings.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:56:19.283Z"
+    },
+    "focus-rings.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:56:19.283Z"
+    },
+    "focus-rings.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:56:19.283Z"
+    },
+    "focus-rings.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:56:19.283Z"
+    },
+    "focus-rings.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T09:56:19.283Z"
     }
   }
 }
