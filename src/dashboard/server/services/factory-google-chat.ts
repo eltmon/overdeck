@@ -52,6 +52,7 @@ import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps,
 import { hasLoadableFile } from './chat-files.js';
 import { everybodyAllowed } from './chat-place-people.js';
 import { approvedQuote, isQuoteAlone, parseProjectChoice, waitingQuote, type ChatRequest } from './chat-request.js';
+import { chatReactions } from './chat-reactions.js';
 import { registerChatRooms } from './chat-rooms.js';
 import { chatStatusLines, type ChatStatusLines, showGateStatus } from './chat-status-line.js';
 import { emptyChatRecord, hasWork } from './chat-threads.js';
@@ -61,7 +62,7 @@ import { createGoogleChatApi, GoogleChatPostError, isGoogleChatOffline, isGoogle
 import { parseCardAnswer } from './google-chat-ask-card.js';
 import { createGoogleChatAsks, type GoogleChatAsks } from './google-chat-asks.js';
 import type { ChatTieRunner } from './chat-tie-runner.js';
-import { googleChatRooms, googleChatStatusPost, googleChatTiePort, startGoogleChatRelay } from './google-chat-relay.js';
+import { googleChatReactionPort, googleChatRooms, googleChatStatusPost, googleChatTiePort, startGoogleChatRelay } from './google-chat-relay.js';
 import { GOOGLE_CHAT_NAME, GOOGLE_CHAT_STOP_TEXT, GOOGLE_CHAT_TEXT, locateDirect, readGoogleChatRequest, type DirectPlace } from './google-chat-request.js';
 import { labelOf } from './google-chat-text.js';
 import { directRecordKey, GoogleChatThreadStore, spaceRecordKey, threadsWith, type GoogleChatThreadRecord } from './google-chat-threads.js';
@@ -287,7 +288,10 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
   }
 
   async function message(written: Ask, action: Action): Promise<IntegrationHandlerOutcome> {
-    if (written.passed?.by === 'owner' && written.direct && action !== 'start' && (await deps.asks.hasOpenCard(written))) return chat.notice(written, GOOGLE_CHAT_TEXT.askOnCard, 'ask_on_card');
+    if (written.passed?.by === 'owner' && written.direct && action !== 'start' && (await deps.asks.hasOpenCard(written))) {
+      chat.received(written);
+      return chat.notice(written, GOOGLE_CHAT_TEXT.askOnCard, 'ask_on_card');
+    }
     const { ask, place, request, projects } = await read(written, action);
     // Small talk is dropped, so it reaches nothing.
     const confirm = place === null || place.by === 'small_talk' ? null : await reach(written, place);
@@ -397,6 +401,10 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
       const ask = command.action === 'answer' ? null : askOf(command, null);
       if (ask !== null) chat.recorded(ask);
     },
+    waits(command): void {
+      const ask = askOf(command, null);
+      if (ask !== null) chat.received(ask);
+    },
     isStarting: (key) => chat.isStarting(key),
     async idle(): Promise<void> {
       await chat.idle();
@@ -423,10 +431,12 @@ export function startGoogleChatDelegation({ directory, handlers, installs, chatT
   const unregister = handlers.register(handler);
   const relay = startGoogleChatRelay({ store, api, isStarting: handler.isStarting, asks: watch });
   const untie = chatTies?.register('google-chat', googleChatTiePort(api));
+  const closeReactions = chatReactions.register('google-chat', googleChatReactionPort(api));
   const closeRooms = registerChatRooms('google-chat', googleChatRooms({ api, store, installs }));
   return () => {
     unregister();
     closeRooms();
+    closeReactions();
     untie?.();
     relay.stop();
   };

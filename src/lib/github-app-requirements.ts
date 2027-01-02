@@ -113,7 +113,7 @@ export const GITHUB_APP_PERMISSIONS: readonly PermissionRequirement[] = [
     access: 'write',
     tier: 'optional',
     features: ['issues', 'delegation'],
-    reason: 'Overdeck can file follow-up issues and answer an issue you delegate from GitHub; any process that can read the App\'s token can then also change issues and their labels as the App\'s bot.',
+    reason: 'Overdeck can file follow-up issues, answer an issue you delegate from GitHub and put 👀 and 👍 on your request; any process that can read the App\'s token can then also change issues and their labels as the App\'s bot.',
   },
   // Judged again in PAN-7396, now that the state reader serves (D-12). It reads the CI runs of the
   // tracked branch as the App wherever the App is installed, and does not try `gh` when that is

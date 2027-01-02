@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { noteUnreachable, resetBreakersForTests } from '../../../../lib/network/breaker.js';
 import { NetworkPausedError } from '../../../../lib/network/network-call.js';
+import { ReactionRightMissing } from '../chat-reactions.js';
 import { NO_ANSWER_RESPONSE, STILL_WORKING_RESPONSE, type RelayMessage } from '../delegation-conversations.js';
 import type { ConversationActivity } from '../linear-conversation-activity.js';
 import type { PendingAsk } from '../slack-ask-sources.js';
@@ -18,7 +19,7 @@ import { SlackAskStore } from '../slack-ask-store.js';
 import { SlackAskWatch, SlackNotReached, type SlackAskWait } from '../slack-ask-watch.js';
 import { SlackAsks } from '../slack-asks.js';
 import { SLACK_TEXT } from '../slack-request.js';
-import { SLACK_ASK_SETTLE_MS, SLACK_RELAY_MAX_ATTEMPTS, SLACK_RELAY_TICK_MS, startSlackThreadRelay, type SlackThreadRelay } from '../slack-thread-relay.js';
+import { SLACK_ASK_SETTLE_MS, SLACK_RELAY_MAX_ATTEMPTS, SLACK_RELAY_TICK_MS, slackReactionPort, startSlackThreadRelay, type SlackThreadRelay } from '../slack-thread-relay.js';
 import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from '../slack-threads.js';
 import { SLACK_HOST, SlackApiError, type SlackPost } from '../slack-web-api.js';
 
@@ -508,5 +509,25 @@ describe('a pass', () => {
     relay.stop();
     await vi.advanceTimersByTimeAsync(SLACK_RELAY_TICK_MS * 3);
     expect(pending).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('slackReactionPort (PAN-8485)', () => {
+  const MESSAGE = { provider: 'slack', installationId: 'T1', eventId: 'msg:C1:1.2' };
+
+  it('reacts on the message of the event id', async () => {
+    const react = vi.fn(async () => undefined);
+    const port = slackReactionPort({ react });
+    await port.react(MESSAGE, 'seen');
+    await port.react(MESSAGE, 'started');
+    expect(react.mock.calls).toEqual([['T1', { channel: 'C1', ts: '1.2', name: 'eyes' }], ['T1', { channel: 'C1', ts: '1.2', name: 'thumbsup' }]]);
+    await expect(port.react({ ...MESSAGE, eventId: 'odd' }, 'seen')).rejects.toThrow();
+  });
+
+  it('tells a missing right from another failure', async () => {
+    const failing = (error: Error) => slackReactionPort({ react: () => Promise.reject(error) }).react(MESSAGE, 'seen');
+    await expect(failing(new SlackApiError('missing_scope', 'no'))).rejects.toBeInstanceOf(ReactionRightMissing);
+    const refused = new SlackApiError('refused', 'no');
+    await expect(failing(refused)).rejects.toBe(refused);
   });
 });

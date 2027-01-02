@@ -94,6 +94,20 @@ export async function hasBotPost(owner: string, repo: string, number: number, wh
   return posts.some(({ body, user }) => user?.type === 'Bot' && body?.includes(mark) === true);
 }
 
+/** What a reaction stands on. `id` is the number of an issue or a pull request, or the id of a comment. */
+export interface GitHubReactionPlace {
+  readonly kind: 'issue' | 'comment' | 'review-comment';
+  readonly id: number;
+}
+
+/** Puts a reaction of the App there. GitHub takes one that is there already as a success. */
+export async function addReaction(owner: string, repo: string, { kind, id }: GitHubReactionPlace, content: 'eyes' | '+1'): Promise<void> {
+  const path = { issue: `issues/${id}`, comment: `issues/comments/${id}`, 'review-comment': `pulls/comments/${id}` }[kind];
+  await call('reaction', 'mirror', () =>
+    githubApi(`${repoPath(owner, repo)}/${path}/reactions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }) }),
+  );
+}
+
 export async function updateIssueComment(owner: string, repo: string, commentId: number, body: string): Promise<void> {
   await call('comment edit', 'mirror', () =>
     githubApi(`${repoPath(owner, repo)}/issues/comments/${commentId}`, withBody('PATCH', body)),

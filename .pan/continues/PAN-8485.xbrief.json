@@ -1,0 +1,183 @@
+{
+  "version": "1",
+  "issueId": "PAN-8485",
+  "created": "2027-01-02T00:06:53.364Z",
+  "updated": "2027-01-02T00:24:06.272Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "reactions-core": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8485",
+      "claimedAt": "2027-01-02T00:06:53.364Z",
+      "doneAt": "2027-01-02T00:14:05.106Z"
+    },
+    "reactions-core.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:14:05.106Z"
+    },
+    "reactions-core.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:14:05.106Z"
+    },
+    "reactions-core.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:14:05.106Z"
+    },
+    "reactions-core.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:14:05.106Z"
+    },
+    "reactions-core.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:14:05.106Z"
+    },
+    "slack": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8485",
+      "claimedAt": "2027-01-02T00:14:05.667Z",
+      "doneAt": "2027-01-02T00:15:00.127Z"
+    },
+    "slack.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:15:00.127Z"
+    },
+    "slack.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:15:00.127Z"
+    },
+    "slack.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:15:00.127Z"
+    },
+    "slack.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:15:00.127Z"
+    },
+    "google-chat": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8485",
+      "claimedAt": "2027-01-02T00:15:00.962Z",
+      "doneAt": "2027-01-02T00:15:02.057Z"
+    },
+    "google-chat.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:15:02.057Z"
+    },
+    "google-chat.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:15:02.057Z"
+    },
+    "google-chat.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:15:02.057Z"
+    },
+    "google-chat.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:15:02.057Z"
+    },
+    "messengers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8485",
+      "claimedAt": "2027-01-02T00:15:02.751Z",
+      "doneAt": "2027-01-02T00:18:18.486Z"
+    },
+    "messengers.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:18:18.486Z"
+    },
+    "messengers.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:18:18.486Z"
+    },
+    "messengers.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:18:18.486Z"
+    },
+    "messengers.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:18:18.486Z"
+    },
+    "messengers.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:18:18.486Z"
+    },
+    "github": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8485",
+      "claimedAt": "2027-01-02T00:18:19.117Z",
+      "doneAt": "2027-01-02T00:18:34.304Z"
+    },
+    "github.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:18:34.304Z"
+    },
+    "github.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:18:34.304Z"
+    },
+    "github.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:18:34.304Z"
+    },
+    "github.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:18:34.304Z"
+    },
+    "github.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:18:34.304Z"
+    },
+    "chat-path": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8485",
+      "claimedAt": "2027-01-02T00:18:34.886Z",
+      "doneAt": "2027-01-02T00:22:14.003Z"
+    },
+    "chat-path.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:22:14.003Z"
+    },
+    "chat-path.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:22:14.003Z"
+    },
+    "chat-path.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:22:14.003Z"
+    },
+    "chat-path.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:22:14.003Z"
+    },
+    "chat-path.ac5": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:22:14.003Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8485",
+      "claimedAt": "2027-01-02T00:22:14.608Z",
+      "doneAt": "2027-01-02T00:24:06.272Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:24:06.272Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:24:06.272Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:24:06.272Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2027-01-02T00:24:06.272Z"
+    }
+  }
+}

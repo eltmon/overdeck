@@ -84,6 +84,8 @@ let looked: boolean;
 /** What the gate was told of each answer that it was offered. */
 let facts: KeptAnswer[];
 let enabled: boolean;
+/** The signs for 👍 (PAN-8485). */
+let signs: unknown[];
 /** Its harness has the tool that names files, and the provider refused files in the place. */
 let canAttach: boolean;
 let placeRefuses: boolean;
@@ -182,7 +184,7 @@ function open(): void {
   });
   runner?.stop();
   status = new ChatStatusLines({ path: () => join(dir, 'chat-status-lines.json'), now: () => clock });
-  runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, keepAnswer: (from, answer, text, why) => { mixed.push({ from, answer, text }); facts.push(why); return keepsMixed; }, keepPrepared: () => 'waits', sendPrepared: async () => null, showFirst: () => looked, looksFirst: () => looked, forgetPlace: (...place) => { rulesEnded.push(place); }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
+  runner = new ChatTieRunner({ ties, doors, files, status, reactions: { startsWhen: (...sign) => void signs.push(sign) }, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, keepAnswer: (from, answer, text, why) => { mixed.push({ from, answer, text }); facts.push(why); return keepsMixed; }, keepPrepared: () => 'waits', sendPrepared: async () => null, showFirst: () => looked, looksFirst: () => looked, forgetPlace: (...place) => { rulesEnded.push(place); }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
 }
 
 function register(): void {
@@ -255,6 +257,7 @@ beforeEach(async () => {
   keepsMixed = true;
   looked = true;
   enabled = true;
+  signs = [];
   canAttach = true;
   placeRefuses = false;
   others = [];
@@ -311,6 +314,45 @@ describe('the round trip', () => {
     await vi.advanceTimersByTimeAsync(TIE_TICK_MS);
     await runner.pass();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('👍 on the message in its place (PAN-8485)', () => {
+  const signOf = ({ id, eventId }: TiedMessage) => [{ provider: 'slack', installationId: 'T1', eventId }, { kind: 'message', to: 'conversation', name: 'otter', marker: id }];
+
+  it('a message that waits for a busy conversation has no sign, and the delivered one has its id', async () => {
+    await tie();
+    conversations['otter']!.activity = working;
+    await say('hello');
+    await passes(2);
+    expect(signs).toEqual([]);
+    restart();
+    conversations['otter']!.activity = idle('m1');
+    await passes(1);
+    const message = await only();
+    expect(delivered[0]!.message).toContain(message.id);
+    expect(signs).toEqual([signOf(message)]);
+  });
+
+  it('a delivery of unknown result has one only when the transcript shows the message', async () => {
+    await tie();
+    door = new Error('no answer');
+    await say('hello');
+    await passes(1);
+    expect([await states(), signs]).toEqual([['sending'], []]);
+    restart();
+    answer = { kind: 'none' };
+    conversations['otter']!.activity = working;
+    await passes(1);
+    expect(signs).toEqual([signOf(await only())]);
+  });
+
+  it('a refused delivery has none', async () => {
+    await tie();
+    door = { status: 422, body: {} };
+    await say('hello');
+    await passes(1);
+    expect([delivered.length, signs]).toEqual([1, []]);
   });
 });
 

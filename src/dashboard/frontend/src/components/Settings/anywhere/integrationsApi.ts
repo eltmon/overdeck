@@ -42,6 +42,8 @@ export interface IntegrationsResponse {
   readonly requests: readonly IntegrationRequestRow[];
   /** `slack` is absent only in the answer of a server older than PAN-6603, `googleChat` in one older than PAN-7720. */
   readonly delegation: { readonly linear: boolean; readonly slack?: boolean; readonly googleChat?: boolean };
+  /** The ids of the Slack workspaces that were connected without the right to react; absent in the answer of a server older than PAN-8485. */
+  readonly slackWithoutReactions?: readonly string[];
   /** Whether overdeck.ai offers the Jira sign-in; `unknown` while signed out or not yet checked. */
   readonly jiraSignIn: 'available' | 'unavailable' | 'unknown';
   /** Which sign-in each Jira site uses on this machine; null when the local file cannot be read. */
