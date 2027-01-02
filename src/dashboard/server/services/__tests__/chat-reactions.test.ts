@@ -9,6 +9,8 @@ import { dirname, join } from 'node:path';
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
+
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-8485-home-'));
 process.env.OVERDECK_HOME = TEST_HOME;
 
@@ -297,7 +299,7 @@ describe('the signs', () => {
     await reactions.idle();
     running = 'agent-pan-1';
     await reactions.tick();
-    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    await eventually(() => expect(calls).toHaveLength(2));
     await reactions.tick();
     await reactions.tick();
     expect(calls).toEqual(['msg:C1:1.2 started', 'msg:C1:1.3 started']);
