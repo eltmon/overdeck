@@ -40,6 +40,11 @@ A step of a [playbook](./playbooks.md) has `playbook` in its row: the id, the ve
 The same request within `RETRY_JOIN_MS` after a refusal reopens its row; the fingerprint covers the caller, issue, target, capabilities and task.
 Reopening sets route, target and selection back to the request and clears `reason`. How the earlier try ended stays in `decisions`, and its decision by capabilities in `selection.earlier` (the last five).
 
+A linked machine of somebody else answers `202 { waiting: true }` while its owner has not decided, and sends nothing later
+(D-10 of PAN-7886). `awaitsOwner` then sets `waits-for-owner`, with the sentence of that answer as the reason. The row is
+`ended` because nothing more comes to it, but it has no `endedAt`, `startedAt` or `workerId`: the stand-in is dropped, and nobody
+here knows what became of the request. The numbers count it as waiting.
+
 A `blocked` report ends the row as `needs-input` while its worker may still wait. `ended` and `settle` therefore still take the end of such a worker.
 
 A write that fails is logged and never stops the work.

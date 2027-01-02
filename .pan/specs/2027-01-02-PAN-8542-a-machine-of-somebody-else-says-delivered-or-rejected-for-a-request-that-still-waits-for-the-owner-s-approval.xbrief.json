@@ -1,0 +1,138 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T11:30:00Z",
+    "updated": "2027-01-02T11:18:28.941Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8542"
+  },
+  "plan": {
+    "id": "pan-8542",
+    "title": "A request that waits for the owner of another machine is not shown as delivered or rejected",
+    "status": "running",
+    "uid": "3f1a8c52-7d4e-4b19-9a06-5e2c81d4b7f3",
+    "created": "2027-01-02T11:30:00Z",
+    "updated": "2027-01-02T11:18:28.941Z",
+    "narratives": {
+      "Problem": "A machine of somebody else answers 202 with waiting: true. pan tell prints Delivered and exits 0 (src/cli/commands/tell.ts), and the fleet worker route logs the delegation as rejected (src/dashboard/server/routes/fleet-work.ts).",
+      "Proposal": "pan tell prints the sentence of the answer and exits 1. The delegation log gets the outcome waits-for-owner with no end time, start time or worker, because the other machine sends no later status (D-10 of PAN-7886). Risk: an exit code of 1 may make a caller send again, so the output says not to.",
+      "NonGoals": "No later status from the other machine. pan worker run, pan start --machine and playbooks keep their text."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "tell-waits",
+        "title": "pan tell prints the waiting sentence and never Delivered",
+        "status": "pending",
+        "narrative": {
+          "Action": "WI-1: in tellRemote (src/cli/commands/tell.ts) read the body of a successful answer; with waiting: true print its message, say that nothing was delivered, and return 1."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8542",
+          "requiresInspection": false,
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ],
+          "files_scope": [
+            "src/cli/commands/tell.ts",
+            "src/cli/commands/__tests__/tell-remote.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/tell-remote.test.ts"
+          ],
+          "expected_outputs": [
+            "tell-remote.test.ts reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "tell-waits.ac1",
+            "title": "Given a 202 answer with waiting: true, pan tell prints its sentence, prints no Delivered line and returns 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tell-waits.ac2",
+            "title": "Given a 200 answer, pan tell still prints Delivered to <conversation> on <machine> and returns 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "log-waits",
+        "title": "The delegation log says that the request waits for the other owner",
+        "status": "pending",
+        "narrative": {
+          "Action": "WI-2 and WI-3: add the outcome waits-for-owner, write it from placeWorker in fleet-work.ts on a waiting answer, show it on the Delegations view, and describe it in the docs and a changelog entry."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8542",
+          "requiresInspection": false,
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ],
+          "files_scope": [
+            "packages/contracts/src/delegation-log.ts",
+            "src/lib/fleet/log-ledger.ts",
+            "src/lib/fleet/log-query.ts",
+            "src/dashboard/server/routes/fleet-work.ts",
+            "src/dashboard/frontend/src/components/Agents/directory/log-data.ts",
+            "src/dashboard/frontend/src/components/Agents/directory/log-row.tsx",
+            "src/lib/fleet/__tests__/log-ledger.test.ts",
+            "src/dashboard/frontend/src/components/Agents/directory/__tests__/log-view.test.tsx",
+            "docs/agent-fleets/log.md",
+            "reference/agents-directory.mdx",
+            "configuration/to-approve.mdx",
+            "changelog.d/pan-8542.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/fleet/__tests__/log-ledger.test.ts src/dashboard/frontend/src/components/Agents/directory/__tests__/log-view.test.tsx"
+          ],
+          "expected_outputs": [
+            "no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "log-waits.ac1",
+            "title": "Given the other machine answers 202 with waiting: true, the row has outcome waits-for-owner with its sentence and no endedAt, startedAt or workerId, and the caller gets the 202",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "log-waits.ac2",
+            "title": "Given a waits-for-owner row, the Delegations view shows the text 'Waits for the owner there', does not show 'No worker started', and the summary returns it in outcomes.waiting",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One two-line-scale fault in two places. A new log outcome must land with its type, writer, view and docs together, so the subsystems cannot ship apart.",
+      "canonicalFilename": "2027-01-02-PAN-8542-a-request-that-waits-for-the-owner-of-another-machine-is-not-shown-as-delivered-or-rejected.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

@@ -389,6 +389,12 @@ async function placeWorker(
   const { id: remoteId, queue } = (answer.json ?? {}) as { id?: unknown; queue?: unknown };
   if (answer.status !== 200 || typeof remoteId !== 'string') {
     await deps.dropStandIn(localId).catch(() => undefined);
+    // PAN-8542: a machine of somebody else answers 202 while its owner has not decided. That is no refusal.
+    const held = answer.json as { waiting?: unknown; message?: unknown } | null;
+    if (answer.status === 202 && held?.waiting === true) {
+      ledgerLog.awaitsOwner(delegationId, typeof held.message === 'string' ? held.message : `${target.label} keeps it until its owner approves it.`);
+      return jsonResponse(held, { status: 202 });
+    }
     const refusal = ownerRefusal(answer.status, answer.json, target.link, { thisLabel: await deps.thisLabel(), projectKey: null });
     const { code, error } = (readJsonResponse(refusal).body ?? {}) as { code?: string; error?: string };
     // Without an answer in time the owner may have started the worker all the same.
