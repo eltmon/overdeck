@@ -734,7 +734,7 @@ export function ProviderManagementSection({
                               Test 2+3
                             </button>
                             {testResult && (
-                              <div title={testResult.error} className={`flex items-center gap-1 text-xs ${testResult.success ? 'text-success' : 'text-destructive'}`}>
+                              <div title={testResult.error ?? undefined} className={`flex items-center gap-1 text-xs ${testResult.success ? 'text-success' : 'text-destructive'}`}>
                                 {testResult.success ? (
                                   <CheckCircle className="w-3.5 h-3.5" />
                                 ) : (
