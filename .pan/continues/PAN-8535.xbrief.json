@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8535",
   "created": "2027-01-02T08:54:31.833Z",
-  "updated": "2027-01-02T08:55:48.042Z",
+  "updated": "2027-01-02T08:56:42.612Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,22 @@
       "doneAt": "2027-01-02T08:55:47.164Z"
     },
     "prime-lapsed": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8535",
-      "claimedAt": "2027-01-02T08:55:48.042Z"
+      "claimedAt": "2027-01-02T08:55:48.042Z",
+      "doneAt": "2027-01-02T08:56:42.612Z"
+    },
+    "prime-lapsed.ac1": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:56:42.612Z"
+    },
+    "prime-lapsed.ac2": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:56:42.612Z"
+    },
+    "prime-lapsed.ac3": {
+      "status": "completed",
+      "doneAt": "2027-01-02T08:56:42.612Z"
     }
   }
 }
