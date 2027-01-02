@@ -12,6 +12,7 @@ import type { Conversation } from '../CommandDeck/conversation-types';
 import { buildConversationTree } from '../CommandDeck/conversation-tree';
 import { layoutThread, type ArchivedChildren, type ThreadRow } from '../CommandDeck/conversation-thread';
 import { ConversationRowContent } from '../CommandDeck/ConversationRowContent';
+import { conversationRowName } from '../CommandDeck/conversationRowName';
 import { ConversationStatusSlot } from '../CommandDeck/ConversationStatusSlot';
 import { resolveConversationStatus } from '../CommandDeck/conversationStatus';
 import { isOfflineLinked } from '../CommandDeck/LinkedConversationRow';
@@ -117,6 +118,7 @@ export function MobileConversationThreads({ rows, openState, archivedChildren, o
               aria-level={row.level}
               aria-expanded={row.expanded ?? undefined}
               aria-selected={false}
+              aria-label={conversationRowName(row, status)}
               data-conversation-name={conv.name}
               data-row-kind={row.kind}
               className={rowClass(row)}

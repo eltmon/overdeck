@@ -18,11 +18,12 @@ import { PullRequestBadge } from '../primitives/PullRequestBadge';
 import type { Conversation } from './conversation-types';
 import type { ThreadRow } from './conversation-thread';
 import { conversationMetaSlots } from './conversationMeta';
+import { roleAndIteration } from './conversationRowName';
 import type { ConversationStatus } from './conversationStatus';
 import { ConnectionBreakNote } from './ConnectionBreakNote';
 import { ConversationProviderTag } from './ConversationProviderTag';
 import { formatLocalWhen, formatSnoozeWake, isSnoozed, settledText } from './conversation-triage';
-import { LANE_REPORT_TONE, LANE_ROLE_WORD, verdictBadgeText, verdictBadgeTone } from './laneBadge';
+import { LANE_REPORT_TONE, verdictBadgeText, verdictBadgeTone } from './laneBadge';
 import { isOfflineLinked, LinkedMachineChip } from './LinkedConversationRow';
 import { UnreadMark } from './UnreadMark';
 import css from './styles/conversation-thread.module.css';
@@ -60,9 +61,6 @@ function hhmm(iso: string | null | undefined): string | null {
   return Number.isNaN(date.getTime()) ? null : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
-const roleAndIteration = (conv: Conversation) =>
-  conv.laneRole ? `${LANE_ROLE_WORD[conv.laneRole]} ${conv.laneIteration ?? 1}` : null;
-
 /** One badge: a judge's verdict, a builder's newest critic verdict (a link), else the report. */
 function LaneBadge({ conv, linked = true }: { conv: Conversation; linked?: boolean }) {
   const isJudge = conv.laneRole === 'critic' || conv.laneRole === 'verifier';
@@ -74,15 +72,16 @@ function LaneBadge({ conv, linked = true }: { conv: Conversation; linked?: boole
     return <span className={`${css.badge} ${verdictBadgeTone(latest.value)}`} data-testid="lane-badge">{verdictBadgeText(latest).replace(/_/g, ' ')}</span>;
   }
   if (latest) {
+    const words = verdictBadgeText(latest).replace(/_/g, ' ');
     return (
       <a
         href={`/conv/${latest.criticRoute}`}
-        aria-label={`open critic ${latest.criticId === null ? latest.criticRoute : `#${latest.criticId}`}`}
+        aria-label={`${words}, open critic ${latest.criticId === null ? latest.criticRoute : `#${latest.criticId}`}`}
         className={`${css.badge} ${css.badgeLink} ${verdictBadgeTone(latest.value)}`}
         data-testid="lane-badge"
         onClick={(event) => event.stopPropagation()}
       >
-        {verdictBadgeText(latest).replace(/_/g, ' ')}
+        {words}
       </a>
     );
   }

@@ -17,6 +17,7 @@ import type { ThreadRow } from './conversation-thread';
 import type { ConversationSectionId } from './conversation-triage';
 import { ConversationRow } from './ConversationRow';
 import { ConversationRowContent } from './ConversationRowContent';
+import { conversationRowName } from './conversationRowName';
 import { resolveConversationStatus } from './conversationStatus';
 import { useNow } from '../../hooks/useNow';
 import { detailsHoverEnd, detailsHoverStart, toggleDetailsCard } from './ConversationDetailsCard';
@@ -106,6 +107,7 @@ function ArchivedRow({ row, isSelected, onOpen }: { row: ThreadRow<Conversation>
       tabIndex={0}
       aria-level={row.level}
       aria-selected={isSelected}
+      aria-label={conversationRowName(row, status)}
       ref={rowRef}
       data-row-kind="archived"
       data-conversation-name={row.conv.name}
