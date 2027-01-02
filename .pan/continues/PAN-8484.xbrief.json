@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8484",
   "created": "2027-01-01T23:57:31.115Z",
-  "updated": "2027-01-02T00:14:19.418Z",
+  "updated": "2027-01-02T00:14:20.069Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "no-works-on-it.ac3": {
       "status": "completed",
       "doneAt": "2027-01-02T00:14:19.417Z"
+    },
+    "linear": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8484",
+      "claimedAt": "2027-01-02T00:14:20.068Z"
     }
   }
 }
