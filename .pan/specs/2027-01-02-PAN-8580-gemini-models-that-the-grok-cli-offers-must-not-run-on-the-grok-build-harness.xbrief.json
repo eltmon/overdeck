@@ -1,0 +1,69 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T15:35:15.204Z",
+    "updated": "2027-01-02T15:35:27.518Z",
+    "author": "overdeck/auto-start",
+    "description": "Auto-synthesized minimal plan for PAN-8580: Gemini models that the Grok CLI offers must not run on the Grok Build harness",
+    "inspectionPolicy": "never"
+  },
+  "plan": {
+    "id": "pan-8580",
+    "title": "Gemini models that the Grok CLI offers must not run on the Grok Build harness",
+    "status": "running",
+    "uid": "86041b70-729b-4f03-ae16-4279bebc043d",
+    "author": "overdeck/auto-start",
+    "sequence": 3,
+    "created": "2027-01-02T15:35:15.204Z",
+    "updated": "2027-01-02T15:35:27.518Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8580",
+        "label": "PAN-8580",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "auto-start",
+      "inline-plan"
+    ],
+    "metadata": {
+      "canonicalFilename": "2027-01-02-PAN-8580-gemini-models-that-the-grok-cli-offers-must-not-run-on-the-grok-build-harness.xbrief.json"
+    },
+    "narratives": {
+      "Problem": "Found by the review of #8569 (Grok 5, #8565). The Grok CLI 2.x signs in with a Cursor account and offers 60 models, also Gemini ones. With #8565 Overdeck lists what the CLI offers, so `grok/gemini-…` can now be chosen on the Grok Build harness: `canUseHarness('grok', 'grok/gemini-…')` allows it.\n\nThe operator's rule (2026-12-26, project memory `gemini-only-through-antigravity`): Gemini sessions are only allowed to use Antigravity, and the choice of another harness must be removed. #7431 built it for models whose provider is Google. A Gemini model that another CLI offers has another provider, so the check misses it.\n\n## Wanted\n\n1. A Gemini model that the Grok CLI offers is in no picker and no list for the Grok Build harness, and a start with it is refused with the sentence that #7431 already uses.\n2. Recognize it by the model's family in the one place that decides which harness may run a model, not by a list of names in the picker.\n3. The Claude and GPT models of the Grok CLI stay as #8565 lists them.\n4. OpenCode's own models (`opencode/*`) stay as #7431 left them. Say in the pull request what happens with a Gemini model there today, and do not change it.\n5. Tests for the picker's data, the check before a start, and a stored default that names such a model (it must fail with a clear sentence, never fall back to another model). One line in `configuration/harnesses.mdx` and a changelog entry.\n\nStarts after #8569 is merged, because it changes the same lines.",
+      "Proposal": "Implement the issue directly from the tracker-provided title and body."
+    },
+    "items": [
+      {
+        "id": "auto-start",
+        "title": "Implement issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T15:35:15.204Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-8580",
+          "requiresInspection": false,
+          "inspectionDepth": "fast"
+        },
+        "narrative": {
+          "Action": "Found by the review of #8569 (Grok 5, #8565). The Grok CLI 2.x signs in with a Cursor account and offers 60 models, also Gemini ones. With #8565 Overdeck lists what the CLI offers, so `grok/gemini-…` can now be chosen on the Grok Build harness: `canUseHarness('grok', 'grok/gemini-…')` allows it.\n\nThe operator's rule (2026-12-26, project memory `gemini-only-through-antigravity`): Gemini sessions are only allowed to use Antigravity, and the choice of another harness must be removed. #7431 built it for models whose provider is Google. A Gemini model that another CLI offers has another provider, so the check misses it.\n\n## Wanted\n\n1. A Gemini model that the Grok CLI offers is in no picker and no list for the Grok Build harness, and a start with it is refused with the sentence that #7431 already uses.\n2. Recognize it by the model's family in the one place that decides which harness may run a model, not by a list of names in the picker.\n3. The Claude and GPT models of the Grok CLI stay as #8565 lists them.\n4. OpenCode's own models (`opencode/*`) stay as #7431 left them. Say in the pull request what happens with a Gemini model there today, and do not change it.\n5. Tests for the picker's data, the check before a start, and a stored default that names such a model (it must fail with a clear sentence, never fall back to another model). One line in `configuration/harnesses.mdx` and a changelog entry.\n\nStarts after #8569 is merged, because it changes the same lines."
+        },
+        "items": [
+          {
+            "id": "auto-start.ac1",
+            "title": "Issue's stated fix implemented with tests",
+            "status": "pending",
+            "created": "2027-01-02T15:35:15.204Z",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}
