@@ -22,6 +22,7 @@ vi.mock('../harness-policy.js', () => ({
   canUseHarness: policyMocks.canUseHarness,
   canUseModelWithAuth: policyMocks.canUseModelWithAuth,
   googleHarnessRefusal: () => null,
+  isGrokCliGeminiModel: () => false,
 }));
 vi.mock('../codex/policy-context.js', () => ({
   resolveCodexPolicyContext: codexPolicyMocks.resolveCodexPolicyContext,
