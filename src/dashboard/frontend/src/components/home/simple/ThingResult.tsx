@@ -3,7 +3,7 @@
  * runs in the browser of the server and can never leave its folder; only its picture comes here (D-5, D-6). Without
  * that browser the page opens in the person's own one (D-8, D-10).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { BrowserStreamInput, BrowserViewerOutput, ThingResult as Result } from '@overdeck/contracts';
 import type { BrowserStreamControl } from '../../../lib/browserStream';
 import { deriveConnectionPhase, useConnectionState } from '../../../lib/connectionState';
@@ -32,56 +32,57 @@ const ENTER = { type: 'key', key: 'Enter', code: 'Enter', keyCode: 13, modifiers
 /** What "Play" still has to do: each step waits for the answer to the one before. */
 type PlayStep = 'reload' | 'loading' | 'enter' | null;
 
-function usePlay() {
-  const stream = useRef<BrowserStreamHandle>(null);
-  const control = useRef<BrowserStreamControl | null>(null);
-  const step = useRef<PlayStep>(null);
-  const sawLoading = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+/** One for each frame. Outside the component, because its steps call each other and are no state of the page. */
+function createPlayer() {
+  let stream: BrowserStreamHandle | null = null;
+  let control: BrowserStreamControl | null = null;
+  let step: PlayStep = null;
+  let sawLoading = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
 
-  const send = (input: BrowserStreamInput) => stream.current?.send(input) ?? false;
-  const goOn = () => {
-    if (step.current === null || step.current === 'loading') return;
-    if (control.current?.controller !== 'you') {
+  const send = (input: BrowserStreamInput) => stream?.send(input) ?? false;
+  const loaded = () => {
+    if (step !== 'loading') return;
+    clearTimeout(timer);
+    step = 'enter';
+    goOn();
+  };
+  function goOn() {
+    if (step === null || step === 'loading') return;
+    if (control?.controller !== 'you') {
       send({ type: 'takeControl' });
-    } else if (step.current === 'reload') {
-      step.current = 'loading';
-      sawLoading.current = false;
-      timer.current = setTimeout(loaded, LOADED_AT_LATEST_MS);
+    } else if (step === 'reload') {
+      step = 'loading';
+      sawLoading = false;
+      timer = setTimeout(loaded, LOADED_AT_LATEST_MS);
       send({ type: 'reload' });
     } else {
-      step.current = null;
+      step = null;
       send({ ...ENTER, action: 'down', text: '\r' });
       send({ ...ENTER, action: 'up' });
     }
-  };
-  function loaded() {
-    if (step.current !== 'loading') return;
-    clearTimeout(timer.current);
-    step.current = 'enter';
-    goOn();
   }
 
   return {
-    stream,
+    attach: (next: BrowserStreamHandle | null) => { stream = next; },
     send,
+    stop: () => clearTimeout(timer),
     play: (again: boolean) => {
-      stream.current?.canvas()?.scrollIntoView({ block: 'nearest' });
+      stream?.canvas()?.scrollIntoView({ block: 'nearest' });
       // Inside the click, so that the keys go to the game from now on.
-      stream.current?.focusKeyboard();
-      step.current = again ? 'reload' : 'enter';
+      stream?.focusKeyboard();
+      step = again ? 'reload' : 'enter';
       goOn();
     },
     onControl: (next: BrowserStreamControl | null) => {
-      const first = control.current === null;
-      control.current = next;
+      const first = control === null;
+      control = next;
       if (first && next?.controller === 'unclaimed') send({ type: 'takeControl' });
       if (next?.controller === 'you') goOn();
     },
     onTab: (status: string) => {
-      if (status === 'Loading') sawLoading.current = true;
-      else if (sawLoading.current) loaded();
+      if (status === 'Loading') sawLoading = true;
+      else if (sawLoading) loaded();
     },
   };
 }
@@ -108,7 +109,8 @@ export function ThingResult({ name, result, busy, onChange }: ThingResultProps) 
   const [refused, setRefused] = useState(false);
   const [played, setPlayed] = useState<string | null>(null);
   const [dialog, setDialog] = useState<BrowserStreamControl['dialog']>(null);
-  const { stream, send, play, onControl, onTab } = usePlay();
+  const [player] = useState(createPlayer);
+  useEffect(() => player.stop, [player]);
   const open = useOpenResult(name);
   const files = useShownFiles(name, page.version);
 
@@ -118,15 +120,15 @@ export function ThingResult({ name, result, busy, onChange }: ThingResultProps) 
   const playing = playsHere && played === page.version;
 
   const onOutput = (output: BrowserViewerOutput) => {
-    if (output.type === 'tab') onTab(output.snapshot.navStatus._tag);
+    if (output.type === 'tab') player.onTab(output.snapshot.navStatus._tag);
     if (output.type !== 'control') return;
     // Only "Start again" and a change leave the page, and both are wanted.
-    if (output.dialog?.type === 'beforeunload') send({ type: 'dialog', accept: true });
+    if (output.dialog?.type === 'beforeunload') player.send({ type: 'dialog', accept: true });
     else setDialog(output.dialog);
   };
   const press = () => {
     if (!playsHere) return open.mutate();
-    play(playing);
+    player.play(playing);
     setPlayed(page.version);
   };
 
@@ -142,11 +144,11 @@ export function ThingResult({ name, result, busy, onChange }: ThingResultProps) 
           {tabId !== null && (
             <BrowserStreamView
               key={tabId}
-              ref={stream}
+              ref={(next) => player.attach(next)}
               tabId={tabId}
               isLinkLive={linkLive}
               onOutput={onOutput}
-              onControl={onControl}
+              onControl={player.onControl}
               onGone={again}
               onUnavailable={() => setRefused(true)}
               onUnauthorized={() => setRefused(true)}
@@ -157,7 +159,7 @@ export function ThingResult({ name, result, busy, onChange }: ThingResultProps) 
       ) : (
         <p className="rounded-md border border-border bg-card px-4 py-3.5">{missingLine(shown)}</p>
       )}
-      {dialog && <PageQuestion key={dialog.message} dialog={dialog} send={send} />}
+      {dialog && <PageQuestion key={dialog.message} dialog={dialog} send={player.send} />}
       <div className="flex flex-wrap items-center gap-2.5">
         {(playsHere || result.opens) && (
           <button type="button" className={SIMPLE_PRIMARY_BUTTON} disabled={playsHere ? tabId === null : open.isPending} onClick={press}>
