@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8511",
+  "created": "2027-01-02T04:50:20.329Z",
+  "updated": "2027-01-02T04:50:20.329Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "ci-expect-limit": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8511",
+      "claimedAt": "2027-01-02T04:50:20.329Z"
+    }
+  }
+}
