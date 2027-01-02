@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8521",
+  "created": "2027-01-02T06:56:50.692Z",
+  "updated": "2027-01-02T06:56:50.692Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "one-look-per-try": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8521",
+      "claimedAt": "2027-01-02T06:56:50.692Z"
+    }
+  }
+}
