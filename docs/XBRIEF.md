@@ -129,6 +129,12 @@ PRDs and xBRIEFs are distinct artifacts that flow through the same pipeline:
 5. **Active plan repair** — if an item's declared scope and verification are mechanically incompatible, stop its running work session and return the issue to planning. Preserve stable item IDs, repair the ownership or verification in the planning draft, and re-finalize it. Planning quality-lints the replacement and rewrites the same canonical filename; matching continue-file state continues to apply.
 6. **Work completes** — close-out does not write the spec: `status` is derived from the merged PR, not recorded by close-out itself (PAN-4225). Because of this, `pan scope restore` refuses for a merged issue — its spec on main stays `active`, which restore treats as already active rather than something to restore from.
 
+### A ticket in several parts (PAN-8466)
+
+A ticket has one spec at a time. `pan plan next-part` goes on with a ticket after a merged part, and the plan of the next part replaces the spec of the part before it. The merged items stay in git history and in `.pan/continues/<ISSUE>.xbrief.json`, where they keep the status `completed`. They are not kept in the spec, because a review would then check merged criteria against the new diff.
+
+The continue file keys a status by item ID, so a new item with the ID of a merged one would count as done. Finalize refuses it with the rule `merged-item-reused`. `plan-integrity` accepts the new spec, because it compares with the newest `Plan-Finalized` commit.
+
 ### Status Transitions (field-based)
 
 Status is a JSON field inside the xBRIEF — files never move between directories. `pan start` writes the base workspace's spec uncommitted; cancel does the same, or skips entirely once the workspace is gone; `pan scope` verbs (propose/approve/complete/cancel/restore) write the workspace spec while it exists and commit-and-push on `main` only once it is gone. The work agent's own `pan task`/`pan done` are what commit a workspace-written transition — `pan done` also commits any pending `.pan/continues/`/`.pan/specs/` changes before its rebase (PAN-4225).

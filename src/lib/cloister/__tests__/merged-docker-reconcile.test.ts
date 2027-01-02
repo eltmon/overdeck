@@ -1,3 +1,7 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { usersHomeInUse } from '../../../../tests/helpers/users-home.js';
 
@@ -13,6 +17,12 @@ const mocks = vi.hoisted(() => ({
   getPrFacts: vi.fn(),
   reconcileMergedDockerCleanupQueue: vi.fn(),
   resolveProjectRepos: vi.fn(),
+  workspaces: '',
+}));
+
+vi.mock('../../overdeck/issue-projects.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../overdeck/issue-projects.js')>()),
+  getIssueWorkspacePath: (issueId: string) => (mocks.workspaces ? join(mocks.workspaces, issueId) : null),
 }));
 
 vi.mock('../../project-repos.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../project-repos.js')>()), resolveProjectReposForIssue: mocks.resolveProjectRepos }));
@@ -34,6 +44,7 @@ vi.mock('../merged-docker-cleanup-worker.js', () => ({
 
 import { currentGitHubCaller } from '../../github-quota/caller-context.js';
 import { setGitHubLocalState, type GitHubLocalState } from '../../github-state/local-state.js';
+import { appendPipelineEntry } from '../pipeline-journal.js';
 import { reconcileMergedIssueDocker } from '../merged-docker-reconcile.js';
 
 function dockerNetworks(stdout: string | Error) {
@@ -92,6 +103,26 @@ describe('reconcileMergedIssueDocker', () => {
       expect(mocks.reconcileMergedDockerCleanupQueue).toHaveBeenCalledWith([], ['PAN-2']);
     } finally {
       withdraw();
+    }
+  });
+
+  it('leaves the stack of a next part alone until that part is merged too (PAN-8466)', async () => {
+    mocks.workspaces = mkdtempSync(join(tmpdir(), 'pan-8466-docker-'));
+    try {
+      for (const issueId of ['PAN-11', 'PAN-12', 'PAN-13']) mkdirSync(join(mocks.workspaces, issueId, '.overdeck'), { recursive: true });
+      for (const issueId of ['PAN-11', 'PAN-12']) {
+        appendPipelineEntry(join(mocks.workspaces, issueId), { type: 'part.next-requested', issueId, data: { part: 2, mergedPart: 1, mergedPr: 8420 } });
+      }
+      dockerNetworks('overdeck-feature-pan-11_devnet\noverdeck-feature-pan-12_devnet\noverdeck-feature-pan-13_devnet\n');
+      // PAN-12: part 2 merged as another pull request, and nobody stored that.
+      mocks.getPrFacts.mockImplementation(async (issueId: string) => ({ merged: true, number: issueId === 'PAN-12' ? 8431 : 8420 }));
+
+      await reconcileMergedIssueDocker();
+
+      expect(mocks.reconcileMergedDockerCleanupQueue).toHaveBeenCalledWith(['PAN-12', 'PAN-13'], []);
+    } finally {
+      rmSync(mocks.workspaces, { recursive: true, force: true });
+      mocks.workspaces = '';
     }
   });
 

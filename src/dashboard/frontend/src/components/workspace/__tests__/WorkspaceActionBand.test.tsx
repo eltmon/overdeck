@@ -10,6 +10,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceActionBand, rememberRunSession, useRunSession } from '../WorkspaceActionBand';
 import type { WorkspaceGitState } from '../workspaceGitState';
 
+const editors = vi.hoisted(() => ({
+  found: null as { id: string; label: string } | null,
+  open: vi.fn(),
+}));
+
+vi.mock('../../../lib/openInEditor', () => ({
+  usePreferredEditor: (needed: boolean) => (needed ? editors.found : null),
+  openInEditor: editors.open,
+}));
+
 function gitState(overrides: Partial<WorkspaceGitState> = {}): WorkspaceGitState {
   return {
     branch: 'main',
@@ -71,6 +81,7 @@ function renderBand(options: RenderOptions = {}) {
         runCommandDefault={options.runCommandDefault ?? null}
         runCommandOptions={options.runCommandOptions ?? []}
         openInEditorConfigured={options.openInEditorConfigured === true}
+        workspacePath="/work/ws-1"
         runSessionName={options.runSessionName ?? null}
         onRunSessionChange={onRunSessionChange}
       />
@@ -81,6 +92,8 @@ function renderBand(options: RenderOptions = {}) {
 }
 
 afterEach(() => {
+  editors.found = null;
+  editors.open.mockReset();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -525,17 +538,34 @@ describe('run card (ac3)', () => {
 });
 
 describe('open-in menu and cadence (ac4)', () => {
-  it('hides the editor entry until the config gate reports it available', async () => {
+  it('shows no editor button when none is found', async () => {
     renderBand();
 
     expect(await screen.findByTestId('workspace-band-open-file-manager')).toBeInTheDocument();
     expect(screen.queryByTestId('workspace-band-open-editor')).toBeNull();
   });
 
-  it('shows the editor entry when configured and posts the editor target', async () => {
+  it('names the editor that is found and opens the folder in it', async () => {
+    editors.found = { id: 'cursor', label: 'Cursor' };
+    const { fetchMock } = renderBand();
+
+    const button = await screen.findByTestId('workspace-band-open-editor');
+    expect(button).toHaveTextContent('Cursor');
+    expect(button).toHaveAttribute('title', 'Open this folder in Cursor');
+    fireEvent.click(button);
+
+    expect(editors.open).toHaveBeenCalledWith('/work/ws-1', 'cursor');
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain('/api/workspace-registry/ws-1/open');
+  });
+
+  it('keeps the configured command first', async () => {
+    editors.found = { id: 'cursor', label: 'Cursor' };
     const { fetchMock } = renderBand({ openInEditorConfigured: true });
 
-    fireEvent.click(await screen.findByTestId('workspace-band-open-editor'));
+    const button = await screen.findByTestId('workspace-band-open-editor');
+    expect(button).toHaveTextContent('Editor');
+    fireEvent.click(button);
+    expect(editors.open).not.toHaveBeenCalled();
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(

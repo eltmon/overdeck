@@ -32,6 +32,7 @@ import { getInternalToken, INTERNAL_TOKEN_HEADER } from '../internal-token.js';
 import { checkPrdGate, promoteWorkspacePrdDraft, asPanSpecDocument, findSpecByIssue, writeSpecDocument, writeSpecForIssue, WORKSPACE_RUNTIME_DIRNAME } from '../pan-dir/index.js';
 import { PENDING_PROMOTION_FILENAME } from '../pan-dir/types.js';
 import { applyCritiqueGateForPromotion } from '../planning/plan-critique-io.js';
+import { readNextPart, readRequestedParts } from '../planning/next-part.js';
 import { recordPlanningFinalized } from '../planning/planner-handoff.js';
 import { resolveAutoSpawnOnFinalize } from '../planning/spawn-planning-session.js';
 import { commitPlanArtifacts, planArtifactCommitMessage } from './plan-artifact-commit.js';
@@ -41,7 +42,8 @@ import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
 import { agentPaneExists, closeAgentPane } from '../terminal-backends/launch.js';
 import { isAlive, isLiveOnRecordEvidence } from '../agents/liveness.js';
 import { findPlan, findWorkspaceDraftPlan, readPlan, serializeXBriefDocument } from '../xbrief/io.js';
-import { assertPlanQuality, PlanQualityLintError } from '../xbrief/quality-lint.js';
+import { assertPlanQuality, PlanQualityLintError, type QualityIssue } from '../xbrief/quality-lint.js';
+import type { XBriefDocument } from '../xbrief/types.js';
 import { resolveScopeKinds } from '../xbrief/files-scope-kinds.js';
 import { assertSpanningHomeWorkspace, resolvePlanMembershipContext } from '../xbrief/plan-membership.js';
 import { checkPlanFactoryPolicy } from '../xbrief/factory-recipes-load.js';
@@ -129,6 +131,19 @@ function emitCompletePlanningPhase(
   });
 }
 
+/**
+ * PAN-8466: the items of a new part that have the ID of an item closed with an earlier part. The
+ * continue file keeps the status of that item, so the new one would count as done before it is built.
+ */
+function reusedMergedItems(workspacePath: string, doc: XBriefDocument): QualityIssue[] {
+  if (!readNextPart(workspacePath)) return [];
+  const ids = new Set(doc.plan.items?.map(({ id }) => id));
+  return readRequestedParts(workspacePath).flatMap(({ closedItems, mergedPart, mergedPr }) => closedItems.filter((id) => ids.has(id)).map((id) => ({
+    itemId: id, rule: 'merged-item-reused', severity: 'error' as const,
+    message: `Item ${id} was merged with part ${mergedPart} (#${mergedPr}). Give the new item its own ID.`,
+  })));
+}
+
 export async function completePlanningArtifacts(options: {
   projectPath: string;
   workspacePath: string;
@@ -153,6 +168,8 @@ export async function completePlanningArtifacts(options: {
   }
   const members = resolvePlanMembershipContext(issueId, workspaceDoc);
   assertPlanQuality(workspaceDoc, { issueId, members, numberedItemIds: planNeedsNumberedItems(issueId), scopeKind: await resolveScopeKinds(workspaceDoc, { workspacePath, issueId, home: members.home }) });
+  const reused = reusedMergedItems(workspacePath, workspaceDoc);
+  if (reused.length > 0) throw new PlanQualityLintError(reused);
   const scenarioCheck = await checkPlanFactoryPolicy(workspacePath, workspaceDoc); // PAN-6512/PAN-6516: validate and pin scenario references and the workflow
   if (scenarioCheck.issues.length > 0) throw new PlanQualityLintError(scenarioCheck.issues);
   if (scenarioCheck.changed) { // keep the pins in the draft, so a later completion reports drift instead of re-pinning
@@ -630,10 +647,11 @@ export async function completePlanningForIssue(options: {
     try {
       promotedSpec = await (inline ? promoteOrRestoreProvisional(id, workspacePath, promoteSpec) : promoteSpec());
     } catch (error) {
-      if (!inline) throw error;
-      const reason = error instanceof Error ? error.message : String(error);
+      const lint = error instanceof PlanQualityLintError ? error.issues : null;
+      if (!inline && !lint) throw error;
+      const reason = lint ? `xBRIEF quality lint failed: ${lint.map(({ message }) => message).join(' ')}` : error instanceof Error ? error.message : String(error);
       emitCompletePlanningPhase(id, 'terminal', 'failure', reason);
-      return jsonResponse({ error: reason }, { status: 500 });
+      return jsonResponse({ error: reason, ...(lint ? { qualityIssues: lint } : {}) }, { status: lint ? 422 : 500 });
     }
     const { taskWarning, specPath, gitAccess, planStaysLocal } = promotedSpec;
 

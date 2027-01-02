@@ -38,7 +38,8 @@
  * rows below as if there were no PR, the PR is reported as `mergedSlice`
  * instead of `pr`, and the feature branch's ahead-of-main count is ignored —
  * a squash merge leaves the slice's own commits looking unmerged, so only a
- * live pane means `working`.
+ * live pane means `working`. PAN-8466: the same for a ticket that asked for its
+ * next part after the merge (`derived-next-part.ts`).
  *
  * The rows overlap — an open issue can have a spec, a live pane, and an
  * approved PR all at once — so they resolve in one fixed precedence, highest
@@ -77,7 +78,7 @@ import type {
 import { isPaneStateLive, terminalHandle } from '@overdeck/contracts';
 
 import { parkedListOf } from '../backlog/parked-list.js';
-import { hasEpicLabel, hasParkedLabel } from '../backlog/pickup.js';
+import { hasParkedLabel } from '../backlog/pickup.js';
 import { readBranchWithGit, readStartFacts } from './branch-work.js';
 import { loadPushFacts, localReviewStateOf, visibleOperatorPush } from './derived-local-review.js';
 import { derivePlanFact, planEvidenceFor, planWrittenFact, readRecordedPlans, type PlanEvidence, type RecordedPlanLookup } from './derived-plan-fact.js';
@@ -110,6 +111,8 @@ import { loadMemberMergeAggregate, type MemberListingReaders, memberCountFacts }
 import { type GitHubRowReaders, isPolyrepoProject, loadGitHubMemberPrsForIssues } from './github-member-prs.js';
 import type { StoredMergedPr } from './stored-merged-prs.js';
 import { mergedTicketFacts } from '../lifecycle/ticket-close-out.js';
+import { goesOnAfterMerge, mergedSliceOf, nextPartFact } from './derived-next-part.js';
+import type { NextPart } from '../planning/next-part.js';
 import { mergeRefusalFact, stuckMerge } from './derived-merge-refusal.js';
 import { checkNumbers, derivedPr, journalApprovesHead } from './derived-pr-facts.js';
 
@@ -204,6 +207,8 @@ export interface IssueStateFacts {
   readonly requiredCount?: number;
   /** PAN-7128: the open operator-push wait, and whether the issue's project sets push_policy: operator. */
   readonly operatorPush?: DerivedOperatorPush; readonly operatorPushPolicy?: boolean; readonly staysLocal?: true; readonly localReview?: DerivedLocalReview; // PAN-8021
+  /** PAN-8466: the part that the issue goes on with after the merge of `pr` (`nextPartFact`). */
+  readonly nextPart?: NextPart;
   /** PAN-7108: a merged, kept issue's ticket facts (`mergedTicketFacts`); present only then. */
   readonly ticket?: DerivedTicket;
   /** PAN-7198: what the loaders' search for a plan found (`derived-plan-fact.ts`). */
@@ -217,18 +222,9 @@ function isLive(pane: BackendPane): boolean {
   return isPaneStateLive(pane.state);
 }
 
-/**
- * PAN-5279: the issue is open, labeled `epic`, and its PR merged — a slice
- * landed, the epic did not. An unknown tracker (`issueOpen: null`) never
- * qualifies: without the tracker there is no label to read.
- */
-export function isOpenEpicWithMergedSlice(facts: Pick<IssueStateFacts, 'issueOpen' | 'labels' | 'prMerged'>): boolean {
-  return facts.issueOpen === true && facts.prMerged && hasEpicLabel(facts.labels);
-}
-
 function deriveState(facts: IssueStateFacts): IssueState {
   if (facts.issueOpen === false) return 'closed';
-  const mergedSlice = isOpenEpicWithMergedSlice(facts);
+  const mergedSlice = goesOnAfterMerge(facts);
   if (facts.prMerged && !mergedSlice) return 'merged';
 
   const pr = mergedSlice ? undefined : facts.pr;
@@ -318,7 +314,7 @@ export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
   if (facts.issueOpen === null) derived.trackerUnknown = true;
   // PAN-7130: present only when a live pane carries this issue's token.
   if (facts.panes.some(isLive)) derived.agentLive = true;
-  if (facts.pr && isOpenEpicWithMergedSlice(facts)) derived.mergedSlice = { number: facts.pr.number, url: facts.pr.url };
+  if (facts.pr && goesOnAfterMerge(facts)) derived.mergedSlice = mergedSliceOf(facts, facts.pr);
   else if (facts.pr) derived.pr = facts.pr;
   else if (facts.prUnknown) derived.prUnknown = true;
   if (facts.staysLocal) derived.staysLocal = true; if (facts.localReview) derived.localReview = facts.localReview;
@@ -329,7 +325,8 @@ export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
   // PAN-4399: a post-planning auto-start's journal read only means anything
   // while there is no PR and no live pane already telling the same story,
   // and the issue is still open — a closed issue is never "waiting on you".
-  if (facts.issueOpen !== false && !facts.pr && !facts.prUnknown && !facts.prMerged && facts.panes.filter(isLive).length === 0 && facts.workStart && !facts.localReview) {
+  // PAN-8466: the merged PR of the part before tells nothing about the next part.
+  if (facts.issueOpen !== false && (facts.nextPart || (!facts.pr && !facts.prUnknown && !facts.prMerged)) && facts.panes.filter(isLive).length === 0 && facts.workStart && !facts.localReview) {
     derived.workStart = facts.workStart;
     if (facts.workStart.status === 'not-started' && !derived.attention) {
       derived.attention = 'work-not-started';
@@ -718,7 +715,8 @@ export async function loadIssueStateFacts(
   }
 
   const readWorkStart = deps.readWorkStart ?? readWorkStartFacts;
-  const workStartFacts = !pr ? readWorkStart(issueId, projectPath) : null;
+  const next = nextPartFact(journalFolder(issueId, projectPath), issue?.open, pr);
+  const workStartFacts = !pr || next.nextPart ? readWorkStart(issueId, projectPath) : null;
   const workStart = workStartFacts ? deriveWorkStart(workStartFacts, now) : undefined;
   const prOutsidePipeline = qualifiesForOutsidePrCheck(issueId, pr)
     ? await (deps.readPrOutsidePipeline ?? readPrOutsidePipeline)({
@@ -756,7 +754,7 @@ export async function loadIssueStateFacts(
     ...(project ? { operatorDecisionOpen: operatorDecisionOpenFor(issueId, project.projectPath) } : {}),
     ...(project && verificationDeferralNeedsYouFor(issueId, project.projectPath) ? { verificationDeferralNeedsYou: true } : {}),
     ...(project ? mergeRefusalFact(journalFolder(issueId, project.projectPath), pr) : {}),
-    ...(workStart ? { workStart } : {}),
+    ...(workStart ? { workStart } : {}), ...next,
     ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
     ...((await (deps.isDeftPipeline ?? isDeftPipelineIssue)(issueId)) ? { deftPipeline: true } : {}),
     ...memberCountFacts(members),
@@ -922,8 +920,9 @@ export async function loadIssueStatesForProject(
 
     const issue = deps.issues?.[issueId] ?? null;
     const issuePanes = panesByIssue.get(issueId) ?? [];
-    // PAN-6480: deriveIssueState discards workStart for a closed issue, an issue with a PR, and a live-pane issue.
-    const workStartFacts = issue?.open !== false && !pr && !issuePanes.some(isLive)
+    // PAN-6480: deriveIssueState discards workStart for a closed issue, an issue with a PR of its present part, and a live-pane issue.
+    const next = nextPartFact(journalFolder(issueId, projectPath), issue?.open, pr);
+    const workStartFacts = issue?.open !== false && (!pr || next.nextPart) && !issuePanes.some(isLive)
       ? readWorkStart(issueId, projectPath)
       : null;
     const workStart = workStartFacts ? deriveWorkStart(workStartFacts, now) : undefined;
@@ -963,7 +962,7 @@ export async function loadIssueStatesForProject(
       operatorDecisionOpen: hasWorkspaceDir && operatorDecisionOpenFor(issueId, projectPath),
       ...((hasWorkspaceDir || externalCheckoutOf(issueId) !== null) && verificationDeferralNeedsYouFor(issueId, projectPath) ? { verificationDeferralNeedsYou: true } : {}),
       ...(hasWorkspaceDir || externalCheckoutOf(issueId) !== null ? mergeRefusalFact(journalFolder(issueId, projectPath), pr) : {}),
-      ...(workStart ? { workStart } : {}),
+      ...(workStart ? { workStart } : {}), ...next,
       ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
       ...(deftPipeline ? { deftPipeline: true } : {}),
       ...memberCountFacts(members),

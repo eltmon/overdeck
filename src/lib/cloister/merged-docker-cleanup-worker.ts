@@ -1,5 +1,6 @@
 import { emitActivityEntry } from '../activity-logger.js';
 import { decisionRead } from '../github-state/decision-read.js';
+import { goesOnAfterPr } from '../planning/next-part.js';
 import { emptyPrFacts, getPrFacts } from './pr-facts.js';
 
 const RETRY_BASE_MS = 60_000;
@@ -59,6 +60,12 @@ async function drainQueue(): Promise<void> {
     const { issueId } = entry;
     const facts = await decisionRead({ kind: 'clean-up', subject: issueId.toUpperCase() }, () => getPrFacts(issueId, {}, { fresh: true }))
       .catch((error: unknown) => emptyPrFacts(issueId, error instanceof Error ? error.message : String(error)));
+    // PAN-8466: the next part of the issue runs on this stack.
+    if (goesOnAfterPr(issueId, facts.number)) {
+      queue.delete(issueId);
+      console.log(`[deacon] Cancelled merged Docker cleanup for ${issueId} — its next part goes on`);
+      continue;
+    }
     if (facts.merged) {
       entry.mergeVerified = false;
     } else if (entry.mergeVerified) {

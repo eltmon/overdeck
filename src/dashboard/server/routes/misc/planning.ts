@@ -21,6 +21,7 @@ import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../../lib/pan-dir/type
 import { getOverdeckHome } from '../../../../lib/paths.js';
 import { loadRemoteAgentState } from '../../../../lib/remote/remote-agents.js';
 import { getAgentState, saveAgentStateSync } from '../../../../lib/agents/agent-state.js';
+import { plannerHasHandedOff } from '../../../../lib/planning/planner-handoff.js';
 import { deliverAgentMessage } from '../../../../lib/agents/delivery.js';
 import { isAlive, isConfirmedDead, isLiveOnRecordEvidence } from '../../../../lib/agents/liveness.js';
 import { closeAgentPane, closeAgentPaneDetailed, launchAgentPane } from '../../../../lib/terminal-backends/launch.js';
@@ -107,7 +108,7 @@ const getPlanningStatusRoute = HttpRouter.add(
     return yield* Effect.promise(async () => {
       try {
         const projectPath = issueProjectPath(issueId);
-        if (!projectPath) return jsonResponse({ active: false, sessionName, planningCompleted: false });
+        if (!projectPath) return jsonResponse({ active: false, sessionName, planningCompleted: false, finished: false });
         const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
         const remoteState = loadRemoteAgentState(sessionName);
         const isRemote = !!remoteState;
@@ -138,12 +139,18 @@ const getPlanningStatusRoute = HttpRouter.add(
         const planningCompleted = existsSync(panDir)
           ? await Effect.runPromise(checkPlanStatus(workspacePath, status => PLANNING_FINISHED_STATUSES.has(status)))
           : false;
+        // PAN-8473: finished means this launch of the planner handed its plan in.
+        // planningCompleted cannot say that: a draft reads `approved` before the
+        // handover, and an old plan is still there on a replan.
+        const plannerState = isRemote ? null : getAgentState(sessionName);
+        const finished = plannerState ? await plannerHasHandedOff(plannerState, { getAgentState }) : false;
 
         return jsonResponse({
           active: plannerLive,
           sessionName,
           workspacePath: existsSync(workspacePath) ? workspacePath : undefined,
           planningCompleted,
+          finished,
           hasStateFile: hasPlanningState,
           hasPromptFile,
           hasCompletionMarker,
@@ -156,6 +163,7 @@ const getPlanningStatusRoute = HttpRouter.add(
           active: false,
           sessionName,
           planningCompleted: false,
+          finished: false,
           error: msg,
         });
       }

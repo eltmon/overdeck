@@ -501,7 +501,7 @@ export interface PaidMachine {
 
 export interface PaidResourcesSnapshot {
   machines: PaidMachine[];
-  /** Where prices came from; null while prices are not measured (PAN-5841). */
+  /** Where prices came from; null before the first good read. */
   priceSource: string | null;
   error: string | null;
   refreshedAt: string | null;

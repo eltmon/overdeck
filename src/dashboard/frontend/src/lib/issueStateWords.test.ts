@@ -232,6 +232,32 @@ describe('issueStateWords (PAN-7616)', () => {
     expect(says({ state: 'closed', pr: { ...PR, merged: true } }).headline).toBe('Closed');
   });
 
+  describe('a ticket that goes on after a merged part (PAN-8466)', () => {
+    type Phase = NonNullable<NonNullable<DerivedIssueState['mergedSlice']>['nextPart']>['phase'];
+    const part = (phase: Phase, over: Partial<DerivedIssueState> = {}): Partial<DerivedIssueState> =>
+      ({ state: 'working', mergedSlice: { number: 8420, url: 'u', nextPart: { part: 2, mergedPart: 1, phase } }, ...over });
+    const building = { kind: 'building', text: 'Building: Fix login', title: 't' } as const;
+
+    it('says which part is merged and what happens to the next one', () => {
+      expect(says(part('planning'))).toMatchObject({ text: 'Planning', headline: 'Part 1 is merged. Part 2 is being planned', sentence: 'The plan comes before any code. Nothing needs you.' });
+      expect(says(part('building', { agentLive: true }))).toMatchObject({ text: 'Building', headline: 'Part 1 is merged. Part 2 is being built' });
+      expect(says(part('waiting', { state: 'planned' }))).toMatchObject({ headline: 'Part 1 is merged. Part 2 waits for its agent', sentence: 'No agent works on it now.' });
+    });
+
+    it('also where the surface knows who works on it', () => {
+      expect(says(part('building'), { standing: building })).toMatchObject({ text: building.text, headline: 'Part 1 is merged. Part 2 is being built' });
+      expect(says(part('waiting'), { agentLive: true }).headline).toBe('Part 1 is merged. Part 2 is being built');
+    });
+
+    it('gives way to what asks for a person, to a refused start, and to a parked issue', () => {
+      expect(says(part('planning', { attention: 'needs-you' }))).toMatchObject({ text: 'Needs you', title: 'Planning', headline: 'The agent has a question' });
+      expect(says(part('waiting', { state: 'planned', attention: 'work-not-started' })).headline).toBe('The work agent did not start');
+      expect(says(part('waiting', { state: 'planned', workStart: { status: 'retrying', at: '', waitsFor: 'docker-network' } })).headline).toBe('The work has not started yet');
+      expect(says(part('waiting', { state: 'parked' })).text).toBe('Parked');
+      expect(says(part('waiting', { state: 'parked' })).headline).toBe('Parked');
+    });
+  });
+
   it('says the status of a ticket that its tracker owns', () => {
     const ticket = { tracker: 'jira', status: 'QA', closedOut: false } as const;
     expect(says(merged(undefined, { ticket })).sentence).toBe('The ticket is QA in Jira. Close out cleans up and leaves the ticket alone.');
