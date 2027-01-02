@@ -809,6 +809,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/specialists/:name/auto-complete`
 - `/api/start-account`
 - `/api/telemetry/client-config`
+- `/api/things`
 - `/api/tickets/:key/work`
 - `/api/to-approve`
 - `/api/to-approve/:id/answer-first`
@@ -975,6 +976,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `team`
 - `telemetry`
 - `terminals`
+- `things`
 - `tickets`
 - `tiered`
 - `to-approve`

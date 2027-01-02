@@ -68,6 +68,7 @@ describe('isolatedAgentFence (PAN-5754)', () => {
     for (const path of [
       '/api/usage-limit-hold', '/api/activity', '/api/agent-directory', '/api/costs/summary',
       '/api/projects/p/maps', '/api/projects/p/maps/architecture', '/api/projects/p/map-impact',
+      '/api/things', // PAN-8320
     ]) {
       expect(isolatedAgentFence(work, 'GET', path, deps()), path).toBe(ISOLATED_FENCED);
     }
