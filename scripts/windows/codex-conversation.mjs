@@ -279,8 +279,8 @@ await trial(async () => {
     return startWait.line;
   });
 
-  await step('each clean-up of leftover programs worked', async () => {
-    const line = readFileSync(appLog, 'utf8').split('\n').find((text) => text.includes('failed to cleanup runtime processes'));
+  await step('each clean-up of leftover programs worked, and nothing asked for ps', async () => {
+    const line = readFileSync(appLog, 'utf8').split('\n').find((text) => /failed to cleanup runtime processes|spawn ps ENOENT/.test(text));
     if (line) throw new Error(line);
   });
 

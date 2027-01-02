@@ -69,7 +69,9 @@ export function parseRuntimeProcessTable(output: string): RuntimeProcessRecord[]
   });
 }
 
-async function readRuntimeProcessTable(): Promise<RuntimeProcessRecord[]> {
+export async function readRuntimeProcessTable(platform: NodeJS.Platform = process.platform): Promise<RuntimeProcessRecord[]> {
+  // PAN-8476: Windows has no `ps`, and the one of Git lists only its own processes.
+  if (platform === 'win32') throw new Error('no process list for the tmux census on Windows');
   const { stdout } = await execFileRead(
     'ps',
     ['-eo', 'pid=,ppid=,pgid=,pcpu=,rss=,comm=,args='],

@@ -226,8 +226,8 @@ in `C:\ProgramData\OpenAI\Codex\config.toml`, which Codex reads too. The steps:
 11. No tool opened a window, CLIProxy is not on the disk, and the registry is as
     before.
 12. The program that hosts Codex is taken away for one start. The card says that a part
-    of Overdeck is missing, and after the repair **Try again** brings the answer. No
-    clean-up asked for `ps`, which Windows does not have.
+    of Overdeck is missing, and after the repair **Try again** brings the answer. Each
+    clean-up worked, and nothing asked for `ps`, which Windows does not have.
 13. Herdr and Codex live on after the app ends.
 
 [Run 53220491607](https://github.com/eltmon/overdeck/actions/runs/53220491607) of
@@ -402,8 +402,6 @@ stops a conversation, and none of it is repaired yet:
 - The dashboard cannot listen on `agent-api\dashboard.sock` and
   `sockets\github.sock` below `<OVERDECK_HOME>` (`EACCES`), because Node needs a
   named pipe on Windows. What that breaks for an agent's commands is not checked.
-- The clean-up after a stop calls `ps -eo`, which the `ps` of Git does not know.
-  Closing the pane ends the agent all the same.
 - The app finds its own files through `/dist/` in its path. Started from
   `apps/desktop/dist/win-unpacked`, it finds neither its CLI nor its database
   worker, so move that folder elsewhere before you start it.
