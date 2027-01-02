@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8474",
   "created": "2027-01-02T06:05:36.217Z",
-  "updated": "2027-01-02T06:07:36.234Z",
+  "updated": "2027-01-02T06:07:36.944Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "views-always-there.ac4": {
       "status": "completed",
       "doneAt": "2027-01-02T06:07:36.233Z"
+    },
+    "partition-blocks": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8474",
+      "claimedAt": "2027-01-02T06:07:36.944Z"
     }
   }
 }
