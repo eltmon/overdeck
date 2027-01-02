@@ -128,13 +128,9 @@ interface Posted {
   readonly patienceMs: number | undefined;
 }
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from('picture')]);
-/** The lines that say work began (PAN-8000). */
-const BEGAN = /^Overdeck works on (it\. The answer comes here\.|[A-Z]+-\d+\. The result is posted here\.)$/;
 
 class FakeGoogleChat implements Pick<GoogleChatApi, 'post' | 'deleteText' | 'postFile' | 'postCard' | 'updateCard' | 'direct' | 'file'> {
   readonly posts: Posted[] = [];
-  /** The lines that say work began, apart from `posts`. */
-  readonly begun: Posted[] = [];
   /** The cards of questions and permission requests as they look now, by space and key. */
   readonly asked = new Map<string, IntegrationChatCard>();
   directSpace: string | null = DIRECT;
@@ -146,8 +142,7 @@ class FakeGoogleChat implements Pick<GoogleChatApi, 'post' | 'deleteText' | 'pos
   async post(_installationId: string, to: GoogleChatTarget, post: GoogleChatPost, options?: { readonly patienceMs?: number }): Promise<void> {
     await this.gate;
     if (this.failure) throw this.failure;
-    const list = 'markdown' in post && BEGAN.test(post.markdown) ? this.begun : this.posts;
-    list.push({ to, post, patienceMs: options?.patienceMs });
+    this.posts.push({ to, post, patienceMs: options?.patienceMs });
   }
   /** Every try to post a file, and the failure of the next ones, one for each; `null` lets one through. */
   readonly filePosts: Array<{ readonly to: GoogleChatTarget; readonly file: GoogleChatFilePost }> = [];
@@ -447,7 +442,7 @@ describe('a mention in a space', () => {
     expect(message).toContain('PAN-9 broke main');
   });
 
-  it('says once that work began, for a start, a resume and a new conversation', async () => {
+  it('posts nothing when work begins: for a start, a resume and a new conversation (PAN-8484)', async () => {
     await say({ text: 'fix PAN-123' });
     running.clear();
     action = 'resume';
@@ -455,15 +450,11 @@ describe('a mention in a space', () => {
     await say({ text: 'why is CI red?', thread: 't2' });
     await say({ text: 'and on main?', reply: true, thread: 't2' });
     expect(launches.map(([verb]) => verb)).toEqual(['start', 'resume']);
-    expect(chat.said(chat.begun)).toEqual([
-      `all@t1: ${GOOGLE_CHAT_TEXT.worksOn('PAN-123')}`,
-      `all@t1: ${GOOGLE_CHAT_TEXT.worksOn('PAN-123')}`,
-      `all@t2: ${GOOGLE_CHAT_TEXT.works}`,
-    ]);
+    expect(created).toHaveLength(1);
     expect(chat.posts).toEqual([]);
   });
 
-  it('says no such line when the launch is refused, the agent already runs, the owner approved it, or work goes on', async () => {
+  it('says only what stopped a start, and nothing when the agent already runs, the owner approved it, or work goes on (PAN-8484)', async () => {
     handler = open({ launch: async () => { throw new Error('spawn failed'); } });
     await say({ text: 'fix PAN-1' });
     handler = open();
@@ -473,22 +464,10 @@ describe('a mention in a space', () => {
     running.add('PAN-3');
     await say({ text: 'fix PAN-3', thread: 't3' });
     await say({ text: 'and the docs', reply: true, thread: 't3' });
-    await say({ text: 'stop', reply: true, thread: 't3' });
     await send(messageBody({ text: 'fix PAN-4', thread: 't4' }), true, passedByApproval('m-1'));
     await send(messageBody({ text: 'why is CI red?', thread: 't5' }), true, passedByApproval('m-2'));
     expect([launches.map((args) => args[1]), created.length]).toEqual([['PAN-4'], 1]);
-    expect(chat.begun).toEqual([]);
-  });
-
-  it('does not wait for that line', async () => {
-    let release = (): void => undefined;
-    chat.gate = new Promise((resolve) => { release = resolve; });
-    await say({ text: 'fix PAN-123' }, false);
-    await eventually(() => expect(messages).toHaveLength(1));
-    expect([launches.length, chat.begun.length]).toEqual([1, 0]);
-    release();
-    await handler.idle();
-    expect(chat.begun).toHaveLength(1);
+    expect(chat.said()).toEqual([`all@t1: ${GOOGLE_CHAT_TEXT.startFailed('PAN-1')}`, `all@t2: ${GOOGLE_CHAT_TEXT.blocked('PAN-2')}`]);
   });
 
   it('works on when a notice cannot be posted, and never waits for one', async () => {
