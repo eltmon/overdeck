@@ -10,7 +10,7 @@
  * an answer that waits for the owner the gate tells (`approval-answer-line.ts`).
  */
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
-import { CHAT_TEXT, filesSentence, quoteParts, requestText, type ChatName } from './chat-request.js';
+import { ASK_OPERATOR_PRIVATELY, CHAT_TEXT, filesSentence, quoteParts, requestText, type ChatName } from './chat-request.js';
 import { FILE_TEXT_KB } from './google-chat-file-text.js';
 import { memberText } from './linear-agent-api.js';
 
@@ -168,7 +168,7 @@ export function tiedMessage(
   return [
     `From ${label}: ${who} wrote in the ${label} ${place} "${memberText(placeLabel)}", which is connected to this conversation (chat message ${id}). ${standing} ` +
       `The last message of your turn is posted in that ${place}, where everyone in it can read it. Write it for them, in plain text or Markdown, in no more than about 400 words. ` +
-      'Leave out secrets and what your operator told you alone. If you need your operator, say in the answer that you will come back to it.',
+      `Leave out secrets and what your operator told you alone. ${ASK_OPERATOR_PRIVATELY}`,
     ...filesSentence(files),
     filesOfAnswer(id, noFiles, source === 'google-chat', looked.answer),
     ...(canPrepare ? [laterMessage(id, place, looked.later)] : []),

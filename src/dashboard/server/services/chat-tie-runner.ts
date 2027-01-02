@@ -21,6 +21,8 @@
  *    off, or that ended with the notice of a usage limit, has no answer. The answer is
  *    written before it is posted, so what the operator says later cannot change it (`chat-tie-answer.ts`).
  *    A message that its idle conversation does not show after 5 minutes is lost, as in rule 3.
+ *    A turn that ended at a question for the operator, which the conversation asked without stopping, has no answer
+ *    while that question is open, and waits like one that a question holds (PAN-8481).
  *    A conversation that works says nothing, however long it takes (PAN-8484). "Waits for its operator" is the
  *    question's one status line (`chat-status-line.ts`, PAN-8249). It is deleted as soon as the conversation goes
  *    on, before the answer is posted. Every other line is a post of its own.
@@ -181,6 +183,8 @@ export class ChatTieRunner {
   private readonly failures = new Map<string, number>();
   /** The same end of a turn, seen in so many passes in a row, by message. */
   private readonly quiet = new Map<string, { readonly mark: string; readonly passes: number }>();
+  /** The end of a turn that was only a question for the operator, by message. */
+  private readonly atQuestion = new Map<string, string>();
   /** The last message of the transcript that did not hold the marker, by message. */
   private readonly unseen = new Map<string, string | null>();
   /** The providers that this pass did not reach, and the ones that are switched on. */
@@ -546,8 +550,9 @@ export class ChatTieRunner {
     try {
       const conversation = doors.conversation(name!);
       // After `/clear` the session belongs to the next conversation.
-      const alive = conversation !== null && conversation.clearedToConvId === null && (await doors.alive(conversation));
-      if (alive && (await doors.pendingAsks(name!)) > 0) {
+      const isCurrent = conversation !== null && conversation.clearedToConvId === null;
+      const alive = isCurrent && (await doors.alive(conversation));
+      if (isCurrent && (await doors.pendingAsks(name!)) > 0) {
         this.quiet.delete(id);
         return 'pending';
       }
@@ -560,6 +565,12 @@ export class ChatTieRunner {
       const mark = `${alive}:${ended ? activity.lastMessageId : 'cut'}`;
       const before = this.quiet.get(id);
       const passes = before?.mark === mark ? before.passes + 1 : 1;
+      if (passes === QUIET_PASSES && this.atQuestion.get(id) === mark) {
+        if (await doors.openQuestion(name!)) return 'pending';
+        // Closed or answered since. The transcript gets one more pass to show an answer.
+        this.atQuestion.delete(id);
+        return 'open';
+      }
       if (passes === QUIET_PASSES && conversation !== null) {
         // The turn ended with the notice of a usage limit, which is no answer.
         const limit = await doors.usageLimit(conversation);
@@ -575,7 +586,7 @@ export class ChatTieRunner {
     }
   }
 
-  /** False when the end that was seen is the one of an earlier turn. */
+  /** False when the end that was seen is the one of an earlier turn, or when the turn waits for the operator. */
   private async end(job: Job, answer: TieAnswer, turn: 'over' | 'last'): Promise<boolean> {
     switch (answer.kind) {
       case 'answer': {
@@ -594,8 +605,15 @@ export class ChatTieRunner {
       case 'interrupted':
         await this.close(job, 'interrupted');
         return true;
-      case 'none':
       case 'asked':
+        // The next pass sees this end again, and then looks only at the question.
+        this.quiet.set(job.message.id, { ...this.quiet.get(job.message.id)!, passes: QUIET_PASSES - 1 });
+        if (await this.deps.doors.openQuestion(job.message.conversation!)) {
+          this.atQuestion.set(job.message.id, this.quiet.get(job.message.id)!.mark);
+          return false;
+        }
+        return this.end(job, { kind: 'none' }, turn);
+      case 'none':
         if ((await this.deps.answerFiles.take(job.tie, job.message)) !== null) return this.end(job, { kind: 'answer', text: ONLY_FILES }, turn);
         await this.close(job, 'noAnswer');
         return true;
@@ -794,7 +812,7 @@ export class ChatTieRunner {
   /** Drops what is remembered of messages that are gone. */
   private forget(jobs: readonly Job[]): void {
     const ids = new Set(jobs.map(({ message }) => message.id));
-    for (const memory of [this.failures, this.quiet, this.unseen]) {
+    for (const memory of [this.failures, this.quiet, this.atQuestion, this.unseen]) {
       for (const key of memory.keys()) if (!ids.has(key.split('|')[0]!)) memory.delete(key);
     }
   }

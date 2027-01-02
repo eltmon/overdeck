@@ -9,7 +9,8 @@
  *    nothing is started again.
  * 2. A `conversation.turn` that has ended gets the conversation's answer, or a fixed text when there
  *    is none (`readTurn`). While the conversation waits for a person, its last message is its question,
- *    so nothing is posted and the time does not count toward the 30 minutes (PAN-6602 FR-7). Without
+ *    so nothing is posted and the time does not count toward the 30 minutes (PAN-6602 FR-7). A question that
+ *    was asked without stopping holds back no answer, and a turn with nothing else waits (PAN-8481). Without
  *    `asks` nobody can tell, and it never counts as waiting.
  * 3. An `issue` run gets one post when its pull request opens, one when no agent came up after
  *    planning, and one when the issue is merged or closed, which ends the run. The facts are the
@@ -51,9 +52,9 @@ export class ChatNotReached extends Error {}
 
 /**
  * Does a conversation wait for a person? `pending`: it does now. `open`: its last ask is not closed yet.
- * `unread`: nobody can tell.
+ * `unread`: nobody can tell. `asked`: a question is open that does not stop the conversation (PAN-8481).
  */
-export type ChatAskWait = 'pending' | 'open' | 'unread' | 'clear';
+export type ChatAskWait = 'pending' | 'open' | 'unread' | 'asked' | 'clear';
 
 /** The questions and permission requests of the threads' work (PAN-6602). */
 export interface ChatRelayAsks<R extends ChatThreadRecord> {
@@ -200,6 +201,10 @@ export function startChatThreadRelay<R extends ChatThreadRecord>(options: ChatTh
         // Asked after the read above, so a question that this reading took for the answer is seen here.
         const wait = (await asks?.waitOf(conversation.name)) ?? 'clear';
         if (wait === 'pending') return this.hold(conversation, turn, reading.kind === 'waiting' ? null : lastMessageId);
+        // The answer goes out while such a question is open. A turn that has none yet waits, as long as it takes.
+        if (wait === 'asked' && reading.kind !== 'answered') {
+          return this.hold(conversation, turn, reading.kind === 'waiting' || reading.kind === 'timed_out' ? null : lastMessageId);
+        }
         if (reading.kind === 'waiting' || wait === 'open') return;
         if (wait === 'unread' && reading.kind !== 'timed_out') return this.note('wait_unreadable');
         if (closedAt !== null && now() - closedAt < CHAT_ASK_SETTLE_MS) return;

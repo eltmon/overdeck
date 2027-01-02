@@ -11,8 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { noteGivenAnswer, resetGivenAnswers } from '../../../../lib/given-answers.js';
 import { NetworkPausedError } from '../../../../lib/network/network-call.js';
+import { CHAT_ASK_SETTLE_MS } from '../chat-thread-relay.js';
 import { createSlackAskSources } from '../slack-ask-sources.js';
 import type { PendingAsk } from '../slack-ask-sources.js';
+import type { TiedWork } from '../chat-ties.js';
 import { SlackAskStore, type SlackAskRecord } from '../slack-ask-store.js';
 import { SlackAskWatch, SlackNotReached, SLACK_ASK_MAX_ATTEMPTS } from '../slack-ask-watch.js';
 import { SlackAsks } from '../slack-asks.js';
@@ -27,6 +29,8 @@ const TURN = { sentAt: NOW, baselineMessageId: null, attempts: 0 };
 const OPTIONS = [{ label: 'Postgres', description: '' }];
 const QUESTION: PendingAsk = { kind: 'question', ref: 'toolu_1', questions: [{ question: 'Which confidential database?', header: '', multiSelect: false, options: OPTIONS }] };
 const PROMPT: PendingAsk = { kind: 'permission', ref: 'sha256:ab', tool: 'Bash command', details: 'npm run confidential', cut: false };
+/** Asked without stopping. */
+const LATER: PendingAsk = { ...QUESTION, ref: 'agent-question:q-1' };
 const CHANNEL: PendingAsk = { ...PROMPT, ref: 'perm-1' };
 const REFUSED = new SlackApiError('refused', 'Slack refused the request');
 const BUSY = new SlackApiError('rate_limited', 'Slack asked to slow down');
@@ -50,6 +54,7 @@ let calls: number;
 let logs: string[];
 let reads: string[];
 let duringRead: () => Promise<void>;
+let tied: TiedWork[] | Error;
 
 const thread = (overrides: Partial<SlackThreadRecord>, channel = 'C1', threadTs = '1700000000.000100'): SlackThreadRecord => ({
   key: slackRecordKey('T1', channel, threadTs)!, installationId: 'T1', channel, threadTs, requestedBy: ALICE, projectKey: 'myn',
@@ -108,7 +113,7 @@ function open(): void {
   };
   const log = (line: string): void => void logs.push(line);
   asks = new SlackAsks({ store, api, installs, sources, now: () => clock, log });
-  watch = new SlackAskWatch({ store, asks, api, installs, sources, now: () => clock, newId: () => `ask-${(ids += 1)}`, log });
+  watch = new SlackAskWatch({ store, asks, api, installs, sources, now: () => clock, newId: () => `ask-${(ids += 1)}`, log, tied: async () => { if (tied instanceof Error) throw tied; return tied; } });
 }
 let ids = 0;
 
@@ -120,6 +125,7 @@ beforeEach(async () => {
   failure = { direct: null, line: null, edit: null };
   [clock, calls, ids] = [NOW, 0, 0];
   duringRead = async () => undefined;
+  tied = [];
   resetGivenAnswers();
   open();
 });
@@ -427,5 +433,90 @@ describe('what the relay asks', () => {
     await asks.close('ask-1', 'open', 'answered');
     expect(await watch.waitOf('otter')).toBe('unread');
     expect(await watch.lastClosedAt('otter')).toBe(clock);
+  });
+
+  it('a question that holds no turn is `asked`, until its answer can be in the transcript (PAN-8481)', async () => {
+    waiting['otter'] = [LATER];
+    expect(await watch.waitOf('otter')).toBe('asked');
+    await pass([thread({ conversation: chat() })]);
+    waiting['otter'] = [LATER, QUESTION];
+    expect(await watch.waitOf('otter')).toBe('pending');
+    waiting['otter'] = [];
+    expect(await watch.waitOf('otter')).toBe('asked');
+    await asks.close('ask-1', 'open', 'answered');
+    expect(await watch.waitOf('otter')).toBe('asked');
+    expect(await watch.lastClosedAt('otter')).toBeNull();
+    clock += CHAT_ASK_SETTLE_MS;
+    expect(await watch.waitOf('otter')).toBe('clear');
+  });
+});
+
+describe('a conversation that a channel is connected to (PAN-8481)', () => {
+  const work = (more: Partial<TiedWork> = {}): TiedWork => ({ conversation: 'otter', installationId: 'T1', place: 'C9', tieId: 'tie-1', messageId: null, thread: null, ...more });
+  const MESSAGE = { messageId: 'm-1', thread: '1700000000.000900' };
+
+  it.each([['without stopping', LATER], ['and waits', QUESTION]])('its question, asked %s, reaches the owner with its options, and the channel gets nothing', async (_label, ask) => {
+    tied = [work(MESSAGE)];
+    waiting['otter'] = [ask];
+    await pass([], 3);
+    expect(directs.map(({ user }) => user)).toEqual([ALICE]);
+    expect(directs[0]!.message.headline).toContain('Your conversation has a question.');
+    expect(directs[0]!.message.buttons.map(({ label }) => label)).toEqual(['Postgres']);
+    expect(lines).toEqual([]);
+    expect((await all()).map(({ thread: at, startedByOther }) => [at, startedByOther])).toEqual([[{ key: 'tie-message|m-1', channel: 'C9', threadTs: '1700000000.000900' }, undefined]]);
+  });
+
+  it('asks also while it works on no message, and survives a restart', async () => {
+    tied = [work()];
+    waiting['otter'] = [LATER];
+    await pass([]);
+    open();
+    await pass([], 2);
+    expect(directs).toHaveLength(1);
+    expect((await all())[0]!.thread).toEqual({ key: 'tie|tie-1', channel: 'C9', threadTs: null });
+  });
+
+  it('asks for a permission only while it works on a message of the channel', async () => {
+    tied = [work()];
+    waiting['otter'] = [PROMPT];
+    await pass([], 2);
+    expect(directs).toEqual([]);
+    tied = [work(MESSAGE)];
+    await pass([], 2);
+    expect(directs).toHaveLength(1);
+    expect(lines).toEqual([]);
+  });
+
+  it('a thread with the same conversation stands before the channel, and of two channels the one that it works for', async () => {
+    tied = [work(), work({ ...MESSAGE, tieId: 'tie-2', place: 'C8' })];
+    waiting['otter'] = [LATER];
+    await pass([thread({ conversation: chat() })]);
+    waiting['otter'] = [{ ...LATER, ref: 'agent-question:q-2' }];
+    await pass([]);
+    expect((await all()).map(({ thread: at }) => at.channel)).toEqual(['C1', 'C8']);
+  });
+
+  it('only the owner can answer it, in the direct message', async () => {
+    tied = [work(MESSAGE)];
+    waiting['otter'] = [LATER];
+    await pass([]);
+    const [ask] = await all();
+    const at = { installationId: 'T1', channel: ask!.dm!.channel, threadTs: ask!.dm!.ts, text: 'Postgres' };
+    expect(await asks.reply({ ...at, requester: BOB })).toBe('ask_not_yours');
+    expect(await asks.reply({ ...at, requester: ALICE })).toBe('ask_taken');
+    await asks.idle();
+    expect(await states()).toEqual(['closed']);
+  });
+
+  it('asks nobody when Slack is not connected, and ties that cannot be read hold up no thread', async () => {
+    tied = [work(MESSAGE)];
+    waiting['otter'] = [LATER];
+    owner = null;
+    await pass([], 2);
+    expect([await all(), lines]).toEqual([[], []]);
+    owner = ALICE;
+    tied = new Error('unreadable');
+    await pass([thread({ conversation: chat() })]);
+    expect(directs).toHaveLength(1);
   });
 });

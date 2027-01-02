@@ -64,6 +64,8 @@ let resumed: string[];
 let door: { status: number; body: unknown } | Error;
 let answer: TieAnswer | Error;
 let answerReads: number;
+/** The conversation asked its operator something without stopping (PAN-8481). */
+let openQuestion: boolean;
 /** `<provider> <thread>: <text>` */
 let posts: string[];
 /** The status lines that were deleted, in order. `posts` has what stands. */
@@ -120,6 +122,7 @@ const doors: TieDoors = {
   alive: async ({ name }) => conversations[name]!.alive,
   activity: async (name) => conversations[name]?.activity ?? { kind: 'missing' },
   pendingAsks: async (name) => orThrow(conversations[name]!.pending),
+  openQuestion: async () => openQuestion,
   menuOpen: async ({ name }) => orThrow(conversations[name]!.menu),
   usageLimit: async ({ name }) => conversations[name]!.limit,
   canAttach: async () => canAttach,
@@ -243,6 +246,7 @@ beforeEach(async () => {
   door = { status: 200, body: {} };
   answer = { kind: 'unseen' };
   answerReads = 0;
+  openQuestion = false;
   loaded = [];
   slow = new Map();
   gone = new Set();
@@ -1150,6 +1154,66 @@ describe('rule 4: the answer', () => {
     await runner.disconnected(ended!);
     expect(posts).toEqual([line('disconnected')]);
     expect(rulesEnded).toEqual([['slack', ended!.tie.installationId, ended!.tie.place]]);
+  });
+});
+
+describe('a question for the operator (PAN-8481)', () => {
+  beforeEach(async () => {
+    await tie();
+    await say('which one do we take?');
+    await passes(1);
+  });
+  const endsAtQuestion = (): void => {
+    conversations['otter']!.activity = idle('the-question');
+    answer = { kind: 'asked' };
+    openQuestion = true;
+  };
+  const answers = (): string[] => posts.filter((post) => post !== line('needsOperator'));
+
+  it('a turn that ends at it waits without an answer, and the transcript is read once', async () => {
+    endsAtQuestion();
+    await passes(12);
+    expect(answers()).toEqual([]);
+    expect([await states(), answerReads]).toEqual([['sent'], 1]);
+  });
+
+  it('the real answer is posted while the question is still open', async () => {
+    endsAtQuestion();
+    await passes(4);
+    finishTurn('The second one.');
+    await passes(2);
+    expect(answers()).toEqual(['slack t1: The second one.']);
+  });
+
+  it("the operator's answer makes the turn mixed, and the conversation is asked to send its answer", async () => {
+    looked = false;
+    endsAtQuestion();
+    await passes(3);
+    openQuestion = false;
+    conversations['otter']!.activity = working;
+    await passes(1);
+    conversations['otter']!.activity = idle('the-end');
+    answer = { kind: 'mixed' };
+    await passes(2);
+    expect(answers()).toEqual([line('mixedAsked')]);
+  });
+
+  it('a question that was closed without an answer ends the message', async () => {
+    endsAtQuestion();
+    await passes(3);
+    openQuestion = false;
+    await passes(1);
+    expect(answers()).toEqual([]);
+    await passes(2);
+    expect(answers()).toEqual([line('noAnswer')]);
+  });
+
+  it('a session that ended at a question does not post it', async () => {
+    Object.assign(conversations['otter']!, { alive: false, pending: 1 });
+    finishTurn('Which database should I use?');
+    await passes(4);
+    expect(answers()).toEqual([]);
+    expect(await states()).toEqual(['sent']);
   });
 });
 

@@ -153,6 +153,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     alive: async () => true,
     activity: async () => ({ kind: 'read', isWorking: turn === 'runs', turnEnded: turn === 'over', lastMessageId: `last-${read.length}` }),
     pendingAsks: async () => 0,
+    openQuestion: async () => false,
     menuOpen: async () => false,
     usageLimit: async () => null,
     canAttach: async () => true,

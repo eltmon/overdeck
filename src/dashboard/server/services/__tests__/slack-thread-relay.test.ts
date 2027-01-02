@@ -379,6 +379,43 @@ describe('a conversation that waits for a person (PAN-6602)', () => {
     expect(texts()).toEqual(expected);
   });
 
+  // PAN-8481: a question that the conversation asked without stopping.
+  const aside = (text: string, at: number): RelayMessage => ({ ...message(text, at), aside: true });
+
+  it('the answer is posted while a question is open that does not stop the conversation', async () => {
+    messages = [aside(QUESTION, clock - 2_000), message(ANSWER, clock - 1_000)];
+    waits = 'asked';
+    await waiting();
+    await passes(2);
+    expect(texts()).toEqual([ANSWER]);
+  });
+
+  it('a turn that holds only such a question is held, also after 30 minutes, and the later answer is posted once', async () => {
+    messages = [aside(QUESTION, clock - 1_000)];
+    waits = 'asked';
+    await waiting();
+    await passes(2);
+    clock += 45 * 60_000;
+    await passes(2);
+    expect(posts).toEqual([]);
+    activity = { kind: 'read', isWorking: true, turnEnded: false, lastMessageId: 'm3' };
+    clock += 45 * 60_000;
+    await passes(2);
+    expect(posts).toEqual([]);
+    activity = { ...ENDED, lastMessageId: 'm4' };
+    messages = [...messages, message(ANSWER, clock + 60_000)];
+    clock += 60_000;
+    await passes(2);
+    expect(texts()).toEqual([ANSWER]);
+  });
+
+  it('a turn that ends with a note for the operator alone has no answer', async () => {
+    messages = [aside('I start with the second one.', clock - 1_000)];
+    await waiting();
+    await passes(1);
+    expect(texts()).toEqual([NO_ANSWER_RESPONSE]);
+  });
+
   it('looks at the asks before the threads, and an unreachable Slack ends the pass there', async () => {
     await waiting();
     watchFailure = new SlackNotReached();

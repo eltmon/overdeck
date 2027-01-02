@@ -2,8 +2,9 @@
  * The questions and permission requests of Slack-started work (PAN-6602 WI-4, FR-1 to FR-3, FR-6):
  * `chat-ask-watch.ts`, which sends each one as a direct message to the owner.
  */
-import { ChatAskWatch, CHAT_ASK_MAX_ATTEMPTS, type ChatAskSendPort } from './chat-ask-watch.js';
+import { ChatAskWatch, CHAT_ASK_MAX_ATTEMPTS, type ChatAskSendPort, tiedThreadKey } from './chat-ask-watch.js';
 import type { ChatAskSources } from './chat-ask-sources.js';
+import type { TiedWork } from './chat-ties.js';
 import type { IntegrationInstalls } from './integration-installs.js';
 import { gaveNoAnswer } from './linear-command-run.js';
 import { SLACK_ASK_LOG_TAG, type SlackAskRecord, type SlackAskStore } from './slack-ask-store.js';
@@ -22,6 +23,8 @@ export interface SlackAskWatchDeps {
   readonly api: Pick<SlackWebApi, 'openDirect' | 'postDirect' | 'post'>;
   readonly installs: Pick<IntegrationInstalls, 'get'>;
   readonly sources: Pick<ChatAskSources, 'read'>;
+  /** The conversations that channels are connected to (PAN-8481). */
+  tied?(): Promise<readonly TiedWork[]>;
   now(): number;
   newId(): string;
   log(line: string): void;
@@ -33,12 +36,15 @@ function sendPort(api: SlackAskWatchDeps['api']): ChatAskSendPort<SlackAskRecord
     logTag: SLACK_ASK_LOG_TAG,
     texts: SLACK_TEXT,
     newRecord: (shared, { key, channel, threadTs }) => ({ ...shared, thread: { key, channel, threadTs }, dm: null }),
+    tiedRecord: (shared, work) => ({ ...shared, thread: { key: tiedThreadKey(work), channel: work.place, threadTs: work.thread }, dm: null }),
     inDirect: ({ thread, startedByOther }) => thread.channel.startsWith('D') && !startedByOther,
     async send({ installationId, person }, view) {
       const channel = await api.openDirect(installationId, person);
       return { channel, ts: await api.postDirect(installationId, channel, askMessageOf(view)) };
     },
-    postLine: ({ installationId, thread: { channel, threadTs } }, text) => api.post(installationId, { channel, threadTs, text }),
+    async postLine({ installationId, thread: { channel, threadTs } }, text) {
+      if (threadTs !== null) await api.post(installationId, { channel, threadTs, text });
+    },
     isTransient: isSlackTransient,
     notReached: gaveNoAnswer,
   };

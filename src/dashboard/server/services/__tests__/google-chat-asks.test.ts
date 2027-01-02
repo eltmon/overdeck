@@ -14,6 +14,7 @@ import { chatCallOf } from '../../../../../services/connect/src/integrations/goo
 import { noteGivenAnswer, resetGivenAnswers } from '../../../../lib/given-answers.js';
 import { createChatAskSources, type AskAnswer, type PendingAsk } from '../chat-ask-sources.js';
 import { emptyChatRecord } from '../chat-threads.js';
+import type { TiedWork } from '../chat-ties.js';
 import { createGoogleChatApi } from '../google-chat-api.js';
 import { parseCardAnswer } from '../google-chat-ask-card.js';
 import { createGoogleChatAsks, GoogleChatAskStore, type GoogleChatAskEvent, type GoogleChatAskRecord, type GoogleChatAsks, type GoogleChatAskWatch } from '../google-chat-asks.js';
@@ -65,6 +66,7 @@ let refuse: (call: IntegrationChatCall) => Extract<IntegrationChatResult, { ok: 
 /** Google does the call, but the answer never comes back. */
 let loseAnswer: boolean;
 let online: boolean;
+let tied: TiedWork[];
 let logs: string[];
 
 const no = (error: Extract<IntegrationChatResult, { ok: false }>['error']): Extract<IntegrationChatResult, { ok: false }> => ({ ok: false, error, retryAfterSeconds: error === 'try_later' ? 60 : null });
@@ -125,6 +127,7 @@ function open(): void {
       // The real lookup of an answer that was given somewhere else; its reads are not needed for a note.
       given: createChatAskSources('Google Chat', {} as never).given,
     },
+    tied: async () => tied,
     now: () => clock,
     newId: () => `ask-${(ids += 1)}`,
     log: (line) => logs.push(line),
@@ -160,7 +163,7 @@ const click = async (value: string, more: Partial<GoogleChatAskEvent> = {}): Pro
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'google-chat-asks-'));
   [clock, ids, waiting, owner, answered, shown, calls, publicTexts, logs] = [NOW, 0, {}, BOB, [], new Map(), [], [], []];
-  [direct, refuse, loseAnswer, online] = [DM, () => null, false, true];
+  [direct, refuse, loseAnswer, online, tied] = [DM, () => null, false, true, []];
   resetGivenAnswers();
   open();
 });
@@ -428,5 +431,52 @@ describe('what others can see', () => {
     const file = await readFile(join(dir, 'asks.json'), 'utf8');
     expect(file).toContain('toolu_1');
     expect(file).not.toMatch(SECRETS);
+  });
+});
+
+describe('a question that was asked without stopping (PAN-8481)', () => {
+  const LATER: PendingAsk = { ...QUESTION, ref: 'agent-question:q-1' };
+  const connected: TiedWork = { conversation: 'otter', installationId: ALICE, place: 'AAAA', tieId: 'tie-1', messageId: 'm-1', thread: 't1' };
+
+  it('of a connected conversation goes to the direct messages of the owner, and the space gets nothing', async () => {
+    tied = [connected];
+    waiting = { otter: [LATER] };
+    await pass([], 3);
+    expect(places()).toEqual([`all@${DM}/new-0: Your conversation has a question`]);
+    expect(messages()[0]!.card!.text).toContain('Which confidential database?');
+    expect(publicTexts).toEqual([]);
+    expect((await one()).thread).toEqual({ key: 'tie-message|m-1', space: 'AAAA', thread: 't1', direct: false });
+    const { id } = await one();
+    expect(await click(`ask:${id}:0:1`, { requester: ALICE })).toBe('ask_not_yours');
+    expect(answered).toEqual([]);
+    expect(await click(`ask:${id}:0:1`)).toBe('ask_taken');
+    expect(answered).toEqual([{ subject: 'otter', answer: { answers: ['SQLite'] } }]);
+    expect((await one()).state).toBe('closed');
+  });
+
+  it('without direct messages its card is for the owner alone', async () => {
+    direct = null;
+    tied = [connected];
+    waiting = { otter: [LATER] };
+    await pass([], 2);
+    expect(places()).toEqual([`${BOB}@AAAA/t1: Your conversation has a question`]);
+    expect(publicTexts).toEqual([]);
+  });
+
+  it('of an owner who is alone with the app stands in that direct message, with its options', async () => {
+    waiting = { otter: [LATER] };
+    await pass([{ ...directWork(), issue: null, conversation: { name: 'otter', startedBy: BOB, turn: null } }], 2);
+    expect(places()).toEqual([`all@${DM}/new-0: Your conversation has a question`]);
+    expect(JSON.stringify(messages()[0]!.card)).toMatch(/Postgres.*SQLite/);
+  });
+
+  it('that was answered in Overdeck shows as closed', async () => {
+    tied = [connected];
+    waiting = { otter: [LATER] };
+    await pass([]);
+    waiting = {};
+    await pass([], 2);
+    expect((await one()).state).toBe('closed');
+    expect(messages()[0]!.card).toMatchObject({ buttons: [] });
   });
 });
