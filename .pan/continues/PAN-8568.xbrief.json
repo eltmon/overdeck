@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8568",
   "created": "2027-01-02T14:23:03.484Z",
-  "updated": "2027-01-02T14:36:07.052Z",
+  "updated": "2027-01-02T14:36:10.446Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "field-text.ac5": {
       "status": "completed",
       "doneAt": "2027-01-02T14:36:07.051Z"
+    },
+    "ios-check": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8568",
+      "claimedAt": "2027-01-02T14:36:10.446Z"
     }
   }
 }
