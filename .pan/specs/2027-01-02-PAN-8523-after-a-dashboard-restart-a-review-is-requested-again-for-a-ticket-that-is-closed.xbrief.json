@@ -1,0 +1,488 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2027-01-02T06:20:12Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8523: After a dashboard restart, a review is requested again for a ticket that is closed",
+    "updated": "2027-01-02T06:34:13.100Z"
+  },
+  "plan": {
+    "id": "pan-8523",
+    "title": "After a dashboard restart, a review is requested again for a ticket that is closed",
+    "status": "running",
+    "uid": "a7ac8945-e5bf-49c9-b592-ed645479a6aa",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2027-01-02T06:20:12Z",
+    "updated": "2027-01-02T06:34:13.100Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8523",
+        "label": "PAN-8523",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "bug",
+      "deacon",
+      "review"
+    ],
+    "narratives": {
+      "Problem": "After a dashboard restart, the Deacon's recovery steps request a review or resume an agent without knowing whether the ticket is closed.",
+      "Proposal": "Give the ticket's state as open, closed or unknown, and ask it as the last gate before each automatic start: closed is skipped, unknown waits for the next pass.",
+      "NonGoals": "- No refusal at the review route or at spawnReviewRoleForIssue: a person can still request a review of a closed ticket.\n- No change to isIssueClosed or isTrackerIssueClosed for their other callers.\n- No new answer for trackers that isIssueClosed does not ask today (Jira, Rally, GitLab): their state still comes from the notes and the rows the dashboard holds.\n- No check before a verdict that was already given is recorded (review.verdict-held, review.verdict-deferred): that starts no reviewer.\n- No change to retryDeferredHandoffs: the agents route already refuses a closed ticket.\n- No change to recoverNeverStartedWorkAgents: it finishes a start that somebody asked for, in a pane that is already open.\n- No change to when the closed-issue reaper stops agents, and no journal entry for a stopped reviewer.\n- No setting, flag or new poller."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The check uses a new three-valued askIssueState on the ladder of isIssueClosed, not isIssueClosed itself.",
+        "rationale": "PRD D-1: isIssueClosed says false for a silent tracker, which the issue wants to wait on."
+      },
+      {
+        "summary": "Only a missing answer counts as unknown; every other error counts as open.",
+        "rationale": "PRD D-2, D-3."
+      },
+      {
+        "summary": "recoverSilentReviewers and boot adoption are covered beside recoverStalledReviews, although the issue does not name them.",
+        "rationale": "They match its description, start an agent by themselves after a restart, and have the same gap (PRD Cause)."
+      },
+      {
+        "summary": "Boot adoption asks at the dispatch (confirmResumedDispatch), not when it adopts the worker.",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "A crashed work agent waits when the tracker is silent.",
+        "rationale": "PRD D-8."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "closed-no-review",
+          "expected": "After a dashboard restart, no review is requested for a closed ticket",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "skips a closed ticket"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "undispatched-closed",
+            "criterion": "undispatched-closed.ac1"
+          }
+        },
+        {
+          "id": "closed-logged",
+          "expected": "The skip of a closed ticket leaves one log line",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "with a log line (`logSkip`, kind `closed`)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "undispatched-closed",
+            "criterion": "undispatched-closed.ac1"
+          }
+        },
+        {
+          "id": "silent-waits",
+          "expected": "While the tracker does not answer, nothing is requested, and the next pass asks again",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When the tracker does not answer, it waits for the next pass"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "undispatched-closed",
+            "criterion": "undispatched-closed.ac2"
+          }
+        },
+        {
+          "id": "open-as-today",
+          "expected": "An open ticket gets its review as today",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "open ticket → request as today"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "undispatched-closed",
+            "criterion": "undispatched-closed.ac3"
+          }
+        },
+        {
+          "id": "siblings-same",
+          "expected": "The other steps that start or resume an agent by themselves after a restart do not do it for a closed ticket",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check the sibling steps that start or resume an agent by themselves after a restart"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "patrol-siblings",
+            "criterion": "patrol-siblings.ac1"
+          }
+        },
+        {
+          "id": "closed-undispatched-review",
+          "expected": "After restart, undispatched-review recovery skips a closed ticket, requests no review, and logs a closed skip, including when its journal tail is verification.passed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Before it requests a review, the step asks `isIssueClosed` (`src/lib/cloister/issue-closed.ts`) and skips a closed ticket with a log line (`logSkip`, kind `closed`)."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "undispatched-closed",
+            "criterion": "undispatched-closed.ac1"
+          }
+        },
+        {
+          "id": "open-review-still-requested",
+          "expected": "An open ticket still receives the review request during undispatched-review recovery.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "open ticket → request as today"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "undispatched-closed",
+            "criterion": "undispatched-closed.ac3"
+          }
+        },
+        {
+          "id": "silent-tracker-defers-review",
+          "expected": "When the tracker does not answer, undispatched-review recovery makes no review request in that pass.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When the tracker does not answer, it waits for the next pass."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "undispatched-closed",
+            "criterion": "undispatched-closed.ac2"
+          }
+        },
+        {
+          "id": "closed-stalled-review-not-resumed",
+          "expected": "After a restart, stalled-review recovery does not restart a reviewer for a closed ticket.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check the sibling steps that start or resume an agent by themselves after a restart (`recoverStalledReviews`, `crashed-work-resume.ts`) for the same gap, and repair it there with the same call."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "patrol-siblings",
+            "criterion": "patrol-siblings.ac1"
+          }
+        },
+        {
+          "id": "closed-crashed-work-not-resumed",
+          "expected": "After a restart, crashed-work recovery does not resume work on a closed ticket.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check the sibling steps that start or resume an agent by themselves after a restart (`recoverStalledReviews`, `crashed-work-resume.ts`) for the same gap, and repair it there with the same call."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "boot-and-crash",
+            "criterion": "boot-and-crash.ac4"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "askIssueState",
+          "owner": "patrol-siblings",
+          "check": "With the real automatic-start.ts and askIssueState mocked to unknown and then to open, recoverStalledReviews starts nothing in the first pass and recovers the review in the second"
+        }
+      ],
+      "canonicalFilename": "2027-01-02-PAN-8523-after-a-dashboard-restart-a-review-is-requested-again-for-a-ticket-that-is-closed.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "undispatched-closed",
+        "title": "A lost review is not requested again for a closed ticket",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T06:20:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8523",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/issue-closed.ts",
+            "src/lib/cloister/automatic-start.ts",
+            "src/lib/cloister/undispatched-review-recovery.ts",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-8523.md",
+            "src/lib/cloister/__tests__/issue-closed.test.ts",
+            "src/lib/cloister/__tests__/deacon-lite-recover-undispatched-review.test.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/review-pipeline-route.test.ts",
+            "src/lib/cloister/__tests__/deacon-lite-recover-stalled-reviews.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/issue-closed.test.ts src/lib/cloister/__tests__/deacon-lite-recover-undispatched-review.test.ts src/dashboard/server/routes/workspaces/__tests__/review-pipeline-route.test.ts src/lib/cloister/__tests__/deacon-lite-recover-stalled-reviews.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "every named test file reports no failed test",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "interfaces": [
+            {
+              "name": "askIssueState",
+              "expects": "resolves to open, closed or unknown and never rejects; unknown means only that the tracker gave no answer"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-8523.md: give the ticket's state as open, closed or unknown, and ask it before recoverUndispatchedReviews requests a review."
+        },
+        "items": [
+          {
+            "id": "undispatched-closed.ac1",
+            "title": "Given a closed ticket whose journal ends in an aged verification.passed, when recoverUndispatchedReviews runs twice, then it returns no action, requests no review and writes exactly one log line with \"the ticket is closed\"; when the ticket is open again at the next pass, it requests the review once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "undispatched-closed.ac2",
+            "title": "Given the same tail and a tracker that gives no answer, when the pass runs, then no review is requested and one log line says that the next pass asks again; when the tracker says open one minute later, that pass requests the review, without the one-hour cooldown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "undispatched-closed.ac3",
+            "title": "Given an open ticket, when the pass runs, then it requests the review exactly once with the message and source of today; it does so too when the tracker read fails with an error that trackerGaveNoAnswer does not accept.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "undispatched-closed.ac4",
+            "title": "Given a start in low-data mode, when the ticket is closed, then heldStart() does not list its review; when the tracker is silent, heldStart() lists it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "undispatched-closed.ac5",
+            "title": "Given a missing answer of the tracker, when askIssueState is called twice, then it returns unknown and asks the tracker both times; given any other error, inside or outside the tracker read, it returns open and does not throw; isIssueClosed and isTrackerIssueClosed return the same values as before for every case in issue-closed.test.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "patrol-siblings",
+        "title": "The Deacon's other review recoveries start nothing for a closed ticket",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T06:20:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8523",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/deacon-lite.ts",
+            "src/lib/cloister/silent-reviewer-recovery.ts",
+            "docs/PIPELINE-GATES.md",
+            "src/lib/cloister/__tests__/deacon-lite-recover-stalled-reviews.test.ts",
+            "src/lib/agents/__tests__/issue-pause.test.ts",
+            "src/lib/cloister/__tests__/deacon-lite-recover-silent-reviewers.test.ts",
+            "src/lib/cloister/__tests__/silent-reviewer-recovery-doors.test.ts",
+            "src/lib/cloister/__tests__/review-budget.test.ts",
+            "src/lib/cloister/__tests__/review-project-settings.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/deacon-lite-recover-stalled-reviews.test.ts src/lib/agents/__tests__/issue-pause.test.ts src/lib/cloister/__tests__/deacon-lite-recover-silent-reviewers.test.ts src/lib/cloister/__tests__/silent-reviewer-recovery-doors.test.ts src/lib/cloister/__tests__/review-budget.test.ts src/lib/cloister/__tests__/review-project-settings.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "every named test file reports no failed test",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "interfaces": [
+            {
+              "name": "askIssueState",
+              "expects": "resolves to open, closed or unknown and never rejects; unknown means only that the tracker gave no answer"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-8523.md: ask the same question in recoverStalledReviews and recoverSilentReviewers through automaticStart."
+        },
+        "items": [
+          {
+            "id": "patrol-siblings.ac1",
+            "title": "Given a stalled review.dispatched tail whose ticket is closed, when recoverStalledReviews runs twice, then it relaunches and requests nothing, appends nothing to the journal and logs once that the ticket is closed; the same holds for a review.halted tail whose pause is gone.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol-siblings.ac2",
+            "title": "Given the same two tails and a silent tracker, when the pass runs, then nothing starts and the reason is logged once; when the tracker says open at the next pass, the review is recovered as today.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol-siblings.ac3",
+            "title": "Given a silent reviewer, when its ticket is closed or the tracker is silent, then recoverSilentReviewers re-dispatches nobody, appends neither review.stalled nor review.stall-escalated and raises no Needs-you item; when the ticket is open, it re-dispatches once as today.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol-siblings.ac4",
+            "title": "Given the section about recoverStalledReviews in docs/PIPELINE-GATES.md, then it shows that the ticket's state is asked right before a start, and the words \"no tracker call\" are gone.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "boot-and-crash",
+        "title": "Boot adoption and the crash resume start nothing for a closed ticket",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2027-01-02T06:20:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8523",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/verification-resume-dispatch.ts",
+            "src/lib/cloister/crashed-work-resume.ts",
+            "docs/PIPELINE-GATES.md",
+            "src/lib/cloister/__tests__/verification-resume-dispatch.test.ts",
+            "src/lib/cloister/__tests__/verification-worker-supervisor-join.test.ts",
+            "tests/unit/lib/cloister/crashed-work-resume.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/verification-resume-dispatch.test.ts src/lib/cloister/__tests__/verification-worker-supervisor-join.test.ts tests/unit/lib/cloister/crashed-work-resume.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "every named test file reports no failed test",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "interfaces": [
+            {
+              "name": "askIssueState",
+              "expects": "resolves to open, closed or unknown and never rejects; unknown means only that the tracker gave no answer"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-8523.md: ask the same question in confirmResumedDispatch and in resumeCrashedWorkAgents."
+        },
+        "items": [
+          {
+            "id": "boot-and-crash.ac1",
+            "title": "Given a pass whose review is still owed at boot, when the ticket is closed or the tracker is silent, then the adopted request pushes nothing and dispatches no review, and the journal ends in review.resume-declined with the verified head and the reason; the pass stays owed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boot-and-crash.ac2",
+            "title": "Given the same pass and an open ticket, when the dashboard starts, then the review is dispatched once, as today.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boot-and-crash.ac3",
+            "title": "Given a crashed work agent and a silent tracker, when resumeCrashedWorkAgents runs over several ticks, then it does not resume the agent, emits one action line, and still resumes a second crashed agent whose ticket is open; when the first ticket is open at a later tick, that agent is resumed once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boot-and-crash.ac4",
+            "title": "Given a crashed work agent whose ticket is closed, when resumeCrashedWorkAgents runs over several ticks, then it never resumes the agent and asks for the state once, as today.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boot-and-crash.ac5",
+            "title": "Given routine 9 and the bullet about resumed requests in docs/PIPELINE-GATES.md, then both show that a closed ticket is skipped and that a silent tracker waits for the next pass.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "undispatched-closed",
+        "to": "patrol-siblings",
+        "type": "blocks"
+      },
+      {
+        "from": "undispatched-closed",
+        "to": "boot-and-crash",
+        "type": "blocks"
+      },
+      {
+        "from": "patrol-siblings",
+        "to": "boot-and-crash",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

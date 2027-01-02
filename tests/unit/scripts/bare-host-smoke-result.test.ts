@@ -356,3 +356,29 @@ describe('no idle windows (boot failure or setup error)', () => {
     expect(renderLines(result).join('\n')).toContain('n/a');
   });
 });
+
+describe('the start-up installations line (PAN-8521)', () => {
+  const lines = (startInstalls: { state: string; waitedMs: number } | null) =>
+    renderLines({
+      os: 'darwin',
+      subject: 'x',
+      setupError: null,
+      startInstalls,
+      panUp: { pass: true, rc: 0, healthy: true, forbiddenToolLines: [] },
+      idle: decideIdle(linuxArgs({ os: 'darwin', baselineWindows: [1], idleWindows: [window(1, 0, 30000)] })),
+      enoent: { pass: true, repeats: [] },
+      pass: true,
+    }).filter((line) => line.includes('installs:'));
+
+  it.each([
+    ['ended', 1_234, '  installs: ended after 1.2 s'],
+    ['limit', 180_004, '  installs: still at work after 180 s'],
+    ['no-report', 3, '  installs: this build does not report them'],
+  ])('renders the state %s', (state, waitedMs, line) => {
+    expect(lines({ state, waitedMs })).toEqual([line]);
+  });
+
+  it('has no line without a value', () => {
+    expect(lines(null)).toEqual([]);
+  });
+});

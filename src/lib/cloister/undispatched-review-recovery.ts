@@ -22,7 +22,8 @@
  * counts from its own start, and its verdict that waited for a pass nobody
  * settled is recorded here. PAN-7866: an issue whose review a budget hold
  * refuses is skipped until the hold is resolved, and a `review.budget-refused`
- * tail (`owed-review.ts`) is an undispatched review of any door.
+ * tail (`owed-review.ts`) is an undispatched review of any door. PAN-8523: no
+ * review is requested for a closed ticket, or while the tracker does not say.
  * See docs/PIPELINE-GATES.md.
  */
 import { existsSync } from 'node:fs';
@@ -43,7 +44,7 @@ import { thenRequestReview } from './review-dispatch-failure.js';
 import { reviewConfigError } from './review-settings.js';
 import { isVerificationWorkerActive } from './verification-worker-supervisor.js';
 import { readPrimaryHead8 } from './verified-head.js';
-import { heldAtStart } from '../network/start-hold.js';
+import { automaticStart } from './automatic-start.js';
 
 export const UNDISPATCHED_REVIEW_MIN_AGE_MS = 5 * 60_000;
 export const UNDISPATCHED_REVIEW_COOLDOWN_MS = 60 * 60_000; // matches STALLED_REVIEW_COOLDOWN_MS
@@ -244,7 +245,12 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
       continue;
     }
 
-    if (heldAtStart({ kind: 'review', id: issueId, label: `Review ${issueId}`, issueId }, at)) continue; // PAN-7396
+    // PAN-8523: asked last, so that only a review that is about to start costs a question. No
+    // cooldown and no attempt for an answer that holds it: a reopened ticket is served next pass.
+    const start = await automaticStart(issueId, { kind: 'review', id: issueId, label: `Review ${issueId}`, issueId }, at);
+    if (start === 'closed') logSkip(issueId, last.at, 'closed', 'the ticket is closed');
+    if (start === 'unknown') logSkip(issueId, last.at, 'tracker-silent', 'the tracker does not say whether the ticket is open; the next pass asks again');
+    if (start !== 'go') continue;
 
     // The cooldown starts BEFORE the request so a refused or unreachable
     // route is not retried every tick.

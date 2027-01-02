@@ -6,6 +6,8 @@
  *   holds for it, also when a cleanup failed.
  * - It is no countdown: it says what a message may ask for, and never whether somebody reads it first.
  * - `mayStart` is asked when a message is delivered, so a change counts for messages that wait.
+ * - A list of installed accounts without an account ends its grants, also when it was uninstalled elsewhere (PAN-8525).
+ *   Its places are offered no more. A list that could not be read never gets here.
  * - Who can be switched on: a person who wrote in a tied place. A message that went on by itself leaves no card, so
  *   the list names these people too. The owner is never one of them.
  *
@@ -77,12 +79,16 @@ function conversationNow(name: string): string {
 
 export function makeWorkGrants(deps: WorkGrantDeps) {
   let source: TiedPlacesSource | null = null;
+  /** The accounts on the last list read; null before the first one. */
+  let listed: ReadonlySet<string> | null = null;
+  const isListed = (door: string, account: string): boolean => listed === null || listed.has(`${door}|${account}`);
 
   /** Nothing is connected in a dashboard that runs no connected chats, and while the file cannot be read. */
   async function places(): Promise<TiedPlaces> {
     if (source === null) return NO_PLACES;
     try {
-      return { ties: await source.all(), messages: await source.messages() };
+      const connected = ({ provider, installationId }: Tie): boolean => isListed(provider, installationId);
+      return { ties: (await source.all()).filter(connected), messages: (await source.messages()).filter(({ tie }) => connected(tie)) };
     } catch {
       deps.log('work', 'places_not_read');
       return NO_PLACES;
@@ -167,7 +173,19 @@ export function makeWorkGrants(deps: WorkGrantDeps) {
     }
   }
 
+  /** A list of the installed accounts was read. True when the accounts on it are not the ones of the last list. */
+  function accounts(installs: readonly { readonly provider: string; readonly workspaceId: string }[]): boolean {
+    const before = listed;
+    const next = new Set(installs.map(({ provider, workspaceId }) => `${provider}|${workspaceId}`));
+    listed = next;
+    for (const grant of listForeignMessageAskers()) {
+      if (!isListed(grant.door, grant.account) && deleteForeignMessageAsker(grant.id)) deps.log(grant.id, 'work_gone');
+    }
+    return before === null || before.size !== next.size || [...next].some((key) => !before.has(key));
+  }
+
   return {
+    accounts,
     /** Whoever runs the connected chats says what is connected. */
     readTiedPlaces(next: TiedPlacesSource): void {
       source = next;

@@ -19,6 +19,12 @@ import type { LivenessVerdict } from '../../agents/liveness.js';
 const mocks = vi.hoisted(() => ({
   notifyPipeline: vi.fn(),
   emitActivityEntry: vi.fn(),
+  askIssueState: vi.fn<(issueId: string) => Promise<'open' | 'closed' | 'unknown'>>(),
+}));
+
+vi.mock('../issue-closed.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../issue-closed.js')>()),
+  askIssueState: mocks.askIssueState,
 }));
 
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: mocks.notifyPipeline }));
@@ -87,6 +93,7 @@ const tick = (now = Date.now()) => recoverSilentReviewers(now, deps);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.askIssueState.mockResolvedValue('open');
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   __resetSilentReviewerStateForTests();
@@ -287,6 +294,17 @@ describe('recoverSilentReviewers — guards', () => {
     expect(deps.redispatchLane).not.toHaveBeenCalled();
     expect(deps.surfaceNeedsYou).not.toHaveBeenCalled();
   }
+
+  it.each(['closed', 'unknown'] as const)('leaves a silent reviewer alone when its ticket is %s, and re-dispatches once it is open (PAN-8523)', async (state) => {
+    mocks.askIssueState.mockResolvedValue(state);
+    await tick();
+    await tick();
+    expectNothing();
+
+    mocks.askIssueState.mockResolvedValue('open');
+    expect(await tick()).toHaveLength(1);
+    expect(deps.redispatchParent).toHaveBeenCalledTimes(1);
+  });
 
   it('waits until stallMs has passed since the dispatch', async () => {
     states = [reviewer({ reviewDispatchedAt: iso(NOW - 14 * MINUTE) })];

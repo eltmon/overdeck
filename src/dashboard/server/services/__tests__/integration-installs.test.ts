@@ -150,4 +150,38 @@ describe('IntegrationInstalls', () => {
     directory.answerLast([view('ws-1')]);
     await expect(retry).resolves.toEqual([view('ws-1')]);
   });
+
+  it('asks a follower\'s list after integration-changed, and gives it every list that arrives', async () => {
+    const read = vi.fn();
+    installs.follow(read);
+
+    directory.emit({ type: 'integration-changed' });
+    expect(directory.lists()).toHaveLength(1);
+    directory.answerLast([view('ws-1')]);
+    await flush();
+    expect(read.mock.calls).toEqual([[[view('ws-1')]]]);
+
+    directory.emit({ type: 'welcome' } as unknown as DirectoryToMachineFrame);
+    expect(directory.lists()).toHaveLength(2);
+    directory.answerLast([]);
+    await flush();
+    expect(read.mock.calls.at(-1)).toEqual([[]]);
+
+    installs.stop();
+    directory.emit({ type: 'integration-changed' });
+    expect(directory.lists()).toHaveLength(2);
+  });
+
+  it('gives a follower nothing when the list cannot be read', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const read = vi.fn();
+    installs.follow(read);
+
+    directory.emit({ type: 'integration-changed' });
+    await vi.advanceTimersByTimeAsync(INTEGRATION_REQUEST_TIMEOUT_MS);
+
+    expect(read).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
 });

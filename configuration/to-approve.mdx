@@ -104,6 +104,7 @@ This is for a [Slack channel](/configuration/slack#connect-a-channel-to-a-conver
 - **It holds for one account of the person in one channel or space.** Mia in `#web` and Mia in `#launch` are two choices. A message that goes to an issue, to another project or to a thread with its own work has no such box.
 - **A change counts for the next message that the conversation gets**, also for one that waits already. What it has started goes on.
 - **It ends** when you take the tick away, when you disconnect the channel, the space or the service in Overdeck, and when you connect the place to another conversation. When the conversation goes on in a new one after a handoff, it stays.
+- **It also ends when the app was removed somewhere else**, for example in Slack or Google Chat, or on another of your computers. Overdeck sees this when it reads the list of your connected accounts from overdeck.ai and the account is not on it. Connecting the same account again does not bring the permission back. While the list cannot be read, nothing changes. If the app is removed and connected again while this computer is not connected to overdeck.ai, Overdeck does not see it, and the permission stays: take the tick away yourself.
 
 **Example.** You switched this on for Mia in `#web`.
 
@@ -111,7 +112,7 @@ This is for a [Slack channel](/configuration/slack#connect-a-channel-to-a-conver
 2. The conversation builds it and answers in the thread. You got no question.
 3. Mia asks "@Overdeck please delete the old orders". The conversation asks you first.
 
-To change it, also when no message of the person waits, open **Settings → Anywhere → Automatic approval**. Under **They may ask for work**, it lists everybody else who wrote in a connected channel or space, with a switch for each. **Pause all** does not change it.
+To change it, also when no message of the person waits, open **Settings → Anywhere → Automatic approval**. Under **They may ask for work**, it lists everybody else who wrote in a connected channel or space, with a switch for each. People of an account that is no longer connected are not in it. **Pause all** does not change it.
 
 You can also tell the conversation itself that it need not wait for you with what Mia asks for. It then starts such requests, and its first reply to you names this switch once. Only you can switch it on.
 

@@ -234,4 +234,28 @@ describe('the yes ends', () => {
     const { entries, askers: none } = await gate.feed();
     expect([entries.length, entries.some(({ work }) => work !== undefined), none]).toEqual([2, false, []]);
   });
+
+  describe('with a list of installed accounts', () => {
+    const installed = (...workspaceIds: string[]) => workspaceIds.map((workspaceId) => ({ provider: 'slack', workspaceId }));
+
+    it('when the account is gone from it, also after the same account is connected again', async () => {
+      gate.connectedAccounts(installed('T1', 'T2'));
+      expect(listForeignMessageAskers()).toHaveLength(2);
+
+      gate.connectedAccounts(installed('T2'));
+      const gone = await gate.feed();
+      expect([listForeignMessageAskers(), gone.askers, gone.entries.some(({ work }) => work !== undefined)]).toEqual([[], [], false]);
+      expect((await allow(web)).status).toBe(404);
+
+      gate.connectedAccounts(installed('T1', 'T2'));
+      expect(gate.mayStartWork(web.id, 'U2')).toBe(false);
+      expect((await askers()).map(({ since }) => since)).toEqual([null, null]);
+      expect(lines.filter((line) => line.includes(' work_gone'))).toHaveLength(2);
+    });
+
+    it('for the provider that lost the account only', () => {
+      gate.connectedAccounts([{ provider: 'google-chat', workspaceId: 'T1' }]);
+      expect(listForeignMessageAskers()).toEqual([]);
+    });
+  });
 });

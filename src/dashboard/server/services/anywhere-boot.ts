@@ -184,6 +184,7 @@ export async function startAnywhere(options: { primary: boolean; startGate: () =
   // PAN-6146: integration intake, installs cache and token client subscribe before the socket opens (D-11).
   integrationInstalls = new IntegrationInstalls(directory);
   integrationInstalls.start();
+  integrationInstalls.follow(approvalGate.connectedAccounts); // PAN-8525
   setIntegrationInstalls(integrationInstalls);
   integrationTokens = new IntegrationTokens({ directory, keyPair: ensureMachineKey, now: Date.now });
   integrationTokens.start();

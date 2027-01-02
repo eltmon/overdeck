@@ -269,7 +269,7 @@ describe('POST /api/prereqs/installs/ollama-model (PAN-8471)', () => {
   it('starts the job, which gets no model from the request', async () => {
     const run = useInstaller();
     expect((await call('POST', '/api/prereqs/installs/ollama-model?model=other', AUTHED)).status).toBe(202);
-    await eventually(() => expect(run['ollama-model']).toHaveBeenCalledWith(expect.any(Function)));
+    await eventually(() => expect(run['ollama-model']).toHaveBeenCalledWith(expect.any(Function), expect.any(Map)));
     expect((await call('POST', '/api/prereqs/installs/ollama-model')).status).toBe(401);
   });
 });

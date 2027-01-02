@@ -47,7 +47,7 @@ vi.mock('../piped-run.js', async (original) => ({
   runPiped: mocks.runPiped,
 }));
 
-import type { ManagedToolDeps } from '../managed-tools/install.js';
+import type { InstallableTool, ManagedToolDeps } from '../managed-tools/install.js';
 import { MANAGED_TOOLS, type ManagedToolAsset } from '../managed-tools/pins.js';
 import {
   automaticInstallAllowed,
@@ -330,6 +330,114 @@ describe('the tools of the first start (PAN-8103)', () => {
     installer.start('tools', 'boot');
     await settled;
     expect(installer.report().targets.tools.job).toMatchObject({ state: 'waiting', reason: 'offline', missing: { names: ['Node.js', 'Git'] } });
+  });
+
+  describe('looking for the user\'s own tools (PAN-8521)', () => {
+    const EACH_ONCE = ['git', 'node', 'tmux'];
+    const offline = () => Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
+
+    beforeEach(() => {
+      // Real files are in use, so only the timers of the retry are fake.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** The installer as `services/setup-installs.ts` wires it, with a `findOwn` that counts the looks. */
+    function counting(answer: (url: string, bytes: Buffer) => Response, held: Promise<void> = Promise.resolve()) {
+      const users = new Map<InstallableTool, string>();
+      const findOwn = vi.fn(async (tool: InstallableTool) => users.get(tool) ?? null);
+      const base = machine(answer);
+      const fetchImpl = vi.fn<typeof fetch>(async (url) => {
+        await held;
+        return base.fetchImpl!(url);
+      });
+      const deps: ManagedToolDeps = { ...base, fetchImpl, findOwn };
+      let tryEnded = () => {};
+      const nextTry = () => new Promise<void>((resolve) => { tryEnded = resolve; });
+      const installer = createSetupInstaller({
+        platform: 'linux',
+        run: defaultSetupInstallRunners(deps),
+        missing: (target, lookups) => setupInstallMissing(target, { ...deps, lookups }),
+        isLowData: () => false,
+        onSettled: () => tryEnded(),
+        now: Date.now,
+        warn: () => undefined,
+      });
+      const looked = () => findOwn.mock.calls.map(([tool]) => tool).sort();
+      const downloaded = () => fetchImpl.mock.calls.map(([url]) => String(url).split('/').at(-1)).sort();
+      const job = () => installer.report().targets.tools.job;
+      return { installer, users, findOwn, fetchImpl, looked, downloaded, job, nextTry };
+    }
+
+    it('a try looks for each tool once, also when its connection is lost', async () => {
+      let connected = false;
+      const h = counting((url, bytes) => {
+        if (!connected && !url.endsWith('/tmux')) throw offline();
+        return new Response(new Uint8Array(bytes));
+      });
+      const first = h.nextTry();
+      h.installer.start('tools', 'boot');
+      await first;
+      expect(h.looked()).toEqual(EACH_ONCE);
+      // tmux was installed in this try, so it is no longer missing.
+      expect(h.job()).toMatchObject({ state: 'waiting', missing: { names: ['Node.js', 'Git'] } });
+
+      connected = true;
+      h.findOwn.mockClear();
+      const second = h.nextTry();
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(h.findOwn).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await second;
+      expect(h.job().state).toBe('succeeded');
+      expect(h.looked()).toEqual(EACH_ONCE);
+
+      h.findOwn.mockClear();
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(h.findOwn).not.toHaveBeenCalled();
+    });
+
+    it('a tool the user installed before the next try is used', async () => {
+      let connected = false;
+      const h = counting((_, bytes) => {
+        if (!connected) throw offline();
+        return new Response(new Uint8Array(bytes));
+      });
+      const first = h.nextTry();
+      h.installer.start('tools', 'boot');
+      await first;
+
+      const own = join(home, 'system', 'tmux');
+      mkdirSync(join(home, 'system'));
+      writeFileSync(own, '#!/bin/sh\necho tmux 99.0.0\n', { mode: 0o755 });
+      h.users.set('tmux', own);
+      connected = true;
+      h.fetchImpl.mockClear();
+      const second = h.nextTry();
+      await vi.advanceTimersByTimeAsync(15_000);
+      await second;
+
+      expect(h.job().state).toBe('succeeded');
+      expect(h.downloaded()).toEqual(['git', 'node']);
+    });
+
+    it('a slow install looks for each tool once from its start to its end', async () => {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      const h = counting((_, bytes) => new Response(new Uint8Array(bytes)), held);
+      const first = h.nextTry();
+      h.installer.start('tools', 'boot');
+      await eventually(() => expect(h.fetchImpl).toHaveBeenCalledTimes(3), { advanceFakeTimers: false });
+      // Less than the 60 s of silence that ends a download.
+      await vi.advanceTimersByTimeAsync(30_000);
+      release();
+      await first;
+
+      expect(h.job().state).toBe('succeeded');
+      expect(h.looked()).toEqual(EACH_ONCE);
+    });
   });
 });
 
