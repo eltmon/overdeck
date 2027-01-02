@@ -126,7 +126,7 @@ for (const [name, program, model, viewport] of [
     expect(readFileSync(join(dashboard!.home, 'config.yaml'), 'utf8')).toContain('# a program in a terminal');
 
     const next = await open(browser, viewport);
-    await expect(next.getByText(`You are signed in with ${name}.`)).toBeVisible({ timeout: 60_000 });
+    await expect(title(next, 'Welcome back.')).toBeVisible({ timeout: 60_000 });
     await wish(next, 'A web page about my garden');
     await expectOnlyIn(next, program, [WISH, 'A web page about my garden']);
     expect(asked.get(next)).toBeUndefined();
