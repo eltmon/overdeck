@@ -35,6 +35,7 @@ import {
 export { AntigravityModelNotServedError };
 import { resolveAntigravityCredential, writeAntigravityLaunchCredential, type AntigravityCredential } from "../antigravity-auth.js";
 import type { AcpTurnUsage } from "./transcript.js";
+import { GROK_BUILD_MODELS } from "../model-ids.js";
 import { nearestOfferedEffort } from "./runtime-model.js";
 
 const openCodeSupport = {
@@ -59,6 +60,8 @@ const ACP_PROVIDER_SUPPORT = {
     makeRuntime: makeGrokAcpRuntime,
     translateModelId: translateGrokAcpModelId,
     effortConfigId: GROK_EFFORT_CONFIG_ID,
+    // PAN-8565: a model only the CLI knows may have none. Overdeck's own Grok models must have one.
+    effortOptionOptional: (model: string) => !(GROK_BUILD_MODELS as readonly string[]).includes(model),
     // PAN-8565: models differ (Grok 4.5 stops at high, Grok 5 has max and no xhigh).
     resolveEffortValue: (effort: string, offered: readonly string[]) => nearestOfferedEffort(effort, offered) ?? effort,
     harness: "grok",
@@ -88,6 +91,8 @@ const ACP_PROVIDER_SUPPORT = {
 interface AcpProviderSupportOptions {
   /** ACP config option the host sets to the resolved effort right after the model. */
   readonly effortConfigId?: string;
+  /** True for a model that may have no effort option: a launch on it then drops the requested level. */
+  readonly effortOptionOptional?: (model: string) => boolean;
   /** Harness recorded in the session index; absent means "acp". */
   readonly harness?: "acp" | "opencode" | "grok" | "antigravity";
   /**
