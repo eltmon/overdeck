@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { useDisplayCurrencyStore } from '../../../lib/displayCurrency';
 import { type SettingsConfig } from '../types';
 import { settingsPlaceLabel } from '@overdeck/contracts';
@@ -16,6 +17,7 @@ interface CurrencySectionProps {
 
 /** PAN-6010: the currency and locale costs display in. Costs stay stored and computed in USD. */
 export function CurrencySection({ formData, onSettingsChange }: CurrencySectionProps) {
+  const fieldId = useId();
   const response = useDisplayCurrencyStore((state) => state.response);
   const currency = (formData.display?.currency ?? 'USD').toUpperCase();
   const locale = formData.display?.locale ?? '';
@@ -35,10 +37,11 @@ export function CurrencySection({ formData, onSettingsChange }: CurrencySectionP
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
           <div className="min-w-0">
-            <span className="text-sm font-medium text-foreground">Display currency</span>
+            <label htmlFor={`${fieldId}-display-currency`} className="text-sm font-medium text-foreground">Display currency</label>
             <p className="text-xs text-muted-foreground mt-0.5">Costs are stored and computed in USD; this only changes how they are shown.</p>
           </div>
           <select
+            id={`${fieldId}-display-currency`}
             value={currency}
             onChange={(e) => onSettingsChange({ ...formData, display: { ...formData.display, currency: e.target.value } })}
             className="bg-background border border-border rounded-md px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary max-w-[200px]"
@@ -49,10 +52,11 @@ export function CurrencySection({ formData, onSettingsChange }: CurrencySectionP
 
         <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
           <div className="min-w-0">
-            <span className="text-sm font-medium text-foreground">Locale</span>
+            <label htmlFor={`${fieldId}-locale`} className="text-sm font-medium text-foreground">Locale</label>
             <p className="text-xs text-muted-foreground mt-0.5">Number separators and symbol placement. Leave empty to use the browser's locale.</p>
           </div>
           <input
+            id={`${fieldId}-locale`}
             type="text"
             value={locale}
             placeholder="Automatic (browser locale)"

@@ -43,7 +43,7 @@ describe('TieredExecutionSection', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('switch', { name: 'Enable tiered execution' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Route work by difficulty: tiered execution' }));
 
     expect(onSettingsChange).toHaveBeenCalledTimes(1);
     expect(onSettingsChange.mock.calls[0][0].tiered_execution.enabled).toBe(true);
@@ -72,7 +72,7 @@ describe('TieredExecutionSection', () => {
     expect(screen.getByText('Not saved — fix errors')).toBeTruthy();
     expect(screen.getAllByText("tiered_execution difficulty 'trivial' is not mapped to any tier").length).toBeGreaterThan(0);
     expect(screen.getByText(/^Invalid — tiered_execution difficulty/)).toBeTruthy();
-    expect(screen.getByRole('switch', { name: 'Enable tiered execution' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('switch', { name: 'Route work by difficulty: tiered execution' }).getAttribute('aria-checked')).toBe('true');
   });
 
   it('renders five required difficulty columns with the binding subtitles and reassigns one crew', () => {
@@ -654,7 +654,7 @@ describe('TieredExecutionSection', () => {
     expect(onSettingsChange.mock.calls.at(-1)?.[0].tiered_execution.feed.max_diff_bytes).toBe(4096);
     expect(onSettingsChange.mock.calls.at(-1)?.[1]).toEqual({ debounce: true });
 
-    fireEvent.click(screen.getByRole('switch', { name: 'Enable tier escalation' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Enabled: tier escalation' }));
     expect(onSettingsChange.mock.calls.at(-1)?.[0].tiered_execution.escalation.enabled).toBe(true);
 
     fireEvent.change(screen.getByLabelText('Retries at tier'), { target: { value: '2' } });
@@ -666,7 +666,7 @@ describe('TieredExecutionSection', () => {
     fireEvent.change(screen.getByLabelText('Replay threshold'), { target: { value: '0.75' } });
     expect(onSettingsChange.mock.calls.at(-1)?.[0].tiered_execution.replay_threshold).toBe(0.75);
 
-    fireEvent.change(screen.getByLabelText('Compaction reroute'), { target: { value: 'on' } });
+    fireEvent.change(screen.getByLabelText('After compaction'), { target: { value: 'on' } });
     expect(onSettingsChange.mock.calls.at(-1)?.[0].tiered_execution.compaction_reroute).toBe('on');
     expect(screen.getByText(/Commit feed/)).toBeTruthy();
     expect(screen.getByText(/off — failures never change crews/)).toBeTruthy();
@@ -795,7 +795,7 @@ describe('no-loss inventory', () => {
       replay_threshold: 0.5, compaction_reroute: 'off',
     } })} onSettingsChange={onSettingsChange} />);
 
-    expect(screen.getByRole('switch', { name: 'Enable tiered execution' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Route work by difficulty: tiered execution' })).toBeTruthy();
     expect(screen.getByText('On · valid')).toBeTruthy();
     expect(screen.getAllByLabelText(/^crew for /)).toHaveLength(5);
     expect(screen.getAllByRole('option', { name: '+ new crew…' })).toHaveLength(5);
@@ -817,14 +817,14 @@ describe('no-loss inventory', () => {
     expect(screen.getByLabelText('Crew for kind override')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add override' })).toBeTruthy();
 
-    for (const label of ['Call-outs', 'Max diff bytes', 'Exclude paths', 'Exclude subjects', 'Retries at tier', 'Max promotions', 'Replay threshold', 'Compaction reroute']) {
+    for (const label of ['Call-outs', 'Max diff bytes', 'Exclude paths', 'Exclude subjects', 'Retries at tier', 'Max promotions', 'Replay threshold', 'After compaction']) {
       expect(screen.getByLabelText(label)).toBeTruthy();
     }
-    expect(screen.getByRole('switch', { name: 'Enable tier escalation' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Enabled: tier escalation' })).toBeTruthy();
     expect(screen.getByText(/What this writes to config.yaml/)).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Call-outs'), { target: { value: 'notify' } });
-    fireEvent.change(screen.getByLabelText('Compaction reroute'), { target: { value: 'on' } });
+    fireEvent.change(screen.getByLabelText('After compaction'), { target: { value: 'on' } });
     expect(onSettingsChange.mock.calls.some((call) => call[0].tiered_execution.feed.callouts === 'notify')).toBe(true);
     expect(onSettingsChange.mock.calls.at(-1)?.[0].tiered_execution.compaction_reroute).toBe('on');
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0);

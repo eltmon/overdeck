@@ -400,7 +400,7 @@ export function TieredExecutionSection({
               type="button"
               role="switch"
               aria-checked={enabled}
-              aria-label="Enable tiered execution"
+              aria-label="Route work by difficulty: tiered execution"
               onClick={handleEnabledChange}
               className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${
                 enabled ? 'bg-primary' : 'bg-muted'
@@ -719,7 +719,7 @@ export function TieredExecutionSection({
                   type="button"
                   role="switch"
                   aria-checked={config?.escalation?.enabled ?? false}
-                  aria-label="Enable tier escalation"
+                  aria-label="Enabled: tier escalation"
                   onClick={() => handleEscalationPatch({ enabled: !(config?.escalation?.enabled ?? false) })}
                   className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${
                     config?.escalation?.enabled ? 'bg-primary' : 'bg-muted'
@@ -789,7 +789,7 @@ export function TieredExecutionSection({
               className="w-32 rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary"
             />
           </label>
-          <label className="block space-y-1.5"><span className="text-xs font-medium text-foreground">After compaction</span><select aria-label="Compaction reroute" value={config?.compaction_reroute ?? 'off'} onChange={(event) => handleCompactionRerouteChange(event.target.value as 'off' | 'on')} className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs"><option value="off">bring back the same session as before</option><option value="on">re-plan remaining work; retire crews no longer needed</option></select></label>
+          <label className="block space-y-1.5"><span className="text-xs font-medium text-foreground">After compaction</span><select aria-label="After compaction" value={config?.compaction_reroute ?? 'off'} onChange={(event) => handleCompactionRerouteChange(event.target.value as 'off' | 'on')} className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs"><option value="off">bring back the same session as before</option><option value="on">re-plan remaining work; retire crews no longer needed</option></select></label>
           {replayThresholdError && <p className="mt-3 text-xs text-destructive">{replayThresholdError}</p>}
           </div>
         </details>

@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { AlertTriangle, CheckCircle, Loader2, RefreshCw, Zap } from 'lucide-react';
 import { ReindexConfirmDialog } from '../ReindexConfirmDialog';
 import type {
@@ -75,6 +76,7 @@ export function ConversationSearchSection({
   onSaveConvConfig,
   onTestEmbeddingConnection,
 }: ConversationSearchSectionProps) {
+  const fieldId = useId();
   const trouble = conversationSearchTrouble(conversationSearchStatus);
 
   return (
@@ -283,10 +285,11 @@ export function ConversationSearchSection({
             <>
               <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
                 <div className="min-w-0">
-                  <span className="text-sm font-medium text-foreground">Embedding provider</span>
+                  <label htmlFor={`${fieldId}-embedding-provider`} className="text-sm font-medium text-foreground">Embedding provider</label>
                   <p className="text-xs text-muted-foreground mt-0.5">Which API generates embeddings</p>
                 </div>
                 <select
+                  id={`${fieldId}-embedding-provider`}
                   value={convConfig.embeddingProvider}
                   onChange={(e) => {
                     const provider = e.target.value;
@@ -307,10 +310,11 @@ export function ConversationSearchSection({
 
               <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
                 <div className="min-w-0">
-                  <span className="text-sm font-medium text-foreground">Embedding model</span>
+                  <label htmlFor={`${fieldId}-embedding-model`} className="text-sm font-medium text-foreground">Embedding model</label>
                   <p className="text-xs text-muted-foreground mt-0.5">Model name for the selected provider</p>
                 </div>
                 <input
+                  id={`${fieldId}-embedding-model`}
                   type="text"
                   value={convConfig.embeddingModel}
                   onChange={(e) => onConvConfigChange({ embeddingModel: e.target.value })}

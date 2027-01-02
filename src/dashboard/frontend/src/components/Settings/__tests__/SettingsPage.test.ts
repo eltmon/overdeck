@@ -194,8 +194,8 @@ describe('SettingsPage role model routing panels', () => {
     expect(MEMORY_SECTION_SOURCE).toContain('Fallback provider');
     expect(MEMORY_SECTION_SOURCE).toContain('Daily cost cap');
     expect(MEMORY_SECTION_SOURCE).toContain('0 disables the cap');
-    expect(MEMORY_SECTION_SOURCE).toContain('aria-label="Disable memory observations"');
-    expect(MEMORY_SECTION_SOURCE).toContain('aria-label="Toggle prompt-time memory injection"');
+    expect(MEMORY_SECTION_SOURCE).toContain('aria-label="Disable observations"');
+    expect(MEMORY_SECTION_SOURCE).toContain('aria-label="Toggle prompt-time injection"');
     expect(MEMORY_SECTION_SOURCE).toContain('Rollup threshold');
     expect(MEMORY_SECTION_SOURCE).toContain('Sidebar refresh interval');
   });
@@ -230,7 +230,7 @@ describe('SettingsPage role model routing panels', () => {
   it('surfaces the Streamdown renderer toggle in experimental settings', () => {
     expect(EXPERIMENTAL_SECTION_SOURCE).toContain('Streamdown renderer');
     expect(EXPERIMENTAL_SECTION_SOURCE).toContain('Render chat markdown with Streamdown — research preview');
-    expect(EXPERIMENTAL_SECTION_SOURCE).toContain('aria-label="Render chat markdown with Streamdown"');
+    expect(EXPERIMENTAL_SECTION_SOURCE).toContain('aria-label="Streamdown renderer for chat markdown"');
     expect(EXPERIMENTAL_SECTION_SOURCE).toContain('data-testid="experimental-streamdown-toggle"');
     expect(EXPERIMENTAL_SECTION_SOURCE).toContain('handleStreamdownToggle(!formData.experimental?.streamdownRenderer)');
   });

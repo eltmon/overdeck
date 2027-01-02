@@ -27,7 +27,7 @@ function SwitchRow({ testId, title, hint, checked, onChange }: { testId: string;
         <p className="text-[13px] text-foreground">{title}</p>
         <p className="text-[13px] leading-relaxed text-muted-foreground">{hint}</p>
       </div>
-      <Toggle checked={checked} onChange={(next) => void change(next)} disabled={saving} />
+      <Toggle ariaLabel={title} checked={checked} onChange={(next) => void change(next)} disabled={saving} />
     </div>
   );
 }

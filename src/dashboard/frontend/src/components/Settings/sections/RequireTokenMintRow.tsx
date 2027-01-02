@@ -45,6 +45,7 @@ export function RequireTokenMintRow({ formData, onSettingsChange }: RequireToken
         )}
       </div>
       <Toggle
+        ariaLabel="Require a token to sign in"
         checked={forcedOn || (formData.dashboard?.require_token_mint ?? false)}
         disabled={forcedOn}
         onChange={(checked) => onSettingsChange({

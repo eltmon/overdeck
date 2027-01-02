@@ -84,7 +84,7 @@ export function ExperimentalSection({
             type="button"
             role="switch"
             aria-checked={Boolean(formData.experimental?.experimentalFeatures)}
-            aria-label="Show experimental dashboard features"
+            aria-label="Show experimental features"
             data-testid="experimental-features-toggle"
             onClick={() => handleExperimentalFeaturesToggle(!formData.experimental?.experimentalFeatures)}
             disabled={saveStatus === 'saving'}
@@ -154,7 +154,7 @@ export function ExperimentalSection({
             type="button"
             role="switch"
             aria-checked={Boolean(formData.experimental?.streamdownRenderer)}
-            aria-label="Render chat markdown with Streamdown"
+            aria-label="Streamdown renderer for chat markdown"
             data-testid="experimental-streamdown-toggle"
             onClick={() => handleStreamdownToggle(!formData.experimental?.streamdownRenderer)}
             disabled={saveStatus === 'saving'}
