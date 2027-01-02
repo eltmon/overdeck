@@ -5,7 +5,7 @@
  * - `REFERENCE`: what the public documentation of Orca Bots said for v1.4.328, in our own words, and which capability of Overdeck answers it.
  *   Where Overdeck behaves in another way, `difference` says how, and names the page that tells our users.
  * - `MANAGED_BOT_CAPABILITIES`: one row for each capability. A `key` never changes: evidence is filed under it.
- * - `LIVE_CHECKS`: what no fixture can show. A capability stays unverified until each of its checks has evidence in `delivery-evidence.json`.
+ * - `LIVE_CHECKS`: what no fixture can show. A capability stays unverified until each of its checks passed for it in `delivery-evidence.json`.
  */
 
 /** Where a capability is promised. `linked`: the bot is on a computer that is linked to this one. */
@@ -137,6 +137,13 @@ export const REFERENCE_TEMPLATES: Readonly<Record<string, string>> = {
   'Workspace cleanup': 'workspace-cleanup',
 };
 
+/** The live check of the account that a starter job cannot work without. An answer in a chat is no proof of it. */
+export const JOB_ACCOUNTS: Readonly<Record<string, 'google' | 'mcp-vendor'>> = {
+  'support-triage': 'google', 'replies-owed': 'google', 'email-digest': 'google', 'meeting-prep': 'google',
+  'pull-request-review': 'mcp-vendor', 'unreviewed-work': 'mcp-vendor', 'ci-failures': 'mcp-vendor', 'deploy-watch': 'mcp-vendor',
+  'backlog-cleanup': 'mcp-vendor', 'bug-intake': 'mcp-vendor', 'github-issue-triage': 'mcp-vendor',
+};
+
 /** What Overdeck adds: the bots that work with its own pipeline. */
 export const OVERDECK_SPECIALISTS: Readonly<Record<string, string>> = {
   flywheel: 'Flywheel', 'ci-doctor': 'CI Doctor', 'release-manager': 'Release Manager', 'product-manager': 'Product Manager', 'chief-of-staff': 'Chief of Staff',
@@ -260,7 +267,7 @@ export const MANAGED_BOT_CAPABILITIES: readonly ManagedBotCapability[] = [
   },
   ...Object.entries(REFERENCE_TEMPLATES).map(([, id]): ManagedBotCapability => ({
     key: `job.${id}`, issue: 'PAN-8199', title: `Starter job "${id}"`, needs: ['identity.create', 'rules.time'], agents: CLAUDE, hosts: DESK,
-    proofs: [`${SERVER}/library-catalog.test.ts`, `${PAGE}/library-gallery.test.tsx`], live: ['claude-code'], product: { catalog: 'jobs', id },
+    proofs: [`${SERVER}/library-catalog.test.ts`, `${PAGE}/library-gallery.test.tsx`], live: ['claude-code', ...(JOB_ACCOUNTS[id] ? [JOB_ACCOUNTS[id]] : [])], product: { catalog: 'jobs', id },
   })),
   ...Object.entries(OVERDECK_SPECIALISTS).map(([id, title]): ManagedBotCapability => ({
     key: `specialist.${id}`, issue: 'PAN-8199', title: `Specialist "${title}"`, needs: ['identity.create', 'items.track'], agents: CLAUDE, hosts: DESK,
