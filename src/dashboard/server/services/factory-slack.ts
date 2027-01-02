@@ -50,6 +50,7 @@ import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps,
 import { hasLoadableFile } from './chat-files.js';
 import { everybodyAllowed } from './chat-place-people.js';
 import { approvedQuote, isQuoteAlone, waitingQuote } from './chat-request.js';
+import { chatReactions } from './chat-reactions.js';
 import { registerChatRooms } from './chat-rooms.js';
 import { chatStatusLines, type ChatStatusLines } from './chat-status-line.js';
 import { emptyChatRecord } from './chat-threads.js';
@@ -64,7 +65,7 @@ import { SlackAskWatch } from './slack-ask-watch.js';
 import { SlackAsks } from './slack-asks.js';
 import { parseAskValue, plainSlackText, plainSlackThread, readSlackRequest, shownSlackText, SLACK_BUTTONS_MAX, SLACK_NAME, SLACK_TEXT, slackSyntax, type SlackRequest, type SlackStart } from './slack-request.js';
 import type { ChatTieRunner } from './chat-tie-runner.js';
-import { slackChatRooms, slackStatusPost, slackTiePort, startSlackThreadRelay } from './slack-thread-relay.js';
+import { slackChatRooms, slackReactionPort, slackStatusPost, slackTiePort, startSlackThreadRelay } from './slack-thread-relay.js';
 import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from './slack-threads.js';
 import { createSlackWebApi, isSlackTransient, loadSlackFile, SlackApiError, type SlackWebApi } from './slack-web-api.js';
 
@@ -221,16 +222,22 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
     }
   }
 
+  /** An ask took the message as its answer. */
+  function taken(ask: Ask, outcome: string): IntegrationHandlerOutcome {
+    chat.received(ask);
+    return chat.done(ask, outcome);
+  }
+
   async function start(ask: Ask, command: SlackStart): Promise<IntegrationHandlerOutcome> {
     const replied = ask.passed?.by === 'owner' ? await askReply(ask) : null;
-    if (replied !== null) return chat.done(ask, replied);
+    if (replied !== null) return taken(ask, replied);
     const { request, projects } = await read(command);
     return request === null ? chat.steer(ask) : chat.start(ask, request, projects);
   }
 
   async function steer(ask: Ask): Promise<IntegrationHandlerOutcome> {
     const replied = ask.passed?.by === 'owner' ? await askReply(ask) : null;
-    return replied === null ? chat.steer(ask) : chat.done(ask, replied);
+    return replied === null ? chat.steer(ask) : taken(ask, replied);
   }
 
   async function answer(ask: Ask): Promise<IntegrationHandlerOutcome> {
@@ -323,6 +330,10 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
       const ask = command.action === 'start' ? askOf(command, null) : null;
       if (ask !== null) chat.recorded(ask);
     },
+    waits(command): void {
+      const ask = askOf(command, null);
+      if (ask !== null) chat.received(ask);
+    },
     isStarting: (key) => chat.isStarting(key),
     async idle(): Promise<void> {
       await chat.idle();
@@ -350,10 +361,12 @@ export function startSlackDelegation({ tokens, handlers, installs, chatTies }: {
   const unregister = handlers.register(handler);
   const relay = startSlackThreadRelay({ store, api, isStarting: handler.isStarting, asks: new SlackAskWatch({ ...shared, asks, newId: randomUUID }) });
   const untie = chatTies?.register('slack', slackTiePort(api));
+  const closeReactions = chatReactions.register('slack', slackReactionPort(api));
   const closeRooms = registerChatRooms('slack', slackChatRooms({ api, store, installs }));
   return () => {
     unregister();
     closeRooms();
+    closeReactions();
     untie?.();
     relay.stop();
   };

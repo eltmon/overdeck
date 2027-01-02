@@ -197,6 +197,8 @@ class CountingHandler implements IntegrationHandler {
     return this.outcomes.shift() ?? { kind: 'done' };
   }
 
+  waits?: IntegrationHandler['waits'];
+
   readonly told: string[] = [];
   door: HandlerDoor = {
     written: vi.fn(async (command: DelegationCommand) => ({
@@ -550,6 +552,32 @@ describe('factory intake', () => {
       expect(as).toMatchObject({ text: 'fix it well', writer: MIA });
       expect(passed).toEqual({ by: 'approval', entryId: 'm-1' });
       expect(logs.join('\n')).not.toMatch(new RegExp(`${BODY_SECRET}|${MIA.name}`));
+    });
+
+    it('tells the handler once of a message that waits, and acks it also when the hook throws (PAN-8485)', async () => {
+      const waits = vi.fn((_command: DelegationCommand) => { throw new Error(BODY_SECRET); });
+      handler.waits = waits;
+      const eventId = await said('1700000000.000100');
+      expect(directory.answers().at(-1)).toEqual({ type: 'integration-ack', eventId });
+      await said('1700000000.000100');
+      await said('1700000001.000100', OWNER);
+      await said('1700000002.000100', MIA, 'help');
+      expect(waits.mock.calls).toEqual([[expect.objectContaining({ actorId: MIA.id, event: expect.objectContaining({ id: 'msg:D1:1700000000.000100' }) })]]);
+      expect(await approval.entries()).toHaveLength(1);
+      expect(logs.join('\n')).toContain('waits_hook_failed');
+      expectNoPrivateText(logs);
+    });
+
+    it('does not tell it of a message that the gate refused (PAN-8485)', async () => {
+      const waits = vi.fn();
+      handler.waits = waits;
+      gate = { admit: async () => ({ refused: 'list_full' }), register: () => () => undefined };
+      intake.stop();
+      startIntake();
+      await said('1700000000.000100');
+      expect(answer()).toBe('integration-ack');
+      expect(waits).not.toHaveBeenCalled();
+      expect(handler.calls).toBe(0);
     });
 
     it('gives the gate a status line only when the handler has one (PAN-8249)', async () => {

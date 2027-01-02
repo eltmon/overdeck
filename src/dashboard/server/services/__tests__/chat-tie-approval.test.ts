@@ -25,17 +25,18 @@ import { ChatFiles } from '../chat-files.js';
 import { AnswerFilesRefused } from '../approval-answer-files.js';
 import { ChatTieRunner, TIE_STILL_WORKING_MS } from '../chat-tie-runner.js';
 import { TIE_HOW_TO_ANSWER, TIE_TEXT } from '../chat-tie-text.js';
+import { ChatReactions } from '../chat-reactions.js';
 import { ChatStatusLines } from '../chat-status-line.js';
 import { ChatTies, ChatTieStore, type TiedMessage } from '../chat-ties.js';
 import { createGoogleChatHandler } from '../factory-google-chat.js';
 import { intakeDoor, receiveIntegration, type IntakeDeps } from '../factory-intake.js';
 import { createSlackHandler } from '../factory-slack.js';
-import { googleChatTiePort } from '../google-chat-relay.js';
+import { googleChatReactionPort, googleChatTiePort } from '../google-chat-relay.js';
 import { GoogleChatThreadStore } from '../google-chat-threads.js';
 import { IntegrationHandlerRegistry } from '../integration-handlers.js';
 import { IntegrationLedgerStore } from '../integration-ledger.js';
 import type { ProjectEntry } from '../linear-project-choice.js';
-import { slackTiePort } from '../slack-thread-relay.js';
+import { slackReactionPort, slackTiePort } from '../slack-thread-relay.js';
 import { SlackThreadStore } from '../slack-threads.js';
 
 vi.mock('../../../../lib/overdeck/foreign-message-records.js', async (importOriginal) => {
@@ -138,6 +139,10 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
   /** The refs of the files that the service was asked for. */
   let loaded: string[];
   let logged: string[];
+  let reactions: ChatReactions;
+  /** The reactions that the service got, and what the transcript of the conversation shows. */
+  let reacted: unknown[][];
+  let transcript: Array<{ role: 'user'; text: string }>;
   let deliver: (said: Said) => Promise<void>;
   let idle: () => Promise<void>;
 
@@ -202,13 +207,15 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     };
     ties = new ChatTies({ store: new ChatTieStore(() => join(dir, 'chat-ties.json')), installs, files, queued: () => undefined, now: () => clock, newId: randomUUID });
     const status = new ChatStatusLines({ path: () => join(dir, 'chat-status-lines.json'), now: () => clock });
-    runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: approval.gate.refusesFiles }), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, keepAnswer: approval.gate.keepAnswer, keepPrepared: approval.gate.keepPrepared, sendPrepared: approval.gate.sendPrepared, looksFirst: approval.gate.looksFirst, showFirst: approval.gate.showFirst, forgetPlace: approval.gate.forgetPlace, refused: () => undefined });
+    reactions = new ChatReactions({ path: () => join(dir, 'chat-reactions.json'), looks: { runningAgentOf: async () => null, messagesOf: async (to, name) => (to === 'conversation' && name === 'otter' ? transcript : []) as never, turnStatus: () => null } });
+    runner = new ChatTieRunner({ ties, doors, files, status, reactions, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: approval.gate.refusesFiles }), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, keepAnswer: approval.gate.keepAnswer, keepPrepared: approval.gate.keepPrepared, sendPrepared: approval.gate.sendPrepared, looksFirst: approval.gate.looksFirst, showFirst: approval.gate.showFirst, forgetPlace: approval.gate.forgetPlace, refused: () => undefined });
     vi.spyOn(runner, 'wake').mockImplementation(() => undefined);
 
     const project = (key: string): ProjectEntry => ({ key, config: { name: key, path: `/work/${key}` } as ProjectEntry['config'] });
     const shared = {
       ties,
       status,
+      reactions,
       files,
       fileDoors: chatFileDoors(),
       tiedConversation: (name: string) => name,
@@ -232,7 +239,9 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       posts[at] = `${posts[at]!.slice(0, posts[at]!.indexOf(': '))}: ${text}`;
       changes.push(text);
     };
+    const react = async (...call: unknown[]): Promise<void> => void reacted.push(call);
     const slackApi = {
+      react,
       postLine: async (_team: string, { threadTs, text }: { readonly threadTs: string; readonly text: string }) => { say(threadTs, { text }); return String(posts.length - 1); },
       updateLine: async (_team: string, { ts }: { readonly ts: string }, text: string) => line(Number(ts), text),
       post: async (_team: string, { threadTs, ...post }: { readonly threadTs: string }) => say(threadTs, post),
@@ -243,6 +252,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       file: async (_team: string, id: string) => { loaded.push(id); return { bytes: PNG }; },
     };
     const googleApi = {
+      react,
       isOnline: () => true,
       post: async (_id: string, { thread }: { readonly thread: string | null }, post: { readonly key: string; readonly what: string }) => { say(thread, post); lineAt.set(`${post.key}|${post.what}`, posts.length - 1); },
       updateText: async (_id: string, _space: string, { key, what, markdown }: { readonly key: string; readonly what: string; readonly markdown: string }) => line(lineAt.get(`${key}|${what}`)!, markdown),
@@ -258,6 +268,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
             ...shared, store: new GoogleChatThreadStore(() => join(dir, 'records.json')), api: googleApi as never,
             asks: { hasOpenCard: async () => false, click: async () => 'none', idle: async () => undefined } as never, config: async () => ({ delegation: true, spaceProjects: defaults }) as never,
           });
+    reactions.register(provider, provider === 'slack' ? slackReactionPort(slackApi as never) : googleChatReactionPort(googleApi as never));
     runner.register(provider, { ...(provider === 'slack' ? slackTiePort(slackApi as never) : googleChatTiePort(googleApi as never)), enabled: async () => true });
 
     const handlers = new IntegrationHandlerRegistry();
@@ -308,6 +319,8 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     trouble = null;
     defaults = { [place]: 'web' };
     loaded = [];
+    reacted = [];
+    transcript = [];
     start();
   });
   afterEach(async () => {
@@ -316,6 +329,33 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     vi.restoreAllMocks();
     teardownOverdeckTestDb(db);
     await rm(dir, { recursive: true, force: true });
+  });
+
+  it('shows 👀 while it waits, and 👍 only when the conversation has read it (PAN-8485)', async () => {
+    const marked = (step: 'seen' | 'started') =>
+      provider === 'slack' ? ['T1', { channel: 'C1', ts: '1700001011.000100', name: { seen: 'eyes', started: 'thumbsup' }[step] }] : ['42', 'AAAA', 'm1', step];
+    const look = async (): Promise<unknown[][]> => {
+      await reactions.tick();
+      await reactions.idle();
+      return reacted;
+    };
+    await connect();
+    turn = 'runs';
+    await deliver({ text: 'why is CI red?' });
+    expect(await look()).toEqual([marked('seen')]);
+    await approve();
+    await passes(2);
+    expect([read, await look()]).toEqual([[], [marked('seen')]]);
+
+    start();
+    turn = 'over';
+    await passes(1);
+    expect(read).toHaveLength(1);
+    // The door took it, and the model has not got it yet.
+    expect(await look()).toEqual([marked('seen')]);
+    transcript = [{ role: 'user', text: read[0]! }];
+    expect(await look()).toEqual([marked('seen'), marked('started')]);
+    expect(await look()).toHaveLength(2);
   });
 
   // A space only: a channel gets no such line (PAN-8019).

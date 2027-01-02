@@ -76,6 +76,8 @@ export interface IntegrationHandler {
    * a time, and it acks whatever happens here.
    */
   recorded?(effect: Extract<DelegationEffect, { kind: 'dashboard' }>, context: IntegrationHandlerContext): void;
+  /** Called once when the message waits at the approval gate (PAN-8485). It must not wait for anything, as `recorded`. */
+  waits?(command: DelegationCommand): void;
   /** Called only for `run` effects (D-9). The intake records `dashboard` effects itself. */
   handle(effect: Extract<DelegationEffect, { kind: 'run' }>, context: IntegrationHandlerContext, passed: Passed): Promise<IntegrationHandlerOutcome>;
   /** How the approval gate talks to the service about a message of somebody else. */

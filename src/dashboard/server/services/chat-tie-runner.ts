@@ -66,6 +66,7 @@ import { leftOutLine, type ChatName } from './chat-request.js';
 import type { TieAnswer } from './chat-tie-answer.js';
 import { defaultTieDoors, type TieConversation, type TieDoors } from './chat-tie-doors.js';
 import { lookCommand } from './chat-tie-look.js';
+import { type ChatReactions, chatReactions } from './chat-reactions.js';
 import { chatStatusLines, type ChatStatusLines, type ChatStatusPost } from './chat-status-line.js';
 import { questionLine, tiedMessage, tieText, type TieLine, mixedNotice } from './chat-tie-text.js';
 import { ChatTies, ChatTieStore, answerFileKey, fileKeyOf, type ChatTie, type ChatTieProvider, type EndedTie, type TiedMessage } from './chat-ties.js';
@@ -119,6 +120,8 @@ export interface ChatTieRunnerDeps {
   readonly answerFiles: AnswerFiles;
   /** The one status line of a question; the approval gate writes to the same one. */
   readonly status: Pick<ChatStatusLines, 'show' | 'shown'>;
+  /** 👍 on the message in its place, when the conversation has read it (PAN-8485). */
+  readonly reactions: Pick<ChatReactions, 'startsWhen'>;
   now(): number;
   log(line: string): void;
   /** Keeps the answer to a message that the owner approved with "Show me the answer first". False: post it. */
@@ -483,6 +486,8 @@ export class ChatTieRunner {
     const sent = await this.deps.ties.change(message, { state: 'sent', text: '', ...(message.left === undefined || left === undefined ? {} : { left }) });
     if (sent === null) return;
     this.log(sent, 'sent');
+    const { provider, installationId } = tie;
+    this.deps.reactions.startsWhen({ provider, installationId, eventId: sent.eventId }, { kind: 'message', to: 'conversation', name: sent.conversation!, marker: sent.id });
     await this.notes({ tie, message: sent });
   }
 
@@ -807,6 +812,7 @@ export function startChatTies({ installs }: { readonly installs: Pick<Integratio
     fileDoors: chatFileDoors(),
     answerFiles: new AnswerFiles({ ties, files: chatFiles, folders: foldersOfConversation, placeRefuses: approvalGate.refusesFiles }),
     status: chatStatusLines,
+    reactions: chatReactions,
     now: Date.now,
     log: (line) => console.info(line),
     holdAnswer: approvalGate.holdAnswer,

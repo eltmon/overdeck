@@ -32,6 +32,8 @@
  * project and the thread that the owner saw. Both decide with `plan`, as `start` and `steer` do, so the
  * card and the work cannot differ. Nobody but the owner is ever asked for a project.
  *
+ * PAN-8485: a message that is not dropped gets 👀, and 👍 when its work begins (`chat-reactions.ts`). Nothing waits for them.
+ *
  * PAN-8192: a message that passed is also handed to the rules of the managed bots (`chat-rule-events.ts`), beside what it does here.
  *
  * The files of a message (PAN-7891) are loaded on the thread's chain, just before it goes to the conversation
@@ -59,7 +61,8 @@ import type { ManagedBotIncomingEvent } from './managed-bots/automation-event-po
 import { changedSinceCard, currentManagedBotRoutes, type ManagedBotRouteMatch, type ManagedBotRoutePort, type ManagedBotRouteRefusal, targetOfManagedBot } from './managed-bots/routes-port.js';
 import type { RunResult } from './approval-gate.js';
 import { approvedWriter } from './approved-writer.js';
-import type { ChatAsk, ChatPort, ChatStopTexts, ChatWritten } from './chat-delegation-port.js';
+import { type ChatAsk, type ChatPort, type ChatStopTexts, type ChatWritten, reactionTarget, textSign } from './chat-delegation-port.js';
+import { type ChatReactions, chatReactions, type StartSign } from './chat-reactions.js';
 import { noteChatForRules, tellManagedBotRules } from './chat-rule-events.js';
 import { afterDoor, chatFileDoors, noteFiles, type ChatFileDoors } from './chat-file-delivery.js';
 import { allLeft, chatFileKey, chatFileRefs, chatFiles, firstFiles, NO_CHAT_FILES, type ChatFiles, type ChatFileSet } from './chat-files.js';
@@ -143,6 +146,7 @@ export interface ChatDelegationDeps<R extends ChatThreadRecord> {
   readonly messageAgent: MessageAgent;
   /** Whether the agent's screen shows a permission prompt. Rejects when the screen cannot be read. */
   agentWaitsForPermission(agentId: string): Promise<boolean>;
+  readonly reactions: Pick<ChatReactions, 'seen' | 'startsWhen' | 'startFailed'>;
   readonly files: Pick<ChatFiles, 'load' | 'read' | 'forget'>;
   readonly fileDoors: ChatFileDoors;
   createConversation(body: { readonly message: string; readonly projectKey: string; readonly draftId?: string; readonly attachments?: readonly string[] }): Promise<DoorAnswer>;
@@ -173,6 +177,7 @@ export function defaultChatDeps(): Omit<ChatDelegationDeps<ChatThreadRecord>, 's
     messageAgent: messageIssueAgent,
     agentWaitsForPermission: async (agentId) =>
       (await (await import('../../../lib/overdeck/session-permission-guard.js')).readAgentPermissionPrompt(agentId)) !== null,
+    reactions: chatReactions,
     files: chatFiles,
     fileDoors: chatFileDoors(),
     createConversation: defaultCreateConversation,
@@ -235,6 +240,16 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     return this.carryOut(ask, await this.plan(ask, null, projects), projects);
   }
 
+  /** Overdeck has the message. */
+  received(ask: A): void {
+    this.deps.reactions.seen(reactionTarget(this.port.provider, ask));
+  }
+
+  /** The work on the message has begun when this shows. */
+  private beginsWith(ask: A, sign: StartSign | null): void {
+    if (sign !== null) this.deps.reactions.startsWhen(reactionTarget(this.port.provider, ask), sign);
+  }
+
   /** `request` is null for a reply in the thread. */
   private async plan(ask: A, request: ChatRequest | null, projects: readonly ProjectEntry[]): Promise<ChatPlan> {
     const { texts } = this.port;
@@ -277,8 +292,9 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   }
 
   private async carryOut(ask: A, plan: ChatPlan, projects: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
-    if (plan.kind === 'text') return this.notice(ask, plan.text, plan.outcome);
     if (plan.kind === 'drop') return this.done(ask, 'dropped');
+    this.received(ask);
+    if (plan.kind === 'text') return this.notice(ask, plan.text, plan.outcome);
     if (plan.kind === 'bot' && plan.isStop) return this.notice(ask, (await this.deps.bots!()!.stop(plan)) ? this.port.texts.botStopped(plan.botName) : this.port.texts.botIdle(plan.botName), 'bot_stop');
     // For example `no-model`: no model would have read it, and something changed since. The event comes again.
     if (ask.passed?.by !== 'owner' && ask.passed?.by !== 'approval') throw new Error('this message has to wait for the owner');
@@ -414,6 +430,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   async stop(ask: A): Promise<IntegrationHandlerOutcome> {
     const { stop } = this.port;
     if (stop === undefined) return { kind: 'failed', reason: 'unsupported_action' };
+    this.received(ask);
     const record = await this.deps.store.get(ask.key);
     const choice = record?.choice ?? null;
     const at = this.port.placeOf(ask);
@@ -490,6 +507,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     await deps.store.update(ask.key, (current) => current ?? this.port.newRecord(ask, now), now);
     const text = botRequest(this.port.name, { ...this.inputOf(ask, null, NO_CHAT_FILES), threadLost: true });
     const { turnId, replayed, needsThread } = await bots.accept(match, { eventId: ask.eventId, entryId: ask.passed?.entryId ?? null, roomKey: ask.key, title: this.port.plainText(ask), text });
+    this.beginsWith(ask, { kind: 'turn', turnId });
     this.queue(ask, async () => {
       const set = firstFiles(await this.filesOf(ask), MANAGED_BOT_CHAT_MAX_FILES);
       const files = await Promise.all(set.kept.map(async ({ n, name, type }) => ({ name, type, bytes: await deps.files.read(this.fileKey(ask), n) })));
@@ -661,6 +679,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
       await run.completion;
     } catch (error) {
       this.log(ask, 'start_failed');
+      this.deps.reactions.startFailed(reactionTarget(this.port.provider, ask));
       // With a run, the launch has reported it. Without one, nothing was launched and nothing has.
       if (runId === null) this.deps.reportStartFailure(issueId, error);
       if (runId !== null) await this.change(ask, (current) => (current.issue?.runId === runId ? { issue: null } : null));
@@ -708,6 +727,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     });
     if (action === 'running') {
       this.log(ask, 'attached');
+      if (running !== undefined) this.beginsWith(ask, { kind: 'agent', issueId });
       if (!hadRun) await this.post(ask, 'attached', this.port.texts.joined(issueId));
       return { runId, completion: running?.completion ?? Promise.resolve(), started: running !== undefined };
     }
@@ -721,6 +741,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
       completion = Promise.reject(error);
     }
     inflight.track(issueId, completion);
+    this.beginsWith(ask, { kind: 'agent', issueId });
     return { runId, completion, started: true };
   }
 
@@ -730,11 +751,12 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     // Without the file there is nothing to work on, and a word of thanks does not change that.
     if (this.lacksFiles(ask, copies.set) && asksNothing(ask.text)) return this.tellLeftOut(ask, copies.set);
     const thread = await this.readThread(ask);
+    const message = conversationPrompt(this.port.name, this.promptInput(ask, thread, copies.set));
     const sentAt = deps.now();
     let name: string | null = null;
     let passed = copies.set;
     try {
-      const answer = await deps.createConversation({ message: conversationPrompt(this.port.name, this.promptInput(ask, thread, copies.set)), projectKey, ...copies.draft });
+      const answer = await deps.createConversation({ message, projectKey, ...copies.draft });
       const body = answer.body as { readonly name?: unknown } | null;
       if (answer.status === 201 && typeof body?.name === 'string' && body.name !== '') name = body.name;
       passed = afterDoor(copies.set, body);
@@ -745,6 +767,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
       await copies.undo();
       return this.tell(ask, 'conversation_failed', this.port.texts.conversationFailed);
     }
+    this.beginsWith(ask, textSign('conversation', name, message));
     const conversation = { name, startedBy: ask.requester, turn: { sentAt, baselineMessageId: null, attempts: 0, ...entriesOf(ask, null) } };
     await this.change(ask, (current) => ({ conversation, starting: current.starting?.id === startId ? null : current.starting }));
     this.log(ask, 'conversation');
@@ -789,8 +812,10 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const message = agentMessage(this.port.name, issueId, this.promptInput(ask, thread, copies.set)) + copies.below;
     const result = await deliverOnce(deps.messageAgent, agentId, message, { caller: this.port.caller, dedupKey: `${this.port.dedupPrefix}:${ask.eventId}` });
     if (result === 'sent' || result === 'saved') {
-      if (result === 'sent') this.log(ask, 'message_sent');
-      else await this.tell(ask, 'message_saved', texts.saved);
+      if (result === 'sent') {
+        this.log(ask, 'message_sent');
+        this.beginsWith(ask, textSign('agent', agentId, message));
+      } else await this.tell(ask, 'message_saved', texts.saved);
       return this.tellLeftOut(ask, copies.set);
     }
     await copies.undo();
@@ -805,16 +830,18 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const copies = await deps.fileDoors.toConversation(deps.files, this.fileKey(ask), await this.filesOf(ask), name);
     if (this.lacksFiles(ask, copies.set) && ask.text.trim() === '') return this.tellLeftOut(ask, copies.set);
     const baselineMessageId = await deps.conversationLastMessageId(name).catch(() => null);
+    const message = conversationReply(this.port.name, this.promptInput(ask, null, copies.set)) + copies.below;
     const sentAt = deps.now();
     let status = 0;
     let body: unknown = null;
     try {
-      ({ status, body } = await deps.messageConversation(name, conversationReply(this.port.name, this.promptInput(ask, null, copies.set)) + copies.below));
+      ({ status, body } = await deps.messageConversation(name, message));
     } catch {
       status = 0;
     }
     if (status >= 200 && status < 300) {
       this.log(ask, 'conversation_message_sent');
+      this.beginsWith(ask, textSign('conversation', name, message));
       await this.change(ask, ({ conversation }) =>
         conversation?.name === name ? { conversation: { ...conversation, turn: { sentAt, baselineMessageId, attempts: 0, ...entriesOf(ask, conversation.turn) } } } : null,
       );

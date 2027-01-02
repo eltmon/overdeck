@@ -22,6 +22,7 @@ import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 import { offerPlace } from '../../../../lib/overdeck/chat-place-records.js';
 import type { AnswerSource } from '../approval-answer-files.js';
 import type { AskAnswer, AskResult, PendingAsk } from '../chat-ask-sources.js';
+import { markerOf, type ReactionTarget, type StartSign } from '../chat-reactions.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
 import { chatFileKey, ChatFiles } from '../chat-files.js';
 import { chatPlaceNotices } from '../chat-places.js';
@@ -231,6 +232,13 @@ let door: (answer: AskAnswer) => AskResult;
 /** Who is allowed besides the connected person; null when the connection is gone. */
 let allowlist: string[] | null;
 let askLogs: string[];
+/** What the module of the reactions heard, by event id, in order. */
+let marks: Array<[string, StartSign | 'seen' | 'failed']>;
+const reactions = {
+  seen: ({ eventId }: ReactionTarget): void => void marks.push([eventId, 'seen']),
+  startsWhen: ({ eventId }: ReactionTarget, sign: StartSign): void => void marks.push([eventId, sign]),
+  startFailed: ({ eventId }: ReactionTarget): void => void marks.push([eventId, 'failed']),
+};
 
 function open(overrides: Partial<GoogleChatHandlerDeps> = {}): GoogleChatHandler {
   const { asks, watch: sender } = createGoogleChatAsks({
@@ -276,6 +284,7 @@ function open(overrides: Partial<GoogleChatHandlerDeps> = {}): GoogleChatHandler
       return { delivered: true } as Awaited<ReturnType<GoogleChatHandlerDeps['messageAgent']>>;
     },
     agentWaitsForPermission: async () => false,
+    reactions,
     files,
     fileDoors: chatFileDoors({ isRemote: async (agentId) => remote.has(agentId) }),
     createConversation: async (body) => {
@@ -319,6 +328,7 @@ beforeEach(async () => {
   files = new ChatFiles({ root: () => join(dir, 'chat-files') });
   chat = new FakeGoogleChat();
   logs = [];
+  marks = [];
   launches = [];
   messages = [];
   created = [];
@@ -620,6 +630,33 @@ describe('a direct message', () => {
   it('answers the click of a direct message in the open, where nobody else reads', async () => {
     await send(clickBody('project:gone:krux', { direct: true, thread: null }));
     expect(chat.said()).toEqual([`all@-: ${GOOGLE_CHAT_TEXT.choiceClosed}`]);
+  });
+});
+
+describe('the reactions on a message (PAN-8485)', () => {
+  const sent = (to: 'agent' | 'conversation', name: string, text: string): StartSign => ({ kind: 'message', to, name, marker: markerOf(text)! });
+
+  it('a mention waits for its agent, and a direct message that follows work for its words', async () => {
+    await say({ text: 'fix PAN-123', id: 'm1.m1' });
+    expect(marks.slice(0, 2)).toEqual([['msg:AAAA:m1.m1', 'seen'], ['msg:AAAA:m1.m1', { kind: 'agent', issueId: 'PAN-123' }]]);
+    await tell('myn: why is CI red?', { id: 'd1' });
+    marks.length = 0;
+    await tell('and on main?', { id: 'd2' });
+    // The record belongs to the first message, and the reaction to this one.
+    expect(marks).toEqual([['msg:DDDD:d2', 'seen'], ['msg:DDDD:d2', sent('conversation', 'otter-1', sentToConversation[0]!.message)]]);
+  });
+
+  it('"stop" and a message below a card that waits are only seen, and a click is nothing', async () => {
+    await say({ text: 'fix PAN-123' });
+    marks.length = 0;
+    await say({ text: 'stop', reply: true, id: 's1' });
+    expect(marks).toEqual([['msg:AAAA:s1', 'seen']]);
+    handler = open({ asks: { hasOpenCard: async () => true, click: async () => 'ask_answered', idle: async () => undefined } });
+    await tell('the second one', { id: 'd1', thread: 't9', reply: true });
+    expect(chat.said().at(-1)).toContain(GOOGLE_CHAT_TEXT.askOnCard);
+    expect(marks.slice(1)).toEqual([['msg:DDDD:d1', 'seen']]);
+    await send(clickBody('project:gone:krux'));
+    expect(marks).toHaveLength(2);
   });
 });
 

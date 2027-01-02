@@ -30,6 +30,7 @@ import { IntegrationHandlerRegistry } from '../integration-handlers.js';
 import { IntegrationLedgerStore } from '../integration-ledger.js';
 import type { ProjectEntry } from '../linear-project-choice.js';
 import type { PendingAsk } from '../slack-ask-sources.js';
+import { ChatReactions, markerOf, type ReactionTarget, type StartSign } from '../chat-reactions.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
 import { chatFileKey, ChatFiles } from '../chat-files.js';
 import { SlackAskStore } from '../slack-ask-store.js';
@@ -209,6 +210,13 @@ let asks: SlackAsks;
 let askStore: SlackAskStore;
 let askAnswers: unknown[];
 let noteEvent: NonNullable<SlackHandlerDeps['noteEvent']>;
+/** What the module of the reactions heard, by event id, in order. */
+let marks: Array<[string, StartSign | 'seen' | 'failed']>;
+const reactions = {
+  seen: ({ eventId }: ReactionTarget): void => void marks.push([eventId, 'seen']),
+  startsWhen: ({ eventId }: ReactionTarget, sign: StartSign): void => void marks.push([eventId, sign]),
+  startFailed: ({ eventId }: ReactionTarget): void => void marks.push([eventId, 'failed']),
+};
 
 function open(overrides: Partial<SlackHandlerDeps> = {}): SlackHandler {
   return createSlackHandler({
@@ -234,6 +242,7 @@ function open(overrides: Partial<SlackHandlerDeps> = {}): SlackHandler {
       return { delivered: true } as Awaited<ReturnType<SlackHandlerDeps['messageAgent']>>;
     },
     agentWaitsForPermission: async () => false,
+    reactions,
     files,
     fileDoors: chatFileDoors({ isRemote: async () => false }),
     createConversation: async (body) => {
@@ -275,6 +284,7 @@ beforeEach(async () => {
   slack = new FakeSlack();
   files = new ChatFiles({ root: () => join(dir, 'chat-files') });
   logs = [];
+  marks = [];
   launches = [];
   messages = [];
   created = [];
@@ -749,6 +759,117 @@ describe('the direct message of an ask (PAN-6602)', () => {
     await say({ text: 'fix PAN-123', channel: 'D1', ts: '1700000530.000100', thread: null, as: 'dm' });
     expect(launches).toHaveLength(1);
     expect(askAnswers).toEqual([]);
+  });
+});
+
+describe('the reactions on a message (PAN-8485)', () => {
+  const ROOT_ID = `msg:C1:${ROOT}`;
+  const AGENT: StartSign = { kind: 'agent', issueId: 'PAN-123' };
+  /** The sign of a text that was handed on. */
+  const sent = (to: 'agent' | 'conversation', name: string, text: string): StartSign => {
+    const marker = markerOf(text);
+    expect(marker).toMatch(/^[0-9a-f]{16}$/);
+    return { kind: 'message', to, name, marker: marker! };
+  };
+  /** What was heard of the messages after the ones so far. */
+  const heardOf = async (work: () => Promise<void>): Promise<Array<StartSign | 'seen' | 'failed'>> => {
+    marks.length = 0;
+    await work();
+    expect(new Set(marks.map(([eventId]) => eventId)).size).toBeLessThanOrEqual(1);
+    return marks.map(([, mark]) => mark);
+  };
+
+  it('a start waits for its agent, and a reply for its words', async () => {
+    await say({ text: 'fix PAN-123' });
+    expect(marks).toEqual([[ROOT_ID, 'seen'], [ROOT_ID, AGENT], [ROOT_ID, sent('agent', 'agent-pan-123', messages[0]!.text)]]);
+    expect(await heardOf(() => reply('use the new API'))).toEqual(['seen', sent('agent', 'agent-pan-123', messages[1]!.text)]);
+    expect(messages[1]!.key).toBe(`slack:${marks[0]![0]}`);
+  });
+
+  it('a message that joins a start in flight waits for the same agent, and one for an agent that runs only for its words', async () => {
+    let exit = (): void => undefined;
+    handler = open({ launch: async () => {
+      agent = 'agent-pan-123';
+      return { completion: new Promise<void>((resolve) => { exit = resolve; }) };
+    } });
+    await say({ text: 'fix PAN-123' }, false);
+    await eventually(() => expect(marks).toContainEqual([ROOT_ID, AGENT]));
+    await say({ text: 'fix PAN-123', channel: 'C2' }, false);
+    await eventually(() => expect(marks).toContainEqual([`msg:C2:${ROOT}`, AGENT]));
+    exit();
+    await handler.idle();
+    action = 'running';
+    expect(await heardOf(() => say({ text: 'fix PAN-123', channel: 'C3' }))).toEqual(['seen', sent('agent', 'agent-pan-123', messages.at(-1)!.text)]);
+  });
+
+  it.each([
+    ['cannot be launched', async () => { throw new Error('spawn failed'); }],
+    ['exits with an error', async () => ({ completion: Promise.reject(new Error('exit 1')) })],
+  ])('a start that %s takes its sign back', async (_label, launch) => {
+    handler = open({ launch });
+    expect(await heardOf(() => say({ text: 'fix PAN-123' }))).toEqual(['seen', AGENT, 'failed']);
+  });
+
+  it('a conversation, new or not, waits for its words, also when the door only queued them', async () => {
+    expect(await heardOf(() => say({ text: 'why is CI red?' }))).toEqual(['seen', sent('conversation', 'otter-1', created[0]!.message)]);
+    let text = '';
+    handler = open({ messageConversation: async (_name, message) => {
+      text = message;
+      return { status: 202, body: {} };
+    } });
+    expect(await heardOf(() => reply('and on main?'))).toEqual(['seen', sent('conversation', 'otter-1', text)]);
+  });
+
+  it('what was not taken, or waits as mail, has no sign', async () => {
+    await say({ text: 'fix PAN-123' });
+    const answers = [{ delivered: false, queuedToMail: true }, { delivered: false }];
+    handler = open({ messageAgent: async () => answers.shift() as Awaited<ReturnType<SlackHandlerDeps['messageAgent']>> });
+    expect(await heardOf(() => reply('one'))).toEqual(['seen']);
+    expect(await heardOf(() => reply('two'))).toEqual(['seen']);
+
+    await say({ text: 'why is CI red?', ts: LATER, thread: null });
+    handler = open({ messageConversation: async () => ({ status: 409, body: {} }), createConversation: async () => ({ status: 500, body: {} }) });
+    expect(await heardOf(() => reply('and now?'))).toEqual(['seen']);
+    expect(await heardOf(() => say(inThread({ text: 'and now?', thread: LATER })))).toEqual(['seen']);
+    expect(await heardOf(() => say({ text: 'why is CI red?', channel: 'C2' }))).toEqual(['seen']);
+  });
+
+  it('help and a typed answer to a question are only seen; a dropped reply and a click are nothing', async () => {
+    expect(await heardOf(() => say({ text: 'thanks!' }))).toEqual(['seen']);
+    expect(await heardOf(() => reply('lunch?'))).toEqual([]);
+    expect(await heardOf(() => send(clickBody('project:gone:krux')))).toEqual([]);
+
+    handler = open({ asks: { reply: async () => 'ask_answered', click: async () => 'ask_answered', idle: async () => undefined } });
+    for (const as of ['dm', 'mention'] as const) expect(await heardOf(() => say(inThread({ text: 'green', channel: 'D1', as })))).toEqual(['seen']);
+    expect(await heardOf(() => send(clickBody('ask:ask-1:0:0', ALICE, 'D1')))).toEqual([]);
+  });
+
+  it('after the question for a project, the work belongs to the message that asked', async () => {
+    channelProjects = {};
+    await say({ text: 'why is CI red?' });
+    expect(marks).toEqual([[ROOT_ID, 'seen']]);
+    await send(clickBody(slack.buttons()[0]!.value));
+    expect(marks).toEqual([[ROOT_ID, 'seen'], [ROOT_ID, sent('conversation', 'otter-1', created[0]!.message)]]);
+  });
+
+  it('a message for a named bot waits for its turn, and "stop" to the bot is only seen', async () => {
+    const match = { kind: 'bot', botId: 'b1', botName: 'Ada', projectKey: null, chatId: null, isStop: false };
+    const bots = { resolve: async () => match as never, accept: async () => ({ turnId: 'turn-1', replayed: false, needsThread: false }), deliver: async () => null, stop: async () => true };
+    handler = open({ bots: () => bots });
+    expect(await heardOf(() => say({ text: 'Ada, why is CI red?' }))).toEqual(['seen', { kind: 'turn', turnId: 'turn-1' }]);
+    match.isStop = true;
+    expect(await heardOf(() => say(inThread({ text: 'Ada, stop' })))).toEqual(['seen']);
+  });
+
+  it('a Slack that never answers a reaction holds no message back', async () => {
+    const real = new ChatReactions({ path: () => join(dir, 'chat-reactions.json') });
+    const react = vi.fn(() => new Promise<void>(() => undefined));
+    real.register('slack', { react });
+    handler = open({ reactions: real });
+    await say({ text: 'fix PAN-123' });
+    await reply('use the new API');
+    expect(messages).toHaveLength(2);
+    await eventually(() => expect(react).toHaveBeenCalledTimes(2));
   });
 });
 
