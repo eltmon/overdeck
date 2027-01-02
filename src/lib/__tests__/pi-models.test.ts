@@ -55,7 +55,7 @@ describe('provisionPiProviderForModel', () => {
   })
 
   it('writes only the ids the installed pi does not ship (an entry would replace a built-in)', () => {
-    provisionPiProviderForModel('grok-4.7', { agentDir: dir, catalogDir: catalog('xai', XAI.slice(1)) })
+    provisionPiProviderForModel('grok-4.7', { agentDir: dir, catalogDir: catalog('xai', XAI.filter((id) => id !== 'grok-4.7')) })
     expect(ids(read().providers.xai)).toEqual(['grok-4.7'])
   })
 
@@ -63,7 +63,7 @@ describe('provisionPiProviderForModel', () => {
     provisionPiProviderForModel('grok-4.7', { agentDir: dir, catalogDir: null })
     const written = read()
     written.providers.xai.models.push({ id: 'my-grok' })
-    written.providers.xai.models[0].name = 'Grok 4.7 (mine)'
+    written.providers.xai.models[1].name = 'Grok 4.7 (mine)'
     writeFileSync(join(dir, 'models.json'), JSON.stringify(written))
 
     provisionPiProviderForModel('grok-4.7', { agentDir: dir, catalogDir: catalog('xai', XAI) })
