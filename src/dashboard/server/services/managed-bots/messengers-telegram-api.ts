@@ -34,6 +34,7 @@ export interface TelegramApi {
   updates(token: string, offset: number | null, signal: AbortSignal): Promise<readonly Obj[]>;
   sendMessage(token: string, to: TelegramTarget, markdown: string): Promise<string>;
   sendDocument(token: string, to: TelegramTarget, file: { readonly name: string; readonly bytes: Buffer; readonly words: string }, signal: AbortSignal): Promise<string>;
+  deleteMessage(token: string, to: TelegramTarget, id: string): Promise<void>;
   file(token: string, id: string): Promise<{ readonly bytes: Buffer } | { readonly why: 'too_big' | 'not_loaded' }>;
   isResting(): boolean;
 }
@@ -138,6 +139,10 @@ export function createTelegramApi(fetchFn: typeof fetch = fetch): TelegramApi {
       if (words !== '') form.set('caption', words.slice(0, 1_000));
       form.set('document', new Blob([new Uint8Array(bytes)]), name);
       return messageId(await call(token, 'sendDocument', form, { isWrite: true, limitMs: FILE_LIMIT_MS, signal }));
+    },
+
+    async deleteMessage(token, { chat }, id) {
+      await call(token, 'deleteMessage', { chat_id: Number(chat), message_id: Number(id) }, { isWrite: true });
     },
 
     async file(token, id) {

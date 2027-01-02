@@ -47,6 +47,7 @@ const { createTelegramApi } = await import('../messengers-telegram-api.js');
 const { telegramHtml } = await import('../messengers-telegram-text.js');
 const { makeApprovalGate } = await import('../../approval-gate.js');
 const { ChatFiles } = await import('../../chat-files.js');
+const { ChatStatusLines } = await import('../../chat-status-line.js');
 
 const HERE = '11111111-1111-4111-8111-111111111111';
 const T0 = Date.parse('2026-12-31T12:00:00.000Z');
@@ -101,6 +102,7 @@ const telegram: typeof fetch = async (input, init) => {
       }
       return json(queue);
     }
+    case 'deleteMessage': return json(true);
     case 'getFile': return json({ file_path: 'documents/notes.txt', file_size: 5 });
     case 'documents/notes.txt': return new Response('notes');
     default: return json({ message_id: 9_000 + ++counter });
@@ -125,7 +127,7 @@ const routes = threadManagedBotRoutes(admission, { ...defaultManagedBotChatsDeps
 function makeMessengers(): void {
   const api = createTelegramApi(telegram);
   gate = makeApprovalGate({ showFirst: () => true, saveShowFirst: async () => undefined, now: () => now, newId: () => `m-${++counter}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), people: { members: async () => null, isOutside: async () => false }, log: (line) => { logs.push(line); } });
-  messengers = telegramManagedBotMessengers({ api: { ...api, isResting: () => false }, gate, store: new MessengerThreadStore('telegram'), files: new ChatFiles(), routes: () => routes, noteEvent: async () => undefined, now: () => now, log: (line) => { logs.push(line); } });
+  messengers = telegramManagedBotMessengers({ api: { ...api, isResting: () => false }, gate, status: new ChatStatusLines({ now: () => now }), store: new MessengerThreadStore('telegram'), files: new ChatFiles(), routes: () => routes, noteEvent: async () => undefined, now: () => now, log: (line) => { logs.push(line); } });
 }
 
 async function call(method: string, path: string, body: unknown = {}, credential: DashboardCredential = OWNER): Promise<{ status: number; json: Record<string, any> }> {
@@ -239,7 +241,11 @@ describe('telegram.ac1', () => {
     expect(new Set([chatOf('red'), chatOf('release'), chatOf('first topic')]).size).toBe(3);
     // Nothing of one topic is in what the bot reads in the other.
     for (const { text, chat } of all) if (chat === chatOf('red')) expect(text).not.toMatch(/release|Monday/);
-    expect(callsOf('sendMessage').map((post) => post['message_thread_id'])).toEqual([7, 8, 7, 8, undefined]);
+    for (const thread of ['t7', 't8', 't1']) {
+      expect(await routeRoomOf('telegram')!.send({ installationId: String(BOT_ID), roomKey: `${BOT_ID}|group|${FORUM.id}|${thread}` }, { id: `mbrd_${thread}`, mark: 'm', title: '**Ops**', body: 'Done.' })).toBe('posted');
+    }
+    // Only the answers, and no word that a bot began.
+    expect(callsOf('sendMessage').map((post) => post['message_thread_id'])).toEqual([7, 8, undefined]);
   });
 
   it('makes one item of an update that Telegram brings twice, also when Overdeck stopped before it was done with', async () => {
@@ -498,5 +504,82 @@ describe('posts', () => {
   it('formats only what Telegram can show, and keeps the rest as text', () => {
     expect(telegramHtml('## Title\n**bold** `a<b` [x](https://e.example/?a=1&b=2) <i>\n- item\n```ts\nif (a < b) **c**\n```'))
       .toBe('<b>Title</b>\n<b>bold</b> <code>a&lt;b</code> <a href="https://e.example/?a=1&amp;b=2">x</a> &lt;i&gt;\n• item\n<pre>if (a &lt; b) **c**</pre>');
+  });
+});
+
+describe('the normal course (PAN-8484)', () => {
+  const WAITS = expect.stringContaining("waits for Ada's approval") as string;
+  const answer = { id: 'mbrd_1', mark: 'm', title: '**Docs**', body: 'Done.' };
+  const first = async () => (await gate.feed()).entries[0]!;
+  async function approve(): Promise<void> {
+    const { id, revision } = await first();
+    expect((await gate.approve(OWNER, id, { revision })).status).toBe(200);
+    await gate.idle();
+  }
+  /** The operator lets everything of this person through by itself from now on. */
+  async function switchOn(): Promise<void> {
+    await gate.tick();
+    expect((await gate.switchOn(OWNER, (await first()).id, { seconds: 30 })).status).toBe(200);
+  }
+  const toBob = { installationId: String(BOT_ID), roomKey: `${BOT_ID}|dm|${BOB.id}|` };
+  const LINE = 4_242;
+
+  /** Seconds go by at the gate. One jump would count as sleep. */
+  async function pass(seconds: number): Promise<void> {
+    for (let second = 0; second < seconds; second += 1) {
+      now += 1_000;
+      await gate.tick();
+    }
+    await gate.idle();
+    await messengers.door.idle();
+  }
+
+  /** Bob may ask @docs, and Telegram gives the next message the id `LINE`. */
+  async function bobMayAsk(): Promise<void> {
+    await ready();
+    await link(BOB, 'person');
+    expect((await routeTo(DOCS, { requesters: [{ id: String(BOB.id), label: 'Bob' }] })).status).toBe(201);
+    calls = [];
+    answers['sendMessage'] = [() => json({ message_id: LINE })];
+  }
+
+  it('deletes the line of a message that is approved, and says nothing but the answer', async () => {
+    await bobMayAsk();
+    await arrive(update(BOB, '@docs write it down'));
+    await gate.idle();
+    expect(said()).toEqual([WAITS]);
+    await approve();
+    await messengers.door.idle();
+    expect(turns()).toHaveLength(1);
+    expect(callsOf('deleteMessage')).toEqual([{ chat_id: BOB.id, message_id: LINE }]);
+    expect(await routeRoomOf('telegram')!.send(toBob, answer)).toBe('posted');
+    expect(said()).toEqual([WAITS, expect.stringContaining('Done.')]);
+  });
+
+  it('a message with a countdown gets nothing but the answer', async () => {
+    await bobMayAsk();
+    await arrive(update(BOB, '@docs write it down'));
+    await switchOn();
+    await pass(30);
+    expect([turns().length, callsOf('deleteMessage').length]).toEqual([1, 1]);
+    calls = [];
+    await arrive(update(BOB, '@docs and the rest'));
+    await pass(30);
+    expect(turns()).toHaveLength(2);
+    expect(await routeRoomOf('telegram')!.send(toBob, answer)).toBe('posted');
+    expect([said(), callsOf('deleteMessage')]).toEqual([[expect.stringContaining('Done.')], []]);
+  });
+
+  it('leaves the line of a message that waited for more than 48 hours', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    await bobMayAsk();
+    await arrive(update(BOB, '@docs write it down'));
+    await gate.idle();
+    answers['deleteMessage'] = [() => refusal(400, "Bad Request: message can't be deleted for everyone")];
+    await approve();
+    await messengers.door.idle();
+    expect([turns().length, callsOf('deleteMessage').length]).toEqual([1, 1]);
+    expect(await routeRoomOf('telegram')!.send(toBob, answer)).toBe('posted');
+    expect(said()).toEqual([WAITS, expect.stringContaining('Done.')]);
   });
 });

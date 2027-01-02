@@ -46,6 +46,7 @@ export interface DiscordApi {
   openDirect(token: string, person: string): Promise<string>;
   send(token: string, to: MessengerAddress, text: string): Promise<string>;
   sendFile(token: string, to: MessengerAddress, file: { readonly name: string; readonly bytes: Buffer; readonly words: string }, signal: AbortSignal): Promise<string>;
+  deleteMessage(token: string, to: MessengerAddress, id: string): Promise<void>;
   file(url: string): Promise<{ readonly bytes: Buffer } | { readonly why: 'not_loaded' }>;
   isResting(): boolean;
 }
@@ -140,6 +141,10 @@ export function createDiscordApi(fetchFn: typeof fetch = fetch): DiscordApi {
       form.set('payload_json', JSON.stringify(messageOf(to, words.slice(0, 1_500))));
       form.set('files[0]', new Blob([new Uint8Array(bytes)]), name);
       return idOf(await call(token, `/channels/${to.chat}/messages`, { method: 'POST', isWrite: true, body: form, limitMs: FILE_LIMIT_MS, signal }));
+    },
+
+    async deleteMessage(token, { chat }, id) {
+      await call(token, `/channels/${chat}/messages/${id}`, { method: 'DELETE', isWrite: true });
     },
 
     async file(url) {
